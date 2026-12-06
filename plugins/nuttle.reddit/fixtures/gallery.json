@@ -1,0 +1,28 @@
+{
+ "observation": {
+  "stage": "response",
+  "request": {
+   "method": "GET",
+   "url": "https://www.reddit.com/r/example/comments/ex2002/gallery_example/",
+   "host": "www.reddit.com",
+   "path": "/r/example/comments/ex2002/gallery_example/",
+   "headers": "{}"
+  },
+  "response": {
+   "statusCode": 200,
+   "headers": "{}",
+   "contentType": "text/html",
+   "body": "<html><body><shreddit-post permalink=\"/r/example/comments/ex2002/gallery_example/\" comment-count=\"5\" created-timestamp=\"2026-10-02T08:00:00.000000+0000\" id=\"t3_ex2002\" post-title=\"Gallery example\" post-type=\"gallery\" score=\"50\" subreddit-prefixed-name=\"r/example\" author=\"example_op\">\n<gallery-carousel post-id=\"t3_ex2002\"><ul>\n<li slot=\"page-1\"><img class=\"bg\" src=\"https://preview.redd.it/gallery-example-v0-aaa111.jpg?width=640&amp;s=x\"><img class=\"media-lightbox-img\" src=\"https://i.redd.it/aaa111.jpg\"></li>\n<li slot=\"page-2\"><img class=\"bg\" data-lazy-src=\"https://preview.redd.it/gallery-example-v0-bbb222.jpg?width=640&amp;s=y\"><img class=\"media-lightbox-img\" loading=\"lazy\" src=\"https://i.redd.it/bbb222.jpg\"></li>\n</ul></gallery-carousel></shreddit-post></body></html>"
+  }
+ },
+ "expected": {
+  "recordCount": 1,
+  "decision": "continue",
+  "resourceCount": 2,
+  "recordsContain": [
+   "\"post_type\":\"gallery\"",
+   "https://i.redd.it/aaa111.jpg",
+   "https://i.redd.it/bbb222.jpg"
+  ]
+ }
+}

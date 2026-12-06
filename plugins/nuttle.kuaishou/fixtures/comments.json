@@ -1,0 +1,34 @@
+{
+  "observation": {
+    "stage": "response",
+    "request": {
+      "method": "POST",
+      "url": "https://www.kuaishou.com/graphql",
+      "host": "www.kuaishou.com",
+      "path": "/graphql",
+      "headers": {
+        "referer": "https://www.kuaishou.com/short-video/3xexample0003?authorId=x"
+      }
+    },
+    "response": {
+      "statusCode": 200,
+      "headers": {},
+      "contentType": "application/json",
+      "body": "{\"data\": {\"visionCommentList\": {\"commentCount\": 3, \"pcursor\": \"\", \"rootComments\": [{\"commentId\": \"900000001\", \"authorId\": \"50001\", \"authorName\": \"示例用户_1\", \"content\": \"示例评论_1\", \"headurl\": \"https://p2.a.yximgs.com/uhead/u1.jpg\", \"timestamp\": 1788221001000, \"likedCount\": \"12\", \"realLikedCount\": 13, \"subCommentCount\": 1, \"subComments\": [{\"commentId\": \"900000002\", \"authorId\": \"50002\", \"authorName\": \"示例用户_2\", \"content\": \"示例评论_2\", \"headurl\": \"https://p2.a.yximgs.com/uhead/u2.jpg\", \"timestamp\": 1788221002000, \"likedCount\": \"12\", \"realLikedCount\": 14, \"subCommentCount\": 0, \"replyToUserName\": \"示例用户_1\"}]}, {\"commentId\": \"900000003\", \"authorId\": \"50003\", \"authorName\": \"示例用户_3\", \"content\": \"示例评论_3\", \"headurl\": \"https://p2.a.yximgs.com/uhead/u3.jpg\", \"timestamp\": 1788221003000, \"likedCount\": \"12\", \"realLikedCount\": 15, \"subCommentCount\": 0, \"subComments\": []}]}}}"
+    }
+  },
+  "expected": {
+    "recordCount": 1,
+    "recordsContain": [
+      "\"video_id\":\"3xexample0003\"",
+      "\"reply_to\":\"900000001\"",
+      "\"reply_to\":\"0\"",
+      "\"like_count\":13",
+      "\"create_time\":1788221001"
+    ],
+    "recordsExclude": [
+      "\"video_id\":\"\""
+    ],
+    "decision": "continue"
+  }
+}

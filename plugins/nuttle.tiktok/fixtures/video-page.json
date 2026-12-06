@@ -1,0 +1,25 @@
+{
+  "observation": {
+    "stage": "response",
+    "request": {
+      "method": "GET",
+      "url": "https://www.tiktok.com/@example_user_4/video/7680000000000000004",
+      "host": "www.tiktok.com",
+      "path": "/@example_user_4/video/7680000000000000004",
+      "headers": {}
+    },
+    "response": {
+      "statusCode": 200,
+      "headers": {},
+      "contentType": "text/html",
+      "body": "<!DOCTYPE html><html><head><title>示例</title></head><body><script id=\"__UNIVERSAL_DATA_FOR_REHYDRATION__\" type=\"application/json\">{\"__DEFAULT_SCOPE__\": {\"webapp.app-context\": {\"language\": \"zh-Hans\"}, \"webapp.video-detail\": {\"itemInfo\": {\"itemStruct\": {\"id\": \"7680000000000000004\", \"desc\": \"示例视频_4 #示例\", \"createTime\": 1788220804, \"author\": {\"id\": \"6800000000000000004\", \"uniqueId\": \"example_user_4\", \"nickname\": \"示例作者_4\", \"secUid\": \"MS4wLjABAAAAexample4\"}, \"stats\": {\"diggCount\": 1004, \"commentCount\": 14, \"playCount\": 100004, \"shareCount\": 4, \"collectCount\": 9}, \"video\": {\"id\": \"7680000000000000004\", \"duration\": 19, \"width\": 576, \"height\": 1024, \"cover\": \"https://p16-sign.tiktokcdn-us.com/obj/example_4.jpeg\", \"playAddr\": \"https://v16-webapp-prime.tiktok.com/video/example_4/\"}}}, \"statusCode\": 0}}}</script></body></html>"
+    }
+  },
+  "expected": {
+    "resourceCount": 1,
+    "resourceUrls": [
+      "https://v16-webapp-prime.tiktok.com/video/example_4/"
+    ],
+    "decision": "continue"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "observation": {
+    "stage": "response",
+    "request": {
+      "method": "GET",
+      "url": "https://channels.weixin.qq.com/web/pages/feed",
+      "host": "channels.weixin.qq.com",
+      "path": "/web/pages/feed",
+      "headers": {}
+    },
+    "response": {
+      "statusCode": 200,
+      "headers": {},
+      "contentType": "text/html",
+      "body": "<script src=\"a.js?v=1.0.2-1\"></script><script src=\"b.js?v=1.0.2-1-n10\"></script>"
+    }
+  },
+  "expected": {
+    "resourceCount": 0,
+    "decision": "continue",
+    "patchBodyContains": "a.js?v=1.0.2-1-n10\"></script><script src=\"b.js?v=1.0.2-1-n10\""
+  }
+}

@@ -1,0 +1,23 @@
+{
+ "observation": {
+  "stage": "response",
+  "request": {
+   "method": "GET",
+   "url": "https://v.redd.it/example123/HLSPlaylist.m3u8?f=hd",
+   "host": "v.redd.it",
+   "path": "/example123/HLSPlaylist.m3u8",
+   "headers": "{}"
+  },
+  "response": {
+   "statusCode": 200,
+   "headers": "{}",
+   "contentType": "application/vnd.apple.mpegurl",
+   "body": "#EXTM3U\n#EXT-X-VERSION:4\n#EXT-X-MEDIA:URI=\"CMAF_AUDIO_128.m3u8\",TYPE=AUDIO,GROUP-ID=\"6\",NAME=\"audio 0\",DEFAULT=YES,AUTOSELECT=YES\n#EXT-X-MEDIA:URI=\"CMAF_AUDIO_64.m3u8\",TYPE=AUDIO,GROUP-ID=\"7\",NAME=\"audio 0\",DEFAULT=YES,AUTOSELECT=YES\n#EXT-X-STREAM-INF:BANDWIDTH=1234839,RESOLUTION=854x480,CODECS=\"avc1.4d401f,mp4a.40.2\",AUDIO=\"6\"\nCMAF_480.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=4306192,RESOLUTION=1920x1080,CODECS=\"avc1.640028,mp4a.40.2\",AUDIO=\"6\"\nCMAF_1080.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=300248,RESOLUTION=392x220,CODECS=\"avc1.4d401e,mp4a.40.2\",AUDIO=\"7\"\nCMAF_220.m3u8\n"
+  }
+ },
+ "expected": {
+  "recordCount": 0,
+  "decision": "continue",
+  "resourceCount": 1
+ }
+}

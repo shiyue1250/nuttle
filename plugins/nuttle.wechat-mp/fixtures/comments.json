@@ -1,0 +1,24 @@
+{
+  "observation": {
+    "stage": "request",
+    "request": {
+      "method": "POST",
+      "url": "https://mp.weixin.qq.com/nuttle/wechat-mp/ext",
+      "host": "mp.weixin.qq.com",
+      "path": "/nuttle/wechat-mp/ext",
+      "headers": {},
+      "body": "{\"reqUrl\": \"/mp/appmsg_comment?action=getcomment&appmsgid=2247480001&idx=1&__biz=MzExample%3D%3D&comment_id=123&offset=0&limit=100\", \"reqBody\": \"\", \"result\": \"{\\\"base_resp\\\": {\\\"ret\\\": 0}, \\\"enabled\\\": 1, \\\"elected_comment_total_cnt\\\": 1, \\\"elected_comment\\\": [{\\\"id\\\": 1, \\\"content_id\\\": \\\"6600000000000000001\\\", \\\"nick_name\\\": \\\"示例读者\\\", \\\"logo_url\\\": \\\"http://wx.qlogo.cn/mmhead/example/132\\\", \\\"content\\\": \\\"写得很实在&amp;受用\\\", \\\"create_time\\\": 1759800000, \\\"like_num\\\": 12, \\\"is_top\\\": 0, \\\"ip_wording\\\": {\\\"country_name\\\": \\\"中国\\\", \\\"province_name\\\": \\\"广东\\\"}, \\\"reply_new\\\": {\\\"reply_total_cnt\\\": 1, \\\"reply_list\\\": [{\\\"reply_id\\\": 1, \\\"content\\\": \\\"谢谢支持\\\", \\\"create_time\\\": 1759803600, \\\"reply_like_num\\\": 3, \\\"nick_name\\\": \\\"示例公众号\\\", \\\"logo_url\\\": \\\"\\\", \\\"is_from\\\": 2}]}, \\\"multi_info\\\": {\\\"emojis\\\": [], \\\"pictures\\\": [{\\\"url\\\": \\\"http://mmbiz.qpic.cn/sz_mmbiz_jpg/example/640\\\", \\\"width\\\": 100, \\\"height\\\": 80}], \\\"voices\\\": []}}]}\", \"article\": {\"biz\": \"MzExample==\", \"mid\": \"2247480001\", \"idx\": \"1\"}}"
+    }
+  },
+  "expected": {
+    "recordCount": 1,
+    "resourceCount": 0,
+    "recordsContain": [
+      "\"article_id\":\"MzExample==_2247480001_1\"",
+      "写得很实在&受用",
+      "\"reply_to\":\"6600000000000000001\"",
+      "\"ip_location\":\"广东\"",
+      "\"image\":\"https://mmbiz.qpic.cn/sz_mmbiz_jpg/example/640\""
+    ]
+  }
+}

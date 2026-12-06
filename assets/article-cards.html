@@ -1,0 +1,18 @@
+<!-- 文章卡片模板，只此一份：App 成品排版（src-tauri/src/pieces.rs card_html）和 nuttle-article 出 PNG（scripts/build.mjs）都读这里。
+     每段以 @名字 开头；{{键}} 由两边填入已转义的文字。样式全写行内（公众号后台不认 <style>）。按卡片宽 540px 定的字号。 -->
+<!--@quote--><section style="margin:24px 16px;padding:48px 44px 36px;border-radius:8px;background:#f4faf7"><p style="margin:0;height:32px;font:700 64px/0.6 Georgia,serif;color:#009874">“</p><p style="margin:0;font-size:26px;line-height:1.6;font-weight:700;letter-spacing:.04em;color:#1f2a25">{{text}}</p>{{source}}</section>
+<!--@number--><section style="margin:24px 16px;padding:44px 40px 32px;border-radius:8px;background:#f4faf7;text-align:center"><p style="margin:0;display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;row-gap:10px;overflow-wrap:anywhere"><span style="font:800 84px/1 'DIN Alternate','Helvetica Neue',sans-serif;color:#1f2a25">{{from}}</span><span style="margin:0 22px;font-size:34px;color:#9fb5ab">→</span><span style="font:800 84px/1 'DIN Alternate','Helvetica Neue',sans-serif;color:#009874">{{to}}</span></p><p style="margin:10px 0 0;font-size:18px;letter-spacing:.06em;color:#3f4a45">{{label}}</p>{{source}}</section>
+<!--@stats--><section style="margin:24px 16px;padding:32px 28px 24px;border-radius:8px;background:#f4faf7">{{title}}<section style="display:flex;gap:12px">{{cells}}</section>{{source}}</section>
+<!--@stat--><section style="flex:1;padding:16px 10px;border-radius:10px;background:#fff;text-align:center"><p style="margin:0;font:800 34px/1.1 'DIN Alternate','Helvetica Neue',sans-serif;color:#009874">{{n}}</p><p style="margin:8px 0 0;font-size:14px;line-height:1.5;color:#3f4a45">{{text}}</p></section>
+<!--@compare--><section style="margin:24px 16px;padding:24px;border-radius:8px;background:#f4faf7">{{title}}<section style="display:flex;gap:12px">{{cols}}</section>{{source}}</section>
+<!--@col--><section style="flex:1;padding:14px 14px 16px;border-radius:10px;background:#fff">{{head}}<p style="margin:0;font-size:16px;line-height:1.8;color:#1f2a25">{{text}}</p></section>
+<!--@checklist--><section style="margin:24px 16px;padding:28px 28px 22px;border-radius:8px;background:#f4faf7">{{title}}{{groups}}{{source}}</section>
+<!--@group--><section style="margin:0 0 10px;padding:14px 16px;border-radius:10px;background:#fff">{{head}}{{items}}</section>
+<!--@item--><p style="margin:0;padding:10px 0 10px 26px;text-indent:-26px;border-top:1px dashed #e3e9e6;font-size:16px;line-height:1.75;color:#1f2a25"><span style="display:inline-block;width:26px;text-indent:0;color:#009874;font-weight:700">✓</span>{{text}}</p>
+<!--@plain--><section style="margin:24px 16px;padding:24px;border-radius:8px;background:#f4faf7">{{title}}<p style="margin:0;font-size:16px;line-height:1.8;color:#1f2a25">{{text}}</p>{{source}}</section>
+<!--@title--><p style="margin:0 0 16px;font-size:18px;font-weight:600;color:#1f2a25">{{text}}</p>
+<!--@title-big--><p style="margin:0 0 16px;font-size:20px;font-weight:700;color:#1f2a25">{{text}}</p>
+<!--@source--><p style="margin:14px 0 0;font-size:13px;line-height:1.6;color:#7a8a83">{{text}}</p>
+<!--@source-line--><p style="margin:26px 0 0;padding-top:14px;border-top:1px solid #cfe6dc;font-size:14px;line-height:1.6;color:#5d6b64">{{text}}</p>
+<!--@head-good--><p style="margin:0 0 10px;padding-bottom:8px;border-bottom:2px solid #009874;font-size:14px;font-weight:700;color:#009874">{{text}}</p>
+<!--@head--><p style="margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid #e3e9e6;font-size:14px;font-weight:700;color:#7a8a83">{{text}}</p>

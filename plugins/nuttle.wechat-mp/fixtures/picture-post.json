@@ -1,0 +1,51 @@
+{
+  "observation": {
+    "stage": "response",
+    "request": {
+      "method": "GET",
+      "url": "https://mp.weixin.qq.com/s?__biz=MzExamplePic==&mid=2247489001&idx=1&sn=picsn123",
+      "host": "mp.weixin.qq.com",
+      "path": "/s",
+      "headers": "{}"
+    },
+    "response": {
+      "statusCode": 200,
+      "headers": "{}",
+      "contentType": "text/html",
+      "body": "<html><head><script>\n  window.biz = 'MzExamplePic==' || '';\n  window.item_show_type = '8' || '';\n  window.mid = '2247489001' || '' || '';\n  window.idx = '1' || '' || '';\n  window.sn = 'picsn123' || '' || '';\n  window.ct = '1793068081' || '';\n  window.title = '示例贴图 \\x26amp; 海边' || '';\n  window.cgiDataNew = {\n                  base_resp: {\n                           ret: '0' * 1,\n                  },\n                          user_name: 'phacct_example',\n                          nick_name: '示例贴图号',\n                          round_head_img: 'http://mmbiz.qpic.cn/mmbiz_png/head/0?wx_fmt=png',\n                          title: '示例贴图 \\x26amp; 海边',\n                          desc: '第一行\\x0a​\\x0a第二行 \\x26amp; 结尾',\n                          content_noencode: '第一行\\x0a​\\x0a第二行 \\x26 结尾\\x0a<a class=\"wx_topic_link\" topic-id=\"mt78af1k\" style=\"color: #576B95 !important;\" data-topic=\"1\">#话题一</a> <a class=\"wx_topic_link\" data-topic=\"1\">#话题二</a>',\n                          create_time: '2026-10-27 10:28',\n                          link: 'https://mp.weixin.qq.com/s?__biz=MzExamplePic==\\x26amp;mid=2247489001\\x26amp;idx=1\\x26amp;sn=picsn123#rd',\n                          comment_id: '4755000000000000001',\n                          copyright_stat: '0' * 1,\n                                picture_page_info_list: [\n                    {\n                          cdn_url: 'https://mmbiz.qpic.cn/sz_mmbiz_jpg/picA/0?wx_fmt=jpeg',\n                                      width: '1440' * 1,\n                          live_photo: {\n                                 format_info: [\n                                  ],\n                              },\n                                      watermark_info: {\n                                   cdn_url: 'http://mmbiz.qpic.cn/mmbiz_jpg/WATERMARK/0?wx_fmt=jpeg',\n                              },\n                    },\n                    {\n                          cdn_url: 'http://mmbiz.qpic.cn/mmbiz_jpg/picB/0?wx_fmt=jpeg',\n                                      width: '1080' * 1,\n                          live_photo: {\n                                 vid: 'live_example',\n                                 format_info: [\n                                     {\n                                         format_id: '0' * 1,\n                                         url: 'https://bcvideo.qpic.cn/live_example.f0.mp4?dis_k=a\\x26amp;dis_t=1',\n                                         file_size: '225049',\n                                         duration: '2973' * 1,\n                                         width: '720' * 1,\n                                         height: '1184' * 1,\n                                     },\n                                     {\n                                         format_id: '10002' * 1,\n                                         url: 'https://bcvideo.qpic.cn/live_example.f10002.mp4?dis_k=b\\x26amp;dis_t=1',\n                                         file_size: '1542481' * 1,\n                                         duration: '2973' * 1,\n                                         width: '1080' * 1,\n                                         height: '1776' * 1,\n                                     },\n                                  ],\n                              },\n                                      share_cover: {\n                                   cdn_url: '',\n                              },\n                    },\n                  ],\n                          is_login: '1' * 1,\n  };\n</script></head><body><div id=\"js_content_container\"></div></body></html>"
+    }
+  },
+  "expected": {
+    "recordCount": 1,
+    "decision": "continue",
+    "resourceCount": 3,
+    "resourceUrls": [
+      "https://mmbiz.qpic.cn/sz_mmbiz_jpg/picA/0?wx_fmt=jpeg",
+      "https://mmbiz.qpic.cn/mmbiz_jpg/picB/0?wx_fmt=jpeg",
+      "https://bcvideo.qpic.cn/live_example.f10002.mp4?dis_k=b&dis_t=1"
+    ],
+    "recordsContain": [
+      "\"id\":\"MzExamplePic==_2247489001_1\"",
+      "\"title\":\"示例贴图 & 海边\"",
+      "\"account\":\"示例贴图号\"",
+      "\"account_id\":\"phacct_example\"",
+      "\"content\":\"第一行\\n第二行 & 结尾\\n#话题一 #话题二\"",
+      "\"image_count\":2",
+      "\"create_time\":1793068081",
+      "\"comment_id\":\"4755000000000000001\"",
+      "\"cover\":\"https://mmbiz.qpic.cn/sz_mmbiz_jpg/picA/0?wx_fmt=jpeg\"",
+      "\"url\":\"https://mp.weixin.qq.com/s?__biz=MzExamplePic==&mid=2247489001&idx=1&sn=picsn123#rd\"",
+      "\"blocks\":[{\"t\":\"p\",\"v\":\"第一行\"},{\"t\":\"p\",\"v\":\"第二行 & 结尾\"},{\"t\":\"p\",\"v\":\"#话题一 #话题二\"},{\"t\":\"img\"",
+      "\"html\":\"<p>第一行</p><p>第二行 &amp; 结尾</p><p>#话题一 #话题二</p>\""
+    ],
+    "recordsExclude": [
+      "WATERMARK",
+      "dis_k=b&amp;",
+      "\"title\":\"示例贴图 &amp;",
+      "\\u200b",
+      "data-src",
+      "wx_topic_link",
+      "&lt;a"
+    ]
+  }
+}

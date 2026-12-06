@@ -1,0 +1,48 @@
+{
+  "id": "nuttle.kuaishou",
+  "name": "Kuaishou videos and comments",
+  "author": {
+    "name": "Nuttle",
+    "url": "https://github.com/shiyue1250/nuttle"
+  },
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "runtime": "javascript",
+  "entry": "main.js",
+  "priority": 0,
+  "locales": {
+    "zh-CN": {
+      "name": "快手视频与评论",
+      "description": "把看过的作品（描述、作者、时长、点赞与播放数、发布时间）、推荐 / 搜索 / 作者主页里刷到的作品、作品下的评论与回复整理出来。"
+    },
+    "en": {
+      "name": "Kuaishou videos and comments",
+      "description": "Organizes the videos you watch (caption, author, duration, likes and views, time), videos in feeds, search and profiles, and their comments and replies."
+    }
+  },
+  "permissions": {
+    "domains": [
+      "www.kuaishou.com"
+    ],
+    "capabilities": [
+      "observe-response",
+      "read-response-body",
+      "emit-record"
+    ],
+    "bodyLimit": 16777216
+  },
+  "match": [
+    {
+      "stage": "response",
+      "host": "www.kuaishou.com",
+      "path": "/graphql",
+      "readBody": true
+    },
+    {
+      "stage": "response",
+      "host": "www.kuaishou.com",
+      "path": "/rest/v/feed/*",
+      "readBody": true
+    }
+  ]
+}

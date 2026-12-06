@@ -1,0 +1,16 @@
+# For AI coding agents
+
+Read `src-tauri/ARCHITECTURE.md` first: it maps the directories, the data flow and the local database.
+
+Ground rules for changes in this repository:
+
+- **Find the code before writing code.** Modules are grouped by capability under `src-tauri/src/` (`base`, `capture`, `organize`, `workbench`, `ai`, `devices`, `collab`), HTTP handlers under `src-tauri/src/api/`. Reuse what is there.
+- **Small, surgical diffs.** Change only what the task needs and keep the surrounding style, including formatting.
+- **The console is one file**, `server/ui.html`. Run the app with `NUTTLE_UI_FILE=../server/ui.html` to see edits on refresh.
+- **User-facing text is bilingual.** UI strings go through `L(['中文', 'English'])`; add both.
+- **Comments state facts** about why the code is the way it is. No names, dates, ticket numbers or quotes.
+- **Never use a real data directory for tests.** Set `NUTTLE_DIR` to an empty folder.
+- **Optional features**: `team`, `enterprise` and `phone` are Cargo features with stand-in modules (`*_off.rs`). Keep `cargo check --no-default-features` passing.
+- **Verify before you report.** `cargo test --lib` from `src-tauri/`; for UI changes, load the page and look.
+
+Not in this repository: the website, account and sync servers, team and enterprise servers, and the mobile app.

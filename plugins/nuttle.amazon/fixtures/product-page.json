@@ -1,0 +1,34 @@
+{
+ "observation": {
+  "stage": "response",
+  "request": {
+   "method": "GET",
+   "url": "https://www.amazon.com/Example-Wireless-Earbuds/dp/B0EXAMPLE1",
+   "host": "www.amazon.com",
+   "path": "/Example-Wireless-Earbuds/dp/B0EXAMPLE1",
+   "headers": "{}"
+  },
+  "response": {
+   "statusCode": 200,
+   "headers": "{}",
+   "contentType": "text/html",
+   "body": "<!doctype html><html><head><title>Amazon.com</title></head><body>\n<div id=\"bylineInfo_feature_div\"><div class=\"a-section\"><a id=\"bylineInfo\" class=\"a-link-normal\" href=\"/stores/Example/page/1\">Visit the Example Store</a></div></div>\n<span id=\"productTitle\" class=\"a-size-large product-title-word-break\">        Example Wireless Earbuds &amp; Charging Case, White       </span>\n<div id=\"averageCustomerReviews\"><span id=\"acrPopover\" class=\"reviewCountTextLinkedHistogram\" title=\"4.6 out of 5 stars\"><span class=\"a-icon-alt\">4.6 out of 5 stars</span></span>\n<a id=\"acrCustomerReviewLink\"><span id=\"acrCustomerReviewText\" aria-label=\"12,345 Reviews\" class=\"a-size-small\">(12,345)</span></a></div>\n<div id=\"corePriceDisplay_desktop_feature_div\"><span class=\"aok-offscreen\"> $49.99 </span><span class=\"a-price priceToPay\"><span class=\"a-offscreen\"> </span><span aria-hidden=\"true\"><span class=\"a-price-symbol\">$</span><span class=\"a-price-whole\">49<span class=\"a-price-decimal\">.</span></span><span class=\"a-price-fraction\">99</span></span></span></div>\n<div id=\"availability\" class=\"a-section\"><style>.x{color:red}</style><span class=\"a-size-medium a-color-success\">  In Stock  </span></div>\n<div id=\"imgTagWrapperId\"><img id=\"landingImage\" data-old-hires=\"https://m.media-amazon.com/images/I/example._AC_SL1500_.jpg\" src=\"https://m.media-amazon.com/images/I/example._AC_SX342_.jpg\"></div>\n</body></html>"
+  }
+ },
+ "expected": {
+  "recordCount": 1,
+  "decision": "continue",
+  "resourceCount": 0,
+  "recordsContain": [
+   "\"asin\":\"B0EXAMPLE1\"",
+   "\"title\":\"Example Wireless Earbuds & Charging Case, White\"",
+   "\"price\":49.99",
+   "\"price_text\":\"$49.99\"",
+   "\"rating\":4.6",
+   "\"review_count\":12345",
+   "\"brand\":\"Example\"",
+   "\"availability\":\"In Stock\"",
+   "_AC_SL1500_.jpg"
+  ]
+ }
+}

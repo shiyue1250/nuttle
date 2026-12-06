@@ -1,0 +1,20 @@
+# build output and environments
+/src-tauri/target/
+/src-tauri/gen/schemas/
+/.venv/
+__pycache__/
+*.pyc
+.ruff_cache/
+node_modules/
+
+# local data: the debug build keeps its database in ./data
+/data
+/data/
+
+# machine-specific cargo settings (target directory and so on)
+/src-tauri/.cargo/
+
+.DS_Store
+Thumbs.db
+.env*
+!.env.example

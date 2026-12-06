@@ -1,0 +1,93 @@
+{
+  "id": "nuttle.wechat-mp",
+  "name": "WeChat Official Account articles",
+  "author": {
+    "name": "Nuttle",
+    "url": "https://github.com/shiyue1250/nuttle"
+  },
+  "version": "0.3.2",
+  "apiVersion": 1,
+  "runtime": "javascript",
+  "entry": "main.js",
+  "priority": 0,
+  "backfill": false,
+  "locales": {
+    "zh-CN": {
+      "name": "公众号文章",
+      "description": "记录打开过的公众号文章：标题、公众号、作者、发布时间、摘要、正文、原创标记、原文链接；正文配图可直接下载；贴图（左图右文）的全部图片与实况视频也一并记下；展开过的留言与回复。"
+    },
+    "en": {
+      "name": "WeChat Official Account articles",
+      "description": "Records the Official Account articles you open: title, account, author, time, summary, full text, original mark and link; images can be downloaded, including every picture and Live Photo video of image posts; comments and replies you load."
+    }
+  },
+  "permissions": {
+    "domains": [
+      "mp.weixin.qq.com"
+    ],
+    "capabilities": [
+      "observe-request",
+      "read-request-body",
+      "intercept-request",
+      "observe-response",
+      "read-response-body",
+      "inject-page-script",
+      "emit-record",
+      "emit-resource"
+    ],
+    "bodyLimit": 16777216
+  },
+  "pageScripts": [
+    {
+      "id": "comments",
+      "entry": "page.js",
+      "match": [
+        {
+          "host": "mp.weixin.qq.com",
+          "path": "/s*"
+        }
+      ]
+    }
+  ],
+  "match": [
+    {
+      "stage": "request",
+      "host": "mp.weixin.qq.com",
+      "path": "/nuttle/wechat-mp/ext",
+      "readBody": true
+    },
+    {
+      "stage": "response",
+      "host": "mp.weixin.qq.com",
+      "path": "/s*",
+      "contentTypes": [
+        "text/html"
+      ],
+      "readBody": true
+    },
+    {
+      "stage": "response",
+      "host": "mp.weixin.qq.com",
+      "path": "/mp/appmsg_comment*",
+      "readBody": true
+    },
+    {
+      "stage": "response",
+      "host": "mp.weixin.qq.com",
+      "path": "/mp/getappmsgext*",
+      "readBody": true
+    },
+    {
+      "stage": "response",
+      "host": "mp.weixin.qq.com",
+      "path": "/mp/tts*",
+      "readBody": true
+    },
+    {
+      "stage": "response",
+      "host": "mp.weixin.qq.com",
+      "path": "/mp/audiolyrics*",
+      "readBody": true
+    }
+  ]
+}

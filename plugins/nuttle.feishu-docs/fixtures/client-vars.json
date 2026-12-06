@@ -1,0 +1,32 @@
+{
+  "observation": {
+    "stage": "response",
+    "request": {
+      "method": "GET",
+      "url": "https://example.feishu.cn/space/api/docx/pages/client_vars?id=doxD0c&mode=7&limit=239&cursor=c1",
+      "host": "example.feishu.cn",
+      "path": "/space/api/docx/pages/client_vars",
+      "headers": {}
+    },
+    "response": {
+      "statusCode": 200,
+      "headers": {},
+      "contentType": "application/json",
+      "body": "{\"code\": 0, \"msg\": \"\", \"data\": {\"id\": \"doxD0c\", \"has_more\": false, \"block_map\": {\"p9\": {\"id\": \"p9\", \"data\": {\"type\": \"text\", \"parent_id\": \"doxD0c\", \"text\": {\"initialAttributedTexts\": {\"text\": {\"0\": \"后半段\", \"1\": \"第二行\"}}}}}, \"m1\": {\"id\": \"m1\", \"data\": {\"type\": \"text\", \"parent_id\": \"doxD0c\", \"text\": {\"initialAttributedTexts\": {\"attribs\": {\"0\": \"*0+8*0*1+1*0+2\"}, \"text\": {\"0\": \"更多视频教程请在 查看\"}}, \"apool\": {\"nextNum\": 2, \"numToAttrib\": {\"0\": [\"author\", \"u1\"], \"1\": [\"inline-component\", \"{\\\"type\\\": \\\"mention_doc\\\", \\\"data\\\": {\\\"token\\\": \\\"doxV1d\\\", \\\"raw_url\\\": \\\"https://example.feishu.cn/docx/doxV1d\\\", \\\"title\\\": \\\"视频教程\\\"}}\"]}}}}}, \"im1\": {\"id\": \"im1\", \"data\": {\"type\": \"image\", \"parent_id\": \"doxD0c\", \"image\": {\"token\": \"ImgTok1\", \"width\": 1912, \"height\": 922, \"caption\": {\"text\": {\"initialAttributedTexts\": {\"attribs\": {\"0\": \"*0+5\"}, \"text\": {\"0\": \"登录页首屏\"}}, \"apool\": {\"numToAttrib\": {\"0\": [\"author\", \"u1\"]}}}}}}}}}}"
+    }
+  },
+  "expected": {
+    "recordCount": 1,
+    "decision": "continue",
+    "recordsContain": [
+      "\"doc\":\"doxD0c\"",
+      "\"p9\":{\"t\":\"text\",\"x\":\"后半段第二行\"}",
+      "\"x\":\"更多视频教程请在[视频教程](https://example.feishu.cn/docx/doxV1d)查看\"",
+      "\"im1\":{\"img\":\"ImgTok1\",\"t\":\"image\",\"x\":\"登录页首屏\"}"
+    ],
+    "recordsExclude": [
+      "\"title\"",
+      "\"url\""
+    ]
+  }
+}

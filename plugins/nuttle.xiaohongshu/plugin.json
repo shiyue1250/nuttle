@@ -1,0 +1,60 @@
+{
+  "id": "nuttle.xiaohongshu",
+  "name": "Xiaohongshu notes",
+  "author": {
+    "name": "Nuttle",
+    "url": "https://github.com/shiyue1250/nuttle"
+  },
+  "version": "0.1.1",
+  "apiVersion": 1,
+  "runtime": "javascript",
+  "entry": "main.js",
+  "priority": 0,
+  "locales": {
+    "zh-CN": {
+      "name": "小红书笔记",
+      "description": "浏览过的小红书笔记（首页、搜索里点开的，或用链接直接打开的）里的图片、视频都可下载；视频取最高清的一路，画面与声音自动合并。"
+    },
+    "en": {
+      "name": "Xiaohongshu notes",
+      "description": "Images and videos from the Xiaohongshu notes you open (from the feed, search, or a direct link) become downloadable; videos use the highest-quality stream with audio merged automatically."
+    }
+  },
+  "permissions": {
+    "domains": [
+      "xiaohongshu.com",
+      "*.xiaohongshu.com",
+      "xhscdn.com",
+      "*.xhscdn.com"
+    ],
+    "capabilities": [
+      "observe-response",
+      "read-response-body",
+      "emit-resource"
+    ],
+    "bodyLimit": 8388608
+  },
+  "match": [
+    {
+      "stage": "response",
+      "host": "edith.xiaohongshu.com",
+      "path": "/api/sns/web/v1/feed",
+      "contentTypes": ["application/json*"],
+      "readBody": true
+    },
+    {
+      "stage": "response",
+      "host": "www.xiaohongshu.com",
+      "path": "/explore/*",
+      "contentTypes": ["text/html*"],
+      "readBody": true
+    },
+    {
+      "stage": "response",
+      "host": "www.xiaohongshu.com",
+      "path": "/discovery/item/*",
+      "contentTypes": ["text/html*"],
+      "readBody": true
+    }
+  ]
+}

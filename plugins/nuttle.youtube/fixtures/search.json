@@ -1,0 +1,33 @@
+{
+  "observation": {
+    "stage": "response",
+    "request": {
+      "method": "POST",
+      "url": "https://www.youtube.com/youtubei/v1/search?prettyPrint=false",
+      "host": "www.youtube.com",
+      "path": "/youtubei/v1/search",
+      "headers": {}
+    },
+    "response": {
+      "statusCode": 200,
+      "headers": {},
+      "contentType": "application/json",
+      "body": "{\"contents\": {\"twoColumnSearchResultsRenderer\": {\"primaryContents\": {\"sectionListRenderer\": {\"contents\": [{\"itemSectionRenderer\": {\"contents\": [{\"videoRenderer\": {\"videoId\": \"vid00000002\", \"title\": {\"runs\": [{\"text\": \"示例搜索结果_2\"}]}, \"ownerText\": {\"runs\": [{\"text\": \"示例频道_2\", \"navigationEndpoint\": {\"browseEndpoint\": {\"browseId\": \"UCexample0000000000000002\"}}}]}, \"lengthText\": {\"simpleText\": \"1:02:03\"}, \"viewCountText\": {\"simpleText\": \"36,232 views\"}, \"publishedTimeText\": {\"simpleText\": \"1 day ago\"}, \"detailedMetadataSnippets\": [{\"snippetText\": {\"runs\": [{\"text\": \"示例简介片段_2\"}]}}]}}, {\"gridShelfViewModel\": {\"contents\": [{\"shortsLockupViewModel\": {\"accessibilityText\": \"示例短视频_3, 4.7 million views - play Short\", \"onTap\": {\"innertubeCommand\": {\"reelWatchEndpoint\": {\"videoId\": \"vid00000003\"}}}, \"overlayMetadata\": {\"primaryText\": {\"content\": \"示例短视频_3\"}, \"secondaryText\": {\"content\": \"4.7M views\"}}}}]}}, {\"videoRenderer\": {\"videoId\": \"vid00000002\", \"title\": {\"runs\": [{\"text\": \"重复出现的同一个视频\"}]}}}]}}]}}}}}"
+    }
+  },
+  "expected": {
+    "recordCount": 1,
+    "decision": "continue",
+    "recordsContain": [
+      "\"duration_s\":3723",
+      "\"view_count\":36232",
+      "\"snippet\":\"示例简介片段_2\"",
+      "\"is_short\":true",
+      "\"view_count\":4700000",
+      "\"url\":\"https://www.youtube.com/shorts/vid00000003\""
+    ],
+    "recordsExclude": [
+      "重复出现的同一个视频"
+    ]
+  }
+}

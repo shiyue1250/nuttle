@@ -1,0 +1,55 @@
+{
+  "manifest_version": 3,
+  "name": "Nuttle 囤囤鼠",
+  "version": "0.5.48",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvAKwUppx4YtBtdC6yajJFIra2tGRBvdVlD4xS07JrLKW5UME07r2lhgpCUFQtuQ7IQbM/FHi+qdDWEcyOb2B+Ox96nAdcCQqTYj9wXHzO6EDB3tqWIxbHn/FhBQ6QD/IiupImhXuNcZKa5kttTLt+tRYIx/OnS95QA769soVObc5Mza6NV2JN9/WYBg1nu+a6Rx86+nxqpjIvHF42SY2FmUYf8pm8Gb03p0l24vfIv1wu16PIhEaDXgD/9k+DOAMo3KFw4RqVx/7J2rjd8OggOxY3id2ISuoqqXXPsmYqjLoT6C9ALIslwL68NimKd51kPxNBe1Vlh1q7s0klJwoNwIDAQAB",
+  "description": "囤囤鼠 Nuttle 配套扩展：浏览小红书、X、Reddit 等网站时，把页面已加载的笔记、评论等数据存到你电脑上的囤囤鼠，可导出表格或交给 AI 分析。需配合桌面应用",
+  "minimum_chrome_version": "102",
+  "homepage_url": "https://nuttle.dev",
+  "permissions": [
+    "alarms",
+    "downloads",
+    "scripting",
+    "storage",
+    "unlimitedStorage"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Nuttle 囤囤鼠 · 点一下：执行页面悬浮按钮上的功能（Alt+Shift+E）",
+    "default_icon": {
+      "16": "icon16.png",
+      "32": "icon32.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "commands": {
+    "float-run": {
+      "suggested_key": {
+        "default": "Alt+Shift+E"
+      },
+      "description": "执行页面悬浮按钮上的功能（如展开回复）"
+    }
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "icon48.png"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<!-- 囤囤鼠文章配图模板（封面卡版式）。用法见 配图版式.md：
+     1. 复制本文件；2. .canvas 的 class 选 forest（深墨绿）或 acorn（米白纸）；
+     3. 改 .tag（2~6 字）和 .title（一行，强调字包在 <em> 里）；4. 在 <svg> 里画图形，标签不超过 8 个字；
+     5. viewBox 高度按内容改；6. 无头 Chrome 以 2 倍截 .canvas。 -->
+<html lang="zh-CN"><head><meta charset="utf-8"><style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  margin: 0; padding: 0;
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.canvas {
+  width: 750px;
+  padding: 28px 30px 26px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 0;
+}
+.canvas.forest { background: #122B23; color: #FFF9EC; }
+.canvas.acorn  { background: #FBF1DF; color: #122B23; }
+
+/* Signature Studio Cover big translucent corner circles */
+.c1, .c2 { position: absolute; border-radius: 50%; pointer-events: none; }
+.forest .c1 { width: 320px; height: 320px; top: -120px; right: -95px; background: rgba(90,201,154,0.09); border: 2px solid rgba(90,201,154,0.14); }
+.forest .c2 { width: 250px; height: 250px; bottom: -105px; left: -85px; background: rgba(240,190,115,0.08); border: 2px solid rgba(240,190,115,0.12); }
+.acorn  .c1 { width: 320px; height: 320px; top: -120px; right: -95px; background: rgba(212,146,66,0.12); border: 2px solid rgba(212,146,66,0.18); }
+.acorn  .c2 { width: 250px; height: 250px; bottom: -105px; left: -85px; background: rgba(18,43,35,0.06);  border: 2px solid rgba(18,43,35,0.09); }
+
+.hd { position: relative; z-index: 2; margin-bottom: 18px; }
+/* Solid compact Studio Cover tag pill */
+.tag {
+  display: inline-block;
+  font-size: 14.5px; font-weight: 800; letter-spacing: 0.04em;
+  padding: 5px 14px; border-radius: 8px; margin-bottom: 12px;
+}
+.forest .tag { background: #F0BE73; color: #122B23; }
+.acorn  .tag { background: #122B23; color: #F0BE73; }
+
+/* ONE HUGE bold single-line title */
+.title {
+  font-size: 31px; font-weight: 900; line-height: 1.22;
+  letter-spacing: -0.01em; white-space: nowrap;
+}
+.forest .title { color: #FFF9EC; }
+.forest .title em { font-style: normal; color: #F0BE73; }
+.forest .title strong { color: #5AC99A; }
+.acorn  .title { color: #122B23; }
+.acorn  .title em { font-style: normal; color: #B46A16; }
+
+/* Signature thin mint/gold cover accent bar right under title */
+.rule { display: flex; gap: 8px; margin-top: 12px; }
+.rule span { height: 5px; border-radius: 3px; display: block; }
+.forest .rule .r1 { width: 56px; background: #5AC99A; }
+.forest .rule .r2 { width: 22px; background: #F0BE73; }
+.acorn  .rule .r1 { width: 56px; background: #122B23; }
+.acorn  .rule .r2 { width: 22px; background: #D49242; }
+
+.svg-wrap { position: relative; z-index: 2; width: 690px; }
+svg { display: block; width: 690px; height: auto; }
+svg text { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", -apple-system, sans-serif; }
+</style></head><body>
+<div class="canvas forest">
+  <div class="c1"></div><div class="c2"></div>
+  <div class="hd">
+    <div class="tag">找选题</div>
+    <div class="title">选题不用想，从<em>你的现场</em>长出来</div>
+    <div class="rule"><span class="r1"></span><span class="r2"></span></div>
+  </div>
+  <div class="svg-wrap">
+    <svg viewBox="0 0 690 246" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1.5 L9 5 L1 8.5 z" fill="#F0BE73"/></marker>
+        <marker id="am" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1.5 L9 5 L1 8.5 z" fill="#5AC99A"/></marker>
+        <marker id="af" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1.5 L9 5 L1 8.5 z" fill="#122B23"/></marker>
+        <marker id="aa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1.5 L9 5 L1 8.5 z" fill="#D49242"/></marker>
+      </defs>
+      <!-- 示例：左边三个来源卡 → 曲线汇聚 → 右边结果卡。换成自己的图形 -->
+      <g font-weight="800" font-size="15">
+        <rect x="4" y="10" width="210" height="64" rx="14" fill="#193B30" stroke="#5AC99A" stroke-width="2"/>
+        <text x="24" y="38" fill="#FFF9EC">💬 群里反复问</text><text x="24" y="62" font-size="13" fill="#8FB3A4">同一个问题 ×12</text>
+        <rect x="4" y="90" width="210" height="64" rx="14" fill="#193B30" stroke="#5AC99A" stroke-width="2"/>
+        <text x="24" y="118" fill="#FFF9EC">🧾 客户卡住的点</text><text x="24" y="142" font-size="13" fill="#8FB3A4">交付群原话 ×5</text>
+        <rect x="4" y="170" width="210" height="64" rx="14" fill="#193B30" stroke="#5AC99A" stroke-width="2"/>
+        <text x="24" y="198" fill="#FFF9EC">🎙 直播被追问</text><text x="24" y="222" font-size="13" fill="#8FB3A4">弹幕追问 ×37</text>
+        <path d="M222 42 C262 42, 262 120, 296 122" fill="none" stroke="#F0BE73" stroke-width="3"/>
+        <path d="M222 122 L296 122" fill="none" stroke="#F0BE73" stroke-width="3"/>
+        <path d="M222 202 C262 202, 262 124, 296 124" fill="none" stroke="#F0BE73" stroke-width="3" marker-end="url(#ag)"/>
+        <rect x="304" y="4" width="382" height="236" rx="18" fill="#FBF1DF"/>
+        <text x="326" y="36" fill="#B46A16">本周选题 · 都带原话</text>
+        <rect x="322" y="52" width="346" height="50" rx="11" fill="#FFFDF8" stroke="#122B23"/><text x="340" y="83" fill="#122B23">多项目会不会串台？</text>
+        <rect x="590" y="64" width="64" height="26" rx="8" fill="#122B23"/><text x="622" y="82" text-anchor="middle" font-size="12.5" fill="#F0BE73">原话 12</text>
+      </g>
+    </svg>
+  </div>
+</div></body></html>

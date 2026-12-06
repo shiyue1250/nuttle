@@ -1,0 +1,57 @@
+{
+ "id": "nuttle.amazon",
+ "name": "Amazon product pages",
+ "author": {
+  "name": "Nuttle",
+  "url": "https://github.com/shiyue1250/nuttle"
+ },
+ "version": "0.1.0",
+ "apiVersion": 1,
+ "runtime": "javascript",
+ "entry": "main.js",
+ "priority": 0,
+ "locales": {
+  "zh-CN": {
+   "name": "Amazon 商品页",
+   "description": "打开过的 Amazon 商品页：标题、价格、评分、评论数、品牌、主图与可售状态。"
+  },
+  "en": {
+   "name": "Amazon product pages",
+   "description": "Amazon product pages you open: title, price, rating, review count, brand, main image and availability."
+  }
+ },
+ "permissions": {
+  "domains": [
+   "*.amazon.com"
+  ],
+  "capabilities": [
+   "observe-response",
+   "read-response-body",
+   "emit-record"
+  ],
+  "bodyLimit": 8388608
+ },
+ "match": [
+  {
+   "stage": "response",
+   "host": "www.amazon.com",
+   "path": "/dp/*",
+   "contentTypes": ["text/html"],
+   "readBody": true
+  },
+  {
+   "stage": "response",
+   "host": "www.amazon.com",
+   "path": "/*/dp/*",
+   "contentTypes": ["text/html"],
+   "readBody": true
+  },
+  {
+   "stage": "response",
+   "host": "www.amazon.com",
+   "path": "/gp/product/*",
+   "contentTypes": ["text/html"],
+   "readBody": true
+  }
+ ]
+}

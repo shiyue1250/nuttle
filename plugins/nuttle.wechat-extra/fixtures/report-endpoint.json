@@ -1,0 +1,17 @@
+{
+  "observation": {
+    "stage": "request",
+    "request": {
+      "method": "POST",
+      "url": "https://wxapp.tc.qq.com/nuttle/wechat?type=comments",
+      "host": "wxapp.tc.qq.com",
+      "path": "/nuttle/wechat",
+      "headers": {},
+      "body": "{}"
+    }
+  },
+  "expected": {
+    "resourceCount": 0,
+    "decision": "stop"
+  }
+}

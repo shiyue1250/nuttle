@@ -1,0 +1,27 @@
+{
+  "observation": {
+    "stage": "response",
+    "request": {
+      "method": "GET",
+      "url": "https://www.xiaohongshu.com/explore/ex0000000000000000000002?xsec_token=x",
+      "host": "www.xiaohongshu.com",
+      "path": "/explore/ex0000000000000000000002",
+      "headers": "{}"
+    },
+    "response": {
+      "statusCode": 200,
+      "headers": "{}",
+      "contentType": "text/html; charset=utf-8",
+      "body": "<!DOCTYPE html><html><head><title>示例</title></head><body><div id=\"app\"></div><script>window.__INITIAL_STATE__={\"AiNoteDetailStore\":{\"noteDetailMap\":new Map([])},\"global\":{\"appSettings\":{\"notificationInterval\":30}},\"user\":{\"loggedIn\":true,\"userInfo\":undefined},\"note\":{\"currentNoteId\":\"ex0000000000000000000002\",\"noteDetailMap\":{\"ex0000000000000000000002\":{\"comments\":{\"list\":[]},\"currentTime\":1760000000000,\"note\":{\"noteId\":\"ex0000000000000000000002\",\"type\":\"normal\",\"title\":\"示例图文 undefined 不替换\",\"desc\":\"正文\",\"time\":1760000000000,\"xsecToken\":undefined,\"user\":{\"nickname\":\"示例作者\",\"userId\":\"u2\"},\"imageList\":[{\"urlDefault\":\"http://sns-webpic-qc.xhscdn.com/ex/img1!nd_dft_wlteh_webp_3\",\"width\":1080,\"height\":1440,\"livePhoto\":false},{\"urlDefault\":\"http://sns-webpic-qc.xhscdn.com/ex/img2!nd_dft_wlteh_webp_3\",\"width\":1080,\"height\":1440,\"livePhoto\":true,\"stream\":{\"h264\":[{\"masterUrl\":\"http://sns-video-qc.xhscdn.com/live/ex_live2.mp4\",\"width\":1080,\"height\":1440}],\"h265\":[],\"av1\":[]}}]}}}}}</script></body></html>"
+    }
+  },
+  "expected": {
+    "decision": "continue",
+    "resourceCount": 4,
+    "resourceUrls": [
+      "https://sns-webpic-qc.xhscdn.com/ex/img1!nd_dft_wlteh_webp_3",
+      "https://sns-webpic-qc.xhscdn.com/ex/img2!nd_dft_wlteh_webp_3",
+      "https://sns-video-qc.xhscdn.com/live/ex_live2.mp4"
+    ]
+  }
+}

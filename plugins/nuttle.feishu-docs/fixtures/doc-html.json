@@ -1,0 +1,35 @@
+{
+  "observation": {
+    "stage": "response",
+    "request": {
+      "method": "GET",
+      "url": "https://example.feishu.cn/docx/doxD0c?from=share",
+      "host": "example.feishu.cn",
+      "path": "/docx/doxD0c",
+      "headers": {}
+    },
+    "response": {
+      "statusCode": 200,
+      "headers": {},
+      "contentType": "text/html; charset=utf-8",
+      "body": "<!DOCTYPE html><html><head><title>产品使用手册 - 飞书云文档</title></head><body><div id=\"app\"></div><script nonce=\"n\" class=\"removeAfterTTU\" >window.DATA = Object.assign({}, window.DATA, { clientVars: Object({\"code\":0,\"data\":{\"id\":\"doxD0c\",\"has_more\":true,\"next_cursors\":[\"c1\"],\"meta_map\":{\"doxD0c\":{\"edit_time\":\"2026-10-08T15:31:18.919+08:00\",\"create_time\":\"2026-06-11T19:03:48.667+08:00\"}},\"block_map\":{\"doxD0c\":{\"id\":\"doxD0c\",\"data\":{\"type\":\"page\",\"children\":[\"h1\",\"t1\",\"p9\"],\"text\":{\"apool\":{\"nextNum\":1},\"initialAttributedTexts\":{\"attribs\":{\"0\":\"*0+6\"},\"text\":{\"0\":\"产品使用手册\"}}}}},\"h1\":{\"id\":\"h1\",\"data\":{\"type\":\"heading2\",\"parent_id\":\"doxD0c\",\"children\":[],\"text\":{\"apool\":{\"nextNum\":1},\"initialAttributedTexts\":{\"attribs\":{\"0\":\"*0+3\"},\"text\":{\"0\":\"第一章\"}}}}},\"t1\":{\"id\":\"t1\",\"data\":{\"type\":\"table\",\"parent_id\":\"doxD0c\",\"rows_id\":[\"r1\"],\"columns_id\":[\"c1\"],\"cell_set\":{\"r1c1\":{\"merge_info\":{\"row_span\":1,\"col_span\":1},\"block_id\":\"cell1\"}}}},\"cell1\":{\"id\":\"cell1\",\"data\":{\"type\":\"table_cell\",\"parent_id\":\"t1\",\"children\":[\"x1\"]}},\"x1\":{\"id\":\"x1\",\"data\":{\"type\":\"text\",\"parent_id\":\"cell1\",\"text\":{\"initialAttributedTexts\":{\"text\":{\"0\":\"一句话理解\"}}}}}}},\"message\":\"success\",\"mode\":7}), });</script><script>window.x=\"{not json\";</script></body></html>"
+    }
+  },
+  "expected": {
+    "recordCount": 1,
+    "decision": "continue",
+    "recordsContain": [
+      "\"doc\":\"doxD0c\"",
+      "\"title\":\"产品使用手册\"",
+      "\"url\":\"https://example.feishu.cn/docx/doxD0c\"",
+      "\"edit_time\":1791444678",
+      "\"cells\":{\"r1c1\":\"cell1\"}",
+      "\"x\":\"一句话理解\""
+    ],
+    "recordsExclude": [
+      "initialAttributedTexts",
+      "apool",
+      "from=share"
+    ]
+  }
+}

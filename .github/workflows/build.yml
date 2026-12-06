@@ -1,0 +1,73 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unit tests
+        working-directory: src-tauri
+        run: cargo test --lib
+      - name: Optional features off still compile
+        working-directory: src-tauri
+        run: cargo check --no-default-features
+      - name: Extension tests
+        run: node --test extension/content.test.js
+
+  # Unsigned installers, built from this source, attached to the run for inspection.
+  # Official releases are signed on the maintainers' machines; the same files go to the website and to GitHub Releases.
+  bundle:
+    needs: test
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            bundles: nsis
+          - os: macos-latest
+            bundles: dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build installer (unsigned, updater artifacts off)
+        working-directory: src-tauri
+        run: npx --yes @tauri-apps/cli@2 build --bundles ${{ matrix.bundles }} --config ../.github/ci.tauri.conf.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nuttle-${{ matrix.os }}
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- 应用和 cargo test 的测试程序共用这份清单（build.rs 交给链接器嵌）。内容与 tauri_build 默认的 windows-app-manifest.xml 相同（Common Controls 6.0）。
+     原因：库里链接了 TaskDialogIndirect（只在 Common Controls 6.0 里），tauri_build 的清单只嵌进应用，测试程序没有清单时
+     Windows 加载 5.8 版、一启动就报 STATUS_ENTRYPOINT_NOT_FOUND（2026-11-04 合并 M098～M100 后出现）。 -->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <dependency>
+    <dependentAssembly>
+      <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*" />
+    </dependentAssembly>
+  </dependency>
+</assembly>

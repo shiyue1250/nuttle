@@ -1,0 +1,34 @@
+{
+  "observation": {
+    "stage": "response",
+    "request": {
+      "method": "POST",
+      "url": "https://www.youtube.com/youtubei/v1/next?prettyPrint=false",
+      "host": "www.youtube.com",
+      "path": "/youtubei/v1/next",
+      "headers": {}
+    },
+    "response": {
+      "statusCode": 200,
+      "headers": {},
+      "contentType": "application/json",
+      "body": "{\"onResponseReceivedEndpoints\": [{\"reloadContinuationItemsCommand\": {\"continuationItems\": []}}], \"frameworkUpdates\": {\"entityBatchUpdate\": {\"mutations\": [{\"entityKey\": \"toolbar1\", \"payload\": {\"engagementToolbarStateEntityPayload\": {\"likeState\": \"TOGGLE_STATE_OFF\"}}}, {\"entityKey\": \"keyUgxComment0001AaABAg\", \"type\": \"ENTITY_MUTATION_TYPE_REPLACE\", \"payload\": {\"commentEntityPayload\": {\"properties\": {\"commentId\": \"UgxComment0001AaABAg\", \"content\": {\"content\": \"示例评论内容_1\"}, \"publishedTime\": \"6 years ago (edited)\", \"replyLevel\": 0, \"authorButtonA11y\": \"@user1\"}, \"author\": {\"channelId\": \"UCuser000000000000000001\", \"displayName\": \"@user1\", \"avatarThumbnailUrl\": \"https://yt3.ggpht.com/example1=s88\", \"isVerified\": false, \"isCreator\": false}, \"toolbar\": {\"likeCountNotliked\": \"105K\", \"likeCountLiked\": \"105K\", \"replyCount\": \"624\"}}}}, {\"entityKey\": \"surface1\", \"payload\": {\"commentSurfaceEntityPayload\": {\"publishedTimeCommand\": {\"innertubeCommand\": {\"watchEndpoint\": {\"videoId\": \"vid00000001\"}}}}}}, {\"entityKey\": \"keyUgxComment0001AaABAg.9xReply0002\", \"type\": \"ENTITY_MUTATION_TYPE_REPLACE\", \"payload\": {\"commentEntityPayload\": {\"properties\": {\"commentId\": \"UgxComment0001AaABAg.9xReply0002\", \"content\": {\"content\": \"示例评论内容_2\"}, \"publishedTime\": \"6 years ago (edited)\", \"replyLevel\": 1, \"authorButtonA11y\": \"@user2\"}, \"author\": {\"channelId\": \"UCuser000000000000000002\", \"displayName\": \"@user2\", \"avatarThumbnailUrl\": \"https://yt3.ggpht.com/example2=s88\", \"isVerified\": false, \"isCreator\": true}, \"toolbar\": {\"likeCountNotliked\": \"1,234\", \"likeCountLiked\": \"1,234\", \"replyCount\": \"\"}}}}]}}}"
+    }
+  },
+  "expected": {
+    "recordCount": 1,
+    "decision": "continue",
+    "recordsContain": [
+      "\"video_id\":\"vid00000001\"",
+      "\"like_count\":105000",
+      "\"reply_count\":624",
+      "\"reply_to\":\"0\"",
+      "\"reply_to\":\"UgxComment0001AaABAg\"",
+      "\"like_count\":1234",
+      "\"is_creator\":true"
+    ],
+    "recordsExclude": [
+      "likeState"
+    ]
+  }
+}

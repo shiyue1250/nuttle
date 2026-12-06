@@ -1,0 +1,37 @@
+{
+  "observation": {
+    "stage": "response",
+    "request": {
+      "method": "POST",
+      "url": "https://www.instagram.com/api/graphql",
+      "host": "www.instagram.com",
+      "path": "/api/graphql",
+      "headers": {
+        "referer": "https://www.instagram.com/reel/ExampleCode1/"
+      }
+    },
+    "response": {
+      "statusCode": 200,
+      "headers": {},
+      "contentType": "text/javascript; charset=utf-8",
+      "body": "{\"data\": {\"xdt_api__v1__clips__home__connection_v2\": {\"edges\": [{\"node\": {\"media\": {\"__typename\": \"XDTMediaDict\", \"code\": \"ExampleCode1\", \"pk\": \"30000000000000001\", \"id\": \"30000000000000001_1001\", \"media_type\": 2, \"product_type\": \"clips\", \"taken_at\": 1756684801, \"like_count\": 1001, \"comment_count\": 21, \"play_count\": 50001, \"user\": {\"pk\": \"1001\", \"username\": \"example_user_1\"}, \"caption\": {\"pk\": \"991\", \"text\": \"示例正文_1 & #tag\", \"created_at\": 1756684801, \"user\": {\"pk\": \"1001\", \"username\": \"example_user_1\"}}, \"image_versions2\": {\"candidates\": [{\"url\": \"https://scontent.cdninstagram.com/example/1.jpg\", \"width\": 1080, \"height\": 1920}]}}}}, {\"node\": {\"media\": {\"__typename\": \"XDTMediaDict\", \"code\": \"ExampleCode2\", \"pk\": \"30000000000000002\", \"id\": \"30000000000000002_1002\", \"media_type\": 1, \"product_type\": \"feed\", \"taken_at\": 1756684802, \"like_count\": 1002, \"comment_count\": 22, \"play_count\": null, \"user\": {\"pk\": \"1002\", \"username\": \"example_user_2\"}, \"caption\": {\"pk\": \"992\", \"text\": \"示例正文_2 & #tag\", \"created_at\": 1756684802, \"user\": {\"pk\": \"1002\", \"username\": \"example_user_2\"}}, \"image_versions2\": {\"candidates\": [{\"url\": \"https://scontent.cdninstagram.com/example/2.jpg\", \"width\": 1080, \"height\": 1920}]}}}}]}}}\n{\"data\": {\"xdt_api__v1__media__media_id__comments__connection\": {\"edges\": [{\"node\": {\"__typename\": \"XDTCommentDict\", \"pk\": \"18000000000000001\", \"text\": \"示例评论_1\", \"created_at\": 1756685001, \"comment_like_count\": 6, \"child_comment_count\": 1, \"user\": {\"pk\": \"2001\", \"username\": \"commenter_1\", \"profile_pic_url\": \"https://scontent.cdninstagram.com/p/1.jpg\"}}}, {\"node\": {\"__typename\": \"XDTCommentDict\", \"pk\": \"18000000000000002\", \"text\": \"示例评论_2\", \"created_at\": 1756685002, \"comment_like_count\": 7, \"child_comment_count\": 0, \"user\": {\"pk\": \"2002\", \"username\": \"commenter_2\", \"profile_pic_url\": \"https://scontent.cdninstagram.com/p/2.jpg\"}, \"parent_comment_id\": \"18000000000000001\"}}]}}}"
+    }
+  },
+  "expected": {
+    "recordCount": 2,
+    "recordsContain": [
+      "\"id\":\"ExampleCode1\"",
+      "\"url\":\"https://www.instagram.com/reel/ExampleCode1/\"",
+      "\"url\":\"https://www.instagram.com/p/ExampleCode2/\"",
+      "\"view_count\":50001",
+      "\"post_id\":\"ExampleCode1\"",
+      "\"reply_to\":\"18000000000000001\"",
+      "\"reply_to\":\"0\"",
+      "\"media_type\":\"photo\""
+    ],
+    "recordsExclude": [
+      "\"id\":\"991\""
+    ],
+    "decision": "continue"
+  }
+}

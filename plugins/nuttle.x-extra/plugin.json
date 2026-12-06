@@ -1,0 +1,49 @@
+{
+  "id": "nuttle.x-extra",
+  "name": "X posts and replies",
+  "author": {
+    "name": "Nuttle",
+    "url": "https://github.com/shiyue1250/nuttle"
+  },
+  "version": "0.1.4",
+  "apiVersion": 1,
+  "runtime": "javascript",
+  "entry": "main.js",
+  "priority": 0,
+  "locales": {
+    "zh-CN": {
+      "name": "X 帖子与回复",
+      "description": "配合「X」插件：把浏览过的帖子（正文、作者、互动数据、配图与视频）和打开详情时的回复整理出来。"
+    },
+    "en": {
+      "name": "X posts and replies",
+      "description": "Companion to the X plugin: organizes the posts you view (text, author, engagement, images and videos) and the replies when you open a post."
+    }
+  },
+  "permissions": {
+    "domains": [
+      "x.com",
+      "twitter.com"
+    ],
+    "capabilities": [
+      "observe-response",
+      "read-response-body",
+      "emit-record"
+    ],
+    "bodyLimit": 16777216
+  },
+  "match": [
+    {
+      "stage": "response",
+      "host": "x.com",
+      "path": "/i/api/graphql/*",
+      "readBody": true
+    },
+    {
+      "stage": "response",
+      "host": "twitter.com",
+      "path": "/i/api/graphql/*",
+      "readBody": true
+    }
+  ]
+}

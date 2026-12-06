@@ -1,0 +1,26 @@
+{
+  "observation": {
+    "stage": "response",
+    "request": {
+      "method": "GET",
+      "url": "https://www.tiktok.com/api/recommend/item_list/?aid=1988&count=3",
+      "host": "www.tiktok.com",
+      "path": "/api/recommend/item_list/",
+      "headers": {}
+    },
+    "response": {
+      "statusCode": 200,
+      "headers": {},
+      "contentType": "application/json",
+      "body": "{\"itemList\": [{\"id\": \"7680000000000000001\", \"desc\": \"示例视频_1 #示例\", \"createTime\": 1788220801, \"author\": {\"id\": \"6800000000000000001\", \"uniqueId\": \"example_user_1\", \"nickname\": \"示例作者_1\", \"secUid\": \"MS4wLjABAAAAexample1\"}, \"stats\": {\"diggCount\": 1001, \"commentCount\": 11, \"playCount\": 100001, \"shareCount\": 1, \"collectCount\": 6}, \"video\": {\"id\": \"7680000000000000001\", \"duration\": 16, \"width\": 576, \"height\": 1024, \"cover\": \"https://p16-sign.tiktokcdn-us.com/obj/example_1.jpeg\", \"playAddr\": \"https://v16-webapp-prime.tiktok.com/video/example_1/\"}}, {\"id\": \"7680000000000000002\", \"desc\": \"示例视频_2 #示例\", \"createTime\": 1788220802, \"author\": {\"id\": \"6800000000000000002\", \"uniqueId\": \"example_user_2\", \"nickname\": \"示例作者_2\", \"secUid\": \"MS4wLjABAAAAexample2\"}, \"stats\": {\"diggCount\": 1002, \"commentCount\": 12, \"playCount\": 100002, \"shareCount\": 2, \"collectCount\": 7}, \"video\": {\"duration\": 0}, \"imagePost\": {\"images\": [{\"imageURL\": {\"urlList\": [\"https://p16-sign.tiktokcdn-us.com/obj/photo_2.jpeg\"]}}]}}, {\"id\": \"7680000000000000003\", \"desc\": \"示例视频_3 #示例\", \"createTime\": 1788220803, \"author\": {\"id\": \"6800000000000000003\", \"uniqueId\": \"example_user_3\", \"nickname\": \"示例作者_3\", \"secUid\": \"MS4wLjABAAAAexample3\"}, \"stats\": {\"diggCount\": 1003, \"commentCount\": 13, \"playCount\": 100003, \"shareCount\": 3, \"collectCount\": 8}, \"video\": {\"id\": \"7680000000000000003\", \"duration\": 18, \"width\": 576, \"height\": 1024, \"cover\": \"https://p16-sign.tiktokcdn-us.com/obj/example_3.jpeg\", \"playAddr\": \"https://v16-webapp-prime.tiktok.com/video/example_3/\"}}], \"hasMore\": true, \"statusCode\": 0}"
+    }
+  },
+  "expected": {
+    "resourceCount": 2,
+    "resourceUrls": [
+      "https://v16-webapp-prime.tiktok.com/video/example_1/",
+      "https://v16-webapp-prime.tiktok.com/video/example_3/"
+    ],
+    "decision": "continue"
+  }
+}

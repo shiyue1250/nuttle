@@ -1,0 +1,215 @@
+[package]
+name = "nuttle"
+version = "0.5.21"
+edition = "2021"
+description = "本地优先数据嗅探 —— 人工浏览，被动采集，MCP 出口"
+
+[lib]
+name = "nuttle_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+cc = "1"
+
+[features]
+# Optional parts of the app. Official builds enable all of them.
+default = ["team", "enterprise", "phone"]
+team = []
+enterprise = []
+phone = []
+
+[dependencies]
+# 音画合并按内存映射读：几 GB 的视频不整份读进内存
+memmap2 = "0.9"
+tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
+axum = { version = "0.8", features = ["ws"] }
+sys-locale = "0.3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "process", "io-util"] }
+rmcp = { version = "3.3.0", default-features = false, features = ["server", "macros", "transport-streamable-http-server", "client", "transport-streamable-http-client-reqwest"] }
+rusqlite = { version = "0.40.2", features = ["bundled", "backup"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+schemars = "1"
+chrono = "0.4.45"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "charset"] }
+# 系统代理采集：MITM 代理 + 本机根证书
+hudsucker = "0.25"
+http-body-util = "0.1"
+futures-util = "0.3"
+# 插件运行时：res-downloader 兼容插件的 JS 沙箱
+rquickjs = "0.14"
+# 插件 P4：商店插件包解压、页面桥会话令牌与事件流
+zip = { version = "2", default-features = false, features = ["deflate"] }
+getrandom = "0.3"
+tokio-stream = { version = "0.1", features = ["sync"] }
+# 插件 P3：跑插件自带的 WASM 处理器（如视频号解密），纯 Rust 解释器
+wasmi = "0.51"
+# 本机已下载的视频按 Range 提供给播放器（tower-http 已在依赖树里，只开 fs）
+tower-http = { version = "0.6", features = ["fs"] }
+tower = { version = "0.5", default-features = false, features = ["util"] }
+# 微信本地库（收藏 / 文件传输助手）——纯 Rust 做 SQLCipher 4 页级解密，
+# 解出明文临时库后用现有 bundled rusqlite 读（不给整个 app 引 SQLCipher）
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+hmac = "0.12"
+sha2 = "0.10"
+pbkdf2 = "0.12"
+# 微信库 key 派生要 PBKDF2-HMAC-SHA512 256000 轮，纯 Rust 泛型在 dev 下单次要 ~1.8s。
+# ring（aws-lc/BoringSSL，依赖树里已有）的 PBKDF2 是 C/汇编，单次 ~0.15s，不受本 crate 优化级别影响。
+ring = "0.17"
+# 分享链接带的图片转无损 WebP（image 本来就在依赖树里，这里只开 PNG）
+image = { version = "0.25", default-features = false, features = ["png"] }
+webp = "0.3"
+zstd = "0.13"
+# 视频号直播口播转文字：直播流的 AAC 解码，纯 Rust
+symphonia = { version = "0.5", default-features = false, features = ["aac"] }
+md-5 = "0.10"
+aes-gcm = "0.10"
+# 手机 App 配对（同意）：二维码里是 P-256 压缩公钥、测试向量要固定私钥，ring 都做不了
+p256 = { version = "0.13", default-features = false, features = ["ecdh", "std"] }
+# 飞书文档图片的密钥是 base64（依赖树里已有 0.22，不新增下载）
+base64 = "0.22"
+hex = "0.4"
+# 手机配对的二维码
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+# 设置跟着人走：电脑之间递同步钥匙的密钥交换；ring 的 X25519 私钥只能用一次、存不下来
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+tauri-plugin-updater = "2"
+# 视频号直播开始记录时的系统通知
+tauri-plugin-notification = "2"
+# 自己下载更新包（可续传）后用同一把公钥校验签名；更新插件已依赖它，不新增下载
+minisign-verify = "0.3"
+# 邮箱连接器。IMAP 协议 + 邮件解析（含 GBK 等国内常见编码）；TLS 与 webpki 根证书本来就在依赖树里
+async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
+mail-parser = { version = "0.11", features = ["full_encoding"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+webpki-roots = "1"
+# 本机文件夹。走目录、Office 文件（docx / pptx / xlsx 是 zip 里的 XML）取文字、GBK 文本；三个都已在依赖树里，不新增下载
+walkdir = "2"
+quick-xml = "0.42"
+encoding_rs = "0.8"
+flate2 = "1"
+tar = "0.4"
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
+# 依赖树里 ring 与 aws-lc-rs 都在，rustls 选不出默认加密实现会在建 TLS 时 panic：中继连 wss 前装一个（已在依赖树里，同版本）
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
+# PDF 文字层（邮件附件、本机文件夹、WebDAV 共用）；中文 PDF 出来的康熙部首兼容字要 NFKC 还原（Mac 实测）
+pdf-extract = "0.12"
+unicode-normalization = "0.1"
+# 洞察第二期，用户的模型 Key 存系统凭据管理器（Windows 凭据管理器 / macOS 钥匙串），不进库
+keyring = { version = "3", features = ["windows-native", "apple-native"] }
+# 本机语音转写：静态链接，编译时从 sherpa-onnx 官方 Release 取预编译库；模型不进安装包，第一次用时下载
+sherpa-onnx = "2.0.1"
+# 聊天原图是微信自家的 wxgf（HEVC 码流）时解成 PNG。纯 Rust、Apache-2.0；
+# 关掉默认的 simd 特性：只解一张静态图，不需要加速层里的 unsafe SIMD
+rusty_h265 = { version = "0.6.2", default-features = false }
+png = "0.18"
+# 流式转写按常用语纠同音错字（「北定」→「北鼎」），只比不带声调的拼音
+pinyin = { version = "0.10", default-features = false, features = ["plain"] }
+# 设备互访的加密握手（Noise KK，双方公钥取自设备名册），用现成实现，不自己拼加密流程
+snow = "0.9"
+portable-pty = "0.9"
+
+[target.'cfg(windows)'.dependencies]
+# 改完系统代理后通知 WinINet 立即生效；读微信进程内存找 SQLCipher 密钥
+windows-sys = { version = "0.61", features = [
+    "Win32_Networking_WinInet",
+    # 浏览器工具的系统级输入后备（browser::os_input）：移动光标、点击、按键
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Foundation",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Threading",
+    "Win32_System_JobObjects",
+    # 项目 AI 会话按内存占用决定要不要排队（agent::mem_tight）
+    "Win32_System_SystemInformation",
+    "Win32_Storage_FileSystem",
+    # Windows 版：读 TCP 连接表找绕开采集的浏览器
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_Networking_WinSock",
+    # Windows 版：保持唤醒（SetThreadExecutionState）
+    "Win32_System_Power",
+    # 网络兜底每轮读一次系统代理，直接读注册表、不起 reg.exe
+    "Win32_System_Registry",
+] }
+# 微信转发到囤囤鼠（Windows 分享目标），取分享启动参数要用 WinRT
+windows = { version = "0.62", features = [
+    "ApplicationModel_Activation",
+    "ApplicationModel_DataTransfer",
+    "ApplicationModel_DataTransfer_ShareTarget",
+    "Foundation_Collections",
+    "Storage",
+    "Win32_UI_WindowsAndMessaging",
+    # 聚焦模式换形时整窗淡出淡入（分层窗口透明度）要 COLORREF
+    "Win32_Foundation",
+] }
+
+# 微信本地库扫描靠逐个 32 字节窗口试 AES 解密——aes 不优化时开发版会很慢。
+# 取钥还要 PBKDF2-HMAC-SHA512 256000 轮派生 key，sha2 不优化时单次要十几秒。
+# 只优化这几个小 crate，不动其余依赖（整树优化会把编译压到 OOM）。
+# 开发版里 SQLite 与 ring（PBKDF2）也要优化：不优化时慢十几倍——实测首页轮询每次 1 秒多、互相排队，
+# 点开微信会话被拖到 1.5 秒以上。只开这两个，不开 "*"：全部依赖重编太吃内存（编译被系统内存不足打断过）
+[profile.dev.package.libsqlite3-sys]
+opt-level = 2
+
+[profile.dev.package.ring]
+opt-level = 2
+
+[profile.dev.package.aes]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package.hmac]
+opt-level = 3
+
+[profile.dev.package.pbkdf2]
+opt-level = 3
+
+[profile.dev.package.digest]
+opt-level = 3
+
+# 微信图片密钥要穷举 1600 万次 MD5
+[profile.dev.package.md-5]
+opt-level = 3
+
+# wxgf 原图：不开优化一张 3000×4000 的图要解 6 秒多
+[profile.dev.package.rusty_h265]
+opt-level = 3
+
+[profile.dev.package.rusty_h265-accel]
+opt-level = 3
+
+[profile.dev.package.png]
+opt-level = 3
+
+# 洞察要把全部内容的 JSON 解析一遍：不开优化开发版一次要好几秒
+[profile.dev.package.serde_json]
+opt-level = 3
+
+[profile.release]
+# 留函数名（只去调试信息）：崩溃报告能看出是哪个函数（一次 abort 全是地址）
+strip = "debuginfo"
+lto = true
+codegen-units = 1
+opt-level = "s"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# 检测浏览器在不在跑（win::any_running）：proc_listallpids / proc_name，不起子进程
+libc = "0.2"
+# 选文件夹在应用进程里弹系统面板（files::pick）：osascript 起的窗口抢不到键盘焦点。
+# 三个库和这些 feature 都已由 tao / wry 带进依赖树，写成直接依赖不多编译东西
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSOpenPanel", "NSPanel", "NSResponder", "NSSavePanel", "NSWindow"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSURL"] }
+
+# 代理库 hudsucker 打了一处补丁：透传（不解密）的连接登记起来，开启平台时能按域名关掉。
+# 升级 hudsucker 时要把 vendor/hudsucker/src/tunnels.rs 与 internal.rs 里两处 tunnels::copy 重新合进去
+[patch.crates-io]
+hudsucker = { path = "vendor/hudsucker" }
+
+[dev-dependencies]
+# 测试里快进时间（隧道空闲超时）
+tokio = { version = "1", features = ["test-util"] }

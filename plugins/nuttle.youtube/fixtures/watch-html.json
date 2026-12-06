@@ -1,0 +1,30 @@
+{
+  "observation": {
+    "stage": "response",
+    "request": {
+      "method": "POST",
+      "url": "https://www.youtube.com/watch?v=vid00000001",
+      "host": "www.youtube.com",
+      "path": "/watch",
+      "headers": {}
+    },
+    "response": {
+      "statusCode": 200,
+      "headers": {},
+      "contentType": "text/html; charset=utf-8",
+      "body": "<!DOCTYPE html><html><head><title>示例</title></head><body><script nonce=\"x\">var ytInitialPlayerResponse = {\"playabilityStatus\": {\"status\": \"OK\"}, \"videoDetails\": {\"videoId\": \"vid00000001\", \"title\": \"示例视频标题_1 & <b>\", \"lengthSeconds\": \"213\", \"channelId\": \"UCexample0000000000000001\", \"shortDescription\": \"示例简介_1\\n第二行\", \"viewCount\": \"1234567\", \"author\": \"示例频道_1\", \"isLiveContent\": false, \"thumbnail\": {\"thumbnails\": [{\"url\": \"https://i.ytimg.com/vi/vid00000001/default.jpg\"}]}}, \"microformat\": {\"playerMicroformatRenderer\": {\"publishDate\": \"2009-10-24T23:57:33-07:00\", \"uploadDate\": \"2009-10-24T23:57:33-07:00\", \"category\": \"Music\"}}};var meta = document.createElement('meta');</script><script>var ytInitialData = {\"contents\": {\"a\": \"}\"}};</script></body></html>"
+    }
+  },
+  "expected": {
+    "recordCount": 1,
+    "decision": "continue",
+    "recordsContain": [
+      "\"id\":\"vid00000001\"",
+      "示例视频标题_1 & <b>",
+      "\"author_id\":\"UCexample0000000000000001\""
+    ],
+    "recordsExclude": [
+      "ytInitialData"
+    ]
+  }
+}

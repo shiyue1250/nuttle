@@ -1,0 +1,38 @@
+{
+  "observation": {
+    "stage": "response",
+    "request": {
+      "method": "GET",
+      "url": "https://mp.weixin.qq.com/s?__biz=MzExample==&mid=2247480001&idx=1&sn=abc123",
+      "host": "mp.weixin.qq.com",
+      "path": "/s",
+      "headers": "{}"
+    },
+    "response": {
+      "statusCode": 200,
+      "headers": "{}",
+      "contentType": "text/html",
+      "body": "<html><head><script>\nvar biz = \"\" || \"MzExample==\";\nvar mid = \"\" || \"2247480001\" || \"\";\nvar idx = \"\" || \"1\" || \"\";\nvar sn = \"\" || \"abc123\" || \"\";\nvar msg_title = '示例文章：一篇关于&amp;测试的文章'.html(false);\nvar nickname = htmlDecode(\"示例公众号\");\nvar user_name = \"gh_example\";\nvar author = \"示例作者\";\nvar round_head_img = \"http://mmbiz.qpic.cn/example_head/0?wx_fmt=png\";\nvar ct = \"1790000000\";\nvar msg_desc = htmlDecode(\"这是摘要\");\nvar msg_cdn_url = \"https://mmbiz.qpic.cn/example_cover/0?wx_fmt=jpeg\";\nvar comment_id = '1234567890' || '0';\nvar copyright_stat = \"1\" * 1;\nvar msg_source_url = '';\nvar msg_link = \"http://mp.weixin.qq.com/s?__biz=MzExample==&amp;mid=2247480001&amp;idx=1&amp;sn=abc123#rd\";\n</script></head><body>\n<div class=\"rich_media_content\" id=\"js_content\" style=\"visibility: hidden;\">\n<section><p>第一段&nbsp;正文</p><p><img data-src=\"https://mmbiz.qpic.cn/example_img1/640?wx_fmt=png&amp;from=appmsg\" class=\"rich_pages\"></p>\n<div><p>第二段</p></div><p><img data-src=\"https://mmbiz.qpic.cn/example_img2/640?wx_fmt=gif\"></p></section>\n</div><div id=\"js_tags\">tags</div></body></html>"
+    }
+  },
+  "expected": {
+    "recordCount": 1,
+    "decision": "continue",
+    "resourceCount": 2,
+    "recordsContain": [
+      "\"title\":\"示例文章：一篇关于&测试的文章\"",
+      "\"account\":\"示例公众号\"",
+      "\"content\":\"第一段 正文",
+      "\"url\":\"https://mp.weixin.qq.com/s?__biz=MzExample==&mid=2247480001&idx=1&sn=abc123#rd\"",
+      "\"comment_id\":\"1234567890\"",
+      "\"original\":true",
+      "第二段\"",
+      "{\"t\":\"img\",\"v\":\"https://mmbiz.qpic.cn/",
+      "\"html\":\""
+    ],
+    "recordsExclude": [
+      "\"title\":\"示例文章：一篇关于&amp;测试的文章",
+      "tags"
+    ]
+  }
+}

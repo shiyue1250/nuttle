@@ -1,0 +1,24 @@
+{
+  "observation": {
+    "stage": "request",
+    "request": {
+      "method": "POST",
+      "url": "https://mp.weixin.qq.com/nuttle/wechat-mp/ext",
+      "host": "mp.weixin.qq.com",
+      "path": "/nuttle/wechat-mp/ext",
+      "headers": {},
+      "body": "{\"reqUrl\": \"https://mp.weixin.qq.com/mp/getappmsgext?f=json&mock=\", \"reqBody\": \"\", \"result\": \"{\\\"base_resp\\\": {\\\"ret\\\": 0}, \\\"comment_count\\\": 8, \\\"appmsgstat\\\": {\\\"read_num\\\": 3437, \\\"old_like_num\\\": 70, \\\"like_num\\\": 20, \\\"share_num\\\": 30, \\\"collect_num\\\": 12}}\", \"article\": {\"biz\": \"MzExample==\", \"mid\": \"2247480001\", \"idx\": \"1\"}}"
+    }
+  },
+  "expected": {
+    "recordCount": 1,
+    "resourceCount": 0,
+    "recordsContain": [
+      "\"read_num\":3437",
+      "\"like_num\":70",
+      "\"seen_num\":20",
+      "\"comment_count\":8",
+      "MzExample==_2247480001_1"
+    ]
+  }
+}

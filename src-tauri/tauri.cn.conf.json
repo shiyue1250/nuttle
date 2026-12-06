@@ -1,0 +1,5 @@
+{
+  "bundle": {
+    "resources": { "cn/service.txt": "service.txt" }
+  }
+}

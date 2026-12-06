@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- 应用显示名按系统语言：中文系统显示「囤囤鼠」，其他显示「Nuttle」。
+     各语言名称在 *.lproj/InfoPlist.strings，经 tauri.conf.json bundle.macOS.files 放进 Contents/Resources。
+     基础名必须与 Nuttle.app 文件名一致，否则访达不显示本地化名。 -->
+<plist version="1.0">
+<dict>
+	<key>LSHasLocalizedDisplayName</key>
+	<true/>
+	<key>CFBundleDisplayName</key>
+	<string>Nuttle</string>
+</dict>
+</plist>

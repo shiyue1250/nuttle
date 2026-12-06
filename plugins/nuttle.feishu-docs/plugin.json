@@ -1,0 +1,66 @@
+{
+  "id": "nuttle.feishu-docs",
+  "name": "Feishu docs",
+  "author": {
+    "name": "Nuttle",
+    "url": "https://github.com/shiyue1250/nuttle"
+  },
+  "version": "0.1.3",
+  "apiVersion": 1,
+  "runtime": "javascript",
+  "entry": "main.js",
+  "priority": 0,
+  "locales": {
+    "zh-CN": {
+      "name": "飞书云文档",
+      "description": "把在浏览器里打开的飞书文档整理出来：标题、链接、全文（标题、列表、表格、文档提及按原文顺序）和图片。文档很长时，页面自己陆续加载的后几段也一起接上。"
+    },
+    "en": {
+      "name": "Feishu docs",
+      "description": "Organizes the Feishu docs you open in the browser: title, link, full text (headings, lists, tables and doc mentions in their original order) and images. For long docs, the later parts the page loads on its own are joined in."
+    }
+  },
+  "permissions": {
+    "domains": [
+      "*.feishu.cn"
+    ],
+    "capabilities": [
+      "observe-response",
+      "read-response-body",
+      "emit-record"
+    ],
+    "bodyLimit": 16777216
+  },
+  "match": [
+    {
+      "stage": "response",
+      "host": "*.feishu.cn",
+      "path": "/docx/*",
+      "contentTypes": [
+        "text/html",
+        "text/html;*"
+      ],
+      "readBody": true
+    },
+    {
+      "stage": "response",
+      "host": "*.feishu.cn",
+      "path": "/wiki/*",
+      "contentTypes": [
+        "text/html",
+        "text/html;*"
+      ],
+      "readBody": true
+    },
+    {
+      "stage": "response",
+      "host": "*.feishu.cn",
+      "path": "/space/api/docx/pages/client_vars",
+      "contentTypes": [
+        "application/json",
+        "application/json;*"
+      ],
+      "readBody": true
+    }
+  ]
+}

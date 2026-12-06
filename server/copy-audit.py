@@ -1,0 +1,44 @@
+"""文案盘点（DESIGN §16）：python server/copy-audit.py [--list]
+扫 ui.html 里给用户看的中文（HTML 文字、L([中, 英]) 的中文、toast / askPop 文案），
+标出口语词与长说明（> 30 字），按所在函数 / 区块汇总。改界面文案后跑一遍，数字只能降。"""
+import os, re, sys, collections
+SRC = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ui.html'), encoding='utf-8').read()   # 两端都能跑（Windows 的路径是反斜杠）
+# §16 禁用：状态「还没」、指代「这个 / 这条 / 这家」、动作「点一下 / 点开 / 去看 / 看一眼」、语气词、破折号串解释、请 / 您、感叹号
+BAD = ['还没', '这个', '这条', '这家', '这些', '一下', '试试', '就行', '多半', '顺手', '吧', '点开', '去看', '看一眼', '——', '请', '您', '！', '咱', '啦', '呢', '哦', '得去', '搞', '弄']
+LONG = 30
+code = SRC[SRC.index('<script>', SRC.index('</style>')):]
+html = SRC[:SRC.index('<script>', SRC.index('</style>'))]
+items = []
+# 函数 / 区块名：往前找最近的 function xxx 或 id="xxx"
+fn_at = [(m.start(), m.group(1)) for m in re.finditer(r'\n(?:async )?function (\w+)', code)]
+def where(pos):
+    name = 'top'
+    for p, n in fn_at:
+        if p > pos: break
+        name = n
+    return name
+for m in re.finditer(r"L\(\[\s*['`]((?:[^'`\\]|\\.)*?)['`]", code):
+    items.append((where(m.start()), m.group(1)))
+for m in re.finditer(r"(?:toast|title:|msg:|placeholder:)\s*\(?\s*['`]([^'`]*[一-鿿][^'`]*)['`]", code):
+    items.append((where(m.start()), m.group(1)))
+for m in re.finditer(r'>([^<>{}]*[一-鿿][^<>{}]*)<', html):
+    t = m.group(1).strip()
+    if t:
+        ids = re.findall(r'id="(\w+)"', html[:m.start()])
+        items.append(('html#' + (ids[-1] if ids else '?'), t))
+for m in re.finditer(r'>([^<>`$]*[一-鿿][^<>`$]*)<', code):   # 模板字符串里的固定文字
+    t = m.group(1).strip()
+    if t and not re.search(r"L\(\[", t):
+        items.append((where(m.start()), t))
+zh = lambda s: len(re.findall(r'[一-鿿]', s))
+# 正则跨过代码里的 > 和 < 会抓到整段代码：带分号、箭头函数、`) {` 的不是文案（`${变量}` 是正常文案，不排除）
+items = [(w, t) for w, t in items if not re.search(r';|=>|\)\s*\{', t)]
+hit = lambda t: [b for b in BAD if b in (t.replace('申请', '').replace('请求', '').replace('邀请', '') if b == '请' else t)]
+bad = [(w, t, hit(t)) for w, t in items if hit(t)]
+long = [(w, t) for w, t in items if zh(t) > LONG]
+by = collections.Counter(w for w, _ in long)
+print(f'中文文案 {len(items)} 处｜口语词 {len(bad)} 处｜长说明（>{LONG} 字）{len(long)} 处，共 {sum(zh(t) for _, t in long)} 字')
+print('长说明最多的位置：', ', '.join(f'{w} {n}' for w, n in by.most_common(15)))
+if '--list' in sys.argv:
+    for w, t, b in bad: print('口语', w, b, t[:90])
+    for w, t in long: print('长', w, zh(t), t[:90])

@@ -1,0 +1,23 @@
+{
+  "observation": {
+    "stage": "response",
+    "request": {
+      "method": "GET",
+      "url": "https://res.wx.qq.com/t/wx_fed/finder/web/web-finder/res/js/virtual_svg-icons-register.publish.abc.js?v=1.0.2-1-n6",
+      "host": "res.wx.qq.com",
+      "path": "/t/wx_fed/finder/web/web-finder/res/js/virtual_svg-icons-register.publish.abc.js",
+      "headers": {}
+    },
+    "response": {
+      "statusCode": 200,
+      "headers": {},
+      "contentType": "application/javascript",
+      "body": "async finderGetCommentDetail(e){var res=await this.request(e);if(res&&res.data&&res.data.object&&res.data.object.objectDesc){fetch(\"x\",{method:\"POST\",mode:\"no-cors\",body:JSON.stringify({objectDesc:res.data.object.objectDesc,createtime:res.data.object.createtime})});}return res;}async x(){}async finderGetCommentList(t){return this.post({name:\"FinderGetCommentList\",data:{finderBasereq:{...this.finderBasereq,...t.finderBasereq},...t}})}async y(){}"
+    }
+  },
+  "expected": {
+    "resourceCount": 0,
+    "decision": "continue",
+    "patchBodyContains": "request:self.__nuttleSnap(Object.assign({},t,{finderBasereq:undefined}))"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "observation": {
+    "stage": "request",
+    "request": {
+      "method": "POST",
+      "url": "https://mp.weixin.qq.com/nuttle/wechat-mp/ext",
+      "host": "mp.weixin.qq.com",
+      "path": "/nuttle/wechat-mp/ext",
+      "headers": {},
+      "body": "{\"reqUrl\": \"https://mp.weixin.qq.com/mp/videoplayer?action=get_mp_video_play_url&vid=wxv_123&__biz=MzExample==\", \"result\": \"{\\\"base_resp\\\": {\\\"ret\\\": 0}, \\\"title\\\": \\\"示例视频\\\", \\\"cover_url\\\": \\\"http://mmbiz.qpic.cn/example_cover/0\\\", \\\"url_info\\\": [{\\\"url\\\": \\\"http://mpvideo.qpic.cn/example/small.f10002.mp4?dis_k=1&amp;dis_t=2\\\", \\\"filesize\\\": 1000, \\\"width\\\": 640, \\\"height\\\": 360, \\\"duration_ms\\\": 15000}, {\\\"url\\\": \\\"http://mpvideo.qpic.cn/example/big.f10003.mp4?dis_k=1&amp;dis_t=2\\\", \\\"filesize\\\": 5000, \\\"width\\\": 1280, \\\"height\\\": 720, \\\"duration_ms\\\": 15000}]}\", \"article\": {\"biz\": \"MzExample==\", \"mid\": \"2247480001\", \"idx\": \"1\", \"title\": \"示例文章\"}}"
+    }
+  },
+  "expected": {
+    "recordCount": 0,
+    "resourceCount": 1,
+    "resourceUrls": [
+      "https://mpvideo.qpic.cn/example/big.f10003.mp4?dis_k=1&dis_t=2"
+    ]
+  }
+}

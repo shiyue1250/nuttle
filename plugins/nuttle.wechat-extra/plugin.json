@@ -1,0 +1,83 @@
+{
+  "id": "nuttle.wechat-extra",
+  "name": "WeChat Channels extra fields",
+  "author": {
+    "name": "Nuttle",
+    "url": "https://github.com/shiyue1250/nuttle"
+  },
+  "version": "0.11.0",
+  "apiVersion": 1,
+  "runtime": "javascript",
+  "entry": "main.js",
+  "priority": 0,
+  "locales": {
+    "zh-CN": {
+      "name": "视频号完整数据",
+      "description": "配合「微信视频号」插件：把整条视频对象（作者、点赞 / 评论 / 转发 / 收藏数等）一起发回，存进「原始接口」；直播间的评论、在线人数、商品也一起发回。"
+    },
+    "en": {
+      "name": "WeChat Channels full data",
+      "description": "Companion to the WeChat Channels plugin: sends the whole video object (author, like / comment / share / favorite counts…) back so it lands in Raw endpoints; live rooms send comments, viewer counts and products too."
+    }
+  },
+  "permissions": {
+    "domains": [
+      "channels.weixin.qq.com",
+      "res.wx.qq.com",
+      "wxapp.tc.qq.com"
+    ],
+    "capabilities": [
+      "observe-request",
+      "read-request-body",
+      "intercept-request",
+      "observe-response",
+      "read-response-body",
+      "modify-response"
+    ],
+    "bodyLimit": 16777216
+  },
+  "match": [
+    {
+      "stage": "request",
+      "host": "wxapp.tc.qq.com",
+      "path": "/nuttle/wechat*",
+      "readBody": true
+    },
+    {
+      "stage": "request",
+      "host": "wxapp.tc.qq.com",
+      "path": "/nuttle/wxlive/*",
+      "readBody": true
+    },
+    {
+      "stage": "response",
+      "host": "channels.weixin.qq.com",
+      "path": "*/web/pages/feed*",
+      "readBody": true
+    },
+    {
+      "stage": "response",
+      "host": "channels.weixin.qq.com",
+      "path": "*/web/pages/home*",
+      "readBody": true
+    },
+    {
+      "stage": "response",
+      "host": "channels.weixin.qq.com",
+      "path": "*/web/pages/live*",
+      "readBody": true
+    },
+    {
+      "stage": "response",
+      "host": "res.wx.qq.com",
+      "url": "*.js?v=*",
+      "readBody": true
+    },
+    {
+      "stage": "response",
+      "host": "res.wx.qq.com",
+      "path": "*web/web-finder/res/js/virtual_svg-icons-register.publish*",
+      "readBody": true
+    }
+  ]
+}

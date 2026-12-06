@@ -1,0 +1,30 @@
+{
+  "observation": {
+    "stage": "response",
+    "request": {
+      "method": "POST",
+      "url": "https://www.kuaishou.com/rest/v/feed/hot",
+      "host": "www.kuaishou.com",
+      "path": "/rest/v/feed/hot",
+      "headers": {}
+    },
+    "response": {
+      "statusCode": 200,
+      "headers": {},
+      "contentType": "application/json",
+      "body": "{\"result\": 1, \"feeds\": [{\"type\": 1, \"photo\": {\"id\": \"3xexample0001\", \"caption\": \"示例作品_1 #示例\", \"likeCount\": \"1.2万\", \"realLikeCount\": 12346, \"viewCount\": \"10.5万\", \"coverUrl\": \"https://p2.a.yximgs.com/upic/example_1.jpg\", \"duration\": 15300, \"timestamp\": 1788220802000}, \"author\": {\"id\": \"3xauthor0001\", \"name\": \"示例作者_1\", \"headerUrl\": \"https://p2.a.yximgs.com/uhead/1.jpg\"}}, {\"type\": 1, \"photo\": {\"id\": \"3xexample0002\", \"caption\": \"示例作品_2 #示例\", \"likeCount\": \"1.2万\", \"realLikeCount\": 12347, \"viewCount\": \"10.5万\", \"coverUrl\": \"https://p2.a.yximgs.com/upic/example_2.jpg\", \"duration\": 15300, \"timestamp\": 1788220803000}, \"author\": {\"id\": \"3xauthor0002\", \"name\": \"示例作者_2\", \"headerUrl\": \"https://p2.a.yximgs.com/uhead/2.jpg\"}}]}"
+    }
+  },
+  "expected": {
+    "recordCount": 1,
+    "recordsContain": [
+      "\"id\":\"3xexample0001\"",
+      "\"like_count\":12346",
+      "\"view_count\":105000",
+      "\"duration_s\":15",
+      "\"create_time\":1788220802",
+      "\"author\":\"示例作者_1\""
+    ],
+    "decision": "continue"
+  }
+}

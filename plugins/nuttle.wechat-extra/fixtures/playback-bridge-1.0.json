@@ -1,0 +1,23 @@
+{
+  "observation": {
+    "stage": "response",
+    "request": {
+      "method": "GET",
+      "url": "https://res.wx.qq.com/t/wx_fed/finder/web/web-finder/res/js/virtual_svg-icons-register.publish.abc.js?v=1.0.2-1-n7",
+      "host": "res.wx.qq.com",
+      "path": "/t/wx_fed/finder/web/web-finder/res/js/virtual_svg-icons-register.publish.abc.js",
+      "headers": {}
+    },
+    "response": {
+      "statusCode": 200,
+      "headers": {},
+      "contentType": "application/javascript",
+      "body": "function wechatPlaybackPageBridge(){var sent=new Map();function report(feed,playbackUrl,video,player){var body=JSON.stringify({event:\"playing\",feedId:String(feed.id)});if(sent.get(feed.id)===body)return;sent.delete(feedId);\n      sent.set(feedId, body);\n      var bridge=window.__resdWechatSender;}}"
+    }
+  },
+  "expected": {
+    "resourceCount": 0,
+    "decision": "continue",
+    "patchBodyContains": "https://wxapp.tc.qq.com/nuttle/wechat/res-downloader/wechat"
+  }
+}

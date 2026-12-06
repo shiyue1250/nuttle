@@ -1,0 +1,27 @@
+{
+  "observation": {
+    "stage": "response",
+    "request": {
+      "method": "POST",
+      "url": "https://www.instagram.com/reel/ExampleCode3/",
+      "host": "www.instagram.com",
+      "path": "/reel/ExampleCode3/",
+      "headers": {}
+    },
+    "response": {
+      "statusCode": 200,
+      "headers": {},
+      "contentType": "text/html; charset=utf-8",
+      "body": "<html><head><script type=\"application/json\" data-sjs>{\"require\": [[\"ScheduledServerJS\", \"handle\", null, [{\"__bbox\": {\"result\": {\"data\": {\"xdt_api__v1__media__shortcode__web_info\": {\"items\": [{\"__typename\": \"XDTMediaDict\", \"code\": \"ExampleCode3\", \"pk\": \"30000000000000003\", \"id\": \"30000000000000003_1003\", \"media_type\": 2, \"product_type\": \"clips\", \"taken_at\": 1756684803, \"like_count\": 1003, \"comment_count\": 23, \"play_count\": 50003, \"user\": {\"pk\": \"1003\", \"username\": \"example_user_3\"}, \"caption\": {\"pk\": \"993\", \"text\": \"示例正文_3 & #tag\", \"created_at\": 1756684803, \"user\": {\"pk\": \"1003\", \"username\": \"example_user_3\"}}, \"image_versions2\": {\"candidates\": [{\"url\": \"https://scontent.cdninstagram.com/example/3.jpg\", \"width\": 1080, \"height\": 1920}]}}]}}}}}]]]}</script><script type=\"application/json\">{not json</script></head><body></body></html>"
+    }
+  },
+  "expected": {
+    "recordCount": 1,
+    "recordsContain": [
+      "\"id\":\"ExampleCode3\"",
+      "示例正文_3 & #tag",
+      "\"author\":\"example_user_3\""
+    ],
+    "decision": "continue"
+  }
+}

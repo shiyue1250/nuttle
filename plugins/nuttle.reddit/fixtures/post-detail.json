@@ -1,0 +1,39 @@
+{
+  "observation": {
+    "stage": "response",
+    "request": {
+      "method": "GET",
+      "url": "https://www.reddit.com/r/example/comments/ex1001/example_title/",
+      "host": "www.reddit.com",
+      "path": "/r/example/comments/ex1001/example_title/",
+      "headers": "{}"
+    },
+    "response": {
+      "statusCode": 200,
+      "headers": "{}",
+      "contentType": "text/html",
+      "body": "<!DOCTYPE html><html><body>\n<shreddit-post class=\"block [&amp;:not(:defined)]:pb-2xl\" permalink=\"/r/example/comments/ex1001/example_title/\" content-href=\"https://www.reddit.com/r/example/comments/ex1001/example_title/\" comment-count=\"3\" created-timestamp=\"2026-10-01T08:00:00.000000+0000\" domain=\"self.example\" id=\"t3_ex1001\" post-title=\"Example post: what do you hate about &#39;tool A&#39;?\" post-type=\"text\" score=\"120\" upvote-ratio=\"0.95\" subreddit-prefixed-name=\"r/example\" author-id=\"t2_ex1\" author=\"example_op\" post-language=\"en\">\n<shreddit-post-text-body slot=\"text-body\" post-id=\"t3_ex1001\"><div class=\"text-neutral-content\" slot=\"text-body\"><div class=\"mb-xs\">\n<div id=\"t3_ex1001-post-rtjson-content\" class=\"md\" dir=\"auto\"><p>Example body line one &amp; more.</p><p>Second <a href=\"https://example.com\">link</a> line.</p></div>\n</div></div></shreddit-post-text-body></shreddit-post>\n<shreddit-comment created=\"2026-10-01T09:00:00.000000+0000\" author=\"example_user_1\" thingId=\"t1_c1\" depth=\"0\" permalink=\"/r/example/comments/ex1001/comment/c1/\" score=\"40\" postId=\"t3_ex1001\" content-type=\"text\">\n<div class=\"md\" id=\"t1_c1-comment-rtjson-content\" slot=\"comment\"><div id=\"t1_c1-post-rtjson-content\"><p>Example complaint: it is too slow &lt;sometimes&gt;.</p></div></div></shreddit-comment>\n<shreddit-comment created=\"2026-10-01T09:30:00.000000+0000\" author=\"example_op\" thingId=\"t1_c2\" depth=\"1\" parentId=\"t1_c1\" permalink=\"/r/example/comments/ex1001/comment/c2/\" score=\"12\" postId=\"t3_ex1001\" is-op content-type=\"text\">\n<div class=\"md\" id=\"t1_c2-comment-rtjson-content\" slot=\"comment\"><div><p>Example reply from OP.</p></div></div></shreddit-comment>\n<shreddit-comment created=\"2026-10-01T10:00:00.000000+0000\" author=\"example_user_2\" thingId=\"t1_c3\" depth=\"2\" parentId=\"t1_c2\" permalink=\"/r/example/comments/ex1001/comment/c3/\" score=\"5\" content-type=\"text\">\n<div class=\"md\" id=\"t1_c3-comment-rtjson-content\" slot=\"comment\"><div><p>Nested example.</p></div></div></shreddit-comment>\n<shreddit-comment created=\"2026-10-01T10:30:00.000000+0000\" author=\"example_user_3\" thingId=\"t1_c4\" depth=\"0\" permalink=\"/r/example/comments/ex1001/comment/c4/\" score=\"7\" postId=\"t3_ex1001\" content-type=\"image\">\n<div class=\"md\" id=\"t1_c4-comment-rtjson-content\" slot=\"comment\"><div><figure class=\"rte-media\"><a href=\"#\"><img src=\"https://preview.redd.it/example-title-v0-abc123xyz.jpeg?width=640&amp;format=pjpg&amp;s=sig\" alt=\"img\"></a></figure></div></div></shreddit-comment>\n<shreddit-comment created=\"2026-10-01T10:40:00.000000+0000\" author=\"example_user_4\" thingId=\"t1_c5\" depth=\"0\" permalink=\"/r/example/comments/ex1001/comment/c5/\" score=\"3\" postId=\"t3_ex1001\" content-type=\"giphy\">\n<div slot=\"comment\"><shreddit-player src=\"https://external-preview.redd.it/example.gif?width=300&amp;format=mp4&amp;s=sig2\" gif></shreddit-player></div>\n<shreddit-comment-action-row slot=\"actionRow\"></shreddit-comment-action-row></shreddit-comment>\n</body></html>"
+    }
+  },
+  "expected": {
+    "recordCount": 2,
+    "decision": "continue",
+    "resourceCount": 2,
+    "recordsContain": [
+      "Example post: what do you hate about 'tool A'?",
+      "Example body line one & more.",
+      "\"reply_to\":\"c1\"",
+      "\"post_id\":\"ex1001\"",
+      "it is too slow <sometimes>.",
+      "\"is_op\":true",
+      "https://www.reddit.com/r/example/comments/ex1001/comment/c3/",
+      "\"image\":\"https://preview.redd.it/example-title-v0-abc123xyz.jpeg?width=640&format=pjpg&s=sig\"",
+      "\"gif\":\"https://external-preview.redd.it/example.gif?width=300&format=mp4&s=sig2\""
+    ],
+    "recordsExclude": [
+      "&amp;",
+      "&#39;",
+      "rtjson"
+    ]
+  }
+}
