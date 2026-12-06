@@ -633,6 +633,13 @@ CREATE TABLE IF NOT EXISTS pieces (
   published_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS pieces_updated ON pieces(updated);
+-- 设备同步按「类型 + 新建时间」认同一篇（carry.rs）：同一秒新建的两篇会被当成一篇、互相覆盖。
+-- 新建撞了就顺延到这一类最晚的下一秒；已经撞了的（旧版留下的）把后建的那篇挪开
+CREATE TRIGGER IF NOT EXISTS pieces_unique_created AFTER INSERT ON pieces
+WHEN EXISTS (SELECT 1 FROM pieces WHERE kind=NEW.kind AND created=NEW.created AND id<>NEW.id)
+BEGIN UPDATE pieces SET created=(SELECT max(created)+1 FROM pieces WHERE kind=NEW.kind) WHERE id=NEW.id; END;
+UPDATE pieces SET created=(SELECT max(p2.created) FROM pieces p2 WHERE p2.kind=pieces.kind)+id
+WHERE EXISTS (SELECT 1 FROM pieces p3 WHERE p3.kind=pieces.kind AND p3.created=pieces.created AND p3.id<pieces.id);
 -- 发布后回档（review.rs）：已发的成品认出的是哪条采到的内容（how = url / title / human；none = 人解绑），每天一笔数
 CREATE TABLE IF NOT EXISTS piece_track (
   piece_id INTEGER PRIMARY KEY,

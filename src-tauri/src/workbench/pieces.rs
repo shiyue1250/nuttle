@@ -935,6 +935,15 @@ mod tests {
     use crate::store;
 
     #[test]
+    fn same_second_pieces_get_distinct_created() {
+        let db = db();
+        let a = save(&db, &json!({ "kind": "article", "title": "en", "body": "en" }), "human").unwrap()["id"].as_i64().unwrap();
+        let b = save(&db, &json!({ "kind": "article", "title": "zh", "body": "zh" }), "human").unwrap()["id"].as_i64().unwrap();
+        let c = |id: i64| db.query_row("SELECT created FROM pieces WHERE id=?1", [id], |r| r.get::<_, i64>(0)).unwrap();
+        assert_ne!(c(a), c(b), "同步按类型 + 新建时间认同一篇，同一秒新建的两篇不能撞");
+    }
+
+    #[test]
     fn restore_brings_back_refs() {
         let db = db();
         assert_eq!(clean_refs(json!([null, { "ref": "nuttle:x/a/1" }, { "label": "没有 ref" }, "nuttle:y"])), json!([{ "ref": "nuttle:x/a/1" }]));
