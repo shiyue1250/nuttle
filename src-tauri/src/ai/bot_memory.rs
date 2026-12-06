@@ -51,13 +51,28 @@ fn query(s:&str)->String{tokenize(s).split_whitespace().filter(|w|w.chars().coun
 fn row(r:&rusqlite::Row<'_>)->rusqlite::Result<Value>{Ok(json!({"id":r.get::<_,i64>(0)?,"scope":r.get::<_,String>(1)?,"project_id":r.get::<_,String>(2)?,"content":r.get::<_,String>(3)?,"source":r.get::<_,String>(4)?,"priority":r.get::<_,i64>(5)?,"state":r.get::<_,String>(6)?,"revision":r.get::<_,i64>(7)?,"created":r.get::<_,i64>(8)?,"updated":r.get::<_,i64>(9)?}))}
 const COLS:&str="m.id,m.scope,m.project_id,m.content,m.source,m.priority,m.state,m.revision,m.created,m.updated";
 pub fn list(db:&Connection,q:&str,project:&str,page:i64,size:i64)->Result<Value,String>{list_filtered(db,q,project,"","",page,size)}
+/// 项目键的几种写法归成一种：`work:<编号>`、目录登记编号照旧；纯数字当项目编号；路径按登记的工作目录找（取最长的那个上级目录）。
+/// agent 只知道自己在哪个目录、或界面上看到的项目编号，都得认。
+pub fn norm_project(db:&Connection,p:&str)->String{
+    let p=p.trim();
+    if p.is_empty()||p.starts_with("work:")||db.query_row("SELECT 1 FROM agent_projects WHERE id=?1",[p],|_|Ok(())).is_ok(){return p.to_owned()}
+    if let Ok(n)=p.parse::<i64>(){if db.query_row("SELECT 1 FROM work_projects WHERE id=?1",[n],|_|Ok(())).is_ok(){return format!("work:{n}")}}
+    if p.contains(['/','\\']){
+        let flat=|s:&str|s.replace('\\',"/").trim_end_matches('/').to_lowercase();let want=flat(p);
+        if let Ok(mut st)=db.prepare("SELECT id,dir FROM agent_projects"){if let Ok(rows)=st.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))){
+            if let Some((id,_))=rows.flatten().map(|(id,d)|(id,flat(&d))).filter(|(_,d)|want==*d||want.starts_with(&format!("{d}/"))).max_by_key(|(_,d)|d.len()){return id}}}
+    }
+    p.to_owned()
+}
 pub fn project_keys(db:&Connection,project:&str)->Vec<String>{
+    let project=&norm_project(db,project);
     if project.is_empty(){return vec![]}
     let mut keys=vec![project.to_owned()];
     let group=project.strip_prefix("work:").and_then(|s|s.parse::<i64>().ok()).or_else(||db.query_row("SELECT project_id FROM agent_projects WHERE id=?1",[project],|r|r.get::<_,Option<i64>>(0)).ok().flatten());
-    if let Some(group)=group{let work=format!("work:{group}");if !keys.contains(&work){keys.push(work)}if let Ok(mut st)=db.prepare("SELECT id FROM agent_projects WHERE project_id=?1"){if let Ok(rows)=st.query_map([group],|r|r.get::<_,String>(0)){for k in rows.flatten(){if !keys.contains(&k){keys.push(k)}}}}}keys
+    if let Some(group)=group{let work=format!("work:{group}");if !keys.contains(&work){keys.push(work)}let bare=group.to_string();if !keys.contains(&bare){keys.push(bare)}if let Ok(mut st)=db.prepare("SELECT id FROM agent_projects WHERE project_id=?1"){if let Ok(rows)=st.query_map([group],|r|r.get::<_,String>(0)){for k in rows.flatten(){if !keys.contains(&k){keys.push(k)}}}}}keys
 }
 fn project_name(db:&Connection,key:&str)->Option<String>{
+    let key=&norm_project(db,key);
     if let Some(id)=key.strip_prefix("work:").and_then(|s|s.parse::<i64>().ok()){return db.query_row("SELECT name FROM work_projects WHERE id=?1",[id],|r|r.get(0)).ok()}
     db.query_row("SELECT COALESCE(w.name,p.name) FROM agent_projects p LEFT JOIN work_projects w ON w.id=p.project_id WHERE p.id=?1",[key],|r|r.get(0)).ok()
 }
@@ -92,7 +107,7 @@ pub fn list_filtered(db:&Connection,q:&str,project:&str,scope:&str,state:&str,pa
 }
 pub fn save(db:&Connection,v:&Value,explicit:bool)->Result<Value,String>{
     let ns=namespace(db)?;let content=v["content"].as_str().unwrap_or("").trim();
-    let scope=v["scope"].as_str().unwrap_or("user");let project=v["project_id"].as_str().unwrap_or("");
+    let scope=v["scope"].as_str().unwrap_or("user");let project=&norm_project(db,v["project_id"].as_str().unwrap_or(""));
     if content.is_empty()||content.chars().count()>2000{return Err("记忆内容须为1至2000字".into())}
     if !matches!(scope,"user"|"project"|"experience")||project.len()>128||(scope=="project"&&project.is_empty()){return Err("记忆范围不正确".into())}
     let source=v["source"].as_str().filter(|s|!s.is_empty()&&s.len()<=256).ok_or("记忆必须保留来源")?;
@@ -366,6 +381,10 @@ async fn maintain_once(app:&Shared,stamp:&Stamp,cfg:&crate::llm::Cfg)->Result<St
         save(&d,&json!({"content":"构建前检查空间","source":"model:d","scope":"experience"}),false).unwrap();
         let a=list_filtered(&d,"构建","folder-b","project","active",1,1).unwrap();let b=list_filtered(&d,"构建","work:41","project","active",2,1).unwrap();assert_eq!(a["total"],2);assert_eq!(b["total"],2);assert_ne!(a["list"][0]["id"],b["list"][0]["id"]);assert_eq!(a["list"][0]["project_name"],"测试项目");assert_eq!(a["counts"],json!({"all":4,"user":1,"project":2,"experience":1,"candidate":1}));
         assert_eq!(list_filtered(&d,"空间","","experience","candidate",1,20).unwrap()["total"],1);assert!(list_filtered(&d,"","","bogus","",1,20).is_err());assert!(list_filtered(&d,"","","","deleted",1,20).is_err());
+        // 纯数字的项目编号、工作目录（含子目录、反斜杠写法）都归到同一个项目
+        assert_eq!(norm_project(&d,"41"),"work:41");assert_eq!(norm_project(&d,"\\fixture\\A\\src"),"folder-a");assert_eq!(norm_project(&d,"/elsewhere"),"/elsewhere");
+        save(&d,&json!({"content":"项目构建约定丙","source":"agent","scope":"project","project_id":"41"}),false).unwrap();
+        assert_eq!(d.query_row("SELECT project_id FROM bot_memories WHERE content='项目构建约定丙'",[],|r|r.get::<_,String>(0)).unwrap(),"work:41");
         let recalled=recall(&d,"构建","folder-b").unwrap();assert!(recalled.contains("约定甲")&&recalled.contains("约定乙")&&!recalled.contains("检查空间"));assert!(!recall(&d,"构建","different").unwrap().contains("约定甲"));
         d.execute("UPDATE team_namespace_active SET namespace_id='another'",[]).unwrap();let other=list_filtered(&d,"构建","work:41","project","",1,30).unwrap();assert_eq!(other["total"],0);assert_eq!(other["counts"]["all"],0);
     }

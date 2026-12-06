@@ -327,7 +327,7 @@ const DATA_MAP: &[(&str, &str)] = &[
     ("/api/teams/sources", "不开放：来源共享需本人确认，专项AI权限尚未开放"),
     ("/api/teams/messages", "不开放：团队消息专项AI权限尚未开放"),
     ("/api/teams/media", "不开放：共享附件专项AI权限尚未开放"),
-    ("/api/work/notes", "不开放：个人项目笔记，按既有规则不交给AI"),
+    ("/api/work/notes", "不开放：个人项目笔记，按既有规则不交给AI"), ("/api/work/rules", "不开放：项目目录里的规则文件，agent 在目录里自己读"),
     ("/api/account", "不开放：账号"), ("/api/me", "不开放：首页「你」，本人画像与作息只给本人看"), ("/api/partners", "不开放：伙伴网页设置"), ("/api/phone", "不开放：手机配对"), ("/api/agent", "不开放：项目会话（Claude Code / Codex 自己的记录）"),
     ("/api/agent/session", "不开放：项目会话"), ("/api/projects", "工具 list_work_projects"), ("/api/projects/found", "不开放：本机会话记录在哪些目录"), ("/api/agent/ai", "不开放：这台电脑装了哪些 AI"), ("/api/agent/img", "不开放：媒体文件"), ("/api/agent/term/ws", "不开放：终端字节流"), ("/api/work/item/ai", "待定：卡片交给 AI 的用时、用量、提交（可接进 get_work_project）"), ("/api/know", "工具 get_knowledge / list_things"), ("/api/know/ability", "工具 get_thing"), ("/api/know/assess", "工具 get_piece"), ("/api/know/records", "工具 get_piece"), ("/api/know/changes", "工具 get_knowledge"), ("/api/kb/plan", "不开放：更新的费用估算"), ("/api/update", "不开放：版本更新"), ("/api/demo/list", "不开放：演示"), ("/api/feedback", "不开放：你给开发者的反馈"),
     ("/api/share-target", "不开放：系统转发入口"), ("/api/usage", "不开放：使用统计"), ("/api/events", "不开放：界面刷新信号（SSE 只推事件名，数据走各自接口）"), ("/api/wechat-local", "不开放：微信本机读取设置"),
@@ -697,7 +697,7 @@ pub struct AccessRequest {
 pub struct MemoryQuery {
     /// keywords; empty returns the standing requirements only
     pub q: Option<String>,
-    /// project id (from list_work_projects) to include that project's memories
+    /// to include one project's own rules and facts: the absolute path of the folder you are working in (Nuttle maps it to the project), or a project id from list_work_projects
     pub project_id: Option<String>,
 }
 
@@ -709,7 +709,7 @@ pub struct MemorySuggest {
     pub source: String,
     /// user (a standing requirement or fact about the person), project (belongs to one project), experience (a reusable way of working); default user
     pub scope: Option<String>,
-    /// project id when scope is project
+    /// required when scope is project: the absolute path of the folder you are working in (Nuttle maps it to the project), or a project id from list_work_projects
     pub project_id: Option<String>,
 }
 
@@ -2445,7 +2445,7 @@ impl ServerHandler for McpServer {
         ServerInfo::new(ServerCapabilities::builder().enable_tools().enable_prompts().build())
             .with_server_info(Implementation::from_build_env())
             .with_instructions(
-                "Nuttle is the single entry to what this person has. Check these in order when you need something of theirs: (0) get_memory — how they asked to be worked with; read it before starting a task; (1) external_service — the other services they connected to Nuttle with their own sign-in (e.g. 生财有术 / scys): call it with no arguments first to see what is connected, and use it rather than opening that service's website in the browser; (2) their captured data — API data recorded locally while they browse, described below; (3) browser — their own logged-in Chrome, for pages nothing else covers. Start with list_endpoints to see the endpoints and sample_raw to read raw JSON; \
+                "Nuttle is the single entry to what this person has. Check these in order when you need something of theirs: (0) get_memory — how they asked to be worked with; read it before starting a task, passing the folder you are working in as project_id so that project's own rules come with it; (1) external_service — the other services they connected to Nuttle with their own sign-in (e.g. 生财有术 / scys): call it with no arguments first to see what is connected, and use it rather than opening that service's website in the browser; (2) their captured data — API data recorded locally while they browse, described below; (3) browser — their own logged-in Chrome, for pages nothing else covers. Start with list_endpoints to see the endpoints and sample_raw to read raw JSON; \
                  query_entities for records extracted by mapping cards, search_products for products, and add_mapping to register a rule for any other structure. \
                  When the user pastes a reference like nuttle:<platform>/<kind>/<id>, read that exact item with get_thread(ref=…). list_recipes has ready-made task recipes. list_insight_jobs has analysis jobs the user set up in the console (demand discovery, pain points, comment summary) waiting for you. \
                  For a site Nuttle doesn't support yet, read get_connect_guide and follow it. \

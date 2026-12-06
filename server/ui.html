@@ -4240,6 +4240,10 @@ nt-select[hidden]{display:none}
 .st-plat-chip{font-size:11px;font-weight:650;padding:2px 8px;border-radius:99px;background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line);white-space:nowrap;flex-shrink:0}
 .data-row .st-plat-chip{min-width:56px;text-align:center}
 .data-row .data-row-tag{width:144px;text-align:center}
+.as-rule{display:flex;align-items:center;gap:8px;margin:2px 0 2px 44px;font-size:12.5px;color:var(--brand);font-weight:600}.as-rule i{font-style:normal}.as-rule .f-go{margin-left:4px}
+.pj-rule-files{margin-top:var(--sp-4);display:flex;flex-direction:column;gap:var(--sp-2)}.pj-rule-files pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;font-size:12px;line-height:1.6;margin:8px 0}
+.pc-no{flex:none;font-size:11.5px;font-weight:700;color:var(--ink-3);font-variant-numeric:tabular-nums}.data-row>.pc-no{width:34px;text-align:right}
+.dr-c{flex:none;display:flex;justify-content:center;min-width:0}.dr-c>*{max-width:100%;overflow:hidden;text-overflow:ellipsis}.dr-c.plat{width:92px}.dr-c.pj{width:144px}.dr-c.st{width:60px}
 .row-act-sm{width:76px;min-width:76px;padding:0 8px;justify-content:center;text-align:center}
 .dl-url-bar{display:flex;align-items:center;gap:8px;padding:11px 16px;border-bottom:1px solid var(--line);background:var(--surface-2);flex-shrink:0}
 .dl-url-bar input{flex:1;min-width:0;height:34px;padding:0 13px;border-radius:10px;border:1px solid var(--line-2);background:var(--surface);font-size:13px;color:var(--ink);outline:0}
@@ -5322,7 +5326,7 @@ dialog.drawer.tm-adm>.dhd.sub-hd{background:none;padding:0 0 12px;margin:0 0 14p
 #page-as .as-sw>summary{border:0;background:none;box-shadow:none;padding:0;height:auto;min-height:0}
 #page-as #asTitle{font-size:16px;font-weight:700;color:var(--ink)}
 .bc-file{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:1px 8px;border-radius:7px;background:var(--surface-2);border:1px solid var(--line);font-size:.92em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
-#page-as .tr-body.as-rows .as-row{border-top:0;border-bottom:1px solid var(--line)}
+#page-as .tr-body.as-rows{padding:6px 8px}#page-as .tr-body.as-rows .as-row{border:0;border-radius:var(--r-md);padding:9px 10px}
 /* 自带外框的输入条（首页搜索条）：里面的输入框不再套一层框 */
 .magic-bar input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),.magic-bar input:not([type=checkbox]):not([type=radio]):not([type=range]):focus{border:0;border-radius:0;background:transparent;box-shadow:none}
 .fl-menu button{display:flex;align-items:center;gap:12px;width:100%}
@@ -6395,6 +6399,7 @@ class NtSelect extends HTMLElement {
     .t:disabled{opacity:.45;cursor:not-allowed;box-shadow:none;border-color:var(--line-2)}
     svg{flex:none;width:13px;height:13px;opacity:.65;transition:transform var(--t-fast) var(--ease)}
     :host([open]) svg{transform:rotate(180deg);opacity:1;color:var(--brand)}
+    :host([data-on]) .t{background:var(--brand-soft);border-color:var(--brand);color:var(--brand);font-weight:700}
     .m{position:fixed;inset:auto;margin:0;box-sizing:border-box;min-width:200px;max-width:min(420px,calc(100vw - 16px));max-height:360px;overflow-y:auto;padding:6px;
       border:0;border-radius:var(--r-md);background:var(--surface);color:var(--ink);box-shadow:var(--shadow-float);flex-direction:column;gap:2px;font:inherit;font-size:13px}
     .m:popover-open{display:flex}
@@ -11323,7 +11328,8 @@ async function tkHow() {
   const row = (name, when, ctl) => `<div class="tk-how"><span><b>${name}</b><small>${when}</small></span>${ctl}</div>`;
   // 邮件简报那一行带「推送到…」「立即生成」（原在邮箱 Bot 的菜单里）
   const mailX = k => k === 'mail' && mb ? ` · <a class="olink" onclick="mbSettings(this)">${L(['推送到…', 'Push to…'])}</a> · <a class="olink" onclick="mbRun(this)">${L(['立即生成', 'Make one now'])}</a>` : '';
-  put($('tkHowB'), m.modes.filter(x => TK_WHEN[x.kind] && (!TK_PLAT[x.kind] || tkPlatOn(TK_PLAT[x.kind]))).map(({ kind: k, mode: v }) => row(esc(L(DEF[k])), L(TK_WHEN[k])
+  const into = $('drPjCfg').open && pjCfg.tab === 'run' ? $('pjCfgB') : null;
+  put(into || $('tkHowB'), m.modes.filter(x => TK_WHEN[x.kind] && (!TK_PLAT[x.kind] || tkPlatOn(TK_PLAT[x.kind]))).map(({ kind: k, mode: v }) => row(esc(L(DEF[k])), L(TK_WHEN[k])
       .replace(L(['每天定时', 'Daily']), k === 'mail' && mb?.config?.time ? L([`每天 ${mb.config.time}`, `Daily at ${mb.config.time}`]) : L(['每天定时', 'Daily'])) + mailX(k),
       seg(v, [['off', '关', 'Off'], ['ask', '只提醒', 'Ask'], ['auto', '自动', 'Auto']], x => `tkMode(${jsq(k)},'${x}')`))).join('')
     // ponytail: 定时任务后端只有开 / 关，先给两档；要「只提醒」得在 subs 加一档
@@ -11331,11 +11337,11 @@ async function tkHow() {
       seg(s.on ? 'auto' : 'off', [['off', '关', 'Off'], ['auto', '自动', 'Auto']], x => `subSet({id:${s.id},on:${x === 'auto'}})`))).join('')
     + row(L(['同时最多跑', 'Run at most']), L(['你在对话里问的另留一个位置', 'Chat always has its own slot']), seg(m.slots, [...new Set([1, 2, 3, 4, 6, 8, 12, m.slots])].sort((a, b) => a - b).map(n => [n, String(n), String(n)]), x => `tkSlots(${x})`))
     + `<a class="f-go" style="display:block;text-align:left;padding-top:12px" onclick="tkNewSub()">${L(['＋ 新建定时任务', '+ New scheduled task'])}</a>`);
-  if (!dlgTkHow.open) dlgTkHow.showModal();
+  if (!into && !dlgTkHow.open) dlgTkHow.showModal();
 }
 // 定时任务在对话里建（Bot 认得「每天几点帮我…」）：把开头填进输入框
 function tkNewSub() {
-  dlgTkHow.close(); drClose('drTask');
+  dlgTkHow.close(); drClose('drTask'); drClose('drPjCfg');
   if (view !== 'bot') tab('bot');
   setTimeout(() => { const i = $('bcIn'); if (!i) return; i.value = L(['每天 9 点帮我看看', 'Every day at 9, check ']); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 200);
 }
@@ -11456,7 +11462,7 @@ function btTabSet(k) {
   btTab = k; renderBots();
   if (k === 'tasks') btAutoLoad();
   if (k === 'caps') { skLoad().then(() => renderBots()); }
-  if (k === 'mem') { bmEdit = null; bmError = ''; bmPage = 1; bmKind = bmQ = bmProject = ''; bmLoad().then(() => renderBots()); }
+  if (k === 'mem') { pjRule = null; bmEdit = null; bmError = ''; bmPage = 1; bmKind = bmQ = bmProject = ''; bmLoad().then(() => renderBots()); }
 }
 async function btAutoLoad() {
   const [m, sb] = await Promise.all([req('/api/tasks/modes'), req('/api/subs')].map(p => p.catch(() => null)));
@@ -12107,14 +12113,30 @@ let bm=null,bmError='',bmBusy=false,bmSeq=0,bmEdit=null,bmPage=1,bmKind='',bmQ='
 const bmScopeName=s=>L(({user:['个人','Personal'],project:['项目','Project'],experience:['经验','Experience']})[s]||['其他','Other']);
 function bmSource(s){return s?.startsWith('user:')?L(['你手动添加','Added by you']):s?.startsWith('bot_chat:')?L(['来自Bot对话','From a Bot conversation']):s?.startsWith('pi_run:')?L(['来自任务执行','From a task']):L(['保留了原始来源','Original source retained']);}
 function bmIdentityChanged(){bcArtifactIdentityChanged();++piTraceSeq;++bmSeq;bm=null;bmEdit=null;bmError='';bmBusy=false;bmKind=bmQ=bmProject='';if($('drBotMemory')?.open)drClose('drBotMemory');if($('bmBody'))put($('bmBody'),'');piIdentityChanged();pmIdentityChanged();}
-async function bmOpen(){bm=null;bmEdit=null;bmError='';bmPage=1;bmKind=bmQ=bmProject='';drOpen('drBotMemory');await bmLoad();}
+async function bmOpen(){pjRule=null;$('bmTitle').textContent=L(['长期记忆','Long-term memory']);bm=null;bmEdit=null;bmError='';bmPage=1;bmKind=bmQ=bmProject='';drOpen('drBotMemory');await bmLoad();}
+// 项目规则 = 这个项目自己的长期记忆（换 AI、开新会话都读得到）+ 工作目录里各家 AI 自己读的规则文件（CLAUDE.md / AGENTS.md，只读）
+let pjRule=null;
+async function pjRuleOpen(pid){
+  const name=(pj?.projects||[]).find(x=>x.id===pid)?.name||bdPg[pid]?.project?.name||'';
+  pjRule={pid,files:null};$('bmTitle').textContent=L(['项目规则','Project rules'])+(name?' · '+name:'');
+  bm=null;bmEdit=null;bmError='';bmPage=1;bmKind=bmQ='';bmProject='work:'+pid;drOpen('drBotMemory');
+  req('/api/work/rules?id='+pid).then(x=>{if(pjRule?.pid===pid){pjRule.files=x.files||[];bmRender();}}).catch(()=>{});
+  await bmLoad();
+}
+function pjRuleDecor(body){
+  body.querySelector(':scope > p.sub')?.remove();body.querySelector(':scope > .seg')?.setAttribute('hidden','');$('bmProjectFilter')?.setAttribute('hidden','');
+  body.querySelector('.pj-rule-files')?.remove();
+  const fs=pjRule.files;if(!fs?.length)return;
+  body.insertAdjacentHTML('beforeend',`<div class="pj-rule-files"><b>${L(['目录里的规则文件','Rule files in the folder'])}</b>${fs.map((f,i)=>`<details class="dr-fold"><summary translate="no">${esc(f.name)} · ${esc(pjShort(f.dir))}${f.updated?' · '+fmtAgo(f.updated):''}</summary><pre>${esc(f.text)}${f.clipped?'\n…':''}</pre><button class="mini" onclick="postJ('/api/open',{path:pjRule.files[${i}].path}).catch(e=>toast(e.message))">${L(['打开文件','Open file'])}</button></details>`).join('')}</div>`);
+}
 async function bmLoad(){const seq=++bmSeq;bmError='';bmRender();try{const q=new URLSearchParams({page:bmPage,size:30,q:bmQ,project_id:bmProject,scope:bmKind==='candidate'?'':bmKind,state:bmKind==='candidate'?'candidate':''});const v=await req('/api/bot/memory?'+q);if(seq!==bmSeq)return;bm=v;}catch(e){if(seq!==bmSeq)return;bm=null;bmError=e.message;}bmRender();}
 function bmFilter(kind=bmKind){bmKind=kind;bmQ=$('bmQuery')?.value.trim()||'';bmProject=$('bmProjectFilter')?.value||'';bmPage=1;bm=null;bmLoad();}
-function bmEditStart(v){bmEdit=v?{...v}:{scope:['user','project','experience'].includes(bmKind)?bmKind:'user',project_id:bmProject};bmRender();}
+function bmEditStart(v){bmEdit=v?{...v}:{scope:pjRule?'project':['user','project','experience'].includes(bmKind)?bmKind:'user',project_id:bmProject};bmRender();}
 function bmProjectOptions(value='',empty=true){let items=bm?.projects||[];if(value&&!items.some(p=>p.id===value))items=[...items,{id:value,name:bmEdit?.project_name||value}];return `${empty?`<option value="">${L(['不限定项目','Any project'])}</option>`:''}`+items.map(p=>`<option value="${esc(p.id)}" ${p.id===value?'selected':''}>${esc(p.name)}</option>`).join('');}
 function bmRender(){if(view==='bot'&&btTab==='mem'&&!$('drBotMemory').open){$('btPane')._h=null;btPaneRender();return;}if(!$('drBotMemory').open)return;const body=$('bmBody');if(bmError){put(body,`<p role="alert">${esc(bmError)}</p><button class="mini" onclick="bmLoad()">${L(['重试读取','Retry'])}</button>`);return;}if(!bm){put(body,`<p class="sub">${L(['正在读取记忆…','Loading memories…'])}</p>`);return;}
  if(bmEdit){put(body,`<p>${L(['保存你希望Bot长期记住的要求或事实。','Save a requirement or fact for Bot to remember.'])}</p><div class="actions" style="flex-wrap:wrap"><label class="grow">${L(['类别','Category'])}<nt-select id="bmScope" style="max-width:100%">${['user','project','experience'].map(k=>`<option value="${k}" ${k===(bmEdit.scope||'user')?'selected':''}>${bmScopeName(k)}</option>`).join('')}</nt-select></label><label class="grow" style="min-width:0">${L(['关联项目','Project'])}<nt-select id="bmProjectEdit" style="max-width:100%">${bmProjectOptions(bmEdit.project_id||'')}</nt-select></label></div><textarea id="bmContent" rows="6" maxlength="2000" aria-label="${L(['记忆内容','Memory content'])}">${esc(bmEdit.content||'')}</textarea><label><input id="bmAlways" type="checkbox" ${bmEdit.priority===100||!bmEdit.id?'checked':''}> ${L(['每次相关任务都使用','Always use for relevant tasks'])}</label><p class="sub">${L(['删除记忆不删原始聊天', 'Deleting a memory keeps the chat'])}</p><div class="actions"><button class="mini" onclick="bmEdit=null;bmRender()" ${bmBusy?'disabled':''}>${L(['取消','Cancel'])}</button><button class="pri" onclick="bmSave()" ${bmBusy?'disabled':''}>${L(['保存记忆','Save memory'])}</button></div>`);return;}
  const counts=bm.counts||{},tabs=[['',L(['全部','All'])],['user',bmScopeName('user')],['project',bmScopeName('project')],['experience',bmScopeName('experience')],['candidate',L(['待确认','Candidates'])]];
+ if(pjRule)queueMicrotask(()=>pjRule&&pjRuleDecor(body));
  put(body,`<p class="sub">${L(['换模型后仍可用', 'Kept when you switch models'])}</p><div class="seg" style="flex-wrap:wrap;margin-bottom:var(--sp-2)">${tabs.map(([k,t])=>`<button class="${bmKind===k?'act':''}" onclick="bmFilter('${k}')">${t}${typeof counts[k||'all']==='number'?' '+counts[k||'all']:''}</button>`).join('')}</div><div class="actions" style="flex-wrap:wrap"><input id="bmQuery" class="grow" style="min-width:0" value="${esc(bmQ)}" placeholder="${L(['搜索记忆','Search memories'])}" onkeydown="if(event.key==='Enter'){event.preventDefault();bmFilter()}"><nt-select id="bmProjectFilter" style="min-width:0;max-width:100%" onchange="bmFilter()">${bmProjectOptions(bmProject)}</nt-select><button class="mini" onclick="bmFilter()">${L(['搜索','Search'])}</button></div><button class="mini" onclick="bmEditStart()">${L(['添加记忆','Add memory'])}</button>${bm.list.length?bm.list.map((v,i)=>`<div class="rw"><div class="grow"><small class="sub">${esc(bmScopeName(v.scope))}${v.project_id?' · '+esc(v.project_name||v.project_id):''}${v.state==='candidate'?' · '+L(['待确认','Candidate']):''}</small><div>${esc(v.content)}</div><small class="sub">${esc(bmSource(v.source))}${v.updated?' · '+esc(new Date(v.updated*1000).toLocaleDateString()):''}</small>${v.source_excerpt?`<details><summary>${L(['查看原文','View source'])}</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(v.source_excerpt)}${v.source_truncated?'\n…':''}</pre></details>`:''}</div><button class="mini" onclick="bmEditStart(bm.list[${i}])">${v.state==='candidate'?L(['确认 / 修改','Confirm / edit']):L(['修改','Edit'])}</button><button class="ghost" onclick="bmDelete(${i})">${L(['删除','Delete'])}</button></div>`).join(''):`<p class="sub">${bmKind||bmQ||bmProject?L(['没有符合筛选的记忆。','No memories match these filters.']):L(['还没有长期记忆。可以在这里添加，或对Bot说“请记住：…” 。','No memories yet. Add one here or tell Bot “Remember: …”.'])}</p>`}${bm.total>bm.size?`<div class="actions"><button class="mini" onclick="bmPage--;bmLoad()" ${bm.page<=1?'disabled':''}>${L(['上一页','Previous'])}</button><span class="sub">${bm.page} / ${Math.ceil(bm.total/bm.size)}</span><button class="mini" onclick="bmPage++;bmLoad()" ${bm.page*bm.size>=bm.total?'disabled':''}>${L(['下一页','Next'])}</button></div>`:''}`);
 }
 async function bmSave(){if(bmBusy)return;const value=$('bmContent').value.trim();if(!value){toast(L(['请填写记忆内容','Enter a memory']));return;}const priority=$('bmAlways').checked?100:50,scope=$('bmScope').value,project_id=$('bmProjectEdit').value;bmEdit={...bmEdit,content:value,priority,scope,project_id};if(scope==='project'&&!project_id){toast(L(['请选择关联项目','Choose a project']));return;}const stamp={namespace:bm.namespace,epoch:bm.epoch},seq=bmSeq;bmBusy=true;try{await postJ('/api/bot/memory',{...bmEdit,...stamp,source:bmEdit.source||'user:memory-editor'});if(seq!==bmSeq)return;bmEdit=null;await bmLoad();}catch(e){if(seq===bmSeq)toast(e.message);}finally{bmBusy=false;bmRender();}}
@@ -13794,7 +13816,7 @@ function bdRender(el, pid, where) {
   const outs = pg.outputs || [], tps = pg.topics || [];
   const hdR = ((where !== 'home' && tps.length ? `<details class="more wk-out-m"><summary>${L(['生成文稿', 'Write'])}</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">${['post', 'script', 'storyboard', 'selection'].map(k => `<button class="ghost" onclick="wkCreate(this.closest('details'),'${k}')">${L(WK_OUT[k])}</button>`).join('')}</div></details>` : '')
     + (where !== 'home' && outs.length + (pg.pieces || []).length ? `<button class="ghost-pill" onclick="pjOutList(${pid})">${L([`交付物 (${outs.length + (pg.pieces || []).length})`, `Deliverables (${outs.length + (pg.pieces || []).length})`])}</button>` : '')
-    + `<button class="ghost-pill" onclick="pjCfgOpen(${pid})">${L(['项目配置与关联', 'Setup & links'])}</button><button class="ghost-pill" onclick="bdMode[${pid}]='rp';rpRender(bdEl(),${pid},'wk')">${L(['出汇报 ›', 'Report ›'])}</button>`
+    + `<button class="ghost-pill" onclick="ntOpen(${pid})">${L(['笔记', 'Notes'])}</button><button class="ghost-pill" onclick="pjRuleOpen(${pid})">${L(['规则', 'Rules'])}</button><button class="ghost-pill" onclick="pjCfgOpen(${pid})">${L(['项目配置与关联', 'Setup & links'])}</button><button class="ghost-pill" onclick="bdMode[${pid}]='rp';rpRender(bdEl(),${pid},'wk')">${L(['出汇报 ›', 'Report ›'])}</button>`
     + `<button class="btn-ok" style="height:32px;padding:0 14px" data-tour="wk-as" onclick="${pjx?.dirs?.length ? `asOpen(${pid},${jsq(pjx.recent?.[0]?.id || '')}||null)` : `toast(L(['先选工作目录，AI 在这个目录里工作','Choose a working folder first']));pjAttach(${pid})`}">${pjx?.sessions?.wait ? `<i class="run-dot warn"></i>${L(['AI 会话 · 等你 ›', 'AI sessions · needs you ›'])}` : pjx?.sessions?.live ? `<i class="run-dot"></i>${L(['AI 会话 · 在跑 ›', 'AI sessions · running ›'])}` : L(['AI 会话 ›', 'AI sessions ›'])}</button>`
     );
   // 已上线列：等待验收的展开在前（客户要做动作的）；客户已确认的收成一行，点开看全部
@@ -13888,7 +13910,7 @@ let pjCfg = { pid: 0, tab: 'link' };
 function pjCfgOpen(pid, tabK) { pjCfg = { pid, tab: tabK || 'link' }; pjCfgRender(); drOpen('drPjCfg'); }
 function pjCfgRender() {
   const pid = pjCfg.pid, p = (pj?.projects || []).find(x => x.id === pid), pg = bdPg[pid] || {}, cv = pg.convos || p?.convos || [];
-  const tabs = [['link', L(['目录、群聊与 AI', 'Folders, chats & AI'])], ['people', L(['成员与客户', 'People'])], ['run', L(['任务怎么跑', 'How tasks run'])], ['note', L(['项目笔记', 'Notes'])]];
+  const tabs = [['link', L(['目录、群聊与 AI', 'Folders, chats & AI'])], ['people', L(['成员与客户', 'People'])], ['run', L(['任务怎么跑', 'How tasks run'])]];
   const row = (k, v, btn, js) => `<div class="set-row cfg-row"><span class="set-k">${k}</span><span class="cfg-v" translate="no">${v}</span><button class="mini" onclick="${js}">${btn}</button></div>`;
   const n = (x, u) => x ? L([`${x} ${u[0]}`, `${x} ${u[1]}`]) : L(['未设置', 'Not set']);
   const client = fuClient((pg.items || []).filter(i => i.kind === 'need'));
@@ -13902,8 +13924,8 @@ function pjCfgRender() {
       + row(L(['项目状态', 'Status']), p?.status === 'done' ? L(['已完成', 'Done']) : L(['进行中', 'Active']), L(['标为完成', 'Mark done']), `drClose('drPjCfg');fuPjDone(${pid})`)
     : pjCfg.tab === 'people' ? row(L(['客户', 'Client']), client ? esc(client) : L(['未识别', 'Not identified']), L(['共享范围', 'Sharing scope']), `tsScopeOpen(${pid})`)
       + cv.map(x => row(esc(x.name || x.chat_id), L(['成员角色在群里设置', 'Roles are set in the chat']), L(['打开群', 'Open chat']), `drClose('drPjCfg');wxGoto(${jsq(x.chat_id)})`)).join('')
-    : pjCfg.tab === 'run' ? row(L(['自动跟进与并行上限', 'Auto follow-up & concurrency']), '', L(['设置', 'Set up']), 'tkHow()')
-    : row(L(['项目笔记', 'Notes']), '', L(['打开', 'Open']), `ntOpen(${pid})`));
+    : `<p class="sub">${L(['正在读取…', 'Loading…'])}</p>`);
+  if (pjCfg.tab === 'run') tkHow();
 }
 function bdMore(pid, k) {
   const c = bdCols(bdPg[pid].items), a = document.querySelector(`.bd-c[data-k="${k}"] .bd-more`);
@@ -16984,6 +17006,9 @@ function asFeed(evs, live) {
     if (!tools.length) return;
     const n = k => tools.filter(t => k.test(t.name || '')).length, rd = n(/^(Read|Glob|Grep|LS|read|search|list)/i), run = n(/^(Bash|exec|shell|command)/i), ed = n(/^(Write|Edit|MultiEdit|NotebookEdit|edit|write|apply_patch|patch)/i), other = tools.length - rd - run - ed;
     const sum = [rd && L([`读了 ${rd} 个文件`, `read ${rd} file(s)`]), run && L([`跑了 ${run} 条命令`, `ran ${run} command(s)`]), ed && L([`改了 ${ed} 处`, `${ed} edit(s)`]), other > 0 && L([`其他 ${other} 步`, `${other} other step(s)`])].filter(Boolean).join(' · ');
+    const ruleF = [...new Set(tools.filter(t => /^(Write|Edit|MultiEdit|edit|write|apply_patch|patch)/i.test(t.name || '')).map(t => ((t.sum || '').match(/(CLAUDE\.md|AGENTS\.md|MEMORY\.md|memory[\\/][^\s"']+\.md)/i) || [])[1]).filter(Boolean))];
+    const memN = tools.filter(t => /suggest_memory|^remember$/.test(t.name || '')).length;
+    if (ruleF.length || memN) out.push(`<div class="as-rule"><i aria-hidden="true">✎</i>${[ruleF.length && L([`更新了规则文件 ${ruleF.join('、')}`, `Updated rule file(s) ${ruleF.join(', ')}`]), memN && L([`提交了 ${memN} 条记忆，待你确认`, `Proposed ${memN} memor${memN > 1 ? 'ies' : 'y'} for you to confirm`])].filter(Boolean).join(' · ')}${ses.pid != null ? `<a class="f-go" role="button" tabindex="0" onclick="pjRuleOpen(${ses.pid})" onkeydown="keyAct(event,this)">${L(['查看规则 ›', 'View rules ›'])}</a>` : ''}</div>`);
     out.push(`<details class="bc-t as-tl"><summary>${sum}</summary>${tools.map(t => `<div class="${t.ok === false ? 'bad' : ''}" translate="no">${esc(t.sum || t.name || '')}</div>`).join('')}</details>`);
     tools = [];
   };
@@ -20482,7 +20507,7 @@ function pcReadView(c, opt) {
   // 页头（原型 renderL2Piece）：返回 · 类型 · 平台 · 标题｜阅读 / 编辑（/ 发布后记录）· 下载 ▾ · 复制全文 · ⋯
   const seg = `<div class="seg-pill">${[['content', L(['阅读', 'Read'])], ['edit', L(['编辑', 'Edit'])], ...(tabs ? [['after', L(['走势', 'After posting'])]] : [])].map(([k, t]) => `<button id="pcSec-${k}" class="${(k === 'edit' ? false : sec === k) ? 'act' : ''}" onclick="${k === 'edit' ? "pcMode('edit')" : `pcSec('${k}')`}">${t}</button>`).join('')}</div>`;
   const dl = `<details class="more pc-dl"><summary class="ghost-pill">${L(['下载', 'Export'])}</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false"><button class="ghost" onclick="pcExport('md')">Markdown (.md)</button><button class="ghost" onclick="pcExport('wechat')">${L(['公众号格式', 'WeChat format'])}</button><button class="ghost" onclick="pcExport('xhs')">${L(['小红书文案', 'RedNote copy'])}</button></div></details>`;
-  const hd = `<div class="sub-hd pc-shd"><div class="sub-hd-l" style="min-width:0;flex:1;flex-wrap:nowrap"><button class="back-btn" onclick="pcBack()">${L(['‹ 返回', '‹ Back'])}</button><span class="lvl-badge" style="flex:none">${L(PC_KIND[c.kind] || PC_KIND.other)}</span>${pcPlat(c) ? `<span class="st-plat-chip" style="flex:none" translate="no">${esc(pcPlat(c))}</span>` : ''}</div>`
+  const hd = `<div class="sub-hd pc-shd"><div class="sub-hd-l" style="min-width:0;flex:1;flex-wrap:nowrap"><button class="back-btn" onclick="pcBack()">${L(['‹ 返回', '‹ Back'])}</button><span class="pc-no">#${c.id}</span><span class="lvl-badge" style="flex:none">${L(PC_KIND[c.kind] || PC_KIND.other)}</span>${pcPlat(c) ? `<span class="st-plat-chip" style="flex:none" translate="no">${esc(pcPlat(c))}</span>` : ''}</div>`
     + `<div class="sub-hd-r">${seg}${pub && c.url ? `<button class="ghost-pill" onclick="openUrl(${jsq(c.url)})">${xhs ? L(['打开笔记', 'Open post']) : L(['打开发布地址', 'Open link'])}</button>` : pub ? `<button class="ghost-pill" onclick="pcPubUrl(this)">${L(['补填发布链接', 'Add post link'])}</button>` : ''}<input id="pcFindQ" type="search" class="pj-search" value="${esc(pc.findQ || '')}" placeholder="${L(['搜索本文', 'Find in article'])}" aria-label="${L(['搜索本文', 'Find in article'])}" oninput="pc.findQ=this.value;pcFind(0)" onkeydown="if(event.key==='Enter'){event.preventDefault();pcFind(event.shiftKey?-1:1)}"><span class="num pc-find-n" id="pcFindN"></span>${pc.railOff ? `<button class="ghost-pill" onclick="pcRailT()">${L(['‹ 目录与资料', '‹ Outline'])}</button>` : ''}<button class="ghost-pill" onclick="pcShare(this)">${L(['分享', 'Share'])}</button>${dl}<button class="btn-ok" style="height:32px;padding:0 14px" onclick="pcExport('md')">${L(['复制全文', 'Copy all'])}</button>${menu}</div></div>`;
   return hd + `<section class="pane-split pc-read${pc.railOff ? ' rail-off' : ''}"><div class="paper-box"><div class="paper-scroll pc-rd"><div class="paper-in">${sec === 'after' ? pcAfterView(c) : `<h2 class="pc-h" translate="no">${esc(c.title || L(['未命名', 'Untitled']))}</h2><div class="pc-meta">${doc ? '' : `<span class="st-status-pill ${pcStCls(c.status)}">${L(PC_ST[c.status] || PC_ST.draft)}</span>`}${pcPjName(c.project_id) ? `<button class="lvl-badge pc-pj" onclick="wkGo(${c.project_id})" title="${L(['打开项目', 'Open project'])}">${L(['项目', 'Project'])} · <span translate="no">${esc(pcPjName(c.project_id))}</span> ›</button>` : ''}${c.chars ? `<span class="lvl-badge num">${c.chars.toLocaleString()} ${L(['字', 'chars'])}</span>` : ''}${c.source?.startsWith('work:') && !pcPjName(c.project_id) ? `<span class="lvl-badge">${L(['来自项目', 'From a project'])}</span>` : ''}${kit ? pcKitActs(c) : ''}</div>${kit ? pcKitView(c) : ''}${pc.ver ? pcVerBar(c) : ''}<div class="pc-pv" id="pcPv" translate="no"></div>`}</div></div></div>`
     + `<div class="pane-box"><div class="l2-panel-hd"><b>${L(['目录与资料', 'Outline & materials'])}</b><button class="ghost" style="height:26px;padding:0 8px" title="${L(['收起', 'Hide'])}" onclick="pcRailT()">${L(['收起 ›', 'Hide ›'])}</button></div><div class="pane-scroll" style="gap:16px">${pcRail(c)}</div><div class="pc-rail-act"><button class="ghost-pill" onclick="pcAgent()">${L(['交给我的 AI', 'Hand to my AI'])}</button></div><div class="pane-foot"><span>${c.updated ? fmtAgo(c.updated) + L(['更新', ' updated']) : ''}</span><span class="num">#${c.id}</span></div></div></section>`;
@@ -20497,7 +20522,7 @@ function pcSide(c, url, open) {
 // 编辑态：标题、正文两个框 + 保存状态 + 「完成编辑」（存不上会问放弃还是留下，见 pcFlush）；小红书带字数上限
 function pcEditView(c) {
   const lim = PC_LIM[c.kind];
-  return `<div class="sub-hd pc-shd"><div class="sub-hd-l" style="min-width:0;flex:1;flex-wrap:nowrap"><button class="back-btn" onclick="pcBack()">${L(['‹ 返回', '‹ Back'])}</button><span class="lvl-badge" style="flex:none">${L(PC_KIND[c.kind] || PC_KIND.other)}</span><h2 class="sub-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" translate="no">${esc(c.title || L(['未命名', 'Untitled']))}</h2></div>`
+  return `<div class="sub-hd pc-shd"><div class="sub-hd-l" style="min-width:0;flex:1;flex-wrap:nowrap"><button class="back-btn" onclick="pcBack()">${L(['‹ 返回', '‹ Back'])}</button><span class="pc-no">#${c.id}</span><span class="lvl-badge" style="flex:none">${L(PC_KIND[c.kind] || PC_KIND.other)}</span><h2 class="sub-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" translate="no">${esc(c.title || L(['未命名', 'Untitled']))}</h2></div>`
     + `<div class="sub-hd-r"><div class="seg-pill"><button onclick="pcMode('view')">${L(['阅读', 'Read'])}</button><button class="act">${L(['编辑', 'Edit'])}</button></div><button class="btn-ok" style="height:32px;padding:0 14px" onclick="pcMode('view')">${L(['完成编辑', 'Done'])}</button></div></div>`
     + `<div class="doc-shell"><div class="paper-box"><div class="l2-panel-hd"><span style="font-size:13px;color:var(--ink-3)" id="pcSaved" role="status" aria-live="polite"></span><span style="display:flex;gap:10px;font-size:12px;color:var(--ink-3)">${lim ? '<small class="pc-n" id="pcTitleN"></small><small class="pc-n" id="pcBodyN"></small>' : ''}</span></div>`
     + `<div class="pane-scroll pc-edit"><textarea class="pc-title" id="pcTitle" rows="1" aria-label="${esc(L(['标题', 'Title']))}" oninput="pc.dirtyT=true;pcGrow(this);pcCount()" onchange="pcSaveTitle(this)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}" translate="no">${esc(c.title)}</textarea>`
@@ -20936,9 +20961,9 @@ const pcStCls = st => st === 'ready' ? 'pending' : st === 'published' ? 'pub' : 
 async function pcBack() { if (!await pcFlush(true)) return; pc.solo = false; pc.cur = null; pcRender(); pcLoad(); }
 function pcGSet(k, v) { pcG[k] = v; pcG.page = 1; if (k === 'view') { try { localStorage.setItem('pcView', v); } catch { } } pcRender(); }
 function pcGList() {
-  const q = pcG.q.trim().toLowerCase();
+  const q = pcG.q.trim().toLowerCase(), qid = q.replace(/^#/, '');
   return pc.items.filter(x => (!pcG.kind || x.kind === pcG.kind) && (!pcG.st || (!PC_DOC.has(x.kind) && (x.status || 'draft') === pcG.st)) && (!pcG.pj || String(x.project_id ?? '') === pcG.pj) && (!pcG.plat || pcPlat(x) === pcG.plat)
-    && (!q || (x.title || '').toLowerCase().includes(q) || (x.excerpt || '').toLowerCase().includes(q)))
+    && (!q || String(x.id) === qid || (x.title || '').toLowerCase().includes(q) || (x.excerpt || '').toLowerCase().includes(q)))
     // 待发的在前，其次草稿，已发的在后；同一档按最近改动
     .sort((a, b) => ({ ready: 0, draft: 1, published: 2 }[a.status] ?? 1) - ({ ready: 0, draft: 1, published: 2 }[b.status] ?? 1) || b.updated - a.updated);
 }
@@ -20967,13 +20992,13 @@ function pcGallery(el) {
   if ((pcG.tab || 'gallery') !== 'gallery') return pcAlt(el);
   if (!pj && !pcG.pjAsk) { pcG.pjAsk = 1; req('/api/projects').then(x => { pj = x; pcRender(); }).catch(() => { }); }
   const kinds = [...new Set(pc.items.map(x => x.kind))].filter(k => PC_KIND[k]), plats = [...new Set(pc.items.map(pcPlat).filter(Boolean))], pjs = [...new Set(pc.items.map(x => x.project_id).filter(x => x != null))];
-  const sel = (key, all, opts) => `<nt-select aria-label="${esc(all)}" onchange="pcGSet('${key}',this.value)"><option value="">${esc(all)}</option>${opts.map(([v, t]) => `<option value="${esc(v)}"${String(v) === pcG[key] ? ' selected' : ''}>${esc(t)}</option>`).join('')}</nt-select>`;
+  const sel = (key, all, opts) => `<nt-select aria-label="${esc(all)}"${pcG[key] ? ' data-on' : ''} onchange="pcGSet('${key}',this.value)"><option value="">${esc(all)}</option>${opts.map(([v, t]) => `<option value="${esc(v)}"${String(v) === pcG[key] ? ' selected' : ''}>${esc(t)}</option>`).join('')}</nt-select>`;
   const ready = pc.items.filter(x => x.status === 'ready' && !PC_DOC.has(x.kind)).length;
   put(el, `<div class="page-hd st-hd"><span class="plat-pills">${pcTabPills()}</span>
       <span class="grow"></span>${ready ? `<span class="st-status-pill pending num">${L([`待处理 ${ready}`, `${ready} pending`])}</span>` : ''}<button class="ghost-pill" onclick="tgGo()">${L(['事物 ›', 'Things ›'])}</button><button class="ghost-pill" onclick="pcNew(this)">${L(['＋ 新建', '+ New'])}</button></div>
-    <div class="pane-box full"><div class="pj-tools"><div class="pj-tools-l"><span class="plat-pills">${[['', L(['全部', 'All'])], ...kinds.map(k => [k, L(PC_KIND[k])])].map(([k, t]) => `<button class="p-pill sm${pcG.kind === k ? ' act' : ''}" onclick="pcGSet('kind','${k}')">${esc(t)}</button>`).join('')}</span>
-        ${plats.length ? sel('plat', L(['全部平台', 'All platforms']), plats.map(p => [p, p])) : ''}${sel('st', L(['全部状态', 'All statuses']), Object.entries(PC_ST).map(([k, n]) => [k, L(n)]))}${pjs.length ? sel('pj', L(['全部项目', 'All projects']), pjs.map(id => [id, pcPjName(id) || '#' + id])) : ''}</div>
-      <div class="pj-tools-r"><input id="pcGQ" type="search" class="pj-search" value="${esc(pcG.q)}" placeholder="${L(['搜索成品…', 'Search pieces…'])}" aria-label="${L(['搜索成品', 'Search pieces'])}" oninput="pcG.q=this.value;pcG.page=1;pcGBody()"><span class="view-tog"><button class="${pcG.view === 'card' ? 'act' : ''}" onclick="pcGSet('view','card')">${L(['卡片', 'Cards'])}</button><button class="${pcG.view === 'list' ? 'act' : ''}" onclick="pcGSet('view','list')">${L(['列表', 'List'])}</button></span></div></div>
+    <div class="pane-box full"><div class="pj-tools"><div class="pj-tools-l">${sel('kind', L(['全部类型', 'All types']), kinds.map(k => [k, L(PC_KIND[k])]))}
+        ${plats.length ? sel('plat', L(['全部平台', 'All platforms']), plats.map(p => [p, p])) : ''}${sel('st', L(['全部状态', 'All statuses']), Object.entries(PC_ST).map(([k, n]) => [k, L(n)]))}${pjs.length ? sel('pj', L(['全部项目', 'All projects']), pjs.map(id => [id, pcPjName(id) || '#' + id])) : ''}${pcG.kind || pcG.plat || pcG.st || pcG.pj ? `<button class="sec-link" onclick="Object.assign(pcG,{kind:'',plat:'',st:'',pj:'',q:'',page:1});pcRender()">${L(['清除筛选', 'Clear filters'])}</button>` : ''}</div>
+      <div class="pj-tools-r"><input id="pcGQ" type="search" class="pj-search" value="${esc(pcG.q)}" placeholder="${L(['搜索标题或编号…', 'Search title or #…'])}" aria-label="${L(['搜索成品', 'Search pieces'])}" oninput="pcG.q=this.value;pcG.page=1;pcGBody()"><span class="view-tog"><button class="${pcG.view === 'card' ? 'act' : ''}" onclick="pcGSet('view','card')">${L(['卡片', 'Cards'])}</button><button class="${pcG.view === 'list' ? 'act' : ''}" onclick="pcGSet('view','list')">${L(['列表', 'List'])}</button></span></div></div>
       <div id="pcGBar"></div><div class="pane-scroll${pcG.view === 'list' ? ' rows' : ''}" id="pcGBody"></div><div class="pane-foot pager" id="pcGPager"></div></div>`);
   pcGBody();
 }
@@ -20983,14 +21008,14 @@ function pcGBody() {
   const list = all.slice((pcG.page - 1) * pcG.per, pcG.page * pcG.per), ids = new Set(pc.items.map(x => x.id));
   for (const id of [...pcG.sel]) if (!ids.has(id)) pcG.sel.delete(id);
   const chk = x => `<button type="button" class="chk-btn${pcG.sel.has(x.id) ? ' on' : ''}" aria-label="${L(['选中', 'Select'])}" aria-pressed="${pcG.sel.has(x.id)}" onclick="event.stopPropagation();pcG.sel.has(${x.id})?pcG.sel.delete(${x.id}):pcG.sel.add(${x.id});pcGBody()">${pcG.sel.has(x.id) ? '✓' : ''}</button>`;
-  const kind = x => `<span class="lvl-badge">${L(PC_KIND[x.kind] || PC_KIND.other)}</span>`, st = x => PC_DOC.has(x.kind) ? '' : `<span class="st-status-pill ${pcStCls(x.status)}">${L(PC_ST[x.status] || PC_ST.draft)}</span>`;
+  const no = x => `<span class="pc-no">#${x.id}</span>`, kind = x => `<span class="lvl-badge">${L(PC_KIND[x.kind] || PC_KIND.other)}</span>`, st = x => PC_DOC.has(x.kind) ? '' : `<span class="st-status-pill ${pcStCls(x.status)}">${L(PC_ST[x.status] || PC_ST.draft)}</span>`;
   const plat = x => pcPlat(x) ? `<span class="st-plat-chip" translate="no">${esc(pcPlat(x))}</span>` : '', ex = x => esc((x.excerpt || '').replace(/[*#`>]+/g, '').trim());
   const none = `<div class="empty">${pc.items.length ? L(['当前筛选下暂无成品', 'No pieces match these filters']) : L(['暂无成品', 'No pieces yet'])}${pc.items.length || smp ? '' : ` <button class="mini" onclick="gpStart('g4')">${L(['体验示例', 'Try the sample'])}</button>`}</div>`;
   put($('pcGBody'), !list.length ? none : pcG.view === 'card' ? `<section class="studio-grid">${list.map(x => `<article class="st-card${pcG.sel.has(x.id) ? ' sel' : ''}" role="button" tabindex="0" onclick="pcOpen(${x.id})" onkeydown="keyAct(event,this)"><div class="st-art" style="position:relative">${chk(x)}${pcArt(x)}</div>
-        <div class="st-info"><div><div class="st-top"><span class="st-tags">${kind(x)}${plat(x)}</span><time>${fmtAgo(x.updated)}</time></div><h3 class="st-title-2l" translate="no">${esc(x.title || L(['未命名', 'Untitled']))}</h3><div class="st-excerpt" translate="no">${ex(x)}</div></div>
+        <div class="st-info"><div><div class="st-top"><span class="st-tags">${no(x)}${kind(x)}${plat(x)}</span><time>${fmtAgo(x.updated)}</time></div><h3 class="st-title-2l" translate="no">${esc(x.title || L(['未命名', 'Untitled']))}</h3><div class="st-excerpt" translate="no">${ex(x)}</div></div>
         <div class="st-ft">${st(x)}<span translate="no">${esc(pcPjName(x.project_id) || (x.refs ? L([`${x.refs} 处引用`, `${x.refs} sources`]) : ''))}</span></div></div></article>`).join('')}</section>`
-    : list.map(x => `<div class="data-row${pcG.sel.has(x.id) ? ' sel' : ''}" role="button" tabindex="0" onclick="pcOpen(${x.id})" onkeydown="keyAct(event,this)">${chk(x)}${kind(x)}<div class="data-row-main"><div class="data-row-t" translate="no">${esc(x.title || L(['未命名', 'Untitled']))}</div><div class="data-row-sub" translate="no">${ex(x)}</div></div>
-        ${plat(x)}${pcPjName(x.project_id) ? `<span class="data-row-tag" translate="no">${esc(pcPjName(x.project_id))}</span>` : ''}${st(x)}<span class="data-row-time">${fmtAgo(x.updated)}</span></div>`).join(''));
+    : list.map(x => `<div class="data-row${pcG.sel.has(x.id) ? ' sel' : ''}" role="button" tabindex="0" onclick="pcOpen(${x.id})" onkeydown="keyAct(event,this)">${chk(x)}${no(x)}${kind(x)}<div class="data-row-main"><div class="data-row-t" translate="no">${esc(x.title || L(['未命名', 'Untitled']))}</div><div class="data-row-sub" translate="no">${ex(x)}</div></div>
+        <span class="dr-c plat">${plat(x)}</span><span class="dr-c pj">${pcPjName(x.project_id) ? `<span class="data-row-tag" translate="no">${esc(pcPjName(x.project_id))}</span>` : ''}</span><span class="dr-c st">${st(x)}</span><span class="data-row-time">${fmtAgo(x.updated)}</span></div>`).join(''));
   const n = pcG.sel.size, allOn = list.length > 0 && list.every(x => pcG.sel.has(x.id));
   put($('pcGBar'), n ? `<div class="batch-bar"><div class="batch-bar-l"><button type="button" class="chk-btn${allOn ? ' on' : ''}" title="${L(['选中本页', 'Select this page'])}" aria-label="${L(['选中本页', 'Select this page'])}" onclick="pcGPage(${!allOn})">${allOn ? '✓' : '–'}</button><b class="num">${L([`已选 ${n} 份成品`, `${n} selected`])}</b></div>
       <div class="batch-bar-r"><button class="ghost-pill" title="${L(['复制选中成品的 Markdown', 'Copy Markdown of the selection'])}" onclick="pcGCopy(this)">${L(['批量导出', 'Export'])}</button><button class="ghost-pill" onclick="prBatchTodo('归入项目')">${L(['归入项目', 'Add to project'])}</button><button class="btn-no danger-t" onclick="pcGDel(this)">${L(['删除', 'Delete'])}</button><button class="sec-link" onclick="pcG.sel.clear();pcGBody()">${L(['取消', 'Cancel'])}</button></div></div>` : '');

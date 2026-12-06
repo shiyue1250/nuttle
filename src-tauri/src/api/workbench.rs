@@ -145,6 +145,24 @@ pub(super) async fn api_work_notes(State(app): State<Shared>, Query(q): Q) -> R 
     blocking(move || crate::work::notes(&app.db(), p).map(j).map_err(wk)).await
 }
 
+/// 项目各工作目录里 agent 自己会读的规则文件（CLAUDE.md / AGENTS.md）：项目页「规则」里原样给人看，只读
+pub(super) async fn api_work_rules(State(app): State<Shared>, Query(q): Q) -> R {
+    let id: i64 = q.get("id").and_then(|v| v.parse().ok()).ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 id"))?;
+    blocking(move || {
+        let dirs: Vec<String> = { let db = app.db(); let mut st = db.prepare("SELECT dir FROM agent_projects WHERE project_id=?1 ORDER BY created").map_err(|e| wk(e.to_string()))?; let v = st.query_map([id], |r| r.get(0)).map_err(|e| wk(e.to_string()))?.flatten().collect(); v };
+        let mut files = vec![];
+        for d in &dirs {
+            for name in ["CLAUDE.md", "AGENTS.md"] {
+                let p = Path::new(d).join(name);
+                let Ok(t) = std::fs::read_to_string(&p) else { continue };
+                let updated = std::fs::metadata(&p).and_then(|m| m.modified()).ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |x| x.as_secs());
+                files.push(json!({ "dir": d, "name": name, "path": p.to_string_lossy(), "text": t.chars().take(20000).collect::<String>(), "clipped": t.chars().count() > 20000, "updated": updated }));
+            }
+        }
+        Ok(j(json!({ "dirs": dirs, "files": files })))
+    }).await
+}
+
 pub(super) async fn api_work_note_save(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     blocking(move || crate::work::save_note(&app.db(), &b).map(j).map_err(wk)).await
 }
