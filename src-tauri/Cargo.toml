@@ -14,7 +14,10 @@ cc = "1"
 
 [features]
 # Optional parts of the app. Official builds enable all of them.
-default = ["team", "enterprise", "phone"]
+default = ["gui", "team", "enterprise", "phone"]
+# The desktop window, tray, updater and notifications (Tauri). Without it only the command-line
+# entries such as `nuttle mcp` remain, and nothing links GTK / WebKit on Linux (the Docker image)
+gui = ["dep:tauri", "dep:tauri-plugin-updater", "dep:tauri-plugin-notification"]
 team = []
 enterprise = []
 phone = []
@@ -22,7 +25,7 @@ phone = []
 [dependencies]
 # 音画合并按内存映射读：几 GB 的视频不整份读进内存
 memmap2 = "0.9"
-tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
+tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"], optional = true }
 axum = { version = "0.8", features = ["ws"] }
 sys-locale = "0.3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "process", "io-util"] }
@@ -75,9 +78,9 @@ hex = "0.4"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 # 设置跟着人走：电脑之间递同步钥匙的密钥交换；ring 的 X25519 私钥只能用一次、存不下来
 x25519-dalek = { version = "2", features = ["static_secrets"] }
-tauri-plugin-updater = "2"
+tauri-plugin-updater = { version = "2", optional = true }
 # 视频号直播开始记录时的系统通知
-tauri-plugin-notification = "2"
+tauri-plugin-notification = { version = "2", optional = true }
 # 自己下载更新包（可续传）后用同一把公钥校验签名；更新插件已依赖它，不新增下载
 minisign-verify = "0.3"
 # 邮箱连接器。IMAP 协议 + 邮件解析（含 GBK 等国内常见编码）；TLS 与 webpki 根证书本来就在依赖树里

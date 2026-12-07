@@ -1,5 +1,7 @@
 //! Nuttle 桌面应用：一个进程装下采集入口 POST /ingest、MCP 出口 /mcp、控制台窗口。
 //! 关掉窗口 = 服务停止。
+// 不带窗口的编译（关掉 gui，Docker 里的 `nuttle mcp`）：桌面端后台任务都从窗口启动那条路走，这里调不到，不报「未使用」
+#![cfg_attr(not(feature = "gui"), allow(dead_code, unused_imports))]
 
 mod base;
 mod capture;
@@ -23,6 +25,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+#[cfg(feature = "gui")]
 use tauri::Manager;
 
 pub const PORT: u16 = 8787;
@@ -182,6 +185,7 @@ fn wait_ready() -> bool {
 
 /// 数据目录：环境变量 NUTTLE_DIR 优先；开发期用仓库里的 data/（和 smoke.py 共用一份库）；
 /// 打包后放安装目录下的 data\（见下）；老用户沿用用户数据目录（Win: %APPDATA%\dev.nuttle.desktop）
+#[cfg(feature = "gui")]
 fn data_dir(app: &tauri::App) -> tauri::Result<PathBuf> {
     if let Some(dir) = std::env::var_os("NUTTLE_DIR") {
         Ok(PathBuf::from(dir))
@@ -437,6 +441,7 @@ pub fn cli_check(args: &[String]) -> i32 {
 
 /// 托盘「退出」：还原系统代理、直接结束进程，不等 WebView 的收尾。
 /// 自检：走正常销毁偶发卡在销毁窗口之后、Exit 之前——进程不退、代理不还原，再打开又因「已有实例」直接退出
+#[cfg(feature = "gui")]
 pub(crate) fn quit_app(app: &tauri::AppHandle) {
     if let Some(state) = app.try_state::<store::Shared>() {
         proxy::restore_if_ours(&state.db());
@@ -447,6 +452,7 @@ pub(crate) fn quit_app(app: &tauri::AppHandle) {
     std::process::exit(0);
 }
 
+#[cfg(feature = "gui")]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // macOS：底层 HTTP 库（hyper-util）读系统代理时只读地址、不读例外列表，采集开着时连本机的请求

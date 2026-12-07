@@ -75,13 +75,16 @@
 
 ## 编译开关
 
-`Cargo.toml` 的 `[features]`：`team`（团队与项目来源共享）、`enterprise`（企业版的可选服务）、`phone`（手机 App 的电脑这头），默认全开，官方安装包也是全开。
+`Cargo.toml` 的 `[features]`：`gui`（窗口、托盘、应用内更新、系统通知，即 Tauri）、`team`（团队与项目来源共享）、`enterprise`（企业版的可选服务）、`phone`（手机 App 的电脑这头），默认全开，官方安装包也是全开。
+
+关掉 `gui` 只剩命令行入口（`nuttle mcp`、`--check`、`card`、`plugin`），Linux 上不再链接 GTK / WebKit：仓库根目录的 `Dockerfile` 就这样编。窗口相关的函数在 `base/win.rs` 里各有一个不带窗口时的版本（叫窗口、屏幕标签什么都不做，通知不弹），`base/mod.rs` 里有不带更新的 `updater` 替身。
 
 关掉某一项时，编进去的是一个入口相同、什么都不做的替身模块（`devices/phone_off.rs`、`collab/team_off.rs`、`collab/enterprise/off.rs`），所以调用它们的地方不需要写 `cfg`。本机服务的 `/api/state` 会报告 `features`，控制台据此隐藏对应入口。
 
 ```
-cargo check --no-default-features                 # 三项全关
+cargo check --no-default-features                 # 全关（也不带窗口）
 cargo check --no-default-features --features team # 只开团队
+cargo check --no-default-features --features team,enterprise,phone  # Docker 里的编法：只关窗口
 ```
 
 `enterprise` 里的身份核心（`identity`、`namespace`、`session`、`transport`、`lifecycle`）不在开关范围内：Bot、模型调用、账号都靠它判断当前是哪个身份，所以始终编译。

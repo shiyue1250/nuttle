@@ -847,7 +847,7 @@ pub fn carry_in(app: &Shared, want: &Map<String, Value>) -> Result<(), String> {
 /// 另一台装的 GitHub 技能：这台按来源下一份（分类、说明、开关照同步来的）
 fn fetch_later(app: &Shared, id: &str, meta: &Value) {
     let (app, id, meta) = (app.clone(), id.to_string(), meta.clone());
-    tauri::async_runtime::spawn(async move {
+    let job = async move {
         let item = json!({ "items": [{ "repo": meta["src"]["repo"], "path": meta["main"], "cat": meta["cat"], "desc": meta["desc"], "note": meta["note"] }] });
         match install(&app, &item, false).await {
             Ok(_) if meta["on"] == false => {
@@ -856,7 +856,12 @@ fn fetch_later(app: &Shared, id: &str, meta: &Value) {
             Ok(_) => {}
             Err(e) => crate::elog!("[bot] 同步来的技能「{id}」没下成：{e}"),
         }
-    });
+    };
+    #[cfg(feature = "gui")]
+    tauri::async_runtime::spawn(job);
+    // 不带窗口（`nuttle mcp`）没有 tauri 的运行时，调用方已在 tokio 里
+    #[cfg(not(feature = "gui"))]
+    tokio::spawn(job);
 }
 
 // ── Bot 的工具（不经 MCP，bot_chat::run_tool 接住）──

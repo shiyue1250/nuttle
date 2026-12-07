@@ -499,28 +499,22 @@ async fn ask(app: &Shared, from: &str, name: &str) {
 
 /// 有 AI 交回了结果（mcp.rs hand_back）：弹系统通知，去「待处理」确认
 pub(crate) fn notify_hand_back(app: &Shared, who: &str, title: &str) {
-    use tauri_plugin_notification::NotificationExt;
     let en = store::setting(&app.db(), "ui_lang", "zh") == "en";
     let (t, b) = if en { ("A result was handed back".to_string(), format!("{who}: “{title}”. Confirm it under Pending in Nuttle.")) } else { ("有结果交回来了".to_string(), format!("{who} 交回了「{title}」，在囤囤鼠首页「待处理」里确认")) };
-    if let Some(h) = crate::win::handle() {
-        if let Err(e) = h.notification().builder().title(t).body(b).show() {
-            crate::elog!("[nuttle] 交回结果的通知没弹出来：{e}");
-        }
+    if let Err(e) = crate::win::notify(t, b) {
+        crate::elog!("[nuttle] 交回结果的通知没弹出来：{e}");
     }
 }
 
 fn notify(app: &Shared, name: &str) {
-    use tauri_plugin_notification::NotificationExt;
     let en = store::setting(&app.db(), "ui_lang", "zh") == "en";
     let (title, body) = if en {
         ("A computer wants to read this one".to_string(), format!("“{name}” asks to read Nuttle on this computer (read only). Allow it under Pending in Nuttle."))
     } else {
         ("有电脑想读这台".to_string(), format!("「{name}」想读这台的囤囤鼠（只读）。在囤囤鼠首页「待处理」里点「允许」"))
     };
-    if let Some(h) = crate::win::handle() {
-        if let Err(e) = h.notification().builder().title(title).body(body).show() {
-            crate::elog!("[nuttle] 设备访问申请的通知没弹出来：{e}");
-        }
+    if let Err(e) = crate::win::notify(title, body) {
+        crate::elog!("[nuttle] 设备访问申请的通知没弹出来：{e}");
     }
 }
 

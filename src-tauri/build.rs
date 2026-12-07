@@ -8,6 +8,10 @@ fn main() {
     let files: Vec<_> = std::fs::read_dir("vendor/silk/src").unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "c")).collect();
     cc::Build::new().includes(["vendor/silk/src", "vendor/silk/interface"]).files(files).warnings(false).compile("silk");
     println!("cargo:rerun-if-changed=vendor/silk");
+    // 不带窗口（关掉 gui，Docker 里的 `nuttle mcp`）：不跑 tauri_build
+    if std::env::var_os("CARGO_FEATURE_GUI").is_none() {
+        return;
+    }
     // Windows：清单不让 tauri_build 嵌（它只嵌进应用），改由链接器给应用和测试程序都嵌同一份（见 windows-app.manifest 的说明）
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         let m = std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("windows-app.manifest");

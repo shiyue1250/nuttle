@@ -36,7 +36,7 @@ NUTTLE_DIR=/path/to/an/empty/folder NUTTLE_UI_FILE=../server/ui.html cargo run
 
 - Keep a change to one thing. Say what it fixes or adds and how you checked it.
 - Match the surrounding style. Comments state facts about the code — why it is this way — not history or attribution.
-- Optional parts sit behind Cargo features (`team`, `enterprise`, `phone`). If you add a function that other modules call into one of those parts, add the same function to its stand-in file (`*_off.rs`) so the build still passes with the feature off: `cargo check --no-default-features`.
+- Optional parts sit behind Cargo features (`gui`, `team`, `enterprise`, `phone`). `gui` is the window, tray, updater and notifications (Tauri); without it only the command-line entries such as `nuttle mcp` remain, which is how the `Dockerfile` builds. Code that needs the window goes behind `#[cfg(feature = "gui")]`, and `base/win.rs` has a windowless version of each window function the rest of the app calls. If you add a function that other modules call into one of those parts, add the same function to its stand-in file (`*_off.rs`) so the build still passes with the feature off: `cargo check --no-default-features`.
 - By opening a pull request you agree to the [Contributor License Agreement](CLA.md).
 
 ## What is not here

@@ -803,7 +803,6 @@ fn open_asks(db: &Connection) -> Vec<Value> {
 
 /// 电脑上也提醒：弹系统通知，去首页「待处理」答；写法同 devlink 的设备申请
 fn desk_note(app: &Shared, who: &str, kind: &str, sum: &str) {
-    use tauri_plugin_notification::NotificationExt;
     let en = crate::store::setting(&app.db(), "ui_lang", "zh") == "en";
     let what = match (kind, en) {
         ("question", false) => "有问题问你",
@@ -816,10 +815,8 @@ fn desk_note(app: &Shared, who: &str, kind: &str, sum: &str) {
     let title = format!("{who} {what}");
     let body = format!("{}
 {}", cut(sum, 120), if en { "Answer it under To do on Nuttle's home page." } else { "在囤囤鼠首页「待处理」里答" });
-    if let Some(h) = crate::win::handle() {
-        if let Err(e) = h.notification().builder().title(title).body(body).show() {
-            crate::elog!("[nuttle] 项目会话等你答的通知没弹出来：{e}");
-        }
+    if let Err(e) = crate::win::notify(title, body) {
+        crate::elog!("[nuttle] 项目会话等你答的通知没弹出来：{e}");
     }
 }
 

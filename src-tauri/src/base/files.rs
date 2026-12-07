@@ -129,7 +129,7 @@ fn store_folders(db: &Connection, out: Vec<String>) -> Result<Value, String> {
 /// Windows 用 PowerShell 的 FolderBrowserDialog。说明跟界面语言走，只留只读的承诺
 pub fn pick(en: bool) -> Result<Option<String>, String> {
     let note = if en { "Nuttle only reads, never modifies" } else { "囤囤鼠只读取，不修改" };
-    #[cfg(target_os = "macos")]
+    #[cfg(all(target_os = "macos", feature = "gui"))]
     if let Some(app) = crate::win::handle() {
         return mac_panel(app, note, if en { "Add" } else { "添加" });
     }
@@ -153,7 +153,7 @@ pub fn pick(en: bool) -> Result<Option<String>, String> {
 
 /// 在主线程弹 NSOpenPanel 等它关掉（调用方在 spawn_blocking 里，阻塞等没关系）。应用在前台时面板直接拿到键盘焦点；
 /// osascript 起的窗口抢不到焦点，要先点一下，Esc 还会落到设置弹窗上
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", feature = "gui"))]
 fn mac_panel(app: &tauri::AppHandle, note: &str, ok: &str) -> Result<Option<String>, String> {
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSModalResponseOK, NSOpenPanel};

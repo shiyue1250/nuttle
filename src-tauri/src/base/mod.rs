@@ -10,7 +10,19 @@ pub(crate) mod keyscope;
 pub(crate) mod keycache;
 #[cfg(target_os = "macos")]
 pub(crate) mod dev_secrets;
+#[cfg(feature = "gui")]
 pub(crate) mod updater;
+/// 不带窗口的编译（`nuttle mcp`）没有应用内更新；接口签名照旧，回桌面应用里没起来时的同一句话
+#[cfg(not(feature = "gui"))]
+pub(crate) mod updater {
+    use serde_json::{json, Value};
+    const NO: &str = "更新只在桌面应用里可用";
+    pub async fn check() -> Result<Value, String> { Err(NO.into()) }
+    pub async fn install() -> Result<(), String> { Err(NO.into()) }
+    pub fn set_auto(_on: bool) -> Result<(), String> { Err(NO.into()) }
+    pub fn progress() -> Value { json!({ "downloaded": 0, "total": 0, "downloading": false }) }
+    pub fn changelog() -> Value { json!({ "current": env!("CARGO_PKG_VERSION"), "versions": [] }) }
+}
 pub(crate) mod tray;
 pub(crate) mod win;
 pub(crate) mod signal;

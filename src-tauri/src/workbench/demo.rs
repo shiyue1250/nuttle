@@ -217,6 +217,7 @@ pub fn status() -> Value {
 }
 
 /// 重启本程序：pack 为 Some 进演示（或换行业），None 回正常模式。新进程起来后旧进程按正常退出走（还原系统代理）
+#[cfg(feature = "gui")]
 pub fn relaunch(app: &tauri::AppHandle, pack: Option<&str>) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(exe);

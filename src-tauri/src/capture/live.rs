@@ -693,7 +693,6 @@ fn start(app: &Shared, h: Here) {
 
 /// 进了直播间弹系统通知：新直播要记就去侧栏点「开始记录」（不点什么都不存）；之前记过的已自动接着记（auto）
 fn notify(app: &Shared, anchor: &str, resume: bool, auto: bool) {
-    use tauri_plugin_notification::NotificationExt;
     let en = crate::store::setting(&app.db(), "ui_lang", "zh") == "en";
     let who = if anchor.is_empty() { String::new() } else if en { format!("“{anchor}” ") } else { format!("「{anchor}」") };
     let (title, body) = match (en, resume) {
@@ -704,10 +703,8 @@ fn notify(app: &Shared, anchor: &str, resume: bool, auto: bool) {
         (false, false) => ("发现直播".to_string(), format!("{who}要记录的话，在囤囤鼠侧栏点「开始记录」")),
         (false, true) => ("发现直播".to_string(), format!("{who}之前记过，在囤囤鼠侧栏点「继续记录」接着记")),
     };
-    if let Some(h) = crate::win::handle() {
-        if let Err(e) = h.notification().builder().title(title).body(body).show() {
-            crate::elog!("[nuttle] 直播通知没弹出来：{e}");
-        }
+    if let Err(e) = crate::win::notify(title, body) {
+        crate::elog!("[nuttle] 直播通知没弹出来：{e}");
     }
 }
 

@@ -11,7 +11,6 @@ struct Guard<'a>{host:&'a Host,id:i64}
 impl Drop for Guard<'_>{fn drop(&mut self){pending().lock().unwrap_or_else(|e|e.into_inner()).remove(&(self.host.app.data.clone(),self.id));let _=self.host.app.db().execute("UPDATE approvals SET state='rejected',note='原生请求已结束或取消',decided=?1 WHERE id=?2 AND state='pending'",rusqlite::params![store::now(),self.id]);}}
 /// 系统通知：窗口不在前台时也知道 Bot 停着等批准；写法同项目会话的 agent::desk_note
 fn desk_note(h:&Host,tool:&str){
-    use tauri_plugin_notification::NotificationExt;
     let en=store::setting(&h.app.db(),"ui_lang","zh")=="en";
     let (title,body)=match (h.task_id==0,en){
         (true,false)=>("囤囤鼠 Bot 等你批准".to_string(),format!("要执行 {tool}
@@ -23,7 +22,7 @@ Approve or reject it in the Bot chat; it is rejected automatically after 5 minut
         (false,true)=>("A task needs your approval".to_string(),format!("Wants to run {tool}
 Approve or reject it on the Bot page; it is rejected automatically after 5 minutes")),
     };
-    if let Some(w)=crate::win::handle(){if let Err(e)=w.notification().builder().title(title).body(body).show(){crate::elog!("[nuttle] Bot 等批准的通知没弹出来：{e}");}}
+    if let Err(e)=crate::win::notify(title,body){crate::elog!("[nuttle] Bot 等批准的通知没弹出来：{e}");}
 }
 fn allowed_tools(db:&rusqlite::Connection)->Vec<String>{serde_json::from_str(&store::setting(db,"pi_allow_tools","[]")).unwrap_or_default()}
 /// 批准卡片上的「始终允许」：把这张批准单里的工具名记进 pi_allow_tools

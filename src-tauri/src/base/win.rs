@@ -1,32 +1,45 @@
 //! 主窗口控制：控制台经本机 HTTP 调（不放宽 IPC 权限，同 updater.rs）。
 //! 聚焦模式 = 把窗口缩成手机大小、贴到屏幕右侧，只看当前活动；退出时还原原来的位置与大小。
+#[cfg(feature = "gui")]
 use std::sync::{Mutex, OnceLock};
 
-use serde_json::{json, Value};
+#[cfg(feature = "gui")]
+use serde_json::json;
+use serde_json::Value;
+#[cfg(feature = "gui")]
 use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Position, Size};
 
+#[cfg(feature = "gui")]
 static APP: OnceLock<AppHandle> = OnceLock::new();
 /// 进聚焦模式前的位置与大小
+#[cfg(feature = "gui")]
 static PREV: Mutex<Option<(PhysicalPosition<i32>, PhysicalSize<u32>)>> = Mutex::new(None);
 
+#[cfg(feature = "gui")]
 const NORMAL_MIN: (f64, f64) = (940.0, 620.0);
+#[cfg(feature = "gui")]
 const FOCUS: (f64, f64) = (400.0, 760.0);
+#[cfg(feature = "gui")]
 const FOCUS_MIN: (f64, f64) = (360.0, 520.0);
 
 /// 应用句柄（演示模式重启用）
+#[cfg(feature = "gui")]
 pub fn handle() -> Option<&'static AppHandle> {
     APP.get()
 }
 
+#[cfg(feature = "gui")]
 pub fn init(app: AppHandle) {
     let _ = APP.set(app);
 }
 
+#[cfg(feature = "gui")]
 fn main_window() -> Option<tauri::WebviewWindow> {
     APP.get().and_then(|a| a.get_webview_window("main"))
 }
 
 /// 主窗口叫到前台并立刻刷新一次控制台（微信转发导入后）
+#[cfg(feature = "gui")]
 pub fn show_main() {
     if let Some(w) = main_window() {
         let _ = w.unminimize();
@@ -37,6 +50,7 @@ pub fn show_main() {
 }
 
 /// 进 / 出聚焦模式；top = 聚焦时是否置顶；animate = 换形时窗口淡出淡入（启动时恢复聚焦模式不需要）
+#[cfg(feature = "gui")]
 pub fn focus_mode(on: bool, top: bool, animate: bool) -> Result<Value, String> {
     let w = main_window().ok_or("只在桌面应用里可用")?;
     let e = |e: tauri::Error| e.to_string();
@@ -85,7 +99,7 @@ pub fn focus_mode(on: bool, top: bool, animate: bool) -> Result<Value, String> {
 }
 
 /// 整窗透明度过渡（Windows 分层窗口，WebView2 的内容一起变）：透明度由系统合成器处理，不触发网页重排
-#[cfg(windows)]
+#[cfg(all(windows, feature = "gui"))]
 mod fade {
     use windows::Win32::Foundation::{COLORREF, HWND};
     use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, SetLayeredWindowAttributes, SetWindowLongPtrW, GWL_EXSTYLE, LWA_ALPHA, WS_EX_LAYERED};
@@ -120,7 +134,7 @@ mod fade {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), feature = "gui"))]
 mod fade {
     pub fn hwnd(_w: &tauri::WebviewWindow) -> Option<isize> {
         None
@@ -270,7 +284,7 @@ mod tcp_tests {
 
 /// Windows 的系统通知要先在系统里登记过应用身份才弹得出来：安装包会登记，开发版 / 免安装版没有——通知被系统直接丢掉、不报错
 /// （实测：本机开发版的通知一条都没弹过）。启动时没登记就在当前用户下补上；已经有了（安装包登记的）就不动
-#[cfg(windows)]
+#[cfg(all(windows, feature = "gui"))]
 pub fn register_toast_id(id: &str, name: &str) {
     use windows_sys::Win32::System::Registry::{RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ};
     let w = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
@@ -283,6 +297,7 @@ pub fn register_toast_id(id: &str, name: &str) {
 
 /// 占用用户鼠标 / 键盘期间，屏幕顶部正中的置顶小标签（系统通知一闪而过、远程时还不弹，「不够明显、不是常驻」）。
 /// 一个无边框、透明、置顶、不抢焦点、点击穿透的小窗口：占用开始时建，还回鼠标一秒后关；最长 8 秒自己关（指令中途断了也不会留在屏幕上）
+#[cfg(feature = "gui")]
 pub fn hint(on: bool) {
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
     static GEN: AtomicU64 = AtomicU64::new(0);
@@ -311,6 +326,7 @@ pub fn hint(on: bool) {
 }
 
 /// WebView2 的启动参数：主窗口和别的小窗口（屏幕标签）共用同一份——同一个程序里各窗口的参数必须一致
+#[cfg(feature = "gui")]
 pub(crate) fn webview_args() -> Option<String> {
     let extra = std::env::var("NUTTLE_WEBVIEW_ARGS").ok();
     // WebView2 默认要用户先点过页面才让出声；OverscrollHistoryNavigation：触控板两指横滑默认是「整页往左右拖去前进 / 后退」，连侧栏一起动。
@@ -319,4 +335,28 @@ pub(crate) fn webview_args() -> Option<String> {
     { Some(format!("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,OverscrollHistoryNavigation --autoplay-policy=no-user-gesture-required{}", extra.map(|a| format!(" {a}")).unwrap_or_default())) }
     #[cfg(not(windows))]
     { extra }
+}
+
+/// 弹一条系统通知；窗口还没起来时不弹
+#[cfg(feature = "gui")]
+pub fn notify(title: impl Into<String>, body: impl Into<String>) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    match handle() {
+        Some(h) => h.notification().builder().title(title).body(body).show().map_err(|e| e.to_string()),
+        None => Ok(()),
+    }
+}
+
+/// 不带窗口的编译（`nuttle mcp`）：没有窗口可叫、没有屏幕标签、不弹通知
+#[cfg(not(feature = "gui"))]
+pub fn show_main() {}
+#[cfg(not(feature = "gui"))]
+pub fn focus_mode(_on: bool, _top: bool, _animate: bool) -> Result<Value, String> {
+    Err("只在桌面应用里可用".into())
+}
+#[cfg(not(feature = "gui"))]
+pub fn hint(_on: bool) {}
+#[cfg(not(feature = "gui"))]
+pub fn notify(_title: impl Into<String>, _body: impl Into<String>) -> Result<(), String> {
+    Ok(())
 }

@@ -1115,6 +1115,7 @@ pub(super) fn restart_helper() -> Result<(), String> { Err("重启接口目前�
 pub(super) fn relaunch_soon(pack: Option<String>) {
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(300)).await;
+        #[cfg(feature = "gui")]
         match crate::win::handle() {
             Some(h) => {
                 if let Err(e) = crate::demo::relaunch(h, pack.as_deref()) {
@@ -1123,6 +1124,8 @@ pub(super) fn relaunch_soon(pack: Option<String>) {
             }
             None => crate::elog!("[nuttle] 演示模式只在桌面应用里可用"),
         }
+        #[cfg(not(feature = "gui"))]
+        crate::elog!("[nuttle] 演示模式只在桌面应用里可用（{pack:?}）");
     });
 }
 

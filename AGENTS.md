@@ -10,7 +10,7 @@ Ground rules for changes in this repository:
 - **User-facing text is bilingual.** UI strings go through `L(['中文', 'English'])`; add both.
 - **Comments state facts** about why the code is the way it is. No names, dates, ticket numbers or quotes.
 - **Never use a real data directory for tests.** Set `NUTTLE_DIR` to an empty folder.
-- **Optional features**: `team`, `enterprise` and `phone` are Cargo features with stand-in modules (`*_off.rs`). Keep `cargo check --no-default-features` passing.
+- **Optional features**: `gui` (Tauri window, tray, updater, notifications; off in the Docker build) and `team`, `enterprise`, `phone`, which have stand-in modules (`*_off.rs`). Keep `cargo check --no-default-features` passing.
 - **Verify before you report.** `cargo test --lib` from `src-tauri/`; for UI changes, load the page and look.
 
 Not in this repository: the website, account and sync servers, team and enterprise servers, and the mobile app.

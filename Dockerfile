@@ -4,18 +4,18 @@
 #   docker build -t nuttle-mcp .
 #   docker run -i --rm -v nuttle-data:/data nuttle-mcp
 FROM rust:1-bookworm AS build
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev clang cmake pkg-config \
+RUN apt-get update && apt-get install -y --no-install-recommends clang cmake pkg-config \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY . .
+# Without the default `gui` feature: no window, tray or updater, so nothing links GTK / WebKit.
 # Release profile without LTO: the official builds use LTO for size, a container build doesn't need it
 ENV CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
-RUN cd src-tauri && cargo build --release --locked && cp target/release/nuttle /usr/local/bin/nuttle
+RUN cd src-tauri && cargo build --release --locked --no-default-features --features team,enterprise,phone \
+    && cp target/release/nuttle /usr/local/bin/nuttle
 
 FROM debian:bookworm-slim
-# The binary links the desktop app's GTK / WebKit libraries even though `nuttle mcp` never opens a window
-RUN apt-get update && apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libgtk-3-0 ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /usr/local/bin/nuttle /usr/local/bin/nuttle
 ENV NUTTLE_DIR=/data

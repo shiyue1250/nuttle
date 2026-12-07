@@ -28,5 +28,12 @@ fn main() {
             std::process::exit(code);
         }
     }
-    nuttle_lib::run()
+    #[cfg(feature = "gui")]
+    nuttle_lib::run();
+    // 不带窗口的编译（Docker）只有命令行入口
+    #[cfg(not(feature = "gui"))]
+    {
+        eprintln!("这个版本不带窗口，用法：NUTTLE_DIR=<数据目录> nuttle mcp（另有 --check / card / plugin）");
+        std::process::exit(2);
+    }
 }

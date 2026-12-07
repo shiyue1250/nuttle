@@ -8,7 +8,7 @@ use std::time::Duration;
 const DONE_HOLD: Duration = Duration::from_millis(2500);
 const SHAKE_STEP: Duration = Duration::from_millis(90);
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(all(target_os = "macos", feature = "gui"), test))]
 fn png(name: &str) -> &'static [u8] {
     match name {
         "waiting" => include_bytes!("../../../assets/brand/export/mac-tray/tray-waiting@2x.png"),
@@ -22,7 +22,7 @@ fn png(name: &str) -> &'static [u8] {
 }
 
 /// 启动时的图（收好了）
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", feature = "gui"))]
 pub fn idle_icon() -> Option<tauri::image::Image<'static>> {
     tauri::image::Image::from_bytes(png("idle")).ok()
 }
@@ -44,14 +44,14 @@ pub fn pick(error: bool, waiting: bool, running: i64) -> &'static str {
 }
 
 fn set(name: &str) {
-    #[cfg(target_os = "macos")]
+    #[cfg(all(target_os = "macos", feature = "gui"))]
     if let (Some(app), Ok(img)) = (crate::win::handle(), tauri::image::Image::from_bytes(png(name))) {
         if let Some(t) = app.tray_by_id("main") {
             let _ = t.set_icon(Some(img));
             let _ = t.set_icon_as_template(true);
         }
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(all(target_os = "macos", feature = "gui")))]
     let _ = name;
 }
 

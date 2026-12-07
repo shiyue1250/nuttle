@@ -54,7 +54,7 @@ fn files(op: &windows::ApplicationModel::DataTransfer::ShareTarget::ShareOperati
 fn deliver(files: &[(String, Vec<u8>)]) -> Result<(), String> {
     ensure_running()?;
     let client = reqwest::Client::new();
-    tauri::async_runtime::block_on(async {
+    let job = async {
         for (name, bytes) in files {
             let r = client
                 .post(format!("http://{ADDR}/api/wechat-chat/import"))
@@ -69,7 +69,11 @@ fn deliver(files: &[(String, Vec<u8>)]) -> Result<(), String> {
             }
         }
         Ok(())
-    })
+    };
+    #[cfg(feature = "gui")]
+    return tauri::async_runtime::block_on(job);
+    #[cfg(not(feature = "gui"))]
+    tokio::runtime::Runtime::new().map_err(|e| e.to_string())?.block_on(job)
 }
 
 /// 囤囤鼠没开：以普通方式启动一个，等它的端口起来（首次启动要建库、装插件，给足 30 秒）
