@@ -4242,7 +4242,7 @@ nt-select[hidden]{display:none}
 .data-row .data-row-tag{width:144px;text-align:center}
 .as-rule{display:flex;align-items:center;gap:8px;margin:2px 0 2px 44px;font-size:12.5px;color:var(--brand);font-weight:600}.as-rule i{font-style:normal}.as-rule .f-go{margin-left:4px}
 .pj-outs{display:flex;flex-direction:column;gap:10px}.pj-outs .st-card{height:116px;min-height:116px;grid-template-columns:104px minmax(0,1fr);box-shadow:none}.pj-outs .st-art{padding:0;overflow:hidden}.pj-outs .st-art>*{transform:scale(.6);flex:none}.pj-outs .st-info{padding:11px 14px;gap:6px}.pj-outs .st-title-2l{margin:6px 0 0;font-size:14px;height:auto;max-height:39px}
-.pr-hd{display:flex;align-items:center;gap:8px;margin:var(--sp-4) 0 var(--sp-2)}.pr-hd:first-child{margin-top:0}.pr-hd b{font-size:15px}.pr-hd .mini{margin-left:auto}
+.pr-hd{display:flex;align-items:center;gap:8px;margin:var(--sp-4) 0 var(--sp-2)}.pr-hd:first-child{margin-top:0}.pr-hd b{font-size:15px}.pr-hd .mini{margin-left:auto}.pr-fill{display:inline-block;margin-top:var(--sp-2);min-width:0}
 .pr-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.pr-list li{display:flex;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface)}.pr-list li.wait{border-style:dashed}
 .pr-n{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand);font-size:12px;font-weight:700}
 .pr-b{flex:1;min-width:0}.pr-t{font-size:14px;line-height:1.65;color:var(--ink);overflow-wrap:anywhere}.pr-t p{margin:0}.pr-t p+p{margin-top:4px;padding-top:4px;border-top:1px dashed var(--line)}
@@ -5546,7 +5546,7 @@ dialog.drawer.tm-adm>.dhd.sub-hd{background:none;padding:0 0 12px;margin:0 0 14p
     <!-- 在做：左列在做的几件 + 做完的 + 还没归的事项；右边一件事：目标、进度、事项、时间线、交付物、关联的会话 -->
     <!-- 项目：跟进项目与目录项目合成一张；一行一个项目，目录 + AI 是挂在项目下的开发连接器 -->
     <section class="page" id="page-pj">
-      <div class="sub-hd"><div class="sub-hd-l"><h2 class="sub-title">项目</h2><span class="lvl-badge" id="pjActN"></span></div><div class="sub-hd-r"><button class="ghost-pill" id="pjSmp" onclick="gpStart('g1')">看示例</button><button class="btn-ok" style="height:32px;padding:0 14px" data-tour="pj-new" onclick="pjNew(this)">＋ 新项目</button></div></div>
+      <div class="sub-hd"><div class="sub-hd-l"><h2 class="sub-title">项目</h2><span class="lvl-badge" id="pjActN"></span></div><div class="sub-hd-r"><button class="ghost-pill" id="pjSmp" onclick="gpStart('g1')">看示例</button><button class="ghost-pill" onclick="pjRuleOpen(0)">通用规则</button><button class="btn-ok" style="height:32px;padding:0 14px" data-tour="pj-new" onclick="pjNew(this)">＋ 新项目</button></div></div>
       <div id="pjBody"></div>
     </section>
     <!-- AI 会话：左边这个项目的会话，右边对话；聊天 | 终端 -->
@@ -12121,16 +12121,17 @@ function bcArtifactViewRender(){const v=bcArtifactView;if(!v||!$('drBotArtifact'
 
 let bm=null,bmError='',bmBusy=false,bmSeq=0,bmEdit=null,bmPage=1,bmKind='',bmQ='',bmProject='';
 const bmScopeName=s=>L(({user:['个人','Personal'],project:['项目','Project'],experience:['经验','Experience']})[s]||['其他','Other']);
-function bmSource(s){return s?.startsWith('user:')?L(['你手动添加','Added by you']):s?.startsWith('bot_chat:')?L(['来自Bot对话','From a Bot conversation']):s?.startsWith('pi_run:')?L(['来自任务执行','From a task']):L(['保留了原始来源','Original source retained']);}
+function bmSource(s){return s?.startsWith('user:')?L(['你手动添加','Added by you']):s?.startsWith('bot_chat:')?L(['来自Bot对话','From a Bot conversation']):s?.startsWith('pi_run:')?L(['来自任务执行','From a task']):s==='default_rules'?L(['通用规则','Shared rule']):L(['保留了原始来源','Original source retained']);}
 function bmIdentityChanged(){bcArtifactIdentityChanged();++piTraceSeq;++bmSeq;bm=null;bmEdit=null;bmError='';bmBusy=false;bmKind=bmQ=bmProject='';if($('drBotMemory')?.open)drClose('drBotMemory');if($('bmBody'))put($('bmBody'),'');piIdentityChanged();pmIdentityChanged();}
 async function bmOpen(){pjRule=null;$('bmTitle').textContent=L(['长期记忆','Long-term memory']);bm=null;bmEdit=null;bmError='';bmPage=1;bmKind=bmQ=bmProject='';drOpen('drBotMemory');await bmLoad();}
 // 项目规则 = 这个项目自己的长期记忆（换 AI、开新会话都读得到）+ 工作目录里各家 AI 自己读的规则文件（CLAUDE.md / AGENTS.md，只读）
 let pjRule=null;
 async function pjRuleOpen(pid){
   const name=(pj?.projects||[]).find(x=>x.id===pid)?.name||bdPg[pid]?.project?.name||'';
-  pjRule={pid,files:null};$('bmTitle').textContent=L(['项目规则','Project rules'])+(name?' · '+name:'');
+  // pid 0 = 通用规则（新项目自带的那份，入口在项目列表页页头）
+  pjRule={pid,files:pid?null:[]};$('bmTitle').textContent=pid?L(['项目规则','Project rules'])+(name?' · '+name:''):L(['通用规则 · 新项目自带','Shared rules · for new projects']);
   bm=null;bmEdit=null;bmError='';bmPage=1;bmKind=bmQ='';bmProject='work:'+pid;drOpen('drBotMemory');
-  req('/api/work/rules?id='+pid).then(x=>{if(pjRule?.pid===pid){pjRule.files=x.files||[];bmRender();}}).catch(()=>{});
+  if(pid)req('/api/work/rules?id='+pid).then(x=>{if(pjRule?.pid===pid){pjRule.files=x.files||[];bmRender();}}).catch(()=>{});
   await bmLoad();
 }
 function pjRuleHtml(){
@@ -12139,9 +12140,11 @@ function pjRuleHtml(){
   return `<div class="pr-hd"><b>${L(['规则','Rules'])}</b><span class="lvl-badge num">${bm.total??list.length}</span>${wait?`<span class="tg w">${L([`${wait} 条待确认`,`${wait} to confirm`])}</span>`:''}<button class="mini" onclick="bmEditStart()">${L(['＋ 添加规则','+ Add rule'])}</button></div>`
     +(bm.total>8||bmQ?`<div class="actions"><input id="bmQuery" class="grow" style="min-width:0" value="${esc(bmQ)}" placeholder="${L(['搜索规则','Search rules'])}" onkeydown="if(event.key==='Enter'){event.preventDefault();pjRuleFind()}"></div>`:'')
     +(list.length?`<ol class="pr-list">${list.map(row).join('')}</ol>`:`<p class="sub">${L(['还没有规则','No rules yet'])}</p>`)
+    +(pjRule.pid?`<a class="f-go pr-fill" role="button" tabindex="0" onclick="pjRuleFill()" onkeydown="keyAct(event,this)">${L(['补入通用规则','Add shared rules'])}</a>`:'')
     +(bm.total>bm.size?`<div class="actions"><button class="mini" onclick="bmPage--;bmLoad()" ${bm.page<=1?'disabled':''}>${L(['上一页','Previous'])}</button><span class="sub">${bm.page} / ${Math.ceil(bm.total/bm.size)}</span><button class="mini" onclick="bmPage++;bmLoad()" ${bm.page*bm.size>=bm.total?'disabled':''}>${L(['下一页','Next'])}</button></div>`:'')
     +(fs.length?`<div class="pr-hd"><b>${L(['规则文件','Rule files'])}</b><span class="lvl-badge num">${fs.length}</span></div><div class="pj-rule-files">${fs.map((f,i)=>`<details class="dr-fold"><summary translate="no">${esc(f.name)} · ${esc(pjShort(f.dir))}${f.updated?' · '+fmtAgo(f.updated):''}</summary><pre>${esc(f.text)}${f.clipped?'\n…':''}</pre><button class="mini" onclick="postJ('/api/open',{path:pjRule.files[${i}].path}).catch(e=>toast(e.message))">${L(['打开文件','Open file'])}</button></details>`).join('')}</div>`:'');
 }
+async function pjRuleFill(){const r=await postJ('/api/bot/memory/template',{project_id:pjRule.pid}).catch(e=>{toast('✗ '+e.message);return null});if(!r)return;toast(r.added?L([`已补入 ${r.added} 条`,`Added ${r.added}`]):L(['通用规则已都在','Already all here']));bm=null;bmLoad();}
 function pjRuleFind(){bmQ=$('bmQuery')?.value.trim()||'';bmPage=1;bm=null;bmLoad();}
 async function bmLoad(){const seq=++bmSeq;bmError='';bmRender();try{const q=new URLSearchParams({page:bmPage,size:30,q:bmQ,project_id:bmProject,scope:bmKind==='candidate'?'':bmKind,state:bmKind==='candidate'?'candidate':''});const v=await req('/api/bot/memory?'+q);if(seq!==bmSeq)return;bm=v;}catch(e){if(seq!==bmSeq)return;bm=null;bmError=e.message;}bmRender();}
 function bmFilter(kind=bmKind){bmKind=kind;bmQ=$('bmQuery')?.value.trim()||'';bmProject=$('bmProjectFilter')?.value||'';bmPage=1;bm=null;bmLoad();}

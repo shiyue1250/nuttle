@@ -71,7 +71,33 @@ pub fn project_keys(db:&Connection,project:&str)->Vec<String>{
     let group=project.strip_prefix("work:").and_then(|s|s.parse::<i64>().ok()).or_else(||db.query_row("SELECT project_id FROM agent_projects WHERE id=?1",[project],|r|r.get::<_,Option<i64>>(0)).ok().flatten());
     if let Some(group)=group{let work=format!("work:{group}");if !keys.contains(&work){keys.push(work)}let bare=group.to_string();if !keys.contains(&bare){keys.push(bare)}if let Ok(mut st)=db.prepare("SELECT id FROM agent_projects WHERE project_id=?1"){if let Ok(rows)=st.query_map([group],|r|r.get::<_,String>(0)){for k in rows.flatten(){if !keys.contains(&k){keys.push(k)}}}}}keys
 }
+/// 新项目自带的通用规则存在这个项目键名下（没有编号 0 的项目）；用户随意增删改
+pub const TEMPLATE:&str="work:0";
+/// 通用规则的初始内容，只在第一次用到时放进去一次；之后用户删改都不再补。
+/// 只放「这个人想让活怎么干」的偏好（可删可改）；看板同步、标受阻、先读规则是囤囤鼠自己的运作方式，写在 MCP 服务说明里，不进这里
+const DEFAULT_RULES:&[&str]=&[
+    "给人看的最终结果写进囤囤鼠的成品，并关联本项目；中间文件留在工作目录，不进成品",
+    "同一份结果后续修改，在原成品编号上更新，不另开一份",
+    "来自群聊或采集数据的结论附原文出处；推测的标明是推测",
+    "发消息、发帖、付款、部署、删改工作目录以外的文件，先问再做",
+];
+pub fn ensure_template(db:&Connection)->Result<(),String>{
+    let key=format!("rules_tpl_seeded:{}",namespace(db)?);
+    if store::setting(db,&key,"0")=="1"{return Ok(())}
+    // 列表按更新时间、编号倒序排：倒着放，第一条才排在最前
+    for c in DEFAULT_RULES.iter().rev(){save(db,&json!({"content":c,"scope":"project","project_id":TEMPLATE,"source":"default_rules","priority":50}),true)?;}
+    store::set_setting(db,&key,"1").map_err(|e|e.to_string())
+}
+/// 把通用规则复制进一个项目（已有同样内容的不重复）；返回复制了几条。复制过去就是这个项目自己的规则，删改互不影响
+pub fn apply_template(db:&Connection,project:i64)->Result<usize,String>{
+    ensure_template(db)?;let ns=namespace(db)?;
+    let rules:Vec<String>=db.prepare("SELECT content FROM bot_memories WHERE namespace=?1 AND project_id=?2 AND state='active' ORDER BY priority,updated,id").and_then(|mut s|s.query_map(params![ns,TEMPLATE],|r|r.get(0))?.collect()).map_err(|e|e.to_string())?;
+    let mut n=0;for c in &rules{if save(db,&json!({"content":c,"scope":"project","project_id":format!("work:{project}"),"source":"default_rules","priority":50}),true)?["duplicate"]!=true{n+=1}}Ok(n)
+}
+/// 新建项目后调用：自带通用规则。失败不挡建项目，记日志
+pub fn seed_project(db:&Connection,project:i64){if let Err(e)=apply_template(db,project){crate::slog!("[nuttle] 新项目 {project} 没带上通用规则：{e}");}}
 fn project_name(db:&Connection,key:&str)->Option<String>{
+    if key==TEMPLATE{return Some("通用规则".into())}
     let key=&norm_project(db,key);
     if let Some(id)=key.strip_prefix("work:").and_then(|s|s.parse::<i64>().ok()){return db.query_row("SELECT name FROM work_projects WHERE id=?1",[id],|r|r.get(0)).ok()}
     db.query_row("SELECT COALESCE(w.name,p.name) FROM agent_projects p LEFT JOIN work_projects w ON w.id=p.project_id WHERE p.id=?1",[key],|r|r.get(0)).ok()

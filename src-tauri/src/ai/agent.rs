@@ -2195,7 +2195,9 @@ pub async fn add_project(app: &Shared, b: &Value) -> Result<Value, (u16, String)
         Some(p) => db.query_row("SELECT id FROM work_projects WHERE id=?1", [p], |r| r.get::<_, i64>(0)).map_err(|_| (404, "没有这个项目".to_string()))?,
         None => {
             db.execute("INSERT INTO work_projects (name, created, updated) VALUES (?1, ?2, ?2)", params![name, now()]).map_err(|e| (400, ie(e)))?;
-            db.last_insert_rowid()
+            let pid = db.last_insert_rowid();
+            crate::bot_memory::seed_project(&db, pid);
+            pid
         }
     };
     db.execute("INSERT INTO agent_projects (id, name, dir, agents, mode, created, project_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)", params![id, name, dir, agents, mode, now(), pid]).map_err(|e| (400, ie(e)))?;

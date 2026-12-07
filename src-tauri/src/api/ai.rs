@@ -62,6 +62,7 @@ pub(super) async fn api_bot_cancel(State(_app):State<Shared>)->R {crate::bot_cha
 pub(super) async fn api_bot_memory(State(app):State<Shared>,Query(q):Query<HashMap<String,String>>)->R {
     let _lease=crate::enterprise::namespace::read_lease().await;
     let stamp=crate::bot_chat::pi::files::stamp(&app).map_err(|e|err(StatusCode::CONFLICT,e))?;
+    if q.get("project_id").map(String::as_str)==Some(crate::bot_memory::TEMPLATE){crate::bot_memory::ensure_template(&app.db()).map_err(|e|err(StatusCode::BAD_REQUEST,e))?;}
     let mut v=crate::bot_memory::list_filtered(&app.db(),q.get("q").map(String::as_str).unwrap_or(""),q.get("project_id").map(String::as_str).unwrap_or(""),q.get("scope").map(String::as_str).unwrap_or(""),q.get("state").map(String::as_str).unwrap_or(""),q.get("page").and_then(|s|s.parse().ok()).unwrap_or(1),q.get("size").and_then(|s|s.parse().ok()).unwrap_or(50)).map_err(|e|err(StatusCode::BAD_REQUEST,e))?;
     v["namespace"]=json!(stamp.namespace);v["epoch"]=json!(stamp.epoch);Ok(j(v))
 }
@@ -76,6 +77,13 @@ pub(super) async fn api_bot_memory_save(State(app):State<Shared>,Json(b):Json<Va
     let stamp=crate::bot_chat::pi::files::stamp(&app).map_err(|e|err(StatusCode::CONFLICT,e))?;
     if b["namespace"]!=stamp.namespace||b["epoch"]!=stamp.epoch{return Err(err(StatusCode::CONFLICT,"记忆身份已改变，请刷新后重试"))}
     crate::bot_memory::save(&app.db(),&b,true).map(j).map_err(|e|err(if e.contains("刷新"){StatusCode::CONFLICT}else{StatusCode::BAD_REQUEST},e))
+}
+
+/// 把通用规则补进一个已有项目
+pub(super) async fn api_bot_memory_template(State(app):State<Shared>,Json(b):Json<Value>)->R {
+    let _lease=crate::enterprise::namespace::read_lease().await;
+    let id=b["project_id"].as_i64().ok_or_else(||err(StatusCode::BAD_REQUEST,"缺少 project_id"))?;
+    crate::bot_memory::apply_template(&app.db(),id).map(|n|j(json!({"added":n}))).map_err(|e|err(StatusCode::BAD_REQUEST,e))
 }
 
 pub(super) async fn api_bot_memory_delete(State(app):State<Shared>,Json(b):Json<Value>)->R {

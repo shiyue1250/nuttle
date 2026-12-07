@@ -718,6 +718,9 @@ pub struct SetWorkItem {
     /// Optional: one line for the item's history — what you started or what the result is
     #[serde(default)]
     pub note: Option<String>,
+    /// With a new item only: true = this is a blocker, something you cannot get past. The title says what is stuck and who needs to do what
+    #[serde(default)]
+    pub blocker: Option<bool>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -1188,7 +1191,7 @@ impl McpServer {
     #[tool(description = "Keep the project's board in step with what you are doing in it. The board has three columns the person reads: to do (raised), doing, awaiting their check (delivered). Without id: add an item to a project (project_id + title) — do this when the work breaks into steps worth tracking (e.g. find keywords, find products, validate the market), not for every small action. With id: move a request forward — doing when you start it, delivered when it is finished and ready for the person to check (put the result in note). Forward only; accepting, dropping and moving back are the person's. Returns id, title, status.")]
     fn set_work_item(&self, Parameters(p): Parameters<SetWorkItem>) -> T {
         let who = self.who();
-        let b = json!({ "id": p.id, "project_id": p.project_id, "title": p.title, "status": p.status, "note": p.note });
+        let b = json!({ "id": p.id, "project_id": p.project_id, "title": p.title, "status": p.status, "note": p.note, "blocker": p.blocker });
         ok(crate::work::agent_item(&self.app.db(), &b, &who).unwrap_or_else(|e| json!({ "error": e })))
     }
 
@@ -2471,7 +2474,7 @@ impl ServerHandler for McpServer {
         ServerInfo::new(ServerCapabilities::builder().enable_tools().enable_prompts().build())
             .with_server_info(Implementation::from_build_env())
             .with_instructions(
-                "Nuttle is the single entry to what this person has. Check these in order when you need something of theirs: (0) get_memory — how they asked to be worked with; read it before starting a task, passing the folder you are working in as project_id so that project's own rules come with it; while working inside one of their projects, keep its board in step with set_work_item (add the steps worth tracking, move each to doing when you start and to delivered when it is ready for them to check); (1) external_service — the other services they connected to Nuttle with their own sign-in (e.g. 生财有术 / scys): call it with no arguments first to see what is connected, and use it rather than opening that service's website in the browser; (2) their captured data — API data recorded locally while they browse, described below; (3) browser — their own logged-in Chrome, for pages nothing else covers. Start with list_endpoints to see the endpoints and sample_raw to read raw JSON; \
+                "Nuttle is the single entry to what this person has. Check these in order when you need something of theirs: (0) get_memory — how they asked to be worked with; read it before starting a task, passing the folder you are working in as project_id so that project's own rules come with it; while working inside one of their projects, keep its board in step with set_work_item (add the steps worth tracking, move each to doing when you start and to delivered when it is ready for them to check; when you cannot get past something, add it as a blocker saying what is stuck and who needs to do what); (1) external_service — the other services they connected to Nuttle with their own sign-in (e.g. 生财有术 / scys): call it with no arguments first to see what is connected, and use it rather than opening that service's website in the browser; (2) their captured data — API data recorded locally while they browse, described below; (3) browser — their own logged-in Chrome, for pages nothing else covers. Start with list_endpoints to see the endpoints and sample_raw to read raw JSON; \
                  query_entities for records extracted by mapping cards, search_products for products, and add_mapping to register a rule for any other structure. \
                  When the user pastes a reference like nuttle:<platform>/<kind>/<id>, read that exact item with get_thread(ref=…). list_recipes has ready-made task recipes. list_insight_jobs has analysis jobs the user set up in the console (demand discovery, pain points, comment summary) waiting for you. \
                  For a site Nuttle doesn't support yet, read get_connect_guide and follow it. \

@@ -388,7 +388,9 @@ pub fn save_project(db: &Connection, b: &Value) -> Result<i64, String> {
                 return Err("名字要 1~40 字".into());
             }
             db.execute("INSERT INTO work_projects (name, created, updated) VALUES (?1,?2,?2)", params![name, t]).map_err(ie)?;
-            db.last_insert_rowid()
+            let id = db.last_insert_rowid();
+            crate::bot_memory::seed_project(db, id);
+            id
         }
     };
     if let Some(n) = b["name"].as_str().map(str::trim) {
@@ -648,8 +650,8 @@ pub fn register(db: &Connection, b: &Value) -> Result<i64, String> {
         None => (cv["platform"].as_str().unwrap_or(PLATFORM), cv["chat_id"].as_str().unwrap_or("")),
     };
     let kind = b["kind"].as_str().unwrap_or("need");
-    if !["need", "todo"].contains(&kind) {
-        return Err("类型只能是 need / todo".into());
+    if !["need", "todo", "block"].contains(&kind) {
+        return Err("类型只能是 need / todo / block".into());
     }
     let owner = b["owner"].as_str().map(str::trim).filter(|o| !o.is_empty()).unwrap_or("我");
     let status = if kind == "need" { "raised" } else { "open" };
@@ -681,7 +683,7 @@ pub fn agent_item(db: &Connection, b: &Value, who: &str) -> Result<Value, String
     }
     let id = match b["id"].as_i64() {
         Some(id) => id,
-        None => register(db, &json!({ "project_id": b["project_id"], "title": b["title"], "via": "其他", "due": b["due"], "quote": format!("{who} 在 AI 会话里登记") }))?,
+        None => register(db, &json!({ "project_id": b["project_id"], "title": b["title"], "via": "其他", "due": b["due"], "kind": if b["blocker"] == true { "block" } else { "need" }, "quote": format!("{who} 在 AI 会话里登记") }))?,
     };
     let (kind, from, title): (String, String, String) = db
         .query_row("SELECT kind, status, title FROM work_items WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))

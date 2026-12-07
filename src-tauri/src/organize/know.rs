@@ -271,6 +271,7 @@ pub fn convert(db: &Connection, b: &Value) -> Result<Value, String> {
     tx.execute("INSERT INTO pieces (kind, title, body, project_id, assess_id, created, updated) VALUES ('case', ?1, '', ?2, ?3, ?4, ?4)", params![format!("案例：{name}"), pid, id, t]).map_err(ie)?;
     let case = tx.last_insert_rowid();
     tx.commit().map_err(ie)?;
+    crate::bot_memory::seed_project(db, pid);
     Ok(json!({ "project_id": pid, "case_id": case }))
 }
 

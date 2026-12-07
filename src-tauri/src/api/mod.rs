@@ -316,6 +316,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/bot/pi",get(api_pi_host).post(api_pi_host_set))
         .route("/api/bot/pi/interaction",get(api_pi_host).post(api_pi_host_set))
         .route("/api/bot/memory/delete", post(api_bot_memory_delete))
+        .route("/api/bot/memory/template", post(api_bot_memory_template))
         .route("/api/bot/cancel", post(api_bot_cancel))
         .route("/api/bot/inputs",post(api_bot_input).layer(axum::extract::DefaultBodyLimit::max(10*1024*1024)))
         .route("/api/bot/inputs/info",get(api_bot_input_info))
