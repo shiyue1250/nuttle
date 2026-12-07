@@ -5315,7 +5315,10 @@ dialog.drawer.tm-adm>.dhd.sub-hd{background:none;padding:0 0 12px;margin:0 0 14p
 #wkBdS:not([hidden]){flex:1 1 150px;min-width:0;display:flex}
 #page-wk .sub-hd.pj-hd2 .pj-chat-chips{flex:0 2 auto}
 #wkBdS .kb-goal{flex:1;min-width:0}
-#wkBdS .kb-goal-t{font-size:13px;font-weight:500;color:var(--ink-2)}
+#wkBdS .kb-goal-t{font-size:13.5px;font-weight:600;color:var(--ink)}
+.kb-goal-k{font-style:normal;font-size:11px;font-weight:700;color:var(--brand);background:var(--brand-soft);border-radius:99px;padding:2px 7px;margin-right:8px;vertical-align:1px}
+.bd-add{flex:none;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--ink-3);font-size:15px;line-height:1;cursor:pointer}.bd-add:hover{background:var(--brand-soft);color:var(--brand)}
+.tr-hd-r{display:flex;align-items:center;gap:8px}
 #wkBdR .bd-flt>.more-pop{display:flex;flex-direction:column;gap:8px;padding:10px;min-width:220px}
 #wkBdR .bd-flt .pj-search{width:100%}
 #wkBdR .bd-flt>summary{padding:0 9px}
@@ -13816,12 +13819,12 @@ function bdRender(el, pid, where) {
   const outs = pg.outputs || [], tps = pg.topics || [];
   const hdR = ((where !== 'home' && tps.length ? `<details class="more wk-out-m"><summary>${L(['生成文稿', 'Write'])}</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">${['post', 'script', 'storyboard', 'selection'].map(k => `<button class="ghost" onclick="wkCreate(this.closest('details'),'${k}')">${L(WK_OUT[k])}</button>`).join('')}</div></details>` : '')
     + (where !== 'home' && outs.length + (pg.pieces || []).length ? `<button class="ghost-pill" onclick="pjOutList(${pid})">${L([`交付物 (${outs.length + (pg.pieces || []).length})`, `Deliverables (${outs.length + (pg.pieces || []).length})`])}</button>` : '')
-    + `<button class="ghost-pill" onclick="ntOpen(${pid})">${L(['笔记', 'Notes'])}</button><button class="ghost-pill" onclick="pjRuleOpen(${pid})">${L(['规则', 'Rules'])}</button><button class="ghost-pill" onclick="pjCfgOpen(${pid})">${L(['项目配置与关联', 'Setup & links'])}</button><button class="ghost-pill" onclick="bdMode[${pid}]='rp';rpRender(bdEl(),${pid},'wk')">${L(['出汇报 ›', 'Report ›'])}</button>`
+    + `<button class="ghost-pill" onclick="ntOpen(${pid})">${L(['笔记', 'Notes'])}</button><button class="ghost-pill" onclick="pjCfgOpen(${pid})">${L(['项目配置与关联', 'Setup & links'])}</button><button class="ghost-pill" onclick="bdMode[${pid}]='rp';rpRender(bdEl(),${pid},'wk')">${L(['出汇报 ›', 'Report ›'])}</button>`
     + `<button class="btn-ok" style="height:32px;padding:0 14px" data-tour="wk-as" onclick="${pjx?.dirs?.length ? `asOpen(${pid},${jsq(pjx.recent?.[0]?.id || '')}||null)` : `toast(L(['先选工作目录，AI 在这个目录里工作','Choose a working folder first']));pjAttach(${pid})`}">${pjx?.sessions?.wait ? `<i class="run-dot warn"></i>${L(['AI 会话 · 等你 ›', 'AI sessions · needs you ›'])}` : pjx?.sessions?.live ? `<i class="run-dot"></i>${L(['AI 会话 · 在跑 ›', 'AI sessions · running ›'])}` : L(['AI 会话 ›', 'AI sessions ›'])}</button>`
     );
   // 已上线列：等待验收的展开在前（客户要做动作的）；客户已确认的收成一行，点开看全部
   const lWait = c.live.filter(i => i.status !== 'accepted'), lOk = c.live.filter(i => i.status === 'accepted');
-  const col = (k, t, n, hint, body, foot = '') => `<div class="bd-c" data-k="${k}"><div class="bd-ch"><b>${t}</b><span class="n">${n}</span><span>${hint}</span></div><div class="bd-cb">${body}</div><a class="bd-more" hidden onclick="bdMore(${pid},'${k}')"></a>${foot}</div>`;
+  const col = (k, t, n, hint, body, foot = '') => `<div class="bd-c" data-k="${k}"><div class="bd-ch"><b>${t}</b><button type="button" class="bd-add" title="${L(['登记事项', 'Add item'])}" aria-label="${L(['登记事项', 'Add item'])}" onclick="fuReg(this,${pid},'${{ todo: 'raised', doing: 'doing', live: 'delivered' }[k]}')">＋</button><span class="n">${n}</span><span>${hint}</span></div><div class="bd-cb">${body}</div><a class="bd-more" hidden onclick="bdMore(${pid},'${k}')"></a>${foot}</div>`;
   const others = items.filter(i => ['todo', 'block'].includes(i.kind) && !FU_DONE.includes(i.status) && !wkMe(i.owner)), dec = items.filter(i => i.kind === 'decision' && !i.dismissed);
   fuMore['bd-wait'] = [L(['等待他人的', 'Waiting on others']), others.map(i => fuRow({ t: esc(i.title), sm: esc(i.owner || ''), st: fuRel(i.created), open: `fuCard(${i.id})` }))];
   fuMore['bd-dec'] = [L(['已定事项', 'Decided']), dec.map(i => fuRow({ t: esc(i.title), st: fuRel(i.created), open: `fuCard(${i.id})` }))];
@@ -13829,13 +13832,13 @@ function bdRender(el, pid, where) {
   const g = pg.project?.progress || {}, sum = (g.accepted || 0) + (g.delivered || 0) + (g.doing || 0) + (g.raised || 0), pct = sum ? Math.round(((g.accepted || 0) + (g.delivered || 0)) / sum * 100) : 0, w = k => sum ? ((g[k] || 0) / sum * 100).toFixed(1) : 0;
   const owners = [...new Set(items.filter(i => i.kind === 'need' || i.kind === 'block').map(i => i.owner).filter(Boolean))];
   const goal = pg.project?.goal || '';
-  const goalH = `<div class="kb-goal"><a class="kb-goal-t${goal ? '' : ' none'}" role="button" tabindex="0" translate="no" title="${L(['修改目标', 'Edit goal'])}" onclick="bdGoal(this,${pid})" onkeydown="keyAct(event,this)">${goal ? esc(goal) : L(['＋ 写一句目标', '+ Add a goal'])}</a>${sum ? `<span class="kb-prog" role="img" aria-label="${pct}%">${['accepted', 'delivered', 'doing', 'raised'].map(k => g[k] ? `<i class="${k}" style="width:${w(k)}%"></i>` : '').join('')}</span><b class="num">${pct}%</b>` : ''}</div>`, toolsH = `${owners.length > 1 ? `<nt-select id="bdOwner" aria-label="${L(['负责人', 'Owner'])}" onchange="bdFilter()"><option value="">${L(['全部负责人', 'All owners'])}</option>${owners.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}</nt-select>` : ''}<input id="bdQ" type="search" class="pj-search" placeholder="${L(['搜索事项', 'Search items'])}" aria-label="${L(['搜索事项', 'Search items'])}" oninput="bdFilter()"><button class="${where === 'home' ? 'btn-ok' : 'ghost-pill'}" onclick="fuReg(this,${pid})">${L(['＋ 登记事项', '+ Add item'])}</button>`;
+  const goalH = `<div class="kb-goal"><a class="kb-goal-t${goal ? '' : ' none'}" role="button" tabindex="0" translate="no" title="${L(['修改目标', 'Edit goal'])}" onclick="bdGoal(this,${pid})" onkeydown="keyAct(event,this)">${goal ? `<i class="kb-goal-k" translate="yes">${L(['目标', 'Goal'])}</i>${esc(goal)}` : L(['＋ 写一句目标', '+ Add a goal'])}</a>${sum ? `<span class="kb-prog" role="img" aria-label="${pct}%">${['accepted', 'delivered', 'doing', 'raised'].map(k => g[k] ? `<i class="${k}" style="width:${w(k)}%"></i>` : '').join('')}</span><b class="num">${pct}%</b>` : ''}</div>`, toolsH = `${owners.length > 1 ? `<nt-select id="bdOwner" aria-label="${L(['负责人', 'Owner'])}" onchange="bdFilter()"><option value="">${L(['全部负责人', 'All owners'])}</option>${owners.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}</nt-select>` : ''}<input id="bdQ" type="search" class="pj-search" placeholder="${L(['搜索事项', 'Search items'])}" aria-label="${L(['搜索事项', 'Search items'])}" oninput="bdFilter()">`;
   const inHd = where !== 'home' && innerWidth >= 1100;   // 窄窗口页头放不下：目标与搜索退回看板上方一行，标题不被挤掉
   // 页头里：搜索与负责人收进一个按钮，登记事项留在外面
-  const i0 = toolsH.lastIndexOf('<button class='), toolsHd = `<details class="more bd-flt"><summary class="ghost-pill" title="${L(['搜索与筛选', 'Search & filter'])}" aria-label="${L(['搜索与筛选', 'Search & filter'])}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></summary><div class="more-pop">${toolsH.slice(0, i0)}</div></details>${toolsH.slice(i0)}`;
+  const toolsHd = `<details class="more bd-flt"><summary class="ghost-pill" title="${L(['搜索与筛选', 'Search & filter'])}" aria-label="${L(['搜索与筛选', 'Search & filter'])}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></summary><div class="more-pop">${toolsH}</div></details>`;
   if (where !== 'home') { hd[0].hidden = !inHd; put(hd[0], inHd ? goalH : ''); }
   put(hd[1], (inHd ? toolsHd : '') + hdR);
-  put(el, (inHd ? '' : `<div class="kb-tools">${goalH}<div class="kb-tools-r">${toolsH.replace('class="ghost-pill" onclick="fuReg', 'class="btn-ok" onclick="fuReg')}</div></div>`) + `<div class="bd">`
+  put(el, (inHd ? '' : `<div class="kb-tools">${goalH}<div class="kb-tools-r">${toolsH}</div></div>`) + `<div class="bd">`
     + col('todo', L(['要做', 'To do']), c.todo.length, L(['按提出时间', 'Newest first']), c.todo.map(i => bdCard(i, client)).join('') || `<p class="sub bd-none">${L(['暂无待开始事项', 'Nothing to start'])}</p>`)
     + col('doing', L(['在做', 'Doing']), c.doing.length + c.stale.length, blocks.length ? L([`受阻 ${blocks.length} · 按截止日期`, `${blocks.length} blocked · by due date`]) : L(['按截止日期', 'By due date']), blocks.map(i => `<div class="cd blk" data-id="${i.id}" data-owner="${esc(i.owner || '')}" role="button" tabindex="0" onclick="fuCard(${i.id})" onkeydown="keyAct(event,this)"><div class="t" translate="no">${esc(i.title)}</div><div class="m"><span class="kb-blk-badge">${L(['受阻', 'Blocked'])}</span>${i.owner ? `<span class="x" translate="no">${esc(i.owner)}</span>` : ''}<span class="f-st">${fuRel(i.created)}</span></div></div>`).join('') + c.doing.map(i => bdCard(i, client)).join('')
       + (c.stale.length ? `<div class="bd-sh">${L(['三周以上没动静', 'No news for 3+ weeks'])}<em>${c.stale.length}</em></div>${c.stale.map(i => `<div class="cd q" data-id="${i.id}" role="button" tabindex="0" onclick="fuCard(${i.id})" onkeydown="keyAct(event,this)"><div class="t" translate="no">${esc(i.title)}</div></div>`).join('')}` : ''))
@@ -14111,9 +14114,9 @@ async function fuCheck(list) {
   if (!dlgFuChk.open) dlgFuChk.showModal();
 }
 // 登记（第 5 页）：一句话 + 来源，谁提的默认这个项目的客户；回车就记下
-let fuRegPid = 0;
-function fuReg(btn, pid) {
-  fuRegPid = pid;
+let fuRegPid = 0, fuRegSt = 'raised';
+function fuReg(btn, pid, st) {
+  fuRegPid = pid; fuRegSt = st || 'raised';
   const items = bdPg[pid]?.items || [];
   $('fuRegT').value = ''; $('fuRegWho').value = fuClient(items.filter(i => i.kind === 'need')); $('fuRegDue').value = '';
   const pn = bdPg[pid]?.project?.name || (fuData?.projects || []).find(p => p.id === pid)?.name;
@@ -14132,6 +14135,7 @@ async function fuRegSave() {
   fuRegBusy = false;
   if (r.error) return toast('✗ ' + r.error);
   dlgFuReg.close();
+  if (fuRegSt !== 'raised' && r.id) return fuSet(r.id, { status: fuRegSt }, true);   // 从「在做 / 待验收」栏登记的，直接落在那一栏
   toast(L(['已加入「要做」', 'Added to To do']));
   fuRefresh();
 }
@@ -16970,10 +16974,10 @@ function asRailRender() {
   const done = items.filter(i => i.status === 'accepted').length;
   if (pg && !items.length) {
     const cid = new Set(asConns().map(c => c.id)), ss = (ses.ag?.sessions || []).filter(s => cid.has(s.project));
-    return put(el, `<div class="tr-hd"><b>${L(['项目会话', 'Sessions'])}</b><span class="lvl-badge num">${ss.length}</span></div><div class="tr-body as-rows">${ss.map(s => asRowHtml(s, pid)).join('')}</div>`
+    return put(el, `<div class="tr-hd"><b>${L(['项目会话', 'Sessions'])}</b><span class="tr-hd-r">${pid != null ? `<button class="mini" onclick="pjRuleOpen(${pid})">${L(['规则', 'Rules'])}</button>` : ''}<span class="lvl-badge num">${ss.length}</span></span></div><div class="tr-body as-rows">${ss.map(s => asRowHtml(s, pid)).join('')}</div>`
       + `<div class="tr-ft"><button style="border:0;background:transparent;color:var(--brand);font-weight:650" onclick="fuReg(this,${pid})">${L(['＋ 登记事项', '+ Add item'])}</button><button style="border:0;background:transparent;color:var(--brand);font-weight:650" onclick="wkGo(${pid})">${L(['项目进展 ›', 'Project ›'])}</button></div>`);
   }
-  put(el, `<div class="tr-hd"><b>${L(['项目待办', 'Project items'])}</b><span class="lvl-badge num">${items.length}</span></div><div class="tr-body">${items.map(i => `<button type="button" class="tr-row" title="${esc(i.title)}" onclick="fuCard(${i.id})"><span class="tr-row-t" translate="no">${esc(i.title)}</span><span style="font-size:11.5px;color:${st(i)[1]};font-weight:650;flex-shrink:0">${st(i)[0]}</span></button>`).join('') || `<div style="padding:20px 10px;font-size:12px;color:var(--ink-3);text-align:center">${L(['读取中…', 'Loading…'])}</div>`}</div>`
+  put(el, `<div class="tr-hd"><b>${L(['项目待办', 'Project items'])}</b><span class="tr-hd-r">${pid != null ? `<button class="mini" onclick="pjRuleOpen(${pid})">${L(['规则', 'Rules'])}</button>` : ''}<span class="lvl-badge num">${items.length}</span></span></div><div class="tr-body">${items.map(i => `<button type="button" class="tr-row" title="${esc(i.title)}" onclick="fuCard(${i.id})"><span class="tr-row-t" translate="no">${esc(i.title)}</span><span style="font-size:11.5px;color:${st(i)[1]};font-weight:650;flex-shrink:0">${st(i)[0]}</span></button>`).join('') || `<div style="padding:20px 10px;font-size:12px;color:var(--ink-3);text-align:center">${L(['读取中…', 'Loading…'])}</div>`}</div>`
     + `<div class="tr-ft"><span>${L([`已验收 ${done}/${items.length}`, `${done}/${items.length} accepted`])}</span><button style="border:0;background:transparent;color:var(--brand);font-weight:650" onclick="wkGo(${pid})">${L(['项目进展 ›', 'Project ›'])}</button></div>`);
 }
 // 模型 · 思考强度（同手机）：没选过显示电脑上的默认；已有会话改了下一句生效，新会话随第一句带上

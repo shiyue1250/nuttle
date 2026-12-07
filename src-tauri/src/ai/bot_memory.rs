@@ -139,9 +139,10 @@ pub fn delete(db:&Connection,id:i64,revision:i64)->Result<Value,String>{
     tx.execute("DELETE FROM bot_memory_fts WHERE rowid=?1",[id]).map_err(|e|e.to_string())?;
     tx.commit().map_err(|e|e.to_string())?;Ok(json!({"ok":true}))
 }
+/// 不带关键词也返回：全局的长期约束（priority=100），以及所给项目名下全部已确认的记忆（项目规则，不看 priority）。
 pub fn recall(db:&Connection,q:&str,project:&str)->Result<String,String>{
     let keys=json!(project_keys(db,project)).to_string();
-    let ns=namespace(db)?;let mut st=db.prepare(&format!("SELECT {COLS} FROM bot_memories m WHERE namespace=?1 AND state='active' AND (project_id='' OR project_id IN (SELECT value FROM json_each(?2))) AND priority=100 ORDER BY id")).map_err(|e|e.to_string())?;
+    let ns=namespace(db)?;let mut st=db.prepare(&format!("SELECT {COLS} FROM bot_memories m WHERE namespace=?1 AND state='active' AND (project_id='' AND priority=100 OR project_id IN (SELECT value FROM json_each(?2))) ORDER BY id")).map_err(|e|e.to_string())?;
     let mut all=st.query_map(params![ns,keys],row).map_err(|e|e.to_string())?.collect::<rusqlite::Result<Vec<_>>>().map_err(|e|e.to_string())?;
     let hits=list(db,q,"",1,100)?;
     for v in hits["list"].as_array().into_iter().flatten(){if v["state"]=="active"&&(v["project_id"]==""||project_keys(db,project).iter().any(|k|v["project_id"]==*k))&&!all.iter().any(|x|x["id"]==v["id"]){all.push(v.clone());}}
@@ -386,6 +387,8 @@ async fn maintain_once(app:&Shared,stamp:&Stamp,cfg:&crate::llm::Cfg)->Result<St
         save(&d,&json!({"content":"项目构建约定丙","source":"agent","scope":"project","project_id":"41"}),false).unwrap();
         assert_eq!(d.query_row("SELECT project_id FROM bot_memories WHERE content='项目构建约定丙'",[],|r|r.get::<_,String>(0)).unwrap(),"work:41");
         let recalled=recall(&d,"构建","folder-b").unwrap();assert!(recalled.contains("约定甲")&&recalled.contains("约定乙")&&!recalled.contains("检查空间"));assert!(!recall(&d,"构建","different").unwrap().contains("约定甲"));
+        // 项目名下已确认的记忆不带关键词也读得到（不看 priority）
+        save(&d,&json!({"content":"项目约定丁","source":"user:e","scope":"project","project_id":"41","priority":50}),true).unwrap();assert!(recall(&d,"","/fixture/a/src").unwrap().contains("约定丁"));assert!(!recall(&d,"","").unwrap().contains("约定丁"));
         d.execute("UPDATE team_namespace_active SET namespace_id='another'",[]).unwrap();let other=list_filtered(&d,"构建","work:41","project","",1,30).unwrap();assert_eq!(other["total"],0);assert_eq!(other["counts"]["all"],0);
     }
     #[test]fn candidates_are_not_assumed_preferences(){let d=db();save(&d,&json!({"content":"猜测用户喜欢红色","source":"model:1"}),false).unwrap();assert!(recall(&d,"红色","").unwrap().is_empty());}
