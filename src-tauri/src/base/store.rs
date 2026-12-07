@@ -1209,6 +1209,8 @@ impl App {
             }
         };
         HELD.with(|h| h.set(true));
+        *HOLDER.lock().unwrap_or_else(|e| e.into_inner()) = Some((at, std::time::Instant::now()));
+        watch_holder();
         Db { g, since: std::time::Instant::now(), at }
     }
 
@@ -1229,6 +1231,27 @@ thread_local! {
     static HELD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// 现在拿着库锁的调用位置与起始时刻。放锁时才记「慢库锁」，一直不放的那次反而没有记录——由 watch_holder 补上
+static HOLDER: std::sync::Mutex<Option<(&'static std::panic::Location<'static>, std::time::Instant)>> = std::sync::Mutex::new(None);
+
+/// 库锁被同一处占了 10 秒以上还没放：记一行带位置的日志（同一次占用只记一次）。应用卡住时看这一行就知道是谁
+fn watch_holder() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let _ = std::thread::Builder::new().name("db-watch".into()).spawn(|| {
+            let mut told = None;
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+                let h = *HOLDER.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some((at, since)) = h.filter(|(_, since)| since.elapsed().as_secs() >= 10 && told != Some(*since)) {
+                    told = Some(since);
+                    crate::slog!("[nuttle] 库锁一直没放：已占 {}s {}:{}", since.elapsed().as_secs(), at.file(), at.line());
+                }
+            }
+        });
+    });
+}
+
 impl std::ops::Deref for Db<'_> {
     type Target = Connection;
     fn deref(&self) -> &Connection {
@@ -1245,6 +1268,7 @@ impl std::ops::DerefMut for Db<'_> {
 impl Drop for Db<'_> {
     fn drop(&mut self) {
         HELD.with(|h| h.set(false));
+        *HOLDER.lock().unwrap_or_else(|e| e.into_inner()) = None;
         let ms = self.since.elapsed().as_millis();
         if ms < SLOW_MS {
             return;

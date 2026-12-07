@@ -138,7 +138,7 @@ pub fn pick(en: bool) -> Result<Option<String>, String> {
     #[cfg(windows)]
     let out = {
         use std::os::windows::process::CommandExt;
-        let ps = ["Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = '", note, "'; if ($d.ShowDialog() -eq 'OK') { [Console]::OutputEncoding = [Text.Encoding]::UTF8; $d.SelectedPath }"].concat();
+        let ps = ["Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = '", note, "'; if ($d.ShowDialog((New-Object System.Windows.Forms.Form -Property @{TopMost=$true})) -eq 'OK') { [Console]::OutputEncoding = [Text.Encoding]::UTF8; $d.SelectedPath }"].concat();
         std::process::Command::new("powershell")
             .args(["-NoProfile", "-STA", "-Command", &ps])
             .creation_flags(0x0800_0000)

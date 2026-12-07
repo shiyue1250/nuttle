@@ -797,7 +797,9 @@ pub(super) async fn api_files_webdav_remove(State(app): State<Shared>, Json(b): 
 }
 
 pub(super) async fn api_files_pick(State(app): State<Shared>) -> R {
-    let r = tokio::task::spawn_blocking(move || crate::files::pick(store::setting(&app.db(), "ui_lang", "zh") == "en")).await.map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    // 语言先读出来放掉库锁：写在同一个表达式里，库锁会一直拿到选择框关掉，这期间整个应用读不了库
+    let en = store::setting(&app.db(), "ui_lang", "zh") == "en";
+    let r = tokio::task::spawn_blocking(move || crate::files::pick(en)).await.map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     r.map(|p| j(json!({ "path": p }))).map_err(|e| err(StatusCode::BAD_REQUEST, e))
 }
 
