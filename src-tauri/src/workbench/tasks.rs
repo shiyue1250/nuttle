@@ -828,7 +828,13 @@ mod tests {
         let h3 = tokio::spawn(async move {
             track(&a3, "qa", "ui", "群A", "三", async { tokio::time::sleep(std::time::Duration::from_millis(300)).await; Ok::<_, String>(()) }, |_| String::new()).await
         });
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        // 等第三个真的占上执行位再放第四个；固定睡 50ms 在慢的 Windows CI 上会被第四个抢先（run 47737638383）
+        for _ in 0..200 {
+            if list(&a.db(), None, 1).unwrap()["items"][0]["status"] == "running" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
         let ran = Arc::new(AtomicBool::new(false));
         let (a4, r4) = (a.clone(), ran.clone());
         let h4 = tokio::spawn(async move {
