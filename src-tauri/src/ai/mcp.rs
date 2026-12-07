@@ -2472,7 +2472,7 @@ impl ServerHandler for McpServer {
 
     fn get_info(&self) -> ServerInfo {
         ServerInfo::new(ServerCapabilities::builder().enable_tools().enable_prompts().build())
-            .with_server_info(Implementation::from_build_env())
+            .with_server_info(Implementation::new("nuttle", env!("CARGO_PKG_VERSION")))
             .with_instructions(
                 "Nuttle is the single entry to what this person has. Check these in order when you need something of theirs: (0) get_memory — how they asked to be worked with; read it before starting a task, passing the folder you are working in as project_id so that project's own rules come with it; while working inside one of their projects, keep its board in step with set_work_item (add the steps worth tracking, move each to doing when you start and to delivered when it is ready for them to check; when you cannot get past something, add it as a blocker saying what is stuck and who needs to do what); (1) external_service — the other services they connected to Nuttle with their own sign-in (e.g. 生财有术 / scys): call it with no arguments first to see what is connected, and use it rather than opening that service's website in the browser; (2) their captured data — API data recorded locally while they browse, described below; (3) browser — their own logged-in Chrome, for pages nothing else covers. Start with list_endpoints to see the endpoints and sample_raw to read raw JSON; \
                  query_entities for records extracted by mapping cards, search_products for products, and add_mapping to register a rule for any other structure. \

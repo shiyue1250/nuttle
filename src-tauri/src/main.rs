@@ -14,6 +14,10 @@ fn main() {
     if args.get(1).map(String::as_str) == Some("card") {
         std::process::exit(nuttle_lib::cli_card(&args[2..]));
     }
+    // `NUTTLE_DIR=<目录> nuttle mcp`：不开窗口，用标准输入输出提供 MCP（Docker、只会起命令的客户端）
+    if args.get(1).map(String::as_str) == Some("mcp") {
+        std::process::exit(nuttle_lib::cli_mcp());
+    }
     // `nuttle plugin replay <目录>`：兼容 res-downloader 插件的样本回放
     if args.get(1).map(String::as_str) == Some("plugin") {
         std::process::exit(nuttle_lib::cli_plugin(&args[2..]));

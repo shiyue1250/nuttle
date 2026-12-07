@@ -313,6 +313,66 @@ fn attach_console() {
 /// `nuttle --check 卡.json [...] [--update]`：用运行时同一份提取引擎跑映射卡的样本。
 /// registry 仓库的 CI 和本机安装前都调它。退出码 0 = 全部通过。
 /// `nuttle plugin replay <插件目录>`：用插件自带的 fixtures 回放（兼容 res-downloader 插件），全部通过退出码 0
+/// `nuttle mcp`：按 NUTTLE_DIR 开（没有就新建）本地库，用标准输入输出提供 MCP，工具与桌面端 /mcp 同一套。
+/// 只开库：不起本机服务、不开代理、不采集、不读微信。必须显式给 NUTTLE_DIR，免得和开着的桌面端抢同一个库
+pub fn cli_mcp() -> i32 {
+    let Some(dir) = std::env::var_os("NUTTLE_DIR") else {
+        crate::elog!("用法: NUTTLE_DIR=<数据目录> nuttle mcp");
+        return 2;
+    };
+    let data = PathBuf::from(dir);
+    // 标准输出只留给协议：之后的日志（slog! 等 println!）改写到标准错误
+    #[cfg(unix)]
+    let out = {
+        use std::os::fd::FromRawFd;
+        // SAFETY: dup 出一个新的描述符交给 File 独占；dup2 只把 1 号改指向标准错误
+        unsafe {
+            let fd = libc::dup(1);
+            if fd < 0 || libc::dup2(2, 1) < 0 {
+                crate::elog!("[nuttle] 重定向标准输出失败");
+                return 1;
+            }
+            tokio::fs::File::from_std(std::fs::File::from_raw_fd(fd))
+        }
+    };
+    // ponytail: Windows 没挪日志，调到会 println! 的工具时会混进协议；要在 Windows 用再换 SetStdHandle
+    #[cfg(not(unix))]
+    let out = tokio::io::stdout();
+    logfile::init(&data);
+    keyscope::install(&data);
+    let state = match store::open(data) {
+        Ok(s) => Arc::new(s),
+        Err(e) => {
+            crate::elog!("[nuttle] 打开数据目录失败：{e}");
+            return 1;
+        }
+    };
+    let rt = match tokio::runtime::Runtime::new() {
+        Ok(rt) => rt,
+        Err(e) => {
+            crate::elog!("[nuttle] {e}");
+            return 1;
+        }
+    };
+    rt.block_on(async move {
+        use rmcp::ServiceExt;
+        let svc = match mcp::McpServer::new(state).serve((tokio::io::stdin(), out)).await {
+            Ok(s) => s,
+            Err(e) => {
+                crate::elog!("[nuttle] MCP 启动失败：{e}");
+                return 1;
+            }
+        };
+        match svc.waiting().await {
+            Ok(_) => 0,
+            Err(e) => {
+                crate::elog!("[nuttle] MCP 中止：{e}");
+                1
+            }
+        }
+    })
+}
+
 pub fn cli_plugin(args: &[String]) -> i32 {
     let (Some("replay"), Some(dir)) = (args.first().map(String::as_str), args.get(1)) else {
         crate::elog!("用法: nuttle plugin replay <插件目录>");

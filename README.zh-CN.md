@@ -68,6 +68,13 @@ Claude Desktop 等只能启动本地命令的客户端，用 [`nuttle-mcp`](mcp/
 
 没装之前想先试：`https://nuttle.dev/mcp` 是一个只读的演示服务，数据是虚构的。
 
+不开桌面端（服务器、容器里）：`nuttle mcp` 按数据目录用标准输入输出提供同一套工具，不开窗口、不采集。
+
+```bash
+docker build -t nuttle-mcp .
+docker run -i --rm -v nuttle-data:/data nuttle-mcp
+```
+
 ## 资料从哪来
 
 小红书 · 抖音 · 快手 · B 站 · 豆瓣 · 公众号文章 · 视频号（视频与直播）· 微信与企业微信聊天 · 飞书 · 邮箱（IMAP）· 本机文件夹 · YouTube · X · Reddit · Instagram · TikTok · Amazon——没列出的网站打开「发现」也能记，手机上用系统分享也能传回电脑。

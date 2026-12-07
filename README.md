@@ -72,6 +72,13 @@ The tools cover a post with its full comment tree in one call, waiting for new d
 
 Want to try before installing? A read-only demo server with fictional data is at `https://nuttle.dev/mcp`.
 
+Without the desktop app (servers, containers): `nuttle mcp` serves the same tools over stdio from a library folder, with no window and no capture.
+
+```bash
+docker build -t nuttle-mcp .
+docker run -i --rm -v nuttle-data:/data nuttle-mcp
+```
+
 ## Sources
 
 YouTube · X · Reddit · Instagram · TikTok · Amazon · Xiaohongshu (RedNote) · Bilibili · Douyin · Kuaishou · Douban · WeChat articles · WeChat Channels (video and live) · WeChat and WeCom chats · Feishu / Lark · Email (IMAP) · local folders — plus any other website through Discover, and anything you share from your phone.

@@ -26,7 +26,7 @@ tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-ap
 axum = { version = "0.8", features = ["ws"] }
 sys-locale = "0.3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "process", "io-util"] }
-rmcp = { version = "3.3.0", default-features = false, features = ["server", "macros", "transport-streamable-http-server", "client", "transport-streamable-http-client-reqwest"] }
+rmcp = { version = "3.3.0", default-features = false, features = ["server", "macros", "transport-streamable-http-server", "client", "transport-streamable-http-client-reqwest", "transport-io"] }
 rusqlite = { version = "0.40.2", features = ["bundled", "backup"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
@@ -196,9 +196,12 @@ lto = true
 codegen-units = 1
 opt-level = "s"
 
-[target.'cfg(target_os = "macos")'.dependencies]
-# 检测浏览器在不在跑（win::any_running）：proc_listallpids / proc_name，不起子进程
+[target.'cfg(unix)'.dependencies]
+# 检测浏览器在不在跑（win::any_running，macOS）：proc_listallpids / proc_name，不起子进程；
+# `nuttle mcp` 把日志从标准输出挪到标准错误（dup / dup2）
 libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
 # 选文件夹在应用进程里弹系统面板（files::pick）：osascript 起的窗口抢不到键盘焦点。
 # 三个库和这些 feature 都已由 tao / wry 带进依赖树，写成直接依赖不多编译东西
 objc2 = "0.6"

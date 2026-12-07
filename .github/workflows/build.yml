@@ -36,6 +36,29 @@ jobs:
       - name: Extension tests
         run: node --test extension/content.test.js
 
+  # The headless MCP server in Docker (what MCP directories build): it must start and list its tools
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: docker build -t nuttle-mcp .
+      - name: initialize + tools/list
+        run: |
+          printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+            | (cat; sleep 5) | docker run -i --rm nuttle-mcp > out.jsonl
+          python3 -c "
+          import json
+          r = {m['id']: m for m in map(json.loads, open('out.jsonl'))}
+          n = len(r[2]['result']['tools'])
+          print(r[1]['result']['serverInfo'], n, 'tools')
+          assert n > 50, n
+          "
+
   # Unsigned installers, built from this source, attached to the run for inspection.
   # Official releases are signed on the maintainers' machines; the same files go to the website and to GitHub Releases.
   bundle:
