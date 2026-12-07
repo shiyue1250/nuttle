@@ -30,7 +30,16 @@ pub fn work_root(app:&Shared)->Result<PathBuf,String>{
     work_root_at(&app.data)
 }
 pub fn work_root_at(data:&Path)->Result<PathBuf,String>{
-    #[cfg(windows)]{let base=std::env::var_os("LOCALAPPDATA").ok_or("找不到本机应用数据目录")?;return Ok(PathBuf::from(base).join("Nuttle/pi").join(super::files::digest(data.to_string_lossy().as_bytes())))}
+    #[cfg(windows)]{
+        let base=PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("找不到本机应用数据目录")?).join("Nuttle/pi");
+        // 目录名取自数据目录的路径，并记在数据目录里（pi/work-root）：数据目录换了位置（挪盘、重装到别处）仍用原来那份，
+        // 否则 node、Pi 的会话与凭据都留在旧名字下，Pi 变成「未准备」
+        let tag=data.join("pi/work-root");
+        if let Ok(s)=std::fs::read_to_string(&tag){let s=s.trim();if s.len()==64&&s.bytes().all(|b|b.is_ascii_hexdigit())&&base.join(s).is_dir(){return Ok(base.join(s))}}
+        let name=super::files::digest(data.to_string_lossy().as_bytes());
+        if !tag.exists()&&data.join("pi").is_dir(){let _=std::fs::write(&tag,&name);}
+        return Ok(base.join(name))
+    }
     #[cfg(not(windows))]Ok(data.join("pi"))
 }
 pub fn installed_at(data:&Path)->bool{
