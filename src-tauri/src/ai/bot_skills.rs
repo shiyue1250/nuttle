@@ -641,6 +641,29 @@ fn cut(t: &str, n: usize) -> String {
     if t.chars().count() > n { format!("{}…（已截短，共 {} 字）", t.chars().take(n).collect::<String>(), t.chars().count()) } else { t.to_string() }
 }
 
+/// 给经 MCP 进来的本机 agent（Claude Code / Codex……）：不带名字 = 已启用技能的清单；带名字 = SKILL.md 全文和技能文件夹。
+/// 它们自己能读文件、跑脚本，所以给文件夹路径，不走 Bot 的 read_skill_file / run_skill_script
+pub fn for_agent(db: &Connection, data: &Path, name: &str) -> Value {
+    let at = |id: &str| dir(data).join(id).to_string_lossy().into_owned();
+    if name.trim().is_empty() {
+        let items: Vec<Value> = all(db).iter().filter(|(id, v)| !id.starts_with("builtin:") && v["on"] != false)
+            .map(|(id, v)| json!({ "name": v["name"], "cmd": v["cmd"], "category": v["cat"], "does": v["desc"], "dir": at(id) })).collect();
+        return json!({ "skills": items });
+    }
+    let Some((id, v)) = lookup(db, name).filter(|(id, _)| !id.starts_with("builtin:")) else {
+        return json!({ "error": "no skill with that name is installed in Nuttle; call with no name to list the installed ones" });
+    };
+    if v["on"] == false {
+        return json!({ "error": "this skill is switched off in Nuttle; ask the person to switch it on" });
+    }
+    let main = v["main"].as_str().unwrap_or("SKILL.md");
+    let Ok(md) = std::fs::read_to_string(dir(data).join(&id).join(main)) else {
+        return json!({ "error": "the skill's files are missing; ask the person to reinstall it in Nuttle" });
+    };
+    bump(db, &id);
+    json!({ "name": v["name"], "dir": at(&id), "main": main, "text": md })
+}
+
 /// 系统提示里那几行：启用的技能，一行一个
 pub fn prompt_lines(db: &Connection) -> String {
     let lines: Vec<String> = all(db).iter().filter(|(id, v)| !id.starts_with("builtin:") && v["on"] != false)

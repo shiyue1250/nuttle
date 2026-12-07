@@ -169,7 +169,7 @@ pub async fn self_tools() -> Result<Vec<Value>, String> {
         let tools = c.list_all_tools().await.map_err(ie);
         let _ = c.cancel().await;
         // external_service 是给外部 agent 的口子：Bot 自己直接带着外部服务的工具（按只读 / 改动分别过闸门），不从这里再绕一遍
-        Ok(tools?.into_iter().filter(|t| !["external_service", "get_memory", "suggest_memory"].contains(&&*t.name)).map(|t| json!({ "name": t.name, "desc": t.description, "schema": t.input_schema.as_ref(), "read_only": true })).collect())
+        Ok(tools?.into_iter().filter(|t| !["external_service", "get_memory", "suggest_memory", "get_skill"].contains(&&*t.name)).map(|t| json!({ "name": t.name, "desc": t.description, "schema": t.input_schema.as_ref(), "read_only": true })).collect())
     }).await.cloned()
 }
 
