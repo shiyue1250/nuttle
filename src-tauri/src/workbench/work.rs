@@ -672,6 +672,47 @@ pub fn register(db: &Connection, b: &Value) -> Result<i64, String> {
     Ok(id)
 }
 
+/// agent 在会话里自己登记、推进事项：不带 id = 新登记一条需求（落在「要做」，可直接「在做」）；带 id = 把需求往前挪到 在做 / 待验收。
+/// 验收、放弃、往回挪归人。经过里记是谁动的（by=agent、applied=2，同 item_note：不算 AI 从聊天里判的状态，不进核对）
+pub fn agent_item(db: &Connection, b: &Value, who: &str) -> Result<Value, String> {
+    let to = b["status"].as_str().filter(|s| !s.is_empty());
+    if to.is_some_and(|s| !["raised", "doing", "delivered"].contains(&s)) {
+        return Err("status 只能是 raised / doing / delivered；验收与放弃由用户在囤囤鼠里做".into());
+    }
+    let id = match b["id"].as_i64() {
+        Some(id) => id,
+        None => register(db, &json!({ "project_id": b["project_id"], "title": b["title"], "via": "其他", "due": b["due"], "quote": format!("{who} 在 AI 会话里登记") }))?,
+    };
+    let (kind, from, title): (String, String, String) = db
+        .query_row("SELECT kind, status, title FROM work_items WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .optional()
+        .map_err(ie)?
+        .ok_or("没有这条事项：用 get_work_project 里的事项 id")?;
+    let mut status = from.clone();
+    if let Some(to) = to.filter(|t| *t != from) {
+        if kind != "need" {
+            return Err("只有需求类事项能挪栏；待办、卡点做完用 hand_back 交回".into());
+        }
+        let rank = |s: &str| ["raised", "doing", "delivered"].iter().position(|x| *x == s);
+        match (rank(&from), rank(to)) {
+            (Some(a), Some(b)) if b > a => {}
+            _ => return Err(format!("这条现在是 {from}，只能往前挪（raised → doing → delivered）；往回挪、验收由用户做")),
+        }
+        let t = now();
+        let note = b["note"].as_str().map(str::trim).filter(|n| !n.is_empty()).map(|n| format!("{who}：{n}")).unwrap_or_else(|| who.to_string());
+        let tx = db.unchecked_transaction().map_err(ie)?;
+        tx.execute("UPDATE work_items SET status=?1, updated=?2 WHERE id=?3", params![to, t, id]).map_err(ie)?;
+        tx.execute(
+            "INSERT INTO work_events (item_id, from_status, to_status, by, kind, quote, msg_ts, applied, created) VALUES (?1,?2,?3,'agent',?4,?5,?6,2,?6)",
+            params![id, from, to, if to == "delivered" { "ai_done" } else { "ai_start" }, cut(&note, 1000), t],
+        )
+        .map_err(ie)?;
+        tx.commit().map_err(ie)?;
+        status = to.to_string();
+    }
+    Ok(json!({ "id": id, "title": title, "status": status }))
+}
+
 /// 首页「今天」：参与的会话里还没完的事项（带经过），程序按 到日子 / 对不上 / 你答应给的 分组；人建的待办也算
 pub fn today(db: &Connection) -> Result<Value, String> {
     let recent = now() - 7 * 86400;
@@ -2122,6 +2163,19 @@ pub fn save_note(db: &Connection, b: &Value) -> Result<Value, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn agent_registers_and_moves_items_forward_only() {
+        let (_d, app) = super::tests::app("agent-item");
+        let db = app.db();
+        let p5 = super::save_project(&db, &serde_json::json!({ "name": "项目" })).unwrap();
+        let v = super::agent_item(&db, &serde_json::json!({ "project_id": p5, "title": "找词" }), "Claude Code").unwrap();
+        assert_eq!(v["status"], "raised");
+        let id = v["id"].as_i64().unwrap();
+        assert_eq!(super::agent_item(&db, &serde_json::json!({ "id": id, "status": "doing", "note": "开始找词" }), "Claude Code").unwrap()["status"], "doing");
+        assert!(super::agent_item(&db, &serde_json::json!({ "id": id, "status": "raised" }), "Claude Code").is_err());
+        assert!(super::agent_item(&db, &serde_json::json!({ "id": id, "status": "accepted" }), "Claude Code").is_err());
+        assert_eq!(db.query_row("SELECT quote FROM work_events WHERE item_id=?1 AND kind='ai_start'", [id], |r| r.get::<_, String>(0)).unwrap(), "Claude Code：开始找词");
+    }
     use super::*;
     use std::sync::Arc;
 

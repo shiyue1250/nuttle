@@ -4241,7 +4241,13 @@ nt-select[hidden]{display:none}
 .data-row .st-plat-chip{min-width:56px;text-align:center}
 .data-row .data-row-tag{width:144px;text-align:center}
 .as-rule{display:flex;align-items:center;gap:8px;margin:2px 0 2px 44px;font-size:12.5px;color:var(--brand);font-weight:600}.as-rule i{font-style:normal}.as-rule .f-go{margin-left:4px}
-.pj-rule-files{margin-top:var(--sp-4);display:flex;flex-direction:column;gap:var(--sp-2)}.pj-rule-files pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;font-size:12px;line-height:1.6;margin:8px 0}
+.pj-outs{display:flex;flex-direction:column;gap:10px}.pj-outs .st-card{height:116px;min-height:116px;grid-template-columns:104px minmax(0,1fr);box-shadow:none}.pj-outs .st-art{padding:0;overflow:hidden}.pj-outs .st-art>*{transform:scale(.6);flex:none}.pj-outs .st-info{padding:11px 14px;gap:6px}.pj-outs .st-title-2l{margin:6px 0 0;font-size:14px;height:auto;max-height:39px}
+.pr-hd{display:flex;align-items:center;gap:8px;margin:var(--sp-4) 0 var(--sp-2)}.pr-hd:first-child{margin-top:0}.pr-hd b{font-size:15px}.pr-hd .mini{margin-left:auto}
+.pr-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.pr-list li{display:flex;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface)}.pr-list li.wait{border-style:dashed}
+.pr-n{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand);font-size:12px;font-weight:700}
+.pr-b{flex:1;min-width:0}.pr-t{font-size:14px;line-height:1.65;color:var(--ink);overflow-wrap:anywhere}.pr-t p{margin:0}.pr-t p+p{margin-top:4px;padding-top:4px;border-top:1px dashed var(--line)}
+.pr-m{display:flex;align-items:center;gap:12px;margin-top:8px;font-size:12px;color:var(--ink-3)}.pr-m>span:not(.tg){margin-right:auto}.pr-m .del{color:var(--ink-3)}
+.pj-rule-files{display:flex;flex-direction:column;gap:var(--sp-2)}.pj-rule-files pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;font-size:12px;line-height:1.6;margin:8px 0}
 .pc-no{flex:none;font-size:11.5px;font-weight:700;color:var(--ink-3);font-variant-numeric:tabular-nums}.data-row>.pc-no{width:34px;text-align:right}
 .dr-c{flex:none;display:flex;justify-content:center;min-width:0}.dr-c>*{max-width:100%;overflow:hidden;text-overflow:ellipsis}.dr-c.plat{width:92px}.dr-c.pj{width:144px}.dr-c.st{width:60px}
 .row-act-sm{width:76px;min-width:76px;padding:0 8px;justify-content:center;text-align:center}
@@ -5315,7 +5321,7 @@ dialog.drawer.tm-adm>.dhd.sub-hd{background:none;padding:0 0 12px;margin:0 0 14p
 #wkBdS:not([hidden]){flex:1 1 150px;min-width:0;display:flex}
 #page-wk .sub-hd.pj-hd2 .pj-chat-chips{flex:0 2 auto}
 #wkBdS .kb-goal{flex:1;min-width:0}
-#wkBdS .kb-goal-t{font-size:13.5px;font-weight:600;color:var(--ink)}
+#wkBdS .kb-goal-t{font-size:13px;font-weight:500;color:var(--ink);max-width:100%;height:32px;line-height:30px;padding:0 14px 0 5px;border:1px solid var(--line);border-radius:99px;background:var(--surface)}#wkBdS .kb-goal-t.none{padding:0 14px}#wkBdS .kb-goal-t:hover{border-color:var(--brand)}
 .kb-goal-k{font-style:normal;font-size:11px;font-weight:700;color:var(--brand);background:var(--brand-soft);border-radius:99px;padding:2px 7px;margin-right:8px;vertical-align:1px}
 .bd-add{flex:none;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--ink-3);font-size:15px;line-height:1;cursor:pointer}.bd-add:hover{background:var(--brand-soft);color:var(--brand)}
 .tr-hd-r{display:flex;align-items:center;gap:8px}
@@ -12126,12 +12132,16 @@ async function pjRuleOpen(pid){
   req('/api/work/rules?id='+pid).then(x=>{if(pjRule?.pid===pid){pjRule.files=x.files||[];bmRender();}}).catch(()=>{});
   await bmLoad();
 }
-function pjRuleDecor(body){
-  body.querySelector(':scope > p.sub')?.remove();body.querySelector(':scope > .seg')?.setAttribute('hidden','');$('bmProjectFilter')?.setAttribute('hidden','');
-  body.querySelector('.pj-rule-files')?.remove();
-  const fs=pjRule.files;if(!fs?.length)return;
-  body.insertAdjacentHTML('beforeend',`<div class="pj-rule-files"><b>${L(['目录里的规则文件','Rule files in the folder'])}</b>${fs.map((f,i)=>`<details class="dr-fold"><summary translate="no">${esc(f.name)} · ${esc(pjShort(f.dir))}${f.updated?' · '+fmtAgo(f.updated):''}</summary><pre>${esc(f.text)}${f.clipped?'\n…':''}</pre><button class="mini" onclick="postJ('/api/open',{path:pjRule.files[${i}].path}).catch(e=>toast(e.message))">${L(['打开文件','Open file'])}</button></details>`).join('')}</div>`);
+function pjRuleHtml(){
+  const list=bm.list||[],wait=list.filter(v=>v.state==='candidate').length,fs=pjRule.files||[];
+  const row=(v,i)=>{const parts=String(v.content||'').split(/[；;]\s*/).filter(Boolean);return `<li class="${v.state==='candidate'?'wait':''}"><span class="pr-n num">${i+1}</span><div class="pr-b"><div class="pr-t" translate="no">${parts.length>1?parts.map(x=>`<p>${esc(x)}</p>`).join(''):esc(v.content)}</div><div class="pr-m">${v.state==='candidate'?`<span class="tg w">${L(['待确认','To confirm'])}</span>`:''}<span>${esc(bmSource(v.source))}${v.updated?' · '+fmtAgo(v.updated):''}</span><a class="f-go" role="button" tabindex="0" onclick="bmEditStart(bm.list[${i}])" onkeydown="keyAct(event,this)">${v.state==='candidate'?L(['确认 / 修改','Confirm / edit']):L(['修改','Edit'])}</a><a class="f-go del" role="button" tabindex="0" onclick="bmDelete(${i})" onkeydown="keyAct(event,this)">${L(['删除','Delete'])}</a></div></div></li>`;};
+  return `<div class="pr-hd"><b>${L(['规则','Rules'])}</b><span class="lvl-badge num">${bm.total??list.length}</span>${wait?`<span class="tg w">${L([`${wait} 条待确认`,`${wait} to confirm`])}</span>`:''}<button class="mini" onclick="bmEditStart()">${L(['＋ 添加规则','+ Add rule'])}</button></div>`
+    +(bm.total>8||bmQ?`<div class="actions"><input id="bmQuery" class="grow" style="min-width:0" value="${esc(bmQ)}" placeholder="${L(['搜索规则','Search rules'])}" onkeydown="if(event.key==='Enter'){event.preventDefault();pjRuleFind()}"></div>`:'')
+    +(list.length?`<ol class="pr-list">${list.map(row).join('')}</ol>`:`<p class="sub">${L(['还没有规则','No rules yet'])}</p>`)
+    +(bm.total>bm.size?`<div class="actions"><button class="mini" onclick="bmPage--;bmLoad()" ${bm.page<=1?'disabled':''}>${L(['上一页','Previous'])}</button><span class="sub">${bm.page} / ${Math.ceil(bm.total/bm.size)}</span><button class="mini" onclick="bmPage++;bmLoad()" ${bm.page*bm.size>=bm.total?'disabled':''}>${L(['下一页','Next'])}</button></div>`:'')
+    +(fs.length?`<div class="pr-hd"><b>${L(['规则文件','Rule files'])}</b><span class="lvl-badge num">${fs.length}</span></div><div class="pj-rule-files">${fs.map((f,i)=>`<details class="dr-fold"><summary translate="no">${esc(f.name)} · ${esc(pjShort(f.dir))}${f.updated?' · '+fmtAgo(f.updated):''}</summary><pre>${esc(f.text)}${f.clipped?'\n…':''}</pre><button class="mini" onclick="postJ('/api/open',{path:pjRule.files[${i}].path}).catch(e=>toast(e.message))">${L(['打开文件','Open file'])}</button></details>`).join('')}</div>`:'');
 }
+function pjRuleFind(){bmQ=$('bmQuery')?.value.trim()||'';bmPage=1;bm=null;bmLoad();}
 async function bmLoad(){const seq=++bmSeq;bmError='';bmRender();try{const q=new URLSearchParams({page:bmPage,size:30,q:bmQ,project_id:bmProject,scope:bmKind==='candidate'?'':bmKind,state:bmKind==='candidate'?'candidate':''});const v=await req('/api/bot/memory?'+q);if(seq!==bmSeq)return;bm=v;}catch(e){if(seq!==bmSeq)return;bm=null;bmError=e.message;}bmRender();}
 function bmFilter(kind=bmKind){bmKind=kind;bmQ=$('bmQuery')?.value.trim()||'';bmProject=$('bmProjectFilter')?.value||'';bmPage=1;bm=null;bmLoad();}
 function bmEditStart(v){bmEdit=v?{...v}:{scope:pjRule?'project':['user','project','experience'].includes(bmKind)?bmKind:'user',project_id:bmProject};bmRender();}
@@ -12139,7 +12149,7 @@ function bmProjectOptions(value='',empty=true){let items=bm?.projects||[];if(val
 function bmRender(){if(view==='bot'&&btTab==='mem'&&!$('drBotMemory').open){$('btPane')._h=null;btPaneRender();return;}if(!$('drBotMemory').open)return;const body=$('bmBody');if(bmError){put(body,`<p role="alert">${esc(bmError)}</p><button class="mini" onclick="bmLoad()">${L(['重试读取','Retry'])}</button>`);return;}if(!bm){put(body,`<p class="sub">${L(['正在读取记忆…','Loading memories…'])}</p>`);return;}
  if(bmEdit){put(body,`<p>${L(['保存你希望Bot长期记住的要求或事实。','Save a requirement or fact for Bot to remember.'])}</p><div class="actions" style="flex-wrap:wrap"><label class="grow">${L(['类别','Category'])}<nt-select id="bmScope" style="max-width:100%">${['user','project','experience'].map(k=>`<option value="${k}" ${k===(bmEdit.scope||'user')?'selected':''}>${bmScopeName(k)}</option>`).join('')}</nt-select></label><label class="grow" style="min-width:0">${L(['关联项目','Project'])}<nt-select id="bmProjectEdit" style="max-width:100%">${bmProjectOptions(bmEdit.project_id||'')}</nt-select></label></div><textarea id="bmContent" rows="6" maxlength="2000" aria-label="${L(['记忆内容','Memory content'])}">${esc(bmEdit.content||'')}</textarea><label><input id="bmAlways" type="checkbox" ${bmEdit.priority===100||!bmEdit.id?'checked':''}> ${L(['每次相关任务都使用','Always use for relevant tasks'])}</label><p class="sub">${L(['删除记忆不删原始聊天', 'Deleting a memory keeps the chat'])}</p><div class="actions"><button class="mini" onclick="bmEdit=null;bmRender()" ${bmBusy?'disabled':''}>${L(['取消','Cancel'])}</button><button class="pri" onclick="bmSave()" ${bmBusy?'disabled':''}>${L(['保存记忆','Save memory'])}</button></div>`);return;}
  const counts=bm.counts||{},tabs=[['',L(['全部','All'])],['user',bmScopeName('user')],['project',bmScopeName('project')],['experience',bmScopeName('experience')],['candidate',L(['待确认','Candidates'])]];
- if(pjRule)queueMicrotask(()=>pjRule&&pjRuleDecor(body));
+ if(pjRule){put(body,pjRuleHtml());return;}
  put(body,`<p class="sub">${L(['换模型后仍可用', 'Kept when you switch models'])}</p><div class="seg" style="flex-wrap:wrap;margin-bottom:var(--sp-2)">${tabs.map(([k,t])=>`<button class="${bmKind===k?'act':''}" onclick="bmFilter('${k}')">${t}${typeof counts[k||'all']==='number'?' '+counts[k||'all']:''}</button>`).join('')}</div><div class="actions" style="flex-wrap:wrap"><input id="bmQuery" class="grow" style="min-width:0" value="${esc(bmQ)}" placeholder="${L(['搜索记忆','Search memories'])}" onkeydown="if(event.key==='Enter'){event.preventDefault();bmFilter()}"><nt-select id="bmProjectFilter" style="min-width:0;max-width:100%" onchange="bmFilter()">${bmProjectOptions(bmProject)}</nt-select><button class="mini" onclick="bmFilter()">${L(['搜索','Search'])}</button></div><button class="mini" onclick="bmEditStart()">${L(['添加记忆','Add memory'])}</button>${bm.list.length?bm.list.map((v,i)=>`<div class="rw"><div class="grow"><small class="sub">${esc(bmScopeName(v.scope))}${v.project_id?' · '+esc(v.project_name||v.project_id):''}${v.state==='candidate'?' · '+L(['待确认','Candidate']):''}</small><div>${esc(v.content)}</div><small class="sub">${esc(bmSource(v.source))}${v.updated?' · '+esc(new Date(v.updated*1000).toLocaleDateString()):''}</small>${v.source_excerpt?`<details><summary>${L(['查看原文','View source'])}</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(v.source_excerpt)}${v.source_truncated?'\n…':''}</pre></details>`:''}</div><button class="mini" onclick="bmEditStart(bm.list[${i}])">${v.state==='candidate'?L(['确认 / 修改','Confirm / edit']):L(['修改','Edit'])}</button><button class="ghost" onclick="bmDelete(${i})">${L(['删除','Delete'])}</button></div>`).join(''):`<p class="sub">${bmKind||bmQ||bmProject?L(['没有符合筛选的记忆。','No memories match these filters.']):L(['还没有长期记忆。可以在这里添加，或对Bot说“请记住：…” 。','No memories yet. Add one here or tell Bot “Remember: …”.'])}</p>`}${bm.total>bm.size?`<div class="actions"><button class="mini" onclick="bmPage--;bmLoad()" ${bm.page<=1?'disabled':''}>${L(['上一页','Previous'])}</button><span class="sub">${bm.page} / ${Math.ceil(bm.total/bm.size)}</span><button class="mini" onclick="bmPage++;bmLoad()" ${bm.page*bm.size>=bm.total?'disabled':''}>${L(['下一页','Next'])}</button></div>`:''}`);
 }
 async function bmSave(){if(bmBusy)return;const value=$('bmContent').value.trim();if(!value){toast(L(['请填写记忆内容','Enter a memory']));return;}const priority=$('bmAlways').checked?100:50,scope=$('bmScope').value,project_id=$('bmProjectEdit').value;bmEdit={...bmEdit,content:value,priority,scope,project_id};if(scope==='project'&&!project_id){toast(L(['请选择关联项目','Choose a project']));return;}const stamp={namespace:bm.namespace,epoch:bm.epoch},seq=bmSeq;bmBusy=true;try{await postJ('/api/bot/memory',{...bmEdit,...stamp,source:bmEdit.source||'user:memory-editor'});if(seq!==bmSeq)return;bmEdit=null;await bmLoad();}catch(e){if(seq===bmSeq)toast(e.message);}finally{bmBusy=false;bmRender();}}
@@ -12604,9 +12614,7 @@ function wkPageRender() {
     bdPg[p.id] = wkPage;
     // 大标题就是切换项目的下拉（撤掉左上重复的项目名下拉）；列表与原下拉同一份
     const pjx = (pj?.projects || []).find(x => x.id === p.id);
-    const cv = wkPage.convos || [], shortN = n => { const x = String(n || '').replace(/^【内部】/, '').split('·'); return x[x.length - 1]; };
-    const chip = x => `<button type="button" class="pj-chat-chip" onclick="wxGoto(${jsq(x.chat_id)})" title="${esc(x.name || x.chat_id)}" translate="no"><i>${esc(appOf(x.platform === 'wechat-local' ? 'wechat-local' : x.platform || 'wechat-local', 'chat').name.slice(0, 1))}</i><span>${esc(shortN(x.name || x.chat_id))}</span></button>`;
-    put($('wkMain'), `<div class="sub-hd pj-hd2"><div class="sub-hd-l" style="min-width:0;flex:1;flex-wrap:nowrap"><button class="back-btn" onclick="tab('pj')">${L(['‹ 项目', '‹ Projects'])}</button><h2 class="sub-title pj-nm" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" translate="no" title="${L(['点击改名', 'Click to rename'])}" onclick="pjNmEdit(${p.id})">${esc(p.name)}</h2>${pjx ? pjLive(pjx) : ''}${p.status === 'done' ? `<span class="pj-prio done">✓ ${L(['已完成', 'Done'])}</span>` : ''}${wkTeamChip(p.id)}${cv.length ? `<div class="pj-chat-chips">${cv.slice(0, 2).map(chip).join('')}${cv.length > 2 ? `<button type="button" class="pj-chat-chip" onclick="pjCfgOpen(${p.id})">+${cv.length - 2}</button>` : ''}</div>` : ''}<span id="wkBdS" hidden></span></div><div class="sub-hd-r" id="wkBdR"></div></div><div class="bd-host" id="wkBd"></div>`);
+    put($('wkMain'), `<div class="sub-hd pj-hd2"><div class="sub-hd-l" style="min-width:0;flex:1;flex-wrap:nowrap"><button class="back-btn" onclick="tab('pj')">${L(['‹ 项目', '‹ Projects'])}</button><h2 class="sub-title pj-nm" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" translate="no" title="${L(['点击改名', 'Click to rename'])}" onclick="pjNmEdit(${p.id})">${esc(p.name)}</h2>${pjx ? pjLive(pjx) : ''}${p.status === 'done' ? `<span class="pj-prio done">✓ ${L(['已完成', 'Done'])}</span>` : ''}${wkTeamChip(p.id)}<span id="wkBdS" hidden></span></div><div class="sub-hd-r" id="wkBdR"></div></div><div class="bd-host" id="wkBd"></div>`);
     return (bdMode[p.id] === 'rp' ? rpRender : bdRender)($('wkBd'), p.id, 'wk');
   }
   const { project: p, items, outputs, convos, topics = [] } = wkPage, g = p.progress, pct = g.need ? Math.round((g.accepted + g.delivered) / g.need * 100) : 0;
@@ -16998,6 +17006,11 @@ async function asSet(k, v) {
   asLoad();
 }
 // 对话：和 Bot 同一套气泡（项目会话要和 Bot 一样）——你说的在右；回复带头像在左，待办收在回复顶部；读文件、跑命令收成一行
+// 会话里事项有变动：重读一次这个项目的事项（按事件条数去重，重绘不重复请求）
+function asItemsFresh(pid, key) {
+  if (asItemsFresh.k === pid + ':' + key) return; asItemsFresh.k = pid + ':' + key;
+  fetch('/api/work/project?id=' + pid).then(x => x.json()).then(x => { if (x && !x.error) { bdPg[pid] = x; if (view === 'as') asRailRender(); } }).catch(() => {});
+}
 function asFeed(evs, live) {
   const out = [], bm = inner => `<div class="bt-bm"><span class="bt-av">${L(['囤', 'N'])}</span><div class="bt-bd">${inner}</div></div>`, ans = t => `<div class="bc-a" translate="no">${bcMd(t)}</div>`;
   let tools = [], stream = '', plan = null, last = -1, lastText = '';
@@ -17013,6 +17026,8 @@ function asFeed(evs, live) {
     const ruleF = [...new Set(tools.filter(t => /^(Write|Edit|MultiEdit|edit|write|apply_patch|patch)/i.test(t.name || '')).map(t => ((t.sum || '').match(/(CLAUDE\.md|AGENTS\.md|MEMORY\.md|memory[\\/][^\s"']+\.md)/i) || [])[1]).filter(Boolean))];
     const memN = tools.filter(t => /suggest_memory|^remember$/.test(t.name || '')).length;
     if (ruleF.length || memN) out.push(`<div class="as-rule"><i aria-hidden="true">✎</i>${[ruleF.length && L([`更新了规则文件 ${ruleF.join('、')}`, `Updated rule file(s) ${ruleF.join(', ')}`]), memN && L([`提交了 ${memN} 条记忆，待你确认`, `Proposed ${memN} memor${memN > 1 ? 'ies' : 'y'} for you to confirm`])].filter(Boolean).join(' · ')}${ses.pid != null ? `<a class="f-go" role="button" tabindex="0" onclick="pjRuleOpen(${ses.pid})" onkeydown="keyAct(event,this)">${L(['查看规则 ›', 'View rules ›'])}</a>` : ''}</div>`);
+    const itemN = tools.filter(t => /set_work_item/.test(t.name || '')).length;
+    if (itemN && ses.pid != null) { out.push(`<div class="as-rule"><i aria-hidden="true">▤</i>${L([`登记 / 推进了 ${itemN} 条事项`, `Added / moved ${itemN} item(s)`])}<a class="f-go" role="button" tabindex="0" onclick="wkGo(${ses.pid})" onkeydown="keyAct(event,this)">${L(['项目进展 ›', 'Project ›'])}</a></div>`); asItemsFresh(ses.pid, evs.length); }
     out.push(`<details class="bc-t as-tl"><summary>${sum}</summary>${tools.map(t => `<div class="${t.ok === false ? 'bad' : ''}" translate="no">${esc(t.sum || t.name || '')}</div>`).join('')}</details>`);
     tools = [];
   };
@@ -17141,8 +17156,11 @@ function pjTri(pid) {
 const pjTriRow = (name, small, btns, link) => `<div class="ai-row"><span class="ai-ic" style="background:var(--tint);color:var(--tint-fg)">${esc((name.match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase())}</span><div class="lb"><b>${link ? `<a class="pj-gn" onclick="${link}" translate="no">${esc(name)}</a>` : `<span translate="no">${esc(name)}</span>`}</b><small translate="no">${esc(small)}</small></div>${btns}</div>`;
 // 项目的交付物列表（原在写稿型项目页正文里；项目页统一成看板后收进这个面板）
 // 交付物 = 关联到这个项目的成品（在前）+ 周报与报告
-const pjPcRow = p => `<div class="kb-it wk-or" role="button" tabindex="0" onclick="tab('pc');pcLoad(${p.id})" onkeydown="keyAct(event,this)"><div class="rt"><b translate="no">${esc(p.title || L(['未命名', 'Untitled']))}</b><span>${L(['成品', 'Piece'])} · ${L(PC_KIND[p.kind] || PC_KIND.other)} · ${PC_DOC.has(p.kind) ? '' : L(PC_ST[p.status] || PC_ST.draft) + ' · '}${fmtAgo(p.updated)}</span></div><i class="go" aria-hidden="true">›</i></div>`;
-function pjOutList(pid) { const pg = bdPg[pid], o = pg?.outputs || [], ps = pg?.pieces || [], n = o.length + ps.length; pjTriDlg(L([`「${pg.project.name}」的交付物`, `Deliverables of “${pg.project.name}”`]), L([`${n} 份`, `${n} item(s)`]), `<div class="kb-items" onclick="if(event.target.closest('.wk-or'))dlgPjCv.close()">${ps.map(pjPcRow).join('')}${o.map(wkOutRow).join('')}</div>`); }
+// 交付物抽屉：和成品页同一种卡片（小一号）；成品带编号，周报 / 交付报告带起止日
+const pjOutCard = (art, tags, time, title, ft, open, oid) => `<article class="st-card wk-or" role="button" tabindex="0"${oid ? ` data-oid="${oid}"` : ''} onclick="${open}" onkeydown="keyAct(event,this)"><div class="st-art">${art}</div><div class="st-info"><div><div class="st-top"><span class="st-tags">${tags}</span><time>${time}</time></div><h3 class="st-title-2l" translate="no">${esc(title)}</h3></div><div class="st-ft">${ft}</div></div></article>`;
+const pjPcRow = p => pjOutCard(pcArt(p), `<span class="pc-no">#${p.id}</span><span class="lvl-badge">${L(PC_KIND[p.kind] || PC_KIND.other)}</span>`, fmtAgo(p.updated), p.title || L(['未命名', 'Untitled']), PC_DOC.has(p.kind) ? '' : `<span class="st-status-pill ${pcStCls(p.status)}">${L(PC_ST[p.status] || PC_ST.draft)}</span>`, `tab('pc');pcLoad(${p.id})`);
+const pjRpRow = o => { const n = L(WK_OUT[o.kind] || [o.kind, o.kind]); return pjOutCard(pcArt({ kind: 'report', title: o.title || n }), `<span class="lvl-badge">${n}</span>`, fmtAgo(o.created), (o.kind !== 'client_report' && o.title) || n, `<span class="st-status-pill ${o.status === 'delivered' ? 'pub' : 'draft'}">${o.status === 'delivered' ? L(['已交付', 'Delivered']) : L(['草稿', 'Draft'])}</span><span class="num">${o.since ? `${wkDay(o.since)}–${wkDay(o.until - 1)}` : ''}</span>`, `wkOutOpen(${o.id})`, o.id); };
+function pjOutList(pid) { const pg = bdPg[pid], o = pg?.outputs || [], ps = [...(pg?.pieces || [])].sort((a, b) => b.id - a.id), n = o.length + ps.length; pjTriDlg(L([`「${pg.project.name}」的交付物`, `Deliverables of “${pg.project.name}”`]), L([`${n} 份`, `${n} item(s)`]), `<div class="pj-outs" onclick="if(event.target.closest('.wk-or'))dlgPjCv.close()">${ps.map(pjPcRow).join('')}${o.map(pjRpRow).join('')}</div>`); }
 function pjTriDlg(title, hint, body) { $('pjCvT').textContent = title; $('pjCvH').textContent = hint; put($('pjCvB'), body); if (!dlgPjCv.open) { dlgPjCv.showModal(); document.activeElement?.blur(); } }
 function pjDirOpen(pid, keep) {
   const p = (pj?.projects || []).find(x => x.id === pid), dirs = p?.dirs || [];
@@ -20968,8 +20986,8 @@ function pcGList() {
   const q = pcG.q.trim().toLowerCase(), qid = q.replace(/^#/, '');
   return pc.items.filter(x => (!pcG.kind || x.kind === pcG.kind) && (!pcG.st || (!PC_DOC.has(x.kind) && (x.status || 'draft') === pcG.st)) && (!pcG.pj || String(x.project_id ?? '') === pcG.pj) && (!pcG.plat || pcPlat(x) === pcG.plat)
     && (!q || String(x.id) === qid || (x.title || '').toLowerCase().includes(q) || (x.excerpt || '').toLowerCase().includes(q)))
-    // 待发的在前，其次草稿，已发的在后；同一档按最近改动
-    .sort((a, b) => ({ ready: 0, draft: 1, published: 2 }[a.status] ?? 1) - ({ ready: 0, draft: 1, published: 2 }[b.status] ?? 1) || b.updated - a.updated);
+    // 按编号倒序（新的在前）：编号就显示在卡片上，顺着找得到
+    .sort((a, b) => b.id - a.id);
 }
 // 成品页三个页签（原型 renderStudio）：成品 / 简报洞察 / 经验与事物，同一块面板里切换
 const pcTabPills = () => [['gallery', L(['成品', 'Pieces']), pc.items.length], ['insights', L(['简报洞察', 'Insights']), (ins?.jobs || bots?.jobs || []).length], ['topics', L(['经验与事物', 'Experience & things']), (kb?.topics || []).length]]

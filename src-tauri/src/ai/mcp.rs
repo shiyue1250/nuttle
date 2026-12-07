@@ -103,7 +103,7 @@ fn wechat_chat(s: &str) -> bool {
 
 /// 整个都是从微信聊天整理出来的（在做）：范围不含微信聊天时不给
 /// 手机主线的三个（列关注的群、整理群、派单）整个都是微信群的内容，一起算（自检 High：原来漏了，不含微信的调用方也拿得到群名和原话）
-const WECHAT_TOOLS: &[&str] = &["list_work_projects", "get_work_project", "get_work_track_data", "start_work_track", "submit_work_track", "hand_back", "list_followed_chats", "organize_chat", "dispatch_items", "follow_chat", "list_group_shares", "list_group_qa", "get_work_outputs"];
+const WECHAT_TOOLS: &[&str] = &["list_work_projects", "get_work_project", "get_work_track_data", "start_work_track", "submit_work_track", "set_work_item", "hand_back", "list_followed_chats", "organize_chat", "dispatch_items", "follow_chat", "list_group_shares", "list_group_qa", "get_work_outputs"];
 
 /// 在做的项目（对象 project:<编号>）：事项都出自微信聊天，一起算
 fn work_obj(s: &str) -> bool {
@@ -368,7 +368,7 @@ fn every_tool_is_classified() {
     const WRITE: &[&str] = &[
         "add_mapping", "ask_user_to_visit", "create_insight_job", "remove_mapping", "reparse", "request_access", "request_platform_change",
         "start_knowledge_compile", "start_parts", "start_work_track", "submit_insight_result", "submit_knowledge_result", "submit_parts",
-        "submit_work_track", "write_piece", "submit_assessment", "submit_case", "organize_chat", "follow_chat",
+        "submit_work_track", "set_work_item", "write_piece", "submit_assessment", "submit_case", "organize_chat", "follow_chat",
     ];
     let mut all: Vec<String> = McpServer::tool_router().list_all().into_iter().map(|t| t.name.to_string()).collect();
     all.sort();
@@ -699,6 +699,25 @@ pub struct MemoryQuery {
     pub q: Option<String>,
     /// to include one project's own rules and facts: the absolute path of the folder you are working in (Nuttle maps it to the project), or a project id from list_work_projects
     pub project_id: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct SetWorkItem {
+    /// To move an existing item: its id from get_work_project. Omit to add a new item
+    #[serde(default)]
+    pub id: Option<i64>,
+    /// To add a new item: the project id (from list_work_projects)
+    #[serde(default)]
+    pub project_id: Option<i64>,
+    /// To add a new item: one line saying what is to be done
+    #[serde(default)]
+    pub title: Option<String>,
+    /// raised (to do, the default for a new item) / doing / delivered (done, waiting for the person to check). Forward only
+    #[serde(default)]
+    pub status: Option<String>,
+    /// Optional: one line for the item's history — what you started or what the result is
+    #[serde(default)]
+    pub note: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -1164,6 +1183,13 @@ impl McpServer {
             Caller::Cloud => crate::relay::client_name(&db, &self.client).unwrap_or_else(|| "云端 AI".into()),
             Caller::Device => crate::carry::roster(&db).get(&self.client).and_then(|r| r["name"].as_str().map(String::from)).unwrap_or_else(|| "另一台电脑".into()),
         }
+    }
+
+    #[tool(description = "Keep the project's board in step with what you are doing in it. The board has three columns the person reads: to do (raised), doing, awaiting their check (delivered). Without id: add an item to a project (project_id + title) — do this when the work breaks into steps worth tracking (e.g. find keywords, find products, validate the market), not for every small action. With id: move a request forward — doing when you start it, delivered when it is finished and ready for the person to check (put the result in note). Forward only; accepting, dropping and moving back are the person's. Returns id, title, status.")]
+    fn set_work_item(&self, Parameters(p): Parameters<SetWorkItem>) -> T {
+        let who = self.who();
+        let b = json!({ "id": p.id, "project_id": p.project_id, "title": p.title, "status": p.status, "note": p.note });
+        ok(crate::work::agent_item(&self.app.db(), &b, &who).unwrap_or_else(|e| json!({ "error": e })))
     }
 
     #[tool(description = "Hand back the result of a work item (a request, to-do or blocker from get_work_project) for the person to confirm: what you did, links (commit, pull request, preview), and optionally a short reply they can send the customer. Nothing changes until the person confirms it in Nuttle on the computer the item lives on; then the item becomes delivered (a to-do done, a blocker resolved) with your summary and links in its history. Handing back the same item again replaces your earlier draft. For an item in a team project (one assigned to the person, in waiting_on_me), also pass its team_project; after the person confirms, the result goes to the team and the item becomes delivered there. Check the outcome with get_approval(approval_id).")]
@@ -1980,7 +2006,7 @@ impl McpServer {
         }
     }
 
-    #[tool(description = "One project: `chats` = the group chats bound to it (name + ref; read the messages with get_thread(ref=...), newest window via from/limit), and its items (kind: need = a request, todo, block = blocker, decision), each with owner (the person themself appears as the Chinese first-person pronoun), who asked, due date, status, and its history: every status change with the original chat quote and its nuttle: ref (read the message with get_thread). Read-only; changing items or writing reports is the person's job in the console.")]
+    #[tool(description = "One project: `chats` = the group chats bound to it (name + ref; read the messages with get_thread(ref=...), newest window via from/limit), and its items (kind: need = a request, todo, block = blocker, decision), each with owner (the person themself appears as the Chinese first-person pronoun), who asked, due date, status, and its history: every status change with the original chat quote and its nuttle: ref (read the message with get_thread). Add items and move them forward with set_work_item; accepting, dropping and writing reports are the person's job in the console.")]
     fn get_work_project(&self, Parameters(p): Parameters<GetWorkProject>) -> T {
         let db = self.app.reader().map_err(ie)?;
         let r = match (p.team_project.as_deref(), p.id) {
@@ -2445,7 +2471,7 @@ impl ServerHandler for McpServer {
         ServerInfo::new(ServerCapabilities::builder().enable_tools().enable_prompts().build())
             .with_server_info(Implementation::from_build_env())
             .with_instructions(
-                "Nuttle is the single entry to what this person has. Check these in order when you need something of theirs: (0) get_memory — how they asked to be worked with; read it before starting a task, passing the folder you are working in as project_id so that project's own rules come with it; (1) external_service — the other services they connected to Nuttle with their own sign-in (e.g. 生财有术 / scys): call it with no arguments first to see what is connected, and use it rather than opening that service's website in the browser; (2) their captured data — API data recorded locally while they browse, described below; (3) browser — their own logged-in Chrome, for pages nothing else covers. Start with list_endpoints to see the endpoints and sample_raw to read raw JSON; \
+                "Nuttle is the single entry to what this person has. Check these in order when you need something of theirs: (0) get_memory — how they asked to be worked with; read it before starting a task, passing the folder you are working in as project_id so that project's own rules come with it; while working inside one of their projects, keep its board in step with set_work_item (add the steps worth tracking, move each to doing when you start and to delivered when it is ready for them to check); (1) external_service — the other services they connected to Nuttle with their own sign-in (e.g. 生财有术 / scys): call it with no arguments first to see what is connected, and use it rather than opening that service's website in the browser; (2) their captured data — API data recorded locally while they browse, described below; (3) browser — their own logged-in Chrome, for pages nothing else covers. Start with list_endpoints to see the endpoints and sample_raw to read raw JSON; \
                  query_entities for records extracted by mapping cards, search_products for products, and add_mapping to register a rule for any other structure. \
                  When the user pastes a reference like nuttle:<platform>/<kind>/<id>, read that exact item with get_thread(ref=…). list_recipes has ready-made task recipes. list_insight_jobs has analysis jobs the user set up in the console (demand discovery, pain points, comment summary) waiting for you. \
                  For a site Nuttle doesn't support yet, read get_connect_guide and follow it. \
