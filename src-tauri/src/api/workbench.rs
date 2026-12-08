@@ -145,7 +145,7 @@ pub(super) async fn api_work_notes(State(app): State<Shared>, Query(q): Q) -> R 
     blocking(move || crate::work::notes(&app.db(), p).map(j).map_err(wk)).await
 }
 
-/// 项目各工作目录里 agent 自己会读的规则文件（CLAUDE.md / AGENTS.md）：项目页「规则」里原样给人看，只读
+/// 项目各工作目录里 agent 自己会读的规则文件（CLAUDE.md / AGENTS.md）：项目页「规则」里给人看；parts 是拆好的段，列表项可以逐项收进规则
 pub(super) async fn api_work_rules(State(app): State<Shared>, Query(q): Q) -> R {
     let id: i64 = q.get("id").and_then(|v| v.parse().ok()).ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 id"))?;
     blocking(move || {
@@ -156,11 +156,17 @@ pub(super) async fn api_work_rules(State(app): State<Shared>, Query(q): Q) -> R 
                 let p = Path::new(d).join(name);
                 let Ok(t) = std::fs::read_to_string(&p) else { continue };
                 let updated = std::fs::metadata(&p).and_then(|m| m.modified()).ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |x| x.as_secs());
-                files.push(json!({ "dir": d, "name": name, "path": p.to_string_lossy(), "text": t.chars().take(20000).collect::<String>(), "clipped": t.chars().count() > 20000, "updated": updated }));
+                files.push(json!({ "dir": d, "name": name, "path": p.to_string_lossy(), "text": t.chars().take(20000).collect::<String>(), "clipped": t.chars().count() > 20000, "updated": updated,
+                    "parts": if t.chars().count() > 20000 { Value::Null } else { json!(crate::work::rule_parts(&t).into_iter().map(|(item, text)| json!({ "item": item, "text": text })).collect::<Vec<_>>()) } }));
             }
         }
         Ok(j(json!({ "dirs": dirs, "files": files })))
     }).await
+}
+
+/// 规则文件里的一项收进项目规则，文件里那段同时删掉 {id, path, index, text}
+pub(super) async fn api_work_rule_take(State(app): State<Shared>, Json(b): Json<Value>) -> R {
+    blocking(move || crate::work::take_rule(&app.db(), b["id"].as_i64().unwrap_or(0), b["path"].as_str().unwrap_or(""), b["index"].as_u64().unwrap_or(u64::MAX) as usize, b["text"].as_str().unwrap_or("")).map(j).map_err(wk)).await
 }
 
 pub(super) async fn api_work_note_save(State(app): State<Shared>, Json(b): Json<Value>) -> R {

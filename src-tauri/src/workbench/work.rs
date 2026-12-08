@@ -2118,6 +2118,83 @@ pub fn mark_delivered(db: &Connection, id: i64, via: &str) -> Result<(), String>
 
 pub const NOTE_STALE: &str = "这条笔记在别处改过了";
 
+/// 规则文件拆成段：顶格的列表项（`1.` / `-` 开头，连同它缩进的续行）各是一段，其余文字连成段；各段原样拼回去就是原文件。
+/// ponytail: 不认代码块，代码块里顶格的 `- ` 也会被当成一项；规则文件里出现这种写法再处理
+pub fn rule_parts(text: &str) -> Vec<(bool, String)> {
+    let starts = |l: &str| {
+        let d = l.trim_start_matches(|c: char| c.is_ascii_digit());
+        (d.len() < l.len() && [". ", "、", ") ", "）"].iter().any(|m| d.starts_with(m))) || ["- ", "* ", "+ "].iter().any(|m| l.starts_with(m))
+    };
+    let (mut out, mut cur, mut item, mut pend) = (Vec::<(bool, String)>::new(), String::new(), false, String::new());
+    let mut flush = |out: &mut Vec<(bool, String)>, item: bool, cur: &mut String| if !cur.is_empty() { out.push((item, std::mem::take(cur))) };
+    for l in text.split_inclusive('\n') {
+        let blank = l.trim().is_empty();
+        if starts(l) {
+            flush(&mut out, item, &mut cur);
+            flush(&mut out, false, &mut pend);
+            item = true;
+            cur.push_str(l);
+        } else if item && blank {
+            pend.push_str(l);
+        } else if item && l.starts_with([' ', '\t']) {
+            cur.push_str(&std::mem::take(&mut pend));
+            cur.push_str(l);
+        } else {
+            if item {
+                flush(&mut out, true, &mut cur);
+                item = false;
+                cur = std::mem::take(&mut pend);
+            }
+            cur.push_str(l);
+        }
+    }
+    flush(&mut out, item, &mut cur);
+    flush(&mut out, false, &mut pend);
+    out
+}
+
+/// 一项列表文字 → 一条规则的内容：去掉序号与加粗记号，续行用分号接上
+fn rule_text(part: &str) -> String {
+    part.lines().map(str::trim).filter(|l| !l.is_empty())
+        .map(|l| {
+            let d = l.trim_start_matches(|c: char| c.is_ascii_digit());
+            let numbered = if d.len() < l.len() { [". ", "、", ") ", "）"].iter().find_map(|m| d.strip_prefix(m)) } else { None };
+            numbered.or_else(|| ["- ", "* ", "+ "].iter().find_map(|m| l.strip_prefix(m))).unwrap_or(l).trim().replace("**", "")
+        })
+        .collect::<Vec<_>>().join("；")
+}
+
+/// 把规则文件里的一项收进项目规则，并从文件里删掉（只留一份）。expect 是界面上看到的那段原文，文件变过就不动
+pub fn take_rule(db: &Connection, project: i64, path: &str, index: usize, expect: &str) -> Result<Value, String> {
+    let p = std::path::Path::new(path);
+    let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let dir = p.parent().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
+    let mine: bool = db.query_row("SELECT 1 FROM agent_projects WHERE project_id=?1 AND dir=?2", params![project, dir], |_| Ok(true)).optional().map_err(ie)?.unwrap_or(false);
+    if !mine || !["CLAUDE.md", "AGENTS.md"].contains(&name) {
+        return Err("这不是本项目的规则文件".into());
+    }
+    let text = std::fs::read_to_string(p).map_err(|e| format!("读不到文件：{e}"))?;
+    let mut parts = rule_parts(&text);
+    if !parts.get(index).is_some_and(|x| x.0 && x.1 == expect) {
+        return Err("文件已经变了，刷新后再试".into());
+    }
+    // 先存规则，存成了才删文件里那段
+    let saved = crate::bot_memory::save(db, &json!({ "content": rule_text(expect), "scope": "project", "project_id": format!("work:{project}"), "source": format!("rule_file:{name}"), "priority": 50 }), true)?;
+    parts.remove(index);
+    std::fs::write(p, parts.into_iter().map(|x| x.1).collect::<String>()).map_err(|e| format!("规则已收进来，但文件没改成：{e}"))?;
+    Ok(saved)
+}
+
+#[test]
+fn rule_parts_round_trip() {
+    let t = "# 标题\n\n说明\n\n1. **甲。** 一\n2. 乙：\n   - 子一\n   - 子二\n\n   续\n3. 丙\n\n## 下一节\n- 丁\n尾\n";
+    let p = rule_parts(t);
+    assert_eq!(p.iter().map(|x| x.1.as_str()).collect::<String>(), t);
+    assert_eq!(p.iter().filter(|x| x.0).count(), 4);
+    assert_eq!(rule_text(&p.iter().find(|x| x.0).unwrap().1), "甲。 一");
+    assert_eq!(rule_text("2. 乙：\n   - 子一\n   - 子二\n"), "乙：；子一；子二");
+}
+
 pub fn notes(db: &Connection, project: i64) -> Result<Value, String> {
     if store::count(db, "SELECT COUNT(*) FROM work_projects WHERE id=?1", [project]).map_err(ie)? == 0 {
         return Err("没有这个项目".into());

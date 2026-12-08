@@ -186,6 +186,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/work/project", get(api_work_project))
         .route("/api/work/notes", get(api_work_notes).post(api_work_note_save))
         .route("/api/work/rules", get(api_work_rules))
+        .route("/api/work/rules/take", post(api_work_rule_take))
         .route("/api/work/output", get(api_work_output_get).post(api_work_output))
         .route("/api/work/mine", get(api_work_mine))
         .route("/api/work/output/deliver", post(api_work_deliver))

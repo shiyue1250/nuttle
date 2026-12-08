@@ -1294,9 +1294,9 @@ fn hand(app: &Shared, session: &str, cid: Option<String>, text: String) {
         p.busy = true;
         p.last = now();
         let kind = spec(&p.agent).map(|s| s.kind);
-        let fresh = !rules.is_empty() && p.rules != mark;
+        let fresh = p.rules != mark;
         let orig = &text;
-        let text = if fresh { format!("[Nuttle: the person's standing requirements and this project's rules. Follow them in this session; they are not part of the message below.]\n{rules}[end of rules]\n\n{orig}") } else { orig.clone() };
+        let text = if fresh { format!("[Nuttle: the person's standing requirements and this project's rules. Follow them in this session; they are not part of the message below. When the person states a new lasting requirement, propose it with suggest_memory (scope project) so it shows up in their rules list to confirm; do not write it into AGENTS.md / CLAUDE.md yourself.]\n{rules}[end of rules]\n\n{orig}") } else { orig.clone() };
         let l = if kind == Some(Kind::Codex) {
             p.thread.clone().map(|t| {
                 p.rpc += 1;
