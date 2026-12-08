@@ -33,7 +33,10 @@ fn mem_tight() -> bool {
 fn full() -> bool {
     procs(|m| m.values().any(|p| p.busy)) && mem_tight()
 }
+/// 手机一句的上限（手机协议里定的数，信封有大小限制）
 const TEXT_MAX: usize = 4000;
+/// 电脑上发的一句：贴长文、贴日志是常事，放到 10 万字
+const TEXT_MAX_PC: usize = 100_000;
 const OUT_MAX: usize = 16000;
 const KEEP: i64 = 2000;
 
@@ -461,6 +464,8 @@ struct Proc {
     steers: HashMap<i64, (Option<String>, String)>,
     /// 已随消息带给它的那版规则（内容的哈希）；规则变了下一句再带一次
     rules: u64,
+    /// Claude：还在跑的后台任务（各一句说明）。有就不算做完，进程也不因空闲被关
+    bg: Vec<String>,
 }
 
 static PROCS: Mutex<Option<HashMap<String, Proc>>> = Mutex::new(None);
@@ -548,7 +553,7 @@ pub async fn run(app: Shared) {
     }
     loop {
         tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-        let idle: Vec<String> = procs(|m| m.iter().filter(|(_, p)| !p.busy && p.asks.is_empty() && now() - p.last > IDLE).map(|(k, _)| k.clone()).collect());
+        let idle: Vec<String> = procs(|m| m.iter().filter(|(_, p)| !p.busy && p.asks.is_empty() && p.bg.is_empty() && now() - p.last > IDLE).map(|(k, _)| k.clone()).collect());
         for s in idle {
             close(&app, &s);
         }
@@ -1020,7 +1025,7 @@ pub async fn from_phone(app: &Shared, p: &str, m: &Value) -> Result<Option<Value
             let text = m["text"].as_str().unwrap_or("");
             let images: Vec<String> = m["images"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect();
             if images.is_empty() {
-                check_text(text)?;
+                check_text(text, true)?;
             }
             crate::bot_chat::send(app, text, &images, false).await.map(|_| None).map_err(bot_fail)
         }
@@ -1038,12 +1043,12 @@ fn bot_fail(e: String) -> Fail {
     (code, e)
 }
 
-fn check_text(text: &str) -> Result<(), Fail> {
+fn check_text(text: &str, phone: bool) -> Result<(), Fail> {
     if text.trim().is_empty() {
         return Err(("bad", "没有要说的话".into()));
     }
-    if text.chars().count() > TEXT_MAX {
-        return Err(("too_long", "最多 4,000 字".into()));
+    if text.chars().count() > if phone { TEXT_MAX } else { TEXT_MAX_PC } {
+        return Err(("too_long", if phone { "最多 4,000 字" } else { "最多 10 万字" }.into()));
     }
     Ok(())
 }
@@ -1051,7 +1056,7 @@ fn check_text(text: &str) -> Result<(), Fail> {
 /// 在登记过的项目里开一个会话，交第一句
 pub async fn open(app: &Shared, project: &str, agent: &str, text: &str, cid: Option<&str>, pick: (Option<&str>, Option<&str>)) -> Result<String, Fail> {
     let pi_stamp=if agent=="pi"{Some(crate::bot_chat::pi::files::stamp(app).map_err(|e|("bad",e))?)}else{None};
-    check_text(text)?;
+    check_text(text, cid.is_some())?;
     if agent=="pi"{pi::pick(&app.db(),pick.0,pick.1).map_err(|e|("bad",e))?;}else{check_pick(agent, pick.0, pick.1)?;}
     let (dir, agents): (String, String) = app
         .db()
@@ -1083,9 +1088,38 @@ pub async fn open(app: &Shared, project: &str, agent: &str, text: &str, cid: Opt
     Ok(id)
 }
 
+/// 一个会话把活派给另一家 AI：由囤囤鼠在同一个项目目录里开会话，所以它一开始就在项目会话里。
+/// 等它这一轮收尾（最多 wait 秒）后回它最后说的话；没等到就回 running，拿会话号再来等。
+pub async fn delegate(app: &Shared, dir: &str, agent: &str, task: &str, session: &str, wait: u64) -> Result<Value, Fail> {
+    let sid = if !session.is_empty() {
+        if !task.is_empty() {
+            say(app, session, task, None).await?;
+        }
+        session.to_string()
+    } else {
+        if agent.is_empty() || task.is_empty() {
+            let mut ready: Vec<String> = installed().await.into_iter().filter(|(_, v)| v.is_some()).map(|(k, _)| k).collect();
+            ready.sort();
+            return Ok(json!({ "agents": ready }));
+        }
+        let norm = |d: &str| d.trim().replace('/', "\\").trim_end_matches('\\').to_lowercase();
+        let want = norm(dir);
+        let dirs: Vec<(String, String)> = app.db().prepare("SELECT id, dir FROM agent_projects").and_then(|mut s| s.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()).unwrap_or_default();
+        let project = dirs.into_iter().find(|(_, d)| norm(d) == want).map(|(id, _)| id).ok_or(("no_project", format!("这个目录没在囤囤鼠里登记：{dir}")))?;
+        open(app, &project, agent, task, None, (None, None)).await?
+    };
+    let st = || app.db().query_row("SELECT st FROM agent_sessions WHERE id = ?1", [&sid], |r| r.get::<_, String>(0)).map_err(|_| ("no_session", "这个会话已经不在了".to_string()));
+    let end = tokio::time::Instant::now() + std::time::Duration::from_secs(wait.clamp(5, 540));
+    while st()? == "running" && tokio::time::Instant::now() < end {
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    }
+    let reply: String = app.db().query_row("SELECT text FROM agent_events WHERE session = ?1 AND kind = 'text' ORDER BY id DESC LIMIT 1", [&sid], |r| r.get(0)).unwrap_or_default();
+    Ok(json!({ "session": sid, "state": st()?, "reply": reply }))
+}
+
 /// 对会话说一句：忙就排着，空着就交
 pub async fn say(app: &Shared, session: &str, text: &str, cid: Option<&str>) -> Result<(), Fail> {
-    check_text(text)?;
+    check_text(text, cid.is_some())?;
     let Some((agent,..))=agent_of(&app.db(),session)else{return Err(("no_session","这个会话已经不在了".into()))};
     if agent=="pi"{let stamp=crate::bot_chat::pi::files::stamp(app).map_err(|e|("bad",e))?;return pi::send(app,session,text.to_owned(),cid.map(str::to_owned),Some(stamp)).await}
     emit(app, session, "me", Some(text), None, cid);
@@ -1296,7 +1330,7 @@ fn hand(app: &Shared, session: &str, cid: Option<String>, text: String) {
         let kind = spec(&p.agent).map(|s| s.kind);
         let fresh = p.rules != mark;
         let orig = &text;
-        let text = if fresh { format!("[Nuttle: the person's standing requirements and this project's rules. Follow them in this session; they are not part of the message below. When the person states a new lasting requirement, propose it with suggest_memory (scope project) so it shows up in their rules list to confirm; do not write it into AGENTS.md / CLAUDE.md yourself.]\n{rules}[end of rules]\n\n{orig}") } else { orig.clone() };
+        let text = if fresh { format!("[Nuttle: the person's standing requirements and this project's rules. Follow them in this session; they are not part of the message below. When the person states a new lasting requirement, propose it with suggest_memory (scope project) so it shows up in their rules list to confirm; do not write it into AGENTS.md / CLAUDE.md yourself. To hand part of the work to another AI (Gemini, Codex, Claude Code...), use the Nuttle tool delegate so it runs as a session of this project that the person can see; do not launch another AI's CLI from the shell.]\n{rules}[end of rules]\n\n{orig}") } else { orig.clone() };
         let l = if kind == Some(Kind::Codex) {
             p.thread.clone().map(|t| {
                 p.rpc += 1;
@@ -1418,6 +1452,10 @@ pub fn stop(app: &Shared, session: &str) -> Result<(), Fail> {
     });
     for c in dropped {
         emit(app, session, "unqueued", None, None, Some(&c));
+    }
+    // 只剩后台任务在跑时叫停：关掉进程，后台任务随之结束
+    if procs(|m| m.get(session).is_some_and(|p| !p.stopping && !p.bg.is_empty())) {
+        close(app, session);
     }
     emit(app, session, "stopped", None, None, None);
     set_st(app, session, "stopped");
@@ -1583,7 +1621,7 @@ async fn spawn(app: &Shared, session: &str) -> Result<(), String> {
         m.insert(session.to_string(), Proc {
             agent: agent.clone(), tx, pid, busy: false, queue: VecDeque::new(), asks: HashMap::new(), last: now(),
             tools: HashMap::new(), thread: None, turn: None, rpc: 0, status_at: 0, closing: false, stopping: false,
-            calls: HashMap::new(), msg: None, replay: false, caps: Value::Null, stale: false, steers: HashMap::new(), rules: 0,
+            calls: HashMap::new(), msg: None, replay: false, caps: Value::Null, stale: false, steers: HashMap::new(), rules: 0, bg: vec![],
         })
     });
     match sp.kind {
@@ -1690,7 +1728,17 @@ fn on_claude(app: &Shared, session: &str, v: Value) {
                 let _ = app.db().execute("UPDATE agent_sessions SET native = ?1 WHERE id = ?2", params![n, session]);
             }
         }
+        // 后台任务的清单变了：有任务在跑就保持「在跑」，界面上写出在等哪几个
+        Some("system") if v["subtype"] == "background_tasks_changed" => {
+            let bg: Vec<String> = v["tasks"].as_array().into_iter().flatten().map(|t| cut(t["description"].as_str().unwrap_or(""), 80)).collect();
+            procs(|m| if let Some(p) = m.get_mut(session) { p.bg = bg });
+            state_soon(app);
+        }
         Some("assistant") => {
+            // 后台任务跑完，它自己接着干：没有人发话也算新的一轮
+            if procs(|m| match m.get_mut(session) { Some(p) if !p.busy && !p.stopping => { p.busy = true; true } _ => false }) {
+                set_st(app, session, "running");
+            }
             for c in v["message"]["content"].as_array().into_iter().flatten() {
                 match c["type"].as_str() {
                     Some("text") => {
@@ -1758,6 +1806,11 @@ fn on_claude(app: &Shared, session: &str, v: Value) {
                 procs(|m| if let Some(p) = m.get_mut(session) { p.busy = false; p.turn = None });
                 set_st(app, session, "error");
                 turn_done_queue_only(app, session);
+            } else if procs(|m| m.get(session).is_some_and(|p| !p.bg.is_empty())) {
+                // 话说完了但后台任务还在跑：不报做完，状态留在「在跑」；排着的话照常交
+                procs(|m| if let Some(p) = m.get_mut(session) { p.busy = false; p.turn = None; p.last = now() });
+                hand_next(app, session);
+                state_soon(app);
             } else {
                 emit(app, session, "done", None, None, None);
                 turn_done(app, session);
@@ -2168,6 +2221,8 @@ pub async fn view(app: &Shared) -> Value {
     for project in &mut projects{project["enabled_agents"]=project["agents"].clone();project["agents"]=json!(available);}
     sessions.retain(|s|s["agent"]!="pi"||s["id"].as_str().is_some_and(|id|pi::visible(&db,id)));
     asks.retain(|a|a["session"].as_str().is_some_and(|id|pi::visible(&db,id)));
+    let bg: HashMap<String, Vec<String>> = procs(|m| m.iter().filter(|(_, p)| !p.bg.is_empty()).map(|(k, p)| (k.clone(), p.bg.clone())).collect());
+    for s in &mut sessions { if let Some(b) = s["id"].as_str().and_then(|id| bg.get(id)) { s["bg"] = json!(b); } }
     json!({ "projects": projects, "installed": inst, "agents": agents, "sessions": sessions, "asks": asks })
 }
 
@@ -2510,7 +2565,7 @@ mod tests {
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         procs(|m| m.insert("s".into(), Proc {
             agent: "claude".into(), tx, pid: None, busy: true, queue: VecDeque::from([(Some("c1".into()), "排着的".into())]), asks: HashMap::new(), last: now(),
-            tools: HashMap::new(), thread: None, turn: None, rpc: 0, status_at: 0, closing: false, stopping: false, calls: HashMap::new(), msg: None, replay: false, caps: Value::Null, stale: false, steers: HashMap::new(), rules: 0,
+            tools: HashMap::new(), thread: None, turn: None, rpc: 0, status_at: 0, closing: false, stopping: false, calls: HashMap::new(), msg: None, replay: false, caps: Value::Null, stale: false, steers: HashMap::new(), rules: 0, bg: vec![],
         }));
         let last_ev = || app.db().query_row("SELECT kind, cid FROM agent_events WHERE session = 's' ORDER BY id DESC LIMIT 1", [], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))).unwrap();
         // 换模型：存下、不认的拒、空 = 回默认；正忙不关，标着这一轮做完再关

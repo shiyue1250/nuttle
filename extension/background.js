@@ -366,16 +366,25 @@ function pageSnap(full, start) {
     if (done?.has(e)) return;   // 已经在最前面作为弹层列过了
     // 手形光标直接落在 svg 上的图标（下面会整棵跳过 svg）
     if ((tag === 'svg' || tag === 'SVG') && pointer(e)) { const r0 = e.getBoundingClientRect(); if (r0.width > 0 && r0.height > 0 && (full || !(r0.bottom <= 0 || r0.top >= vh))) put(depth, `clickable "${iconName(e)}" [ref=§${refOf(e)}]`); return; }
-    if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'svg', 'HEAD', 'LINK', 'META'].includes(tag) || e.getAttribute('aria-hidden') === 'true') return;
+    if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'svg', 'HEAD', 'LINK', 'META'].includes(tag)) return;   // 不看 aria-hidden：那是说给读屏器的，弹窗打开时组件库会给页面其余部分整块加上，人眼照样看得见
     const r = e.getBoundingClientRect(), sized = r.width > 0 && r.height > 0;
     if (sized) {
-      if (!full && (r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw)) return;   // 不在这一屏里
-      const s = getComputedStyle(e); if (s.visibility === 'hidden' || s.display === 'none') return;
+      const s = getComputedStyle(e); if (s.display === 'none') return;
+      // 自己藏着（visibility:hidden）不等于里面都藏着：子元素可以单独设回可见（实测 Fluent UI 的弹窗外层 .ms-Layer 就是这样，整个弹窗因此读不到）
+      if (s.visibility === 'hidden') { for (const c of (shadow(e) || e).children) walk(c, depth, split); return; }
+      if (!full && e !== document.body && (r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw)) {
+        // 不在这一屏里。但外框不在不等于里面的东西不在：高度定死一屏的 body / 外层容器，内容溢出在外面，页面一滚它自己就「出屏」了
+        // （实测 Fluent UI 文档站往下滚一屏后整页读成空）。只有会裁掉溢出内容的、或没有子元素的才整块跳过，其余只跳过它自己、接着看里面
+        if (!e.firstElementChild || s.overflowX !== 'visible' || s.overflowY !== 'visible') return;
+        for (const c of (shadow(e) || e).children) walk(c, depth, split);
+        return;
+      }
     } else if (getComputedStyle(e).display === 'none') return;
     let role = roleOf(e), inp = null;
     const cls = typeof e.className === 'string' ? e.className : '';
     // 组件库自己画的下拉框：最外层那个带 select 字样的块算一个下拉，名字用它显示的字（占位或当前值）；里面藏着的 input 不再单列
-    if (!role && sized && /(^|[\s_-])select(?!ed|ion|able|or)/i.test(cls) && !/(^|[\s_-])select(?!ed|ion|able|or)/i.test(typeof e.parentElement?.className === 'string' ? e.parentElement.className : '') && !e.querySelector('button,a[href],textarea')) {
+    if (!role && sized && /(^|[\s_-])select(?!ed|ion|able|or)/i.test(cls) && !/(^|[\s_-])select(?!ed|ion|able|or)/i.test(typeof e.parentElement?.className === 'string' ? e.parentElement.className : '') && !e.querySelector('button,a[href],textarea')
+      && !/dropdown|popup|popover|popper|positioner|portal|overlay|menu|list|option|panel/i.test(cls) && !e.matches('[role=listbox],[role=menu]') && !e.querySelector('[role=option],[role=listbox],[role=menuitem],[role=menu]')) {
       put(depth, `combobox "${clean(e.innerText, 60) || nameOf(e.querySelector('input') || e)}" [ref=§${refOf(e)}] 自定义下拉，点开后选项会列出来`); return;
     }
     // 自己画的开关
@@ -396,7 +405,9 @@ function pageSnap(full, start) {
     if (role && sized) {
       let s = `${role} "${nameOf(e) || (role === 'button' || role === 'clickable' || role === 'link' ? iconName(e) : role === 'textbox' || role === 'checkbox' || role === 'radio' ? near(e) : '')}" [ref=§${refOf(e)}]`;
       if (role === 'link') s += ' ' + String(e.href || '').slice(0, 100);
-      if (role === 'textbox' || role === 'combobox' || role === 'searchbox') s += ` value="${clean(e.value ?? e.innerText, 80)}"`;
+      // 原生下拉框：名字不拿全部选项拼；写出当前选的是哪项、有哪些可选（type 按选项文字选）
+      if (tag === 'SELECT') s = `combobox "${clean(e.getAttribute('aria-label') || e.labels?.[0]?.innerText || e.name || near(e), 60)}" [ref=§${refOf(e)}] value="${clean(e.selectedOptions[0]?.text, 60)}" options: ${clean([...e.options].map((o) => o.text.trim()).filter(Boolean).join(' / '), 300)}`;
+      else if (role === 'textbox' || role === 'combobox' || role === 'searchbox') s += ` value="${clean(e.value ?? e.innerText, 80)}"`;
       if (role === 'checkbox' || role === 'radio' || role === 'switch') s += (inp || e).checked || e.getAttribute('aria-checked') === 'true' ? ' checked' : ' unchecked';
       if (role === 'clickable' && (e.matches('[class*=checked],[class*=selected],[class*=active]') || e.querySelector('[class*=checked],[class*=selected],[class*=active]'))) s += ' selected';
       if (e.disabled || e.getAttribute('aria-disabled') === 'true') s += ' disabled';
@@ -412,8 +423,9 @@ function pageSnap(full, start) {
   // 盖在页面上面的弹层（笔记详情、发布确认……）先列出来：它才是用户眼前的东西，页面太长时不能排在最后被截掉
   const lay = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden'; };
   const dw = Math.max(document.documentElement.clientWidth, vw, 1), dh = Math.max(document.documentElement.clientHeight, vh, 1);
-  const overs = document.body ? [...document.body.querySelectorAll('dialog[open],[role=dialog],[aria-modal="true"],[class*=mask],[class*=modal],[class*=overlay],[class*=drawer],[class*=popup],[class*=dialog]')].filter((e) => {
-    if (!lay(e)) return false;
+  const overs = document.body ? [...document.body.querySelectorAll('dialog[open],[role=dialog],[aria-modal="true"],[class*=mask i],[class*=modal i],[class*=overlay i],[class*=drawer i],[class*=popup i],[class*=dialog i]')].filter((e) => {
+    // 弹窗的外壳自己可以没有高度（里面那层才是定位出来的）：看它或它的直接子元素有没有画出来
+    if (!lay(e) && !(e.matches('dialog[open],[role=dialog],[aria-modal="true"]') && [...e.children].some(lay))) return false;
     if (e.matches('dialog[open],[role=dialog],[aria-modal="true"]')) return true;
     const r = e.getBoundingClientRect(), s = getComputedStyle(e);
     return (s.position === 'fixed' || s.position === 'absolute') && r.width * r.height >= dw * dh * 0.3 && clean(e.innerText, 1);
@@ -508,6 +520,15 @@ async function pageAct(action, n, text, enter, files, append) {
     return { x, y };
   }
   if (action !== 'type') return { error: '不支持的操作' };
+  // 原生下拉框：按选项的文字或值选中（走原生 setter 再发 input / change，React 表单才收得到；直接写 value 它不认）
+  if (e.tagName === 'SELECT') {
+    const want = String(text || '').trim().toLowerCase(), os = [...e.options], tx = (o) => o.text.replace(/\s+/g, ' ').trim();
+    const o = os.find((x) => tx(x).toLowerCase() === want || x.value.toLowerCase() === want) || os.find((x) => want && tx(x).toLowerCase().includes(want));
+    if (!o) return { error: `下拉框里没有「${text}」这一项。现有：${os.map(tx).filter(Boolean).slice(0, 30).join(' / ')}` };
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(e, o.value);
+    for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, { bubbles: true }));
+    return { note: `已选「${tx(o)}」` };
+  }
   // 填：先按「用户在键盘上输入」的方式（各种框架和富文本编辑器都认），不行再直接写值；填完读回来核对
   const field = 'value' in e, read = () => String(field ? e.value : e.innerText || '').replace(/ /g, ' ');
   const same = (a, b) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();

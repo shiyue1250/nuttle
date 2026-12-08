@@ -2791,6 +2791,7 @@ body:has(#page-pr.act) #subData .pr-hd{display:flex}
 /* 宽屏铺满后正文一行不超过约 880px，居中 */
 /* 囤囤鼠 Bot 对话：面板固定高度，时间线（原有产出 + 对话）在中间滚、新的在下，输入框贴底 */
 .bc-feed{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:12px;padding:8px 2px 12px}
+.bc-from{align-self:flex-end;display:flex;align-items:center;gap:3px;margin-top:-9px;font-size:11px;color:var(--dim)}
 .bc-u{align-self:flex-end;max-width:78%;background:var(--accent-soft);color:var(--fg);border-radius:var(--r) var(--r) 4px var(--r);padding:10px 14px;font-size:var(--fs-sm);white-space:pre-wrap;overflow-wrap:anywhere}
 .bc-a{align-self:flex-start;max-width:min(92%,760px);font-size:var(--fs-sm);line-height:1.75;overflow-wrap:anywhere}
 .bc-a p,.bc-a ul,.bc-a ol{margin:0 0 10px}.bc-a ul,.bc-a ol{padding-left:22px}.bc-a>:last-child{margin-bottom:0}
@@ -4452,6 +4453,7 @@ nt-select.pg-size{font-size:12px}
 .as-side{min-height:0;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-card);overflow:hidden}
 .as-side .as-new{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line)}
 .as-rows{flex:1;min-height:0;overflow-y:auto}
+.as-grp{padding:10px 14px 4px;font-size:11px;font-weight:600;color:var(--dim);border-top:1px solid var(--line)}
 .as-row{min-height:58px;box-sizing:border-box;padding:9px 14px}
 .as-row.act{background:var(--brand-soft)}
 .as-main.bt-box{border:1px solid var(--line);border-radius:var(--r-lg);outline:0}
@@ -4999,7 +5001,8 @@ html[lang=en] #page-wx .wx-view.wx-both #wxToday::before{content:'Today in this 
 /* ══════════ 还原设计稿：对话输入框（原型 composer-box，Bot 与项目 AI 会话共用）══════════ */
 .bt-box .bc-in{margin:8px auto 12px;width:calc(100% - 36px);max-width:980px;box-sizing:border-box;background:var(--surface);border:1.5px solid var(--line-2);border-radius:16px;padding:8px 12px 7px;gap:6px 7px;transition:border-color .16s,box-shadow .16s;align-items:center}
 .bt-box .bc-in:focus-within{border-color:var(--acorn-mid);box-shadow:0 0 0 3px var(--acorn-soft)}
-.bt-box .bc-in textarea{min-height:30px;max-height:112px;font-size:14px;line-height:1.55;padding:1px 2px 7px;border-bottom:1px solid var(--line)!important;border-radius:0;margin-bottom:0}
+.bt-box .bc-in{position:relative}.bc-grip{position:absolute;left:40px;right:40px;top:-5px;height:11px;cursor:ns-resize;touch-action:none}.bc-grip::after{content:'';position:absolute;left:50%;top:4px;width:36px;height:3px;margin-left:-18px;border-radius:2px;background:var(--line);opacity:0;transition:opacity .15s}.bc-grip:hover::after,.bc-grip.on::after{opacity:1}
+.bt-box .bc-in textarea{min-height:max(30px,var(--in-h,0px));max-height:max(200px,var(--in-h,0px));font-size:14px;line-height:1.55;padding:1px 2px 7px;border-bottom:1px solid var(--line)!important;border-radius:0;margin-bottom:0}
 .bt-box .bc-in .bc-clip{order:1;min-height:0;height:27px;width:auto;padding:0 9px;font-size:12px;border:1px solid var(--line-2);border-radius:var(--r-pill);background:var(--surface)}
 .bt-box .bc-in .bc-mdl{order:2;margin-left:0}
 .bt-box .bc-in .bc-mdl>summary,.bt-box .bc-in span.bc-mdl{height:27px;padding:0 10px;font-size:12px;border-radius:var(--r-pill);display:inline-flex;align-items:center;box-sizing:border-box}
@@ -9911,6 +9914,36 @@ function okMark(btn, text) {
   setTimeout(() => { if (btn.isConnected) btn.innerHTML = orig; btn._ok = 0; }, 2500);
 }
 function put(el, html) { if (el._h !== html) { el._h = html; el.innerHTML = html; } }
+// 输入框上沿的拖动条：往上拖把输入框拉高（会话页和 Bot 页共用一个高度，记在本机）；双击回到随内容自动长高
+function inGrip(e) {
+  const root = document.documentElement.style, set = h => { if (h) root.setProperty('--in-h', h + 'px'); else root.removeProperty('--in-h'); try { h ? localStorage.setItem('inH', h) : localStorage.removeItem('inH'); } catch {} };
+  if (!e) return set(0);
+  const g = e.currentTarget, tx = g.parentNode.querySelector('textarea'), y0 = e.clientY, h0 = tx.offsetHeight;
+  g.setPointerCapture(e.pointerId); g.classList.add('on');
+  g.onpointermove = m => set(Math.round(Math.min(innerHeight * 0.6, Math.max(30, h0 + y0 - m.clientY))));
+  g.onpointerup = g.onpointercancel = () => { g.onpointermove = null; g.classList.remove('on'); };
+}
+try { const h = +localStorage.getItem('inH'); if (h) document.documentElement.style.setProperty('--in-h', h + 'px'); } catch {}
+// 同 put，但里面那个输入框（id）原样留着不重建：只换它周围的东西、沿途外壳只对齐属性。
+// 整块重写会把正在用的输入框换成新的，输入法打到一半的拼音就断了（会话页每 2.5 秒刷一次、Bot 干活时每来一步刷一次）
+function putKeep(el, html, id) {
+  if (el._h === html) return;
+  const live = el.querySelector('#' + id), t = document.createElement('template');
+  t.innerHTML = html;
+  const next = live && t.content.querySelector('#' + id), chain = [];
+  for (let a = live, b = next; a && b && a !== el; a = a.parentNode, b = b.parentNode) { if (a.tagName !== b.tagName) break; chain.push([a, b]); }
+  const top = chain[chain.length - 1];
+  if (!top || top[0].parentNode !== el || top[1].parentNode !== t.content) { el._h = html; el.innerHTML = html; return; }   // 结构对不上：照旧整块换
+  el._h = html;
+  for (const [a, b] of chain) {
+    for (const x of [...a.attributes]) if (!b.hasAttribute(x.name)) a.removeAttribute(x.name);
+    for (const x of b.attributes) if (a.getAttribute(x.name) !== x.value) a.setAttribute(x.name, x.value);
+    const kids = [...b.parentNode.childNodes], i = kids.indexOf(b);
+    while (a.previousSibling) a.previousSibling.remove();
+    while (a.nextSibling) a.nextSibling.remove();
+    a.before(...kids.slice(0, i)); a.after(...kids.slice(i + 1));
+  }
+}
 // 来源列表（数据页、首页等用）。侧栏「我的数据」 撤掉：它和导航看着一样、没有层级，比例条的轨道随数字宽度伸缩，
 // 飞书 2 条的条看着比微信 4000 条还长（用户截图）；各平台的条数改在「数据」页看
 function renderSideSrc(sources) { sideSources = platLabels(sources); }
@@ -11077,7 +11110,7 @@ async function wkOutPush(btn, id) {
   if (await wkDeliver('push', { push_id: id })) toast(L(['已推送并标为已交付', 'Pushed and marked delivered']));
 }
 // 在做页
-const wkGo = id => { if (id === -1) { mwWk = null; mwSel = null; } wkLooseY = null; wkCur = id; wkTm = null; dlgWx.open && dlgWx.close(); tab('wk'); };
+const wkGo = id => { if (id === -1) { mwWk = null; mwSel = null; } wkLooseY = null; if (id !== wkCur && id > 0) put($('wkMain'), `<div class="tm-loading"><i class="tm-loading-spinner"></i>${L(['读取中…', 'Loading…'])}</div>`); wkCur = id; wkTm = null; dlgWx.open && dlgWx.close(); tab('wk'); };
 // 项目列表「待验收 N」直达：看板画好后定位到待验收列、焦点到第一张卡（bdRender 里消费，只用一次）
 let bdFocusCol = null;
 const pjGoWait = id => { bdFocusCol = 'live'; wkGo(id); };
@@ -11124,9 +11157,9 @@ async function tkWorkResult(target, id, drawer) {
 }
 async function tkRefresh() {
   if (!$('page-bot')?.classList.contains('act')) return;
-  const keep = $('bcIn')?.value, focus = document.activeElement?.id === 'bcIn';
+  const box = $('bcIn'), keep = box?.value, focus = document.activeElement?.id === 'bcIn';
   await loadBots();
-  if (keep != null && $('bcIn')) { $('bcIn').value = keep; if (focus) $('bcIn').focus(); }
+  if (keep != null && $('bcIn') && $('bcIn') !== box) { $('bcIn').value = keep; if (focus) $('bcIn').focus(); }   // 输入框没被换掉就不碰它（等的这会儿可能又打了字）
 }
 // ── 用量（同批）：设置一行摘要 + 抽屉；数据与手机用量同一份（/api/ai-usage = quota::report），只算本机 ──
 let useData = null, useSpan = 'week';
@@ -11405,7 +11438,7 @@ function renderBots() {
   if (!btSched && !renderBots.asked) { renderBots.asked = 1; btAutoLoad(); }
   bcEngineNotice();
   if (!bcEngineSeq) void bcEngineRefresh();
-  put($('botPane'), bcHtml());
+  putKeep($('botPane'), bcHtml(), 'bcIn');
   bcScroll();
   sgRender();
   btTkRender();
@@ -11820,7 +11853,7 @@ function bcHtml() {
   return `<div class="bc-feed" id="bcFeed" onscroll="bcDownFit()">${(bc?.items || []).length >= bcLimit || (!bcOlder && (bc?.items || []).some(m => m.id <= (bc.since || 0))) ? `<button type="button" class="mini bc-earlier" onclick="bcEarlier()">${L(['更早的对话', 'Earlier messages'])}</button>` : ''}${out.join('') || (ready ? `<div class="bt-emp"><div>${L(['输入问题，开始对话', 'Type a question to start'])}${smp ? '' : `<div><button class="mini" onclick="gpStart('p1')">${L(['体验示例', 'Try the demo'])}</button></div>`}</div></div>` : '')}
       ${bcBusy ? bm(`<div class="bc-t bc-wait">${bcWaitText()}</div><div class="sub bc-wait-note"${bcEngInit() ? '' : ' hidden'}>${L(['仅首次需要，完成后自动回答', 'One-time setup; your answer starts automatically'])}</div><div class="bc-steps" id="bcSteps">${bcStepsHtml()}</div>`) : ''}</div>
     ${`<div class="bc-ap" id="bcAp">${bcApHtml()}</div>` + (!ready ? `<div class="bt-nollm">${L(['没接模型，暂时不能提问', 'No model connected yet'])} <button class="mini pri" onclick="llmOpen()">${L(['接模型', 'Connect a model'])}</button></div>` : `    <div class="bc-att" id="bcAtt">${bcAttHtml()}</div>
-    <div class="bc-in" ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="event.preventDefault();this.classList.remove('drop');const fs=[...event.dataTransfer.files];skDrop(event.dataTransfer).then(n=>n||bcAddFiles(fs))"><button type="button" class="bc-down" id="bcDown" hidden onclick="bcScroll()">${L(['回到底部', 'Jump to bottom'])} ↓</button><div class="sk-slash" id="skSlash" hidden></div>
+    <div class="bc-in" ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="event.preventDefault();this.classList.remove('drop');const fs=[...event.dataTransfer.files];skDrop(event.dataTransfer).then(n=>n||bcAddFiles(fs))"><i class="bc-grip" onpointerdown="inGrip(event)" ondblclick="inGrip()"></i><button type="button" class="bc-down" id="bcDown" hidden onclick="bcScroll()">${L(['回到底部', 'Jump to bottom'])} ↓</button><div class="sk-slash" id="skSlash" hidden></div>
       <button class="ghost bc-clip" title="${L(['添加图片、视频或文件', 'Add images or a video'])}" aria-label="${L(['添加图片、视频或文件', 'Add images or a video'])}" onclick="$('bcFile').click()" ${bcBusy ? 'disabled' : ''}>📎</button><input type="file" id="bcFile" accept="image/*,video/*,.csv,.tsv,.json,.xlsx,.txt,.md,.pdf,.docx,.pptx" multiple hidden onchange="bcAddFiles(this.files);this.value=''">
       <textarea id="bcIn" rows="1" placeholder="${bcBusy ? L(['随时输入插话…', 'Add a note any time…']) : L(['输入消息，或键入 / 调用技能…', 'Type a message, or / for skills…'])}" onkeydown="if(skSlashKey(event))return;if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();bcAsk()}" oninput="localStorage.bcDraft=this.value;if(!this.value&&sg.picked){sg.picked=null;sgShow()};skSlash()" onpaste="bcPaste(event)">${esc(localStorage.bcDraft || '')}</textarea>
       ${bcCtxHtml()}${bcModelMenu()}
@@ -12557,7 +12590,7 @@ async function mbSettings(btn) {
 }
 
 async function loadWk() {
-  const aiGeneration=teamPageGeneration;
+  const aiGeneration=teamPageGeneration, cur0 = wkCur, pg0 = cur0 > 0 ? fetch('/api/work/project?id=' + cur0).then(x => x.json()).catch(() => null) : null;   // 项目页和项目清单一起取
   $('page-wk').classList.add('wk-full');   // 只看这一个项目，别的从页头下拉切（点进第一个项目，里面还看到其它项目）
   if (!tm) await tmFetch();
   if (!wkKbT) wkKbT = (await fetch('/api/kb').then(x => x.json()).catch(() => ({}))).topics || [];
@@ -12588,8 +12621,8 @@ async function loadWk() {
   if (wkCur === -1) return wkMinePage();
   if (wkCur == null) return put($('wkMain'), `<div class="kb-intro card"><h2>${L(['暂无项目', 'No projects yet'])}</h2>${L(['微信会话设为「参与」后，事项在此整理', 'Set a WeChat chat to Participate to track it here'])}<div class="acts"><button class="mini pri" onclick="tab('wx')">${L(['打开会话', 'Open chats'])}</button></div></div>`);
   if (wkCur === 0) return wkLoosePage();
-  const pg = await fetch('/api/work/project?id=' + wkCur).then(x => x.json()).catch(() => null);
-  if (!pg || pg.error || view !== 'wk') return;
+  const want = wkCur, pg = await (want === cur0 && pg0 || fetch('/api/work/project?id=' + want).then(x => x.json()).catch(() => null));
+  if (!pg || pg.error || view !== 'wk' || wkCur !== want) return;
   wkPage = pg; wkPageRender();
 }
 const wkItemsHtml = (items, move) => ['need', 'todo', 'block', 'decision'].map(k => { const l = items.filter(i => i.kind === k); return l.length ? `<div class="wk-sec">${L(WK_KIND[k])} ${l.length}</div><div class="kb-items" style="padding:4px 8px">${l.map(it => wkItem(it, true, move)).join('')}</div>` : ''; }).join('')
@@ -16908,15 +16941,17 @@ async function pjFoundAdd(btn) {
 
 // ── AI 会话页：左边这个项目的会话，右边对话；电脑上也能说话、发图、批准、停 ──
 const ses = { pid: null, sid: null, ag: null, hist: null, imgs: [], t: 0, conn: '', agent: '', item: null, mode: 'chat', xt: null, model: null, effort: null };
-function asOpen(pid, sid) { if (ses.sid !== sid) { ses.xt?.close(); ses.mode = 'chat'; } ses.pid = pid; ses.sid = sid; ses.hist = null; tab('as'); }
+function asOpen(pid, sid) { if (ses.sid !== sid) { ses.xt?.close(); ses.mode = 'chat'; } ses.pid = pid; ses.sid = sid; ses.hist = null; asNow(); tab('as'); }
+// 换会话 / 换项目：手头有会话清单就立刻按新的画（对话区先空着，记录到了再填），不让上一个会话的画面留着
+function asNow() { if (ses.ag && pj) asRender(); else put($('asMain'), ''); }
 function asBack() { ses.pid > 0 ? wkGo(ses.pid) : tab('pj'); }
 function piIdentityChanged(){sdkReset();const current=ses.ag?.sessions?.find(s=>s.id===ses.sid);if(current?.agent==='pi'||(!ses.sid&&ses.agent==='pi')){clearTimeout(ses.t);ses.sid=null;ses.hist=null;ses.ag=null;ses.imgs=[];if($('asMain'))put($('asMain'),'');}pjAi=null;}
 async function asLoad() {
-  const generation=teamPageGeneration;
+  const generation=teamPageGeneration, sid = ses.sid;
   clearTimeout(ses.t);
   if (view !== 'as') { ses.xt?.close(); return; }
   const [ag, h] = await Promise.all([req('/api/agent').catch(() => null), ses.sid ? req('/api/agent/session?id=' + ses.sid + '&limit=400').catch(() => null) : null]);
-  if (!ag || view !== 'as'||generation!==teamPageGeneration) return;
+  if (!ag || view !== 'as'||generation!==teamPageGeneration || sid !== ses.sid) return;   // 取的路上换了会话：这份是上一个会话的，不用
   agData = ses.ag = ag;
   ses.hist = h;
   if (!pj) await req('/api/projects').then(r => pj = r).catch(() => {});
@@ -16924,13 +16959,20 @@ async function asLoad() {
   const live = ag.sessions.some(s => (s.st === 'running' || s.st === 'waiting') && asConns().some(c => c.id === s.project));
   ses.t = setTimeout(asLoad, live ? 2500 : 10000);
 }
+// 其它项目的会话，按项目分组（在跑 / 等你的项目排前面）：点一下直接进那个项目的那个会话
+function asOthers() {
+  if (ses.pid == null) return '';
+  const g = new Map(), live = s => s.asks > 0 || s.st === 'running' || s.st === 'waiting';
+  for (const s of ses.ag.sessions) { const c = ses.ag.projects.find(c => c.id === s.project); if (c?.project_id != null && c.project_id !== ses.pid) (g.get(c.project_id) || g.set(c.project_id, []).get(c.project_id)).push(s); }
+  return [...g].sort((a, b) => b[1].some(live) - a[1].some(live)).map(([id, l]) => `<div class="as-grp" translate="no">${esc((pj?.projects || []).find(p => p.id === id)?.name || l[0].project_name || '')}</div>` + l.map(s => asRowHtml(s, id)).join('')).join('');
+}
 // 这个项目接的目录（开发连接器）
 const asConns = () => (ses.ag?.projects || []).filter(c => ses.pid == null || c.project_id === ses.pid);
 function asRender() {
   const conns = asConns(), cid = new Set(conns.map(c => c.id)), p = (pj?.projects || []).find(x => x.id === ses.pid);
   $('asBack').textContent = '‹ ' + (p?.name || L(['项目', 'Projects']));
   const ss = ses.ag.sessions.filter(s => cid.has(s.project));
-  put($('asList'), `<div class="as-new"><b>${L(['会话', 'Sessions'])} <span class="num sub">${ss.length}</span></b><button class="mini" onclick="ses.xt?.close();ses.mode='chat';ses.sid=null;ses.hist=null;asRender()"${conns.length ? '' : ' disabled'}>${L(['＋ 新会话', '+ New session'])}</button></div><div class="as-rows">${ss.map(s => asRowHtml(s, ses.pid)).join('') || `<p class="sub" style="padding:12px 16px">${L(['暂无会话', 'No sessions yet'])}</p>`}</div>`);
+  put($('asList'), `<div class="as-new"><b>${L(['会话', 'Sessions'])} <span class="num sub">${ss.length}</span></b><button class="mini" onclick="ses.xt?.close();ses.mode='chat';ses.sid=null;ses.hist=null;asRender()"${conns.length ? '' : ' disabled'}>${L(['＋ 新会话', '+ New session'])}</button></div><div class="as-rows">${ss.map(s => asRowHtml(s, ses.pid)).join('') || `<p class="sub" style="padding:12px 16px">${L(['暂无会话', 'No sessions yet'])}</p>`}${asOthers()}</div>`);
   const s = ses.ag.sessions.find(x => x.id === ses.sid), canTerm = s && s.resumable && (s.agent === 'claude' || s.agent === 'codex');
   if (ses.mode === 'term' && !s?.term) ses.mode = 'chat';   // 终端退出了：回到聊天
   {
@@ -16967,12 +17009,12 @@ function asRender() {
   const pick = s ? '' : `${conns.length > 1 ? `<nt-select class="mini" onchange="ses.conn=this.value;asRender()">${conns.map(x => `<option value="${x.id}"${x.id === c.id ? ' selected' : ''}>${esc(pjShort(x.dir))}</option>`).join('')}</nt-select>` : ''}${c.agents.length > 1 ? '' : `<span>${esc(agName(ses.agent))}</span>`}`;
   const fd = $('asFeed'), oldTop = fd?.scrollTop || 0, atEnd = !fd || fd.scrollHeight - oldTop - fd.clientHeight < 40;
   if (s?.term) return put($('asMain'), head + `<div class="bc-feed" id="asFeed">${feed}</div><div class="as-in"><div class="row"><span>${L(['终端还开着，退出后回到这里接着聊', 'The terminal is still open; come back here when it exits'])}</span><span class="grow"></span><button class="mini pri" onclick="asTerm()">${L(['回到终端', 'Back to terminal'])}</button></div></div>`);
-  put($('asMain'), head + `<div class="bc-feed" id="asFeed">${feed}</div>`
+  putKeep($('asMain'), head + `<div class="bc-feed" id="asFeed">${feed}</div>`
     + `<div class="as-thumbs" id="asThumbs"></div>`
-    + `<div class="bc-in" ondragover="event.preventDefault()" ondrop="asDrop(event)"><button class="ghost bc-clip" title="${L(['添加图片', 'Add images'])}" aria-label="${L(['添加图片', 'Add images'])}" onclick="$('asFile').click()">📎</button><input type="file" id="asFile" accept="image/*" multiple hidden onchange="asAddFiles([...this.files]);this.value=''">`
+    + `<div class="bc-in" ondragover="event.preventDefault()" ondrop="asDrop(event)"><i class="bc-grip" onpointerdown="inGrip(event)" ondblclick="inGrip()"></i><button class="ghost bc-clip" title="${L(['添加图片', 'Add images'])}" aria-label="${L(['添加图片', 'Add images'])}" onclick="$('asFile').click()">📎</button><input type="file" id="asFile" accept="image/*" multiple hidden onchange="asAddFiles([...this.files]);this.value=''">`
     + `<textarea id="asTx" rows="1" placeholder="${busy ? L(['追加一句', 'Add a note']) : (s?.agent || ses.agent) === 'pi' ? L(['问囤囤鼠', 'Ask Nuttle']) : L(['问 ', 'Ask ']) + esc(agName(s?.agent || ses.agent))}" onpaste="asPaste(event)" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();asSend()}"></textarea>`
     + `${ses.hist?.ctx ? `<span class="bc-ctx" style="cursor:default" title="${L(['这个会话的上下文 · 项目会话今日共用', 'Context of this session · project sessions today'])}" translate="no">${bcWan(ses.hist.ctx)} · ${L(['今日', 'Today'])} ${bcWan(ses.hist.today)}</span>` : ''}${pick}${asMdl(s, s?.agent || ses.agent)}<details class="more bc-mdl"><summary title="${L(['这个目录里的会话都按这一档；正在跑的 Claude Code 当场切换', 'Applies to every session in this folder; a running Claude Code switches right away'])}">${esc(L(MODES[c.mode] || MODES.ask))} ▾</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">${Object.entries(MODES).map(([k, t]) => `<button class="ghost${k === (c.mode || 'ask') ? ' act' : ''}" onclick="asMode(${jsq(c.id)},'${k}')">${esc(L(t))}</button>`).join('')}</div></details>`
-    + `<button class="pri" onclick="${busy ? `agStop(${jsq(s.id)})` : 'asSend()'}">${busy ? L(['停止', 'Stop']) : L(['发送', 'Send'])}</button></div>`);
+    + `<button class="pri" onclick="${busy ? `agStop(${jsq(s.id)})` : 'asSend()'}">${busy ? L(['停止', 'Stop']) : L(['发送', 'Send'])}</button></div>`, 'asTx');
   if ($('asTx').value !== keep) $('asTx').value = keep;
   if (focus) $('asTx').focus();
   asThumbs();
@@ -17056,7 +17098,7 @@ function asFeed(evs, live, bg) {
     if (['me', 'done', 'stopped', 'error'].includes(e.kind)) planEnd();
     if (e.kind === 'me') {
       const imgs = [], t = (e.text || '').split('\n').filter(l => { const m = l.trim().match(/^\[\[img:(.+)\]\]$/); if (m) imgs.push(m[1].split(/[\\/]/).pop()); return !m; }).join('\n').trim();
-      out.push(`<div class="bc-u" translate="no">${esc(t)}${imgs.length ? `<div class="bc-imgs">${imgs.map(f => `<img src="/api/agent/img?f=${encodeURIComponent(f)}" alt="" loading="lazy" onclick="window.open(this.src)">`).join('')}</div>` : ''}</div>`);
+      out.push(`<div class="bc-u" translate="no">${esc(t)}${imgs.length ? `<div class="bc-imgs">${imgs.map(f => `<img src="/api/agent/img?f=${encodeURIComponent(f)}" alt="" loading="lazy" onclick="window.open(this.src)">`).join('')}</div>` : ''}</div>${e.cid ? `<div class="bc-from"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/></svg>${L(['手机', 'Phone'])}</div>` : ''}`);
     } else if (e.kind === 'text') { last = out.length; lastText = e.text || ''; out.push(bm(ans(lastText))); }
     else if (e.kind === 'error') out.push(`<div class="as-sys err">${esc(e.text || L(['出错了', 'Error']))}</div>`);
     else if (e.kind === 'stopped') out.push(`<div class="as-sys">${L(['已停', 'Stopped'])}</div>`);
@@ -17094,7 +17136,8 @@ async function asSend() {
   if (r.error) return toast('✗ ' + r.error);
   if (r.session) { ses.sid = r.session; ses.item = null; }
   $('asTx').value = ''; ses.imgs = [];
-  asLoad();
+  await asLoad();
+  const f = $('asFeed'); if (f) f.scrollTop = f.scrollHeight;   // 自己发了一句：回到底部看它（之前往上翻着也一样）
 }
 // 终端模式（第 3b 步）：囤囤鼠里起真终端跑那家 AI 自己的界面；切过去时分出新会话，退出后聊天用新会话接着
 let xtLoaded = null;
@@ -17235,7 +17278,7 @@ function pjDirsHtml(pid) {
 }
 function pjAsGo(pid, text, item) {
   ses.pid = pid; ses.sid = null; ses.hist = null; ses.item = item || null;
-  tab('as');
+  asNow(); tab('as');
   if (text) setTimeout(() => { if ($('asTx')) $('asTx').value = text; }, 400);
 }
 
