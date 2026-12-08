@@ -4902,8 +4902,6 @@ body:has(#page-dl.act) #subData .dl-hd{display:flex}
 .as-sw>summary>h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .as-sw>summary>i{font-style:normal;font-size:11px;color:var(--ink-3)}
 .as-sw>.more-pop.as-side{left:0;right:auto;width:320px;max-height:60vh;padding:0;border-radius:var(--r-md)}
-.as-dir{font-size:11.5px;color:var(--ink-3);padding:3px 9px;border-radius:99px;background:var(--surface-2);border:1px solid var(--line);white-space:nowrap;flex:none}
-.as-dir[hidden]{display:none}
 #asMain .bc-in>details.bc-mdl:last-of-type{display:none}
 /* ══════════ 还原设计稿：知识页页头（原型 renderL2Topic）══════════ */
 #page-kb.act>div.sub-hd:not([hidden]){margin-bottom:14px;flex:none;overflow:visible}
@@ -5333,7 +5331,7 @@ dialog.drawer.tm-adm>.dhd.sub-hd{background:none;padding:0 0 12px;margin:0 0 14p
 /* ══════════ 设置组标题与行文字对齐；会话标题按选择器的字号；对话里的文件名 ══════════ */
 @media(min-width:901px){#page-sc .card.sc-grp>header{padding-inline:22px}}
 #page-sc .sk-hd{padding-inline:22px}
-#page-as .as-sw>summary{border:0;background:none;box-shadow:none;padding:0;height:auto;min-height:0}
+#page-as .as-sw>summary{border:1px solid var(--line);background:var(--surface);box-shadow:none;padding:0 12px;height:33px;min-height:0;border-radius:99px;gap:8px}#page-as .as-sw>summary:hover,#page-as .as-sw[open]>summary{border-color:var(--ink-3)}#asSwSt{display:flex;gap:6px;flex:none;font-size:12px}#asSwSt .f-st{margin:0;padding:1px 8px;border-radius:10px}#asSwSt .f-st .run-dot{margin-right:5px}
 #page-as #asTitle{font-size:16px;font-weight:700;color:var(--ink)}
 .bc-file{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:1px 8px;border-radius:7px;background:var(--surface-2);border:1px solid var(--line);font-size:.92em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 #page-as .tr-body.as-rows{padding:6px 8px}#page-as .tr-body.as-rows .as-row{border:0;border-radius:var(--r-md);padding:9px 10px}
@@ -5552,8 +5550,7 @@ dialog.drawer.tm-adm>.dhd.sub-hd{background:none;padding:0 0 12px;margin:0 0 14p
     <!-- AI 会话：左边这个项目的会话，右边对话；聊天 | 终端 -->
     <section class="page" id="page-as">
       <div class="sub-hd"><div class="sub-hd-l" style="min-width:0;flex:1;flex-wrap:nowrap"><button class="back-btn" id="asBack" onclick="asBack()">‹ 项目</button>
-          <details class="more as-sw"><summary aria-label="切换会话"><h2 class="sub-title" id="asTitle" translate="no">AI 会话</h2><i aria-hidden="true">▾</i></summary><div class="more-pop as-side" id="asList" onclick="if(event.target.closest('.as-row,button'))this.parentNode.open=false"></div></details>
-          <span class="mono as-dir" id="asDir" translate="no" hidden></span></div>
+          <details class="more as-sw"><summary aria-label="切换会话"><h2 class="sub-title" id="asTitle" translate="no">AI 会话</h2><span id="asSwSt"></span><i aria-hidden="true">▾</i></summary><div class="more-pop as-side" id="asList" onclick="if(event.target.closest('.as-row,button'))this.parentNode.open=false"></div></details></div>
         <div class="sub-hd-r"><span id="asTier"></span><span class="seg-pill" id="asMode"></span><span id="asR" style="display:inline-flex;gap:8px;align-items:center"></span></div></div>
       <div class="chat-layout" id="asLay"><div class="chat-main-col"><div class="chat-hd v12-hd"><span class="chat-hd-status" id="asStat"></span></div><div class="as-main bt-box" id="asMain"></div></div>
         <aside class="task-rail" id="asRail" aria-label="项目待办"></aside></div>
@@ -14083,7 +14080,7 @@ async function fuAiLoad(it) {
   if (!r || fuCur !== it.id) return;
   const live = ['delivered', 'accepted'].includes(it.status), hm = s => s >= 3600 ? L([`${Math.floor(s / 3600)} 小时 ${Math.round(s % 3600 / 60)} 分`, `${Math.floor(s / 3600)}h ${Math.round(s % 3600 / 60)}m`]) : L([`${Math.max(1, Math.round(s / 60))} 分钟`, `${Math.max(1, Math.round(s / 60))} min`]);
   const tok = n => n >= 10000 ? L([`${Math.round(n / 10000)} 万 token`, `${Math.round(n / 1000)}k tokens`]) : `${n} token`;
-  const ses = r.sessions.map(s => `<div class="as-row" role="button" tabindex="0" onclick="drClose('drFuCard');asOpen(${it.project_id},${jsq(s.id)})" onkeydown="keyAct(event,this)"><b translate="no">${esc(s.title)}</b><span class="f-st ${s.asks ? 'warn' : s.st === 'running' ? 'ok' : ''}">${s.asks ? L(['等你', 'Needs you']) : s.st === 'running' ? L(['在跑', 'Running']) : L(['做完', 'Done'])}</span><small>${esc(s.agent)} · ${fmtAgo(s.updated)}</small></div>`).join('');
+  const ses = r.sessions.map(s => `<div class="as-row" role="button" tabindex="0" onclick="drClose('drFuCard');asOpen(${it.project_id},${jsq(s.id)})" onkeydown="keyAct(event,this)"><b translate="no">${esc(s.title)}</b><span class="f-st ${s.asks ? 'warn' : s.st === 'running' ? 'ok' : ''}">${s.asks ? L(['等你', 'Needs you']) : s.st === 'running' ? s.bg?.length ? L(['等后台任务', 'Background task']) : L(['在跑', 'Running']) : L(['做完', 'Done'])}</span><small>${esc(s.agent)} · ${fmtAgo(s.updated)}</small></div>`).join('');
   put($('fuAi'), `<div class="kb-h">${L(['AI 会话', 'AI sessions'])}</div><div class="card" style="padding:0;margin-bottom:12px">${ses}</div>`
     + (live ? `<div class="kb-h">${L(['发给客户', 'Tell the client'])}</div><div class="fu-draft" id="fuDraft"><button class="mini" onclick="fuDraft(${it.id},this)">${L(['起草一句', 'Draft a message'])}</button></div>`
       + `<div class="kb-h">${L(['成本', 'Cost'])}</div><dl class="cd-kv"><dt>${L(['用时', 'Time'])}</dt><dd>${hm(r.secs)}</dd><dt>${L(['AI 会话', 'Sessions'])}</dt><dd>${r.sessions.length}</dd>${r.tokens ? `<dt>${L(['AI 用量', 'AI usage'])}</dt><dd>${tok(r.tokens)}</dd>` : ''}</dl>`
@@ -16721,7 +16718,7 @@ function pjRender() {
 }
 // 会话一行：标题；哪家 AI · 哪个项目 · 时间；状态（等你 / 在跑 / 做完，同 Bot 任务表）
 function asRowHtml(s, pid, withProj) {
-  const st = s.asks > 0 ? ['warn', L(['等你', 'Needs you'])] : s.term ? ['ok', L(['终端里在跑', 'In terminal'])] : s.st === 'running' ? ['ok', L(['在跑', 'Running'])] : s.st === 'error' ? ['hot', L(['出错', 'Error'])] : ['', s.st === 'waiting' ? L(['等你', 'Needs you']) : L(['做完', 'Done'])];
+  const st = s.asks > 0 ? ['warn', L(['等你', 'Needs you'])] : s.term ? ['ok', L(['终端里在跑', 'In terminal'])] : s.st === 'running' ? ['ok', s.bg?.length ? L(['等后台任务', 'Background task']) : L(['在跑', 'Running'])] : s.st === 'error' ? ['hot', L(['出错', 'Error'])] : ['', s.st === 'waiting' ? L(['等你', 'Needs you']) : L(['做完', 'Done'])];
   return `<div class="as-row${ses.sid === s.id ? ' act' : ''}" role="button" tabindex="0" onclick="asOpen(${pid ?? 'null'},${jsq(s.id)})" onkeydown="keyAct(event,this)"><b translate="no">${esc(s.title)}</b><span class="f-st ${st[0]}">${st[1]}</span>`
     + `<small translate="no">${esc([s.agent_name || agName(s.agent), withProj ? s.project_name : '', fmtAgo(s.updated)].filter(Boolean).join(' · '))}</small></div>`;
 }
@@ -16940,10 +16937,14 @@ function asRender() {
     // 页头（原型 renderL3AiSession）：会话标题（点开切换会话）· 目录；右侧 权限 · 聊天 / 终端 · 新会话 · 收起任务栏 · ⋯
     const c0 = conns.find(x => x.id === (s?.project || ses.conn)) || conns[0], TIER = { all: ['完全访问', 'Full access'], edits: ['自动编辑', 'Auto edit'], ask: ['逐项批准', 'Approve each'] };
     $('asTitle').textContent = s ? s.title : L(['新会话', 'New session']);
-    $('asDir').hidden = !c0?.dir; $('asDir').textContent = c0?.dir ? pjShort(c0.dir) : ''; $('asDir').title = c0?.dir || '';
+    { // 切换钮上的状态：这个项目里几个在跑、几个等你；都没有就写会话数
+      const run = ss.filter(x => !x.asks && x.st === 'running').length, wait = ss.filter(x => x.asks > 0 || x.st === 'waiting').length;
+      put($('asSwSt'), (wait ? `<span class="f-st warn"><i class="run-dot warn"></i>${L(['等你', 'Needs you'])} ${wait}</span>` : '') + (run ? `<span class="f-st ok"><i class="run-dot"></i>${L(['在跑', 'Running'])} ${run}</span>` : '') + (!run && !wait ? `<span class="num sub">${ss.length}</span>` : ''));
+    }
     put($('asTier'), c0 ? `<nt-select aria-label="${L(['权限', 'Permission'])}" title="${L(['这个目录里的会话都按这一档；正在跑的 Claude Code 当场切换', 'Applies to every session in this folder'])}" onchange="asMode(${jsq(c0.id)},this.value)">${Object.entries(TIER).map(([k, t]) => `<option value="${k}"${k === (c0.mode || 'ask') ? ' selected' : ''}>${L(['权限：', 'Permission: '])}${esc(L(t))}</option>`).join('')}</nt-select>` : '');
     put($('asR'), (ses.mode !== 'term' ? `<button class="ghost-pill" style="height:31px" onclick="ses.xt?.close();ses.mode='chat';ses.sid=null;ses.hist=null;asRender()"${conns.length ? '' : ' disabled'}>${L(['新会话', 'New session'])}</button><button class="ghost-pill" style="height:31px" onclick="asRailToggle()">${asRailOn() ? L(['收起任务栏', 'Hide tasks']) : L(['展开任务栏', 'Show tasks'])}</button>` : '')
       + (s ? (s.agent === 'pi' ? `<button class="ghost-pill" style="height:31px" onclick="sdkOpen(${jsq(s.id)})">Pi</button>` : '') + agMore(`<button class="ghost" onclick="agRenameSession(${jsq(s.id)}, ${jsq(s.title)}, this.closest('details'))">${L(['改名', 'Rename'])}</button>${s.resumable && s.agent !== 'pi' ? `<button class="ghost" onclick="agHandoff(${jsq(s.id)})">${L(['在外部终端打开', 'Open in an external terminal'])}</button>` : ''}<button class="ghost danger-t" onclick="agDelSession(${jsq(s.id)}, this.closest('details'))">${L(['删除', 'Delete'])}</button>`) : ''));
+    $('asStat').title = c0?.dir || '';
     $('asStat').textContent = c0 ? `${agName(s?.agent || ses.agent || c0.agents[0] || 'pi')} · ${L(TIER[c0.mode] || TIER.ask)}` : '';
     asRailRender();
   }
@@ -16959,7 +16960,7 @@ function asRender() {
   ses.conn = c.id;
   if (!s&&!c.agents.length)return put($('asMain'),head+`<div class="as-empty">${L(['没有可用AI，请先检查本机AI或准备Pi执行组件','No AI is ready. Check agents or prepare Pi.'])}<button class="mini" onclick="pjAiOpen(true)">${L(['检查本机AI','Check agents'])}</button></div>`);
   if (!c.agents.includes(ses.agent)) ses.agent = c.agents.includes('pi') ? 'pi' : c.agents[0];
-  const feed = s ? asFeed(ses.hist?.events || [], s.st === 'running') + asks.map(asAskHtml).join('')
+  const feed = s ? asFeed(ses.hist?.events || [], s.st === 'running', s.bg) + asks.map(asAskHtml).join('')
     : `<div class="as-empty">${c.agents.length > 1 ? `<div class="as-ag" role="radiogroup" aria-label="${L(['用哪家 AI', 'Which AI'])}">${c.agents.map(a => `<button role="radio" aria-checked="${a === ses.agent}" class="${a === ses.agent ? 'act' : ''}" onclick="ses.agent='${a}';ses.model=ses.effort=null;asRender();$('asTx')?.focus()">${esc(agName(a))}</button>`).join('')}</div>` : ''}${L([`发出第一句后，${esc(agName(ses.agent))} 在这个目录里开始工作`, `Once you send the first message, ${esc(agName(ses.agent))} starts working in this folder`])}</div>`;
   const busy = !!s && (s.st === 'running' || s.st === 'waiting');
   const MODES = { all: ['完全访问', 'Full access'], edits: ['自动编辑', 'Auto edit'], ask: ['逐项批准', 'Approve each'] };
@@ -17025,7 +17026,7 @@ function asItemsFresh(pid, key) {
   if (asItemsFresh.k === pid + ':' + key) return; asItemsFresh.k = pid + ':' + key;
   fetch('/api/work/project?id=' + pid).then(x => x.json()).then(x => { if (x && !x.error) { bdPg[pid] = x; if (view === 'as') asRailRender(); } }).catch(() => {});
 }
-function asFeed(evs, live) {
+function asFeed(evs, live, bg) {
   const out = [], bm = inner => `<div class="bt-bm"><span class="bt-av">${L(['囤', 'N'])}</span><div class="bt-bd">${inner}</div></div>`, ans = t => `<div class="bc-a" translate="no">${bcMd(t)}</div>`;
   let tools = [], stream = '', plan = null, last = -1, lastText = '';
   // 一轮结束：待办收成一行「待办 n/m」，挂在这一轮最后那段回复的顶部
@@ -17068,7 +17069,7 @@ function asFeed(evs, live) {
   flush();
   // 还在做：待办展开在「正在囤…」下面，已出的字跟着（同 Bot）；不在做了就按一轮结束收起
   if (!live) planEnd();
-  if (live || stream) out.push(bm(`${live && !stream ? `<div class="bc-t bc-wait">${L(['正在囤…', 'Gathering…'])}</div>` : ''}${plan?.length ? bcPlanHtml(plan) : ''}${stream ? ans(stream) : ''}`));
+  if (live || stream) out.push(bm(`${live && !stream ? `<div class="bc-t bc-wait">${bg?.length ? L(['后台任务运行中', 'Background task running']) + ' · ' + esc(bg[0]) + (bg.length > 1 ? ` +${bg.length - 1}` : '') : L(['正在囤…', 'Gathering…'])}</div>` : ''}${plan?.length ? bcPlanHtml(plan) : ''}${stream ? ans(stream) : ''}`));
   return out.join('');
 }
 // 要你批准的：浅黄卡（改文件 / 跑命令：拒绝 · 批准；计划：继续规划 · 批准；问题：回答）

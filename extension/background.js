@@ -520,10 +520,20 @@ async function pageAct(action, n, text, enter, files, append) {
     if (set && field) set.call(e, text); else e.textContent = text;   // 走原生 setter，React 这类框架才认
     for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, { bubbles: true }));
   };
-  let ok = false;
-  try { ok = typed() && same(read(), text); } catch { ok = false; }
-  if (!ok) { setter(); ok = same(read(), text); }
-  if (!ok) { e.click(); try { ok = typed() && same(read(), text); } catch { ok = false; } }   // 有的输入框要先点一下才进入编辑状态
+  // 富文本编辑器（X 的 Draft.js 等）里写多段文字：insertText 带换行会丢段、叠字，按「粘贴」交给编辑器自己分段
+  const pasted = async () => {
+    e.focus(); const r = document.createRange(); r.selectNodeContents(e); const g = getSelection(); g.removeAllRanges(); g.addRange(r);
+    const dt = new DataTransfer(); dt.setData('text/plain', text);
+    const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true, composed: true });
+    e.dispatchEvent(ev);
+    await new Promise((f) => setTimeout(f, 300));
+    return ev.defaultPrevented;   // 编辑器接手了粘贴：结果以它为准，不再用 insertText 叠一遍
+  };
+  let ok = false, viaPaste = false;
+  if (!field && text.includes('\n')) { try { viaPaste = await pasted(); ok = viaPaste && same(read(), text); } catch { viaPaste = false; } }
+  if (!viaPaste) try { ok = typed() && same(read(), text); } catch { ok = false; }
+  if (!ok && !viaPaste) { setter(); ok = same(read(), text); }
+  if (!ok && !viaPaste) { e.click(); try { ok = typed() && same(read(), text); } catch { ok = false; } }   // 有的输入框要先点一下才进入编辑状态
   let note = '';
   if (!ok) {
     const got = read();
