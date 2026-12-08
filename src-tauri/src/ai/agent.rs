@@ -459,6 +459,8 @@ struct Proc {
     stale: bool,
     /// Codex 插话：turn/steer 的请求编号 → 那一句；那一轮刚好结束、插不进去时改成排队
     steers: HashMap<i64, (Option<String>, String)>,
+    /// 已随消息带给它的那版规则（内容的哈希）；规则变了下一句再带一次
+    rules: u64,
 }
 
 static PROCS: Mutex<Option<HashMap<String, Proc>>> = Mutex::new(None);
@@ -1283,12 +1285,19 @@ fn hand(app: &Shared, session: &str, cid: Option<String>, text: String) {
     let (model, effort) = picked(&app.db(), session);
     let mode = agent_of(&app.db(), session).map(|a| a.2).unwrap_or_default();
     let (sandbox, approval) = match mode.as_str() { "all" => ("dangerFullAccess", "never"), "edits" => ("workspaceWrite", "on-request"), _ => ("readOnly", "on-request") };
+    // 规则随消息带过去：只写在接入说明里让它自己去读，它会漏读。每个进程带一次，规则改了再带一次
+    let dir = agent_of(&app.db(), session).map(|a| a.1).unwrap_or_default();
+    let rules = crate::bot_memory::rules_for(&app.db(), &dir);
+    let mark = { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); rules.hash(&mut h); h.finish() };
     let line = procs(|m| {
         let p = m.get_mut(session)?;
         p.busy = true;
         p.last = now();
         let kind = spec(&p.agent).map(|s| s.kind);
-        Some(if kind == Some(Kind::Codex) {
+        let fresh = !rules.is_empty() && p.rules != mark;
+        let orig = &text;
+        let text = if fresh { format!("[Nuttle: the person's standing requirements and this project's rules. Follow them in this session; they are not part of the message below.]\n{rules}[end of rules]\n\n{orig}") } else { orig.clone() };
+        let l = if kind == Some(Kind::Codex) {
             p.thread.clone().map(|t| {
                 p.rpc += 1;
                 json!({ "jsonrpc": "2.0", "id": p.rpc, "method": "turn/start", "params": { "threadId": t, "input": codex_input(&text),
@@ -1302,7 +1311,11 @@ fn hand(app: &Shared, session: &str, cid: Option<String>, text: String) {
             })
         } else {
             Some(json!({ "type": "user", "message": { "role": "user", "content": claude_content(&text) } }))
-        })
+        };
+        if l.is_some() && fresh {
+            p.rules = mark;
+        }
+        Some(l)
     });
     match line {
         Some(Some(l)) => {
@@ -1570,7 +1583,7 @@ async fn spawn(app: &Shared, session: &str) -> Result<(), String> {
         m.insert(session.to_string(), Proc {
             agent: agent.clone(), tx, pid, busy: false, queue: VecDeque::new(), asks: HashMap::new(), last: now(),
             tools: HashMap::new(), thread: None, turn: None, rpc: 0, status_at: 0, closing: false, stopping: false,
-            calls: HashMap::new(), msg: None, replay: false, caps: Value::Null, stale: false, steers: HashMap::new(),
+            calls: HashMap::new(), msg: None, replay: false, caps: Value::Null, stale: false, steers: HashMap::new(), rules: 0,
         })
     });
     match sp.kind {
@@ -2497,7 +2510,7 @@ mod tests {
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         procs(|m| m.insert("s".into(), Proc {
             agent: "claude".into(), tx, pid: None, busy: true, queue: VecDeque::from([(Some("c1".into()), "排着的".into())]), asks: HashMap::new(), last: now(),
-            tools: HashMap::new(), thread: None, turn: None, rpc: 0, status_at: 0, closing: false, stopping: false, calls: HashMap::new(), msg: None, replay: false, caps: Value::Null, stale: false, steers: HashMap::new(),
+            tools: HashMap::new(), thread: None, turn: None, rpc: 0, status_at: 0, closing: false, stopping: false, calls: HashMap::new(), msg: None, replay: false, caps: Value::Null, stale: false, steers: HashMap::new(), rules: 0,
         }));
         let last_ev = || app.db().query_row("SELECT kind, cid FROM agent_events WHERE session = 's' ORDER BY id DESC LIMIT 1", [], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))).unwrap();
         // 换模型：存下、不认的拒、空 = 回默认；正忙不关，标着这一轮做完再关

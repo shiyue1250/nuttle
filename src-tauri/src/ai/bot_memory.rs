@@ -178,6 +178,13 @@ pub fn recall(db:&Connection,q:&str,project:&str)->Result<String,String>{
         out.push_str(&s);
     }Ok(out)
 }
+/// 项目会话每次交给 AI 的那几行：长期约束 + 这个项目生效的规则，一行一条；没有就是空串
+pub fn rules_for(db:&Connection,project:&str)->String{
+    let (Ok(ns),keys)=(namespace(db),json!(project_keys(db,project)).to_string())else{return String::new()};
+    db.prepare("SELECT content FROM bot_memories WHERE namespace=?1 AND state='active' AND (project_id='' AND priority=100 OR project_id IN (SELECT value FROM json_each(?2))) ORDER BY id")
+        .and_then(|mut s|s.query_map(params![ns,keys],|r|r.get::<_,String>(0))?.collect::<rusqlite::Result<Vec<_>>>())
+        .map(|v|v.iter().map(|c|format!("- {c}\n")).collect()).unwrap_or_default()
+}
 pub const TOOLS:&[(&str,&str,&str,bool)]=&[
     ("recall_memory","按关键词读取当前身份的长期记忆；要求/偏好、项目事实与原文来源",r#"{"type":"object","properties":{"q":{"type":"string"},"project_id":{"type":"string"}}}"#,true),
     ("remember","保存候选长期记忆，保留来源；模型推断不自动生效，用户在长期记忆里确认",r#"{"type":"object","properties":{"content":{"type":"string"},"scope":{"type":"string","enum":["user","project","experience"]},"project_id":{"type":"string"},"source":{"type":"string"}},"required":["content","source"]}"#,true)
