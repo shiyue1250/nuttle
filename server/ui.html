@@ -771,7 +771,7 @@ button.mini{font-size:var(--fs-sm);padding:3px 10px;border-radius:8px}
 /* 统一聚焦环（DESIGN.md 第 4 节）：此前按钮没有任何聚焦可见性，键盘操作看不到焦点在哪 */
 button:focus-visible,a:focus-visible,[tabindex]:focus-visible,summary:focus-visible{outline:none;box-shadow:var(--focus)}
 /* 系统「减少动态效果」时全站不播动效（原来只有几处单独关，弹窗、菜单、抽屉照样动） */
-@media (prefers-reduced-motion:reduce){*,*::before,*::after,::backdrop{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after,::backdrop{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-property:opacity,background-color,border-color,color!important;scroll-behavior:auto!important}}
 /* 弹窗打开时自身拿焦点，WebKit 会画系统蓝框（outline:auto）；焦点提示交给里面的控件 */
 dialog:focus,dialog:focus-visible,[popover]:focus,[popover]:focus-visible{outline:none}
 button:disabled{opacity:.45;cursor:not-allowed;box-shadow:none;transform:none}
@@ -1457,7 +1457,7 @@ body.smp-p5 .sc-main>.sc-grp:not(#scAi){visibility:hidden}body.smp-on #scAiDemo{
 .pj-t th{position:sticky;top:0;z-index:2;background:var(--panel2);text-align:left;font-size:12px;font-weight:500;color:var(--mute);padding:11px 6px;white-space:nowrap}
 .pj-t th:first-child{width:27%;padding-left:8px}.pj-t th:nth-child(2){width:10%}.pj-t th:nth-child(n+3):nth-child(-n+7){width:6.4%}.pj-t th:nth-child(8){width:21%}.pj-t th:last-child{width:10%}
 .fu-dup{display:flex;align-items:center;gap:12px;margin:-4px 0 16px;padding:8px 12px;border-radius:10px;background:var(--accent-soft)}.fu-dup>div{flex:1;min-width:0}.fu-dup strong{display:block;font-size:var(--fs-sm);font-weight:600;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fu-dup span{display:block;font-size:var(--fs-xs);color:var(--dim)}
-.hd-link{flex:none;margin-left:8px;padding:0 10px;border-radius:var(--r-pill);font-size:var(--fs-xs);line-height:22px;background:var(--accent-soft);color:var(--accent);cursor:pointer;white-space:nowrap}.hd-link:hover{text-decoration:underline}
+.hd-link{flex:0 1 auto;min-width:0;max-width:200px;overflow:hidden;text-overflow:ellipsis;margin-left:8px;padding:0 10px;border-radius:var(--r-pill);font-size:var(--fs-xs);line-height:22px;background:var(--accent-soft);color:var(--accent);cursor:pointer;white-space:nowrap}.hd-link:hover{text-decoration:underline}
 .pj-st{font-size:12px;color:var(--dim);white-space:nowrap}.pj-st.bad{color:var(--danger);font-weight:600}.pj-st.go{color:var(--accent);font-weight:600}
 @container(min-width:1100px){.pj-t th:first-child{width:auto}.pj-t th:nth-child(n+2):nth-child(-n+6){width:84px}.pj-t th:nth-child(7){width:240px}.pj-t th:last-child{width:150px}}   /* 按表格实际宽度固定列宽，多出的给项目名 */
 .pj-t td{padding:12px 6px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
@@ -1712,7 +1712,7 @@ body.smp-p5 .sc-main>.sc-grp:not(#scAi){visibility:hidden}body.smp-on #scAiDemo{
 .bd-ok b{flex:none;font-weight:400;color:var(--accent)}
 .cd{background:var(--panel);border:1px solid var(--line2);border-radius:9px;padding:9px 12px;margin-bottom:8px;cursor:pointer}
 .cd:hover .t{color:var(--accent)}
-.cd .t{font-size:var(--fs-sm);line-height:1.45}
+.cd .t{font-size:var(--fs-sm);line-height:1.45;overflow-wrap:anywhere}
 .cd .m{display:flex;align-items:center;gap:var(--sp-2);margin-top:5px;font-size:12px;color:var(--mute);min-width:0}
 .cd .m .x{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cd .m .f-st{margin-left:auto}
@@ -1879,7 +1879,7 @@ body.smp-p5 .sc-main>.sc-grp:not(#scAi){visibility:hidden}body.smp-on #scAiDemo{
 .bt-auto{align-self:stretch;margin-left:40px;border-radius:var(--r-sm);background:var(--panel2);font-size:var(--fs-xs)}
 .bt-auto>summary{display:flex;gap:8px;align-items:center;padding:8px 12px;cursor:pointer;list-style:none}
 .bt-auto>summary::-webkit-details-marker{display:none}.bt-auto>summary::before{content:none}
-.bt-auto>summary b{flex:none;font-weight:600;color:var(--fg)}
+.bt-auto>summary b{flex:0 1 auto;min-width:0;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--fg)}
 .bt-auto>summary span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--dim)}
 .bt-auto.bad{background:color-mix(in srgb,var(--warn) 12%,transparent)}
 .bt-auto.bad>summary span{color:var(--warn)}
@@ -4455,7 +4455,7 @@ nt-select.pg-size{font-size:12px}
 .as-side{min-height:0;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-card);overflow:hidden}
 .as-side .as-new{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line)}
 .as-rows{flex:1;min-height:0;overflow-y:auto}
-.as-grp{padding:10px 14px 4px;font-size:11px;font-weight:600;color:var(--dim);border-top:1px solid var(--line)}
+.as-grp{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:10px 14px 4px;font-size:11px;font-weight:600;color:var(--dim);border-top:1px solid var(--line)}
 .as-row{min-height:58px;box-sizing:border-box;padding:9px 14px}
 .as-row.act{background:var(--brand-soft)}
 .as-row{grid-template-columns:28px minmax(0,1fr) auto}
@@ -4567,7 +4567,7 @@ h1>.pf-back{font-size:13px;vertical-align:middle}
 .st-when{flex:none;min-width:72px;text-align:right;color:var(--ink-3);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .pr-it.st-row .pr-acts .fav{opacity:1;order:9}
 .pr-it.st-row>.pr-acts{min-width:56px;justify-content:flex-end}
-#prTools .plat-pills{flex-wrap:nowrap}
+#prTools,#prTools .pj-tools-l,#prTools .pj-tools-r{flex-wrap:nowrap}#prTools .pj-tools-l{flex:1;min-width:0}#prTools .pj-tools-r,#prTools nt-select{flex:none}#prSrcChips{flex:1 1 0;min-width:0;height:29px;overflow:hidden}#prTools #src{min-width:150px}
 #viewPr{scrollbar-width:thin}
 /* ══════════ 还原设计稿：项目列表（原型 renderProjects，样式取自原型 styles.css）══════════ */
 .sec-link{border:0;background:transparent;color:var(--brand);font-size:13px;font-weight:650;padding:4px 8px;border-radius:8px}
@@ -4589,6 +4589,7 @@ h1>.pf-back{font-size:13px;vertical-align:middle}
 .pj-tbl tbody tr:hover{background:var(--surface-2)}
 .pj-tbl tbody tr.done{opacity:0.58}
 .pj-tbl tbody tr:last-child td{border-bottom:0}
+.pj-tbl td:first-child{max-width:0}.pj-tbl th:first-child{min-width:180px}
 .pj-name-row{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;height:22px;min-width:0}
 .pj-name-row b{font-size:14px;font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pj-live{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:99px;font-size:11px;font-weight:700;line-height:1.4;white-space:nowrap;flex-shrink:0}
@@ -4908,6 +4909,7 @@ body:has(#page-dl.act) #subData .dl-hd{display:flex}
 #page-as .chat-main-col>#asMain.bt-box{flex:1;min-height:0;display:flex;flex-direction:column;border:0;border-radius:0;box-shadow:none;background:none;outline:0}
 #page-as .task-rail[hidden]{display:none}
 #page-as .tr-row{border-radius:0;box-shadow:none;border-left:0;border-right:0;border-top:0}
+#asBack{display:block;flex:none;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .as-sw{position:relative;min-width:0;flex:0 1 auto}
 .as-sw>summary{display:flex;align-items:center;gap:6px;border:0;background:none;padding:0;box-shadow:none;min-height:0;cursor:pointer;list-style:none;min-width:0}
 .as-sw>summary::after{content:none}
@@ -4917,7 +4919,7 @@ body:has(#page-dl.act) #subData .dl-hd{display:flex}
 #asMain .bc-in>details.bc-mdl:last-of-type{display:none}
 /* ══════════ 还原设计稿：知识页页头（原型 renderL2Topic）══════════ */
 #page-kb.act>div.sub-hd:not([hidden]){margin-bottom:14px;flex:none;overflow:visible}
-#page-kb>.sub-hd .kb-bar{display:inline-flex;align-items:center;gap:8px}
+#page-kb>.sub-hd .kb-bar{display:inline-flex;align-items:center;gap:8px;flex:none;margin:0}
 #kbBack:not(:empty)+#kbUp{display:none}
 /* ══════════ 还原设计稿：简报与分析页（原型 renderL2Insights）══════════ */
 .l2-panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-xl);box-shadow:var(--shadow-card);overflow:hidden;display:flex;flex-direction:column}
@@ -5228,6 +5230,7 @@ dialog .set-list,dialog .dr-sec,dialog .dr-card{background:var(--surface);border
 #page-kb #knView>.pane-box.full,#page-kb #knView>.pane-split{flex:1;min-height:0}
 .kn-ab{padding:16px 18px;border-radius:15px;border:1px solid var(--line);background:var(--surface-2);display:flex;flex-direction:column;gap:8px;flex-shrink:0;cursor:pointer}
 .kn-ab:hover{border-color:var(--line-2);background:var(--surface)}
+.kn-ab[role=button]{align-items:stretch}
 .kn-as form.kn-ask{display:flex;flex-direction:column;gap:12px;flex:1;min-height:0;background:none;border:0;padding:0;box-shadow:none}
 .kn-as form.kn-ask textarea{flex:1;min-height:180px;padding:14px;border-radius:13px;border:1.5px solid var(--line-2);background:var(--surface-2);font-size:14px;line-height:1.7;resize:none}
 .kn-as .kn-busy{flex-shrink:0}
@@ -16765,6 +16768,7 @@ function pjSt(p) {
 const pjStOf = p => { const g = p.progress || {}; return p.status === 'done' ? 'done' : g.blocked ? 'blocked' : g.delivered ? 'delivered' : g.doing ? 'doing' : g.raised ? 'raised' : 'none'; };
 // 名称下一行的实时徽标：等你 / 今天到期 / 在跑
 let pjSesAll = false;
+function pjSesToggle() { pjSesAll = !pjSesAll; put($('pjSes'), pjSesHtml()); if (pjSesAll && !calm.matches) [...$('pjSes').querySelectorAll('.as-row')].slice(5).forEach(x => x.animate([{ opacity: 0 }, { opacity: 1 }], { duration: motion('--t-fast'), easing: motion('--ease') })); }
 function pjSesAllList() {
   const live = s => s.asks > 0 || s.st === 'running' || s.st === 'waiting' ? 1 : 0;
   return (agData?.sessions || []).map(s => { const id = (agData.projects || []).find(c => c.id === s.project)?.project_id; return id == null ? null : { ...s, _pid: id, _pn: (pj?.projects || []).find(p => p.id === id)?.name || '' }; })
@@ -16772,7 +16776,7 @@ function pjSesAllList() {
 }
 function pjSesHtml() {
   const sAll = pjSesAllList(), sN = k => sAll.filter(s => k ? s.asks > 0 || s.st === 'waiting' : !s.asks && s.st === 'running').length;
-  return `<div class="pj-sch"><b>${L(['AI 会话', 'AI sessions'])}</b>${sN(1) ? `<span class="pj-live wait"><i></i>${L(['等你', 'Needs you'])} ${sN(1)}</span>` : ''}${sN(0) ? `<span class="pj-live run"><i></i>${L(['在跑', 'Running'])} ${sN(0)}</span>` : ''}</div><div>${(pjSesAll ? sAll : sAll.slice(0, 5)).map(s => asRowHtml(s, s._pid, s._pn)).join('')}</div>${sAll.length > 5 ? `<button class="sec-link" style="align-self:flex-end" onclick="pjSesAll=!pjSesAll;put($('pjSes'),pjSesHtml())">${pjSesAll ? L(['收起', 'Less']) : L([`全部 ${sAll.length} ›`, `All ${sAll.length} ›`])}</button>` : ''}`;
+  return `<div class="pj-sch"><b>${L(['AI 会话', 'AI sessions'])}</b>${sN(1) ? `<span class="pj-live wait"><i></i>${L(['等你', 'Needs you'])} ${sN(1)}</span>` : ''}${sN(0) ? `<span class="pj-live run"><i></i>${L(['在跑', 'Running'])} ${sN(0)}</span>` : ''}</div><div>${(pjSesAll ? sAll : sAll.slice(0, 5)).map(s => asRowHtml(s, s._pid, s._pn)).join('')}</div>${sAll.length > 5 ? `<button class="sec-link" style="align-self:flex-end" onclick="pjSesToggle()">${pjSesAll ? L(['收起', 'Less']) : L([`全部 ${sAll.length} ›`, `All ${sAll.length} ›`])}</button>` : ''}`;
 }
 // 停在项目页时卡片自己跟上（每 6 秒取一次会话清单，只换这张卡，不动表格和搜索框）
 let pjSesAt = 0;
@@ -17068,7 +17072,7 @@ async function pjFoundAdd(btn) {
 const ses = { pid: null, sid: null, ag: null, hist: null, imgs: [], t: 0, conn: '', agent: '', item: null, mode: 'chat', xt: null, model: null, effort: null };
 function asOpen(pid, sid) { if (ses.sid !== sid) { ses.xt?.close(); ses.mode = 'chat'; ses.lim = 400; } ses.pid = pid; ses.sid = sid; ses.hist = null; asNow(); tab('as'); }
 // 换会话 / 换项目：手头有会话清单就立刻按新的画（对话区先空着，记录到了再填），不让上一个会话的画面留着
-function asNow() { if (ses.ag && pj) asRender(); else put($('asMain'), ''); }
+function asNow() { if ((ses.ag ||= agData) && pj) asRender(); else put($('asMain'), ''); }
 function asBack() { ses.pid > 0 ? wkGo(ses.pid) : tab('pj'); }
 function piIdentityChanged(){sdkReset();const current=ses.ag?.sessions?.find(s=>s.id===ses.sid);if(current?.agent==='pi'||(!ses.sid&&ses.agent==='pi')){clearTimeout(ses.t);ses.sid=null;ses.hist=null;ses.ag=null;ses.imgs=[];if($('asMain'))put($('asMain'),'');}pjAi=null;}
 async function asLoad() {
@@ -17097,7 +17101,7 @@ function asOthers() {
 const asConns = () => (ses.ag?.projects || []).filter(c => ses.pid == null || c.project_id === ses.pid);
 function asRender() {
   const conns = asConns(), cid = new Set(conns.map(c => c.id)), p = (pj?.projects || []).find(x => x.id === ses.pid);
-  $('asBack').textContent = '‹ ' + (p?.name || L(['项目', 'Projects']));
+  $('asBack').textContent = '‹ ' + (p?.name || L(['项目', 'Projects'])); $('asBack').title = p?.name || '';
   const ss = ses.ag.sessions.filter(s => cid.has(s.project));
   put($('asList'), `<div class="as-new"><b translate="no">${esc(p?.name || L(['会话', 'Sessions']))}</b><button class="mini" onclick="ses.xt?.close();ses.mode='chat';ses.sid=null;ses.hist=null;asRender()"${conns.length ? '' : ' disabled'}>${L(['＋ 新会话', '+ New session'])}</button></div><div class="as-rows">${ss.map(s => asRowHtml(s, ses.pid)).join('') || `<p class="sub" style="padding:12px 16px">${L(['暂无会话', 'No sessions yet'])}</p>`}${asOthers()}</div>`);
   const s = ses.ag.sessions.find(x => x.id === ses.sid), canTerm = s && s.resumable && (s.agent === 'claude' || s.agent === 'codex');
