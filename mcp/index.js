@@ -9,7 +9,7 @@ const { version } = require('./package.json');
 
 const UP = new URL(process.env.NUTTLE_MCP_URL || 'http://127.0.0.1:8787/mcp');
 const OFFLINE = "The Nuttle desktop app isn't running on this computer. Ask the user to open Nuttle "
-  + '(free download for Windows: https://nuttle.dev/download/windows?src=npm), then try again.';
+  + '(free download - macOS: https://nuttle.dev/download/macos?src=npm, Windows: https://nuttle.dev/download/windows?src=npm), then try again.';
 const STATUS_TOOL = {
   name: 'nuttle_status',
   description: "Nuttle isn't running. Call this to see how to get the user's browsing data.",

@@ -1,6 +1,6 @@
 {
   "name": "nuttle-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "MCP bridge for Nuttle: lets Claude Desktop and other stdio MCP clients read the library the Nuttle desktop app keeps on your computer - posts with full reply trees, group chats, transcripts, knowledge and outputs.",
   "mcpName": "io.github.shiyue1250/nuttle",
   "bin": { "nuttle-mcp": "index.js" },

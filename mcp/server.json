@@ -4,8 +4,8 @@
   "description": "Read the library the Nuttle desktop app keeps on your computer: posts, chats, transcripts, outputs.",
   "repository": { "url": "https://github.com/shiyue1250/nuttle", "source": "github", "subfolder": "mcp" },
   "websiteUrl": "https://nuttle.dev/en/claude-code-mcp/",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "packages": [
-    { "registryType": "npm", "identifier": "nuttle-mcp", "version": "0.1.0", "transport": { "type": "stdio" } }
+    { "registryType": "npm", "identifier": "nuttle-mcp", "version": "0.1.1", "transport": { "type": "stdio" } }
   ]
 }
