@@ -921,7 +921,7 @@ pub fn add_acorn(app: &Shared) {
 pub fn hist(db: &Connection, session: &str, before: Option<i64>, limit: i64) -> Option<Value> {
     if !pi::visible(db,session){return None}
     db.query_row("SELECT 1 FROM agent_sessions WHERE id = ?1", [session], |_| Ok(())).ok()?;
-    let limit = limit.clamp(1, 400);
+    let limit = limit.clamp(1, 4000);   // desktop loads earlier records by asking for more; the phone pages with `before`
     let mut events: Vec<Value> = db
         .prepare("SELECT id, kind, text, tool, cid, at FROM agent_events WHERE session = ?1 AND id < ?2 AND NOT (kind = 'delta' AND id < COALESCE((SELECT MAX(id) FROM agent_events WHERE session = ?1 AND kind = 'text'), 0)) ORDER BY id DESC LIMIT ?3")
         .and_then(|mut s| {

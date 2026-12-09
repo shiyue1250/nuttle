@@ -63,7 +63,7 @@
      时长：press 按下 / 勾选 / 开关；fast 悬停、淡入淡出、所有出场；mid 弹窗、抽屉、菜单、提示条进场、展开、数字滚动；
      slow 切页；show 只给表现型时刻；hl 定位高亮停留。出场比进场快一档。
      曲线：ease 进场与反馈（减速）；ease-in 出场（加速）；ease-move 一直在画面里、只换位置或大小；ease-pop 只给成功对勾（唯一允许过冲） */
-  --ease:cubic-bezier(.22,1,.36,1); --ease-in:cubic-bezier(.3,0,1,1); --ease-move:cubic-bezier(.2,0,0,1); --ease-pop:cubic-bezier(.34,1.56,.64,1);
+  --ease:cubic-bezier(.22,1,.36,1); --ease-move:cubic-bezier(.2,0,0,1); --ease-pop:cubic-bezier(.34,1.56,.64,1);
   --t-press:80ms; --t-fast:.15s; --t-mid:.22s; --t-slow:.3s; --t-show:.4s; --t-hl:1.6s;
   /* 循环：呼吸点、进度扫过一圈 loop；刷新图标转一圈 spin（转圈只用线性，Fluent） */
   --t-loop:1.2s; --t-spin:.8s;
@@ -221,10 +221,10 @@ code,pre,.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .winbtns svg{width:10px;height:10px;stroke:currentColor;stroke-width:1;fill:none}
 /* macOS 窗口：系统红黄绿按钮叠在侧栏左上角，不画自己的三个按钮 */
 .tauri.mac .winbtns{display:none}
-.page{display:none}.page.act{display:block;animation:page-in var(--t-slow) var(--ease)}
+.page{display:none}.page.act{display:block;animation:page-in var(--t-fast) var(--ease)}
 /* 空闲时在屏幕外排一遍就收回（见 warmPages）：看不见、不占位，只为把字形与排版缓存算热 */
 .page.warming{display:block;position:absolute;left:-99999px;top:0;width:900px;visibility:hidden}
-@keyframes page-in{from{opacity:0;transform:translateY(6px)}}
+@keyframes page-in{from{opacity:0}}
 .page-hd{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;min-height:36px;margin:0 0 12px 4px}
 .page-hd h1{margin:0;font-size:var(--fs-lg);font-weight:600}   /* 页面标题最大一档，区块标题 16、行标题 15（一眼要分得出谁是谁） */
 .page-hd .grow{flex:1}
@@ -238,7 +238,7 @@ code,pre,.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .page-hd .kb-bar,.page-hd .mk-bar{margin:0}
 .page-hd .sub{font-size:var(--fs-sm)}
 /* 展开（方案 6.9 术语表）：折叠区高度过渡到 auto，进 mid / ease-move，收 fast / ease-in；减少动效时下面的全局规则让它直接出现 */
-details:not(.more,.flt,.fl-add,.ind-sw)::details-content{block-size:0;overflow-y:clip;transition:block-size var(--t-fast) var(--ease-in),content-visibility var(--t-fast) allow-discrete}
+details:not(.more,.flt,.fl-add,.ind-sw)::details-content{block-size:0;overflow-y:clip;transition:block-size var(--t-fast) var(--ease),content-visibility var(--t-fast) allow-discrete}
 details[open]:not(.more,.flt,.fl-add,.ind-sw)::details-content{block-size:auto;transition-duration:var(--t-mid);transition-timing-function:var(--ease-move)}
 /* 带 hidden 属性就不显示：元素自己写了 display:flex 等会盖掉浏览器默认的 hidden；以前一处处补（13 条，删掉），这里一次兜住 */
 [hidden]{display:none!important}
@@ -784,7 +784,7 @@ button:disabled{opacity:.45;cursor:not-allowed;box-shadow:none;transform:none}
 /* 下拉菜单、贴着按钮的弹层同一个出场：从触发的那个角淡入放大，往上翻的从下往上（placeMenu 设 transform-origin 与 --pop-y） */
 .more-pop,.fl-menu,.flt-pop,#grpPop{animation:pop-in var(--t-mid) var(--ease)}
 input,textarea{font:inherit;font-size:var(--fs-sm);background:var(--panel2);color:var(--fg);
-  border:1px solid transparent;border-radius:11px;padding:8px 12px;transition:var(--t-fast) var(--ease);min-width:0}
+  border:1px solid transparent;border-radius:11px;padding:8px 12px;transition:background-color var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease);min-width:0}
 input::placeholder,textarea::placeholder{color:var(--mute)}
 /* 抽屉里一栏一个输入：上面小字标题、下面整宽输入框（连接器抽屉） */
 .fld{display:grid;gap:6px}.fld>span{font-size:var(--fs-xs);color:var(--mute)}.fld input{width:100%}
@@ -860,7 +860,7 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
 
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(8px);
   background:var(--deep);color:var(--deep-fg);padding:11px 18px;border-radius:8px;font-size:var(--fs-sm);
-  box-shadow:var(--shadow-lg);opacity:0;transition:opacity var(--t-fast) var(--ease-in),transform var(--t-fast) var(--ease-in);z-index:99;
+  box-shadow:var(--shadow-lg);opacity:0;transition:opacity var(--t-fast) var(--ease),transform var(--t-fast) var(--ease);z-index:99;
   max-width:76vw;text-align:center;
   /* 以 popover 进顶层：否则弹框开着时提示被遮罩压在下面看不见 */
   inset:auto auto 24px 50%;margin:0;border:none;pointer-events:none;overflow:visible}
@@ -931,7 +931,7 @@ dialog.drawer .lgf input:not([type=checkbox]){height:auto;padding:8px 12px;font-
 .cap-note{position:fixed;inset:auto var(--sp-4) 72px auto;margin:0;width:min(340px,calc(100vw - 32px));padding:12px 14px;pointer-events:none;
   border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--fg);box-shadow:var(--shadow-lg);
   display:flex;gap:12px;align-items:flex-start;cursor:pointer;overflow:visible;
-  opacity:0;transform:translateY(10px) scale(.98);transition:opacity var(--t-fast) var(--ease-in),transform var(--t-fast) var(--ease-in)}
+  opacity:0;transform:translateY(10px) scale(.98);transition:opacity var(--t-fast) var(--ease),transform var(--t-fast) var(--ease)}
 .cap-note.show{opacity:1;transform:none;pointer-events:auto;transition-duration:var(--t-mid);transition-timing-function:var(--ease)}
 /* 应用图标：品牌色圆角方块 + 白色标志（Simple Icons）或一个字；暗色下加一圈淡边，黑色的 X、抖音不消失 */
 .app-ic{flex:none;width:34px;height:34px;border-radius:6px;display:grid;place-items:center;background:var(--c);color:#fff;font-weight:700;font-size:var(--fs-sm);font-style:normal;line-height:1;box-shadow:inset 0 0 0 1px rgb(0 0 0 / .06)}
@@ -989,10 +989,10 @@ dialog::backdrop{background:rgba(0,0,0,.22)}
 .th-media.th-mv.sized video{height:100%;max-height:none;object-fit:contain}
 /* 弹窗开合：淡入 + 轻微上浮，关闭反向（allow-discrete 让 display 在动画结束后才切） */
 dialog{opacity:0;transform:translateY(10px) scale(.985);
-  transition:opacity var(--t-fast) var(--ease-in),transform var(--t-fast) var(--ease-in),overlay var(--t-fast) allow-discrete,display var(--t-fast) allow-discrete}
+  transition:opacity var(--t-fast) var(--ease),transform var(--t-fast) var(--ease),overlay var(--t-fast) allow-discrete,display var(--t-fast) allow-discrete}
 dialog[open]{opacity:1;transform:none;transition-duration:var(--t-mid);transition-timing-function:var(--ease)}
 @starting-style{dialog[open]{opacity:0;transform:translateY(10px) scale(.985)}}
-dialog::backdrop{opacity:0;transition:opacity var(--t-fast) var(--ease-in),overlay var(--t-fast) allow-discrete,display var(--t-fast) allow-discrete}
+dialog::backdrop{opacity:0;transition:opacity var(--t-fast) var(--ease),overlay var(--t-fast) allow-discrete,display var(--t-fast) allow-discrete}
 dialog[open]::backdrop{opacity:1;transition-duration:var(--t-mid);transition-timing-function:var(--ease)}
 @starting-style{dialog[open]::backdrop{opacity:0}}
 .dhd{display:flex;align-items:center;gap:var(--sp-3);padding:15px 20px;border-bottom:1px solid var(--line)}
@@ -1330,7 +1330,7 @@ body.smp-p5 .sc-main>.sc-grp:not(#scAi){visibility:hidden}body.smp-on #scAiDemo{
 .fav.on{color:var(--warn)}
 .fav{transition:transform var(--t-fast) var(--ease),color var(--t-fast)}
 .fav:hover{transform:scale(1.2);color:var(--warn)}
-.fav:active{scale:.85}
+.fav:active{scale:.95}
 /* 原文链接：表格行、评论旁的小箭头；交给系统浏览器打开 */
 .olink{margin-left:2px;padding:0 4px;color:var(--mute);text-decoration:none;font-size:var(--fs-sm);transition:color var(--t-fast)}
 .olink:hover{color:var(--accent)}
@@ -1548,9 +1548,6 @@ body.smp-p5 .sc-main>.sc-grp:not(#scAi){visibility:hidden}body.smp-on #scAiDemo{
 /* 发送前就看得见 AI 在哪个目录干活，单目录也显示；长路径换行读全（UX-G08） */
 .as-in textarea{width:100%;min-height:44px;max-height:180px;resize:vertical;border:1px solid var(--line2);border-radius:10px;padding:8px 12px;font:inherit;background:var(--panel)}
 .as-in .row{display:flex;align-items:center;gap:10px;font-size:var(--fs-xs);color:var(--mute)}
-.as-thumbs{display:flex;gap:6px;flex-wrap:wrap}.as-thumbs span{position:relative}
-.as-thumbs img{width:52px;height:52px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
-.as-thumbs a{position:absolute;right:-6px;top:-6px;width:18px;height:18px;border-radius:9px;background:var(--fg);color:var(--panel);font-size:12px;line-height:18px;text-align:center;cursor:pointer}
 .as-empty{margin:auto;color:var(--mute);text-align:center;padding:24px}
 /* 新会话先选用哪家 AI：这是第一个决定，放在页面正中 */
 .as-ag{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-bottom:16px}
@@ -1851,7 +1848,7 @@ body.smp-p5 .sc-main>.sc-grp:not(#scAi){visibility:hidden}body.smp-on #scAiDemo{
 .bt-box .bc-feed{padding:16px 20px 12px;gap:10px}
 .bt-box .bc-in{margin:0 12px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel);padding:10px 10px 8px 12px;flex-wrap:wrap;align-items:center;gap:4px 8px}
 .bt-box .bc-in:focus-within{border-color:var(--accent)}
-.bc-down{position:absolute;left:0;right:0;margin:0 auto;width:fit-content;top:-44px;min-height:30px;padding:0 14px;border:1px solid var(--line2);border-radius:999px;background:var(--panel);color:var(--dim);font-size:var(--fs-xs);box-shadow:0 2px 8px rgb(0 0 0/.08);cursor:pointer;z-index:2}.bc-down:hover{color:var(--fg)}.bc-earlier{align-self:center;margin:4px 0 8px}
+.bc-down{position:absolute;left:0;right:0;margin:0 auto;width:fit-content;top:-44px;min-height:30px;padding:0 14px;border:1px solid var(--line2);border-radius:999px;background:var(--panel);color:var(--dim);font-size:var(--fs-xs);box-shadow:0 2px 8px rgb(0 0 0/.08);cursor:pointer;z-index:2;transition:opacity var(--t-fast) var(--ease),translate var(--t-fast) var(--ease),display var(--t-fast) allow-discrete}.bc-down[hidden]{opacity:0;translate:0 4px}@starting-style{.bc-down:not([hidden]){opacity:0;translate:0 4px}}.bc-down:hover{color:var(--fg)}.bc-earlier{align-self:center;margin:4px 0 8px}
 .bt-box .bc-in textarea{order:-1;flex:1 1 100%;min-height:52px;max-height:200px;border:0;background:none;box-shadow:none;outline:0;padding:2px 2px 6px;scrollbar-width:thin;field-sizing:content}
 .bt-box .bc-in .bc-mdl{margin-left:auto}.bt-box .bc-in .bc-ctx{margin-left:auto;align-self:center;border:0;background:none;padding:0 4px;font-size:var(--fs-xs);color:var(--mute);cursor:pointer;white-space:nowrap}.bt-box .bc-in .bc-ctx.hot{color:var(--warn)}.bt-box .bc-in .bc-ctx+.bc-mdl{margin-left:0}.bt-box .bc-in .pri,.bt-box .bc-in .bc-clip{min-height:34px}
 .bt-box .bc-att{padding:10px 14px 0}
@@ -2794,6 +2791,10 @@ body:has(#page-pr.act) #subData .pr-hd{display:flex}
 .bc-from{align-self:flex-end;display:flex;align-items:center;gap:3px;margin-top:-9px;font-size:11px;color:var(--dim)}
 .bc-u{align-self:flex-end;max-width:78%;background:var(--accent-soft);color:var(--fg);border-radius:var(--r) var(--r) 4px var(--r);padding:10px 14px;font-size:var(--fs-sm);white-space:pre-wrap;overflow-wrap:anywhere}
 .bc-a{align-self:flex-start;max-width:min(92%,760px);font-size:var(--fs-sm);line-height:1.75;overflow-wrap:anywhere}
+.bc-feed pre,.bc-feed .bc-a{position:relative}
+.bc-cp{position:absolute;top:6px;right:6px;display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 7px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--panel);color:var(--dim);font-size:var(--fs-xs);opacity:0;transition:opacity var(--t-fast);cursor:pointer;z-index:1}.bc-cp:hover{color:var(--fg)}
+.bc-a>.bc-cp{top:auto;bottom:-27px;right:0}
+.bc-feed pre:hover>.bc-cp,.bc-feed .bc-a:hover>.bc-cp,.bc-cp:focus-visible{opacity:1}
 .bc-a p,.bc-a ul,.bc-a ol{margin:0 0 10px}.bc-a ul,.bc-a ol{padding-left:22px}.bc-a>:last-child{margin-bottom:0}
 /* 行内代码与代码块（mdLite 出的，Bot 回复、直播总结、正文共用）：路径、命令从正文里分出来，不再和句子混成一片 */
 code.md{font-family:var(--mono);font-size:.9em;padding:1px 5px;border-radius:5px;background:color-mix(in srgb,var(--fg) 7%,transparent);overflow-wrap:anywhere}
@@ -3533,7 +3534,6 @@ kbd{font:600 var(--fs-xs)/1 var(--mono);color:var(--dim);background:var(--panel2
   .kp-b{grid-template-columns:1fr}
   .kp-p{display:none}
 }
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 /* Project sharing reuses the existing console tokens and components. */
 .ts-project-tabs,.ts-source-row,.ts-read-head,.ts-read-foot{display:flex;align-items:center;gap:var(--sp-3)}
 .ts-project-tabs{margin:var(--sp-4) 0;flex-wrap:wrap}
@@ -3674,12 +3674,14 @@ body{line-height:1.55}
 .rail-logo .mark{display:block;width:100%;height:100%;object-fit:cover}
 /* 状态牌：记录中（薄荷呼吸点）/ N 待重连、已暂停（暖金） */
 .side .cap-pill{gap:4px;padding:2px 7px;font-size:10.5px;font-weight:600;line-height:1.5;color:var(--mint);background:color-mix(in srgb,var(--mint) 14%,transparent);border:0;box-shadow:none}
-.side .cap-pill i{width:6px;height:6px;background:var(--mint);box-shadow:none;animation:pulse-mint 2.2s infinite}
+/* 呼吸圈画在 ::after 上、只动 transform 和 opacity（由合成线程跑）：原来动 box-shadow，界面空着也每帧重算样式、重绘，实测 9 秒里主线程忙 2.4 秒 */
+.side .cap-pill i{position:relative;width:6px;height:6px;background:var(--mint);box-shadow:none}
+.side .cap-pill i::after,.pj-live.run i::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--mint);animation:pulse-mint 2.2s infinite;will-change:transform,opacity}
 .side .cap-pill:hover{background:color-mix(in srgb,var(--mint) 22%,transparent)}
 .side .cap-pill.off,.side .cap-pill.warn{color:var(--acorn-light);background:color-mix(in srgb,var(--acorn-light) 16%,transparent)}
-.side .cap-pill.off i,.side .cap-pill.warn i{background:var(--acorn-light);animation:none}
+.side .cap-pill.off i,.side .cap-pill.warn i{background:var(--acorn-light)}.side .cap-pill.off i::after,.side .cap-pill.warn i::after{display:none}
 .side .cap-pill.off:hover,.side .cap-pill.warn:hover{background:color-mix(in srgb,var(--acorn-light) 24%,transparent)}
-@keyframes pulse-mint{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--mint) 48%,transparent)}50%{box-shadow:0 0 0 5px transparent}}
+@keyframes pulse-mint{0%,100%{transform:scale(1);opacity:.48}50%{transform:scale(2.7);opacity:0}}
 #entWho{max-width:70px;font-size:10.5px;color:var(--on-forest-link);text-align:center}
 .side .nav{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%}
 .side>.nav{flex:1;min-height:0;padding-top:6px}
@@ -3843,7 +3845,7 @@ nt-select[hidden]{display:none}
 [data-theme="night"] .magic-send{background:linear-gradient(135deg,#F5CD8C 0%,#DF9D45 100%);color:var(--forest)}
 .magic-send:hover{transform:translateY(-1px)}
 .quick-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
-.q-chip{height:31px;padding:0 13px;border-radius:var(--r-pill);border:1px solid var(--line);background:var(--surface-glass);font-size:12.5px;font-weight:600;color:var(--ink-2);transition:all 0.15s var(--ease)}
+.q-chip{height:31px;padding:0 13px;border-radius:var(--r-pill);border:1px solid var(--line);background:var(--surface-glass);font-size:12.5px;font-weight:600;color:var(--ink-2);transition:background-color 0.15s var(--ease),border-color 0.15s var(--ease),color 0.15s var(--ease),transform 0.15s var(--ease)}
 .q-chip:hover{border-color:var(--brand);color:var(--ink);background:var(--surface);transform:translateY(-1px)}
 .sec-link{border:0;background:transparent;color:var(--brand);font-size:13px;font-weight:650;padding:4px 8px;border-radius:8px}
 .sec-link:hover{background:var(--brand-soft)}
@@ -3865,7 +3867,7 @@ nt-select[hidden]{display:none}
 .btn-ok{height:30px;padding:0 12px;border:0;border-radius:99px;background:var(--btn-bg);color:var(--btn-fg);font-size:12.5px;font-weight:650}
 .btn-no{height:30px;padding:0 11px;border:1px solid var(--line-2);border-radius:99px;background:transparent;color:var(--ink-2);font-size:12.5px;font-weight:600}
 .btn-ok:hover,.btn-no:hover{opacity:0.88}
-.p-pill{height:34px;padding:0 13px;border-radius:var(--r-pill);border:1px solid var(--line);background:var(--surface);font-size:13px;font-weight:600;color:var(--ink-2);display:inline-flex;align-items:center;gap:6px;transition:all 0.15s}
+.p-pill{height:34px;padding:0 13px;border-radius:var(--r-pill);border:1px solid var(--line);background:var(--surface);font-size:13px;font-weight:600;color:var(--ink-2);display:inline-flex;align-items:center;gap:6px;transition:background-color 0.15s var(--ease),border-color 0.15s var(--ease),color 0.15s var(--ease)}
 .p-pill:hover{border-color:var(--line-2);color:var(--ink)}
 .p-pill.act{background:var(--btn-bg);color:var(--btn-fg);border-color:transparent}
 .cmd-row{width:100%;border:0;background:transparent;padding:10px 12px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;font-size:14px}
@@ -3879,7 +3881,7 @@ nt-select[hidden]{display:none}
 .hero-bar-wrap{position:relative;width:min(700px,100%)}
 .hero-search-pop{position:absolute;top:calc(100% + 8px);left:0;right:0;background:var(--surface);border:1px solid var(--line-2);border-radius:18px;box-shadow:var(--shadow-float);padding:8px;z-index:60;text-align:left;display:flex;flex-direction:column;gap:2px}
 .seg-pill{display:inline-flex;background:var(--surface-2);padding:3px;border-radius:99px;border:1px solid var(--line);gap:2px}
-.seg-pill button{border:0;border-radius:99px;padding:4px 12px;font-size:12px;font-weight:650;background:transparent;color:var(--ink-2);transition:all 0.14s}
+.seg-pill button{border:0;border-radius:99px;padding:4px 12px;font-size:12px;font-weight:650;background:transparent;color:var(--ink-2);transition:background-color 0.14s var(--ease),border-color 0.14s var(--ease),color 0.14s var(--ease)}
 .seg-pill button.act{background:var(--btn-bg);color:var(--btn-fg)}
 .now-hero{flex-shrink:0}
 .home-edit-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 16px;border-radius:14px;background:var(--brand-soft);border:1px solid color-mix(in srgb,var(--brand) 20%,transparent);flex-shrink:0}
@@ -4210,9 +4212,9 @@ nt-select[hidden]{display:none}
 .pane-box .pane-scroll .m-card:hover,.pane-box .pane-scroll .st-card:hover,.pane-box .pane-scroll .v-card:not(.forest-card):not(.acorn-card):hover{background:var(--surface);border-color:var(--line-2);box-shadow:var(--shadow-sm)}
 .pane-box .pane-scroll .st-card .st-art{background:var(--surface);border-right:1px solid var(--line)}
 .view-tog{display:inline-flex;align-items:center;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-pill);padding:2px;gap:2px;flex-shrink:0}
-.view-tog button{height:26px;padding:0 10px;border:0;border-radius:var(--r-pill);background:transparent;color:var(--ink-2);font-size:12px;font-weight:650;display:inline-flex;align-items:center;gap:4px;transition:all 0.14s;white-space:nowrap}
+.view-tog button{height:26px;padding:0 10px;border:0;border-radius:var(--r-pill);background:transparent;color:var(--ink-2);font-size:12px;font-weight:650;display:inline-flex;align-items:center;gap:4px;transition:background-color 0.14s var(--ease),border-color 0.14s var(--ease),color 0.14s var(--ease);white-space:nowrap}
 .view-tog button.act{background:var(--btn-bg);color:var(--btn-fg)}
-.chk-btn{width:17px;height:17px;border-radius:5px;border:1.5px solid var(--line-2);background:var(--surface);color:var(--surface);font-size:11px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;padding:0;transition:all 0.12s}
+.chk-btn{width:17px;height:17px;border-radius:5px;border:1.5px solid var(--line-2);background:var(--surface);color:var(--surface);font-size:11px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;padding:0;transition:background-color 0.12s var(--ease),border-color 0.12s var(--ease),color 0.12s var(--ease)}
 .chk-btn:hover{border-color:var(--brand)}
 .chk-btn.on{background:var(--btn-bg);border-color:var(--btn-bg);color:var(--btn-fg)}
 .batch-bar{padding:8px 18px;border-bottom:1px solid var(--line);background:var(--brand-soft);color:var(--brand);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0}
@@ -4456,6 +4458,15 @@ nt-select.pg-size{font-size:12px}
 .as-grp{padding:10px 14px 4px;font-size:11px;font-weight:600;color:var(--dim);border-top:1px solid var(--line)}
 .as-row{min-height:58px;box-sizing:border-box;padding:9px 14px}
 .as-row.act{background:var(--brand-soft)}
+.as-row{grid-template-columns:28px minmax(0,1fr) auto}
+.as-av{grid-row:1/3;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:700;background:var(--surface-2);color:var(--ink-2)}
+.as-av.a-claude{background:var(--acorn-soft);color:var(--acorn)}.as-av.a-codex{background:var(--brand-soft);color:var(--brand)}.as-av.a-pi{background:var(--brand);color:var(--surface)}
+.as-row b{white-space:normal;word-break:break-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35}
+.as-row small{grid-column:2}
+.as-row .f-st{grid-column:3;padding:1px 8px;border-radius:10px;display:inline-flex;align-items:center}
+.as-row .f-st .run-dot{margin-right:5px}
+.pj-ses .pj-sch{justify-content:flex-start}.pj-ses .pj-sch b{white-space:nowrap;margin-right:auto}.pj-ses .as-row{border:0;border-radius:10px;padding:7px 8px;margin:0 -8px;min-height:0}.pj-ses .as-row b{display:block;white-space:nowrap}
+.pj-live[role=button]{cursor:pointer}
 .as-main.bt-box{border:1px solid var(--line);border-radius:var(--r-lg);outline:0}
 @media(max-width:1000px){.as-g{grid-template-columns:200px minmax(0,1fr)}}
 /* ══════════ v19 第 6 批：团队、设置、二三级页与抽屉的统一收尾 ══════════ */
@@ -4587,7 +4598,7 @@ h1>.pf-back{font-size:13px;vertical-align:middle}
 .pj-live.due{background:var(--alert-soft);color:var(--alert)}
 .pj-live.due i{background:var(--alert)}
 .pj-live.run{background:var(--brand-soft);color:var(--brand)}
-.pj-live.run i{background:var(--mint);animation:pulseMint 2s infinite}
+.pj-live.run i{position:relative;background:var(--mint)}
 .pj-prio{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:99px;font-size:11.5px;font-weight:700;white-space:nowrap}
 .pj-prio i{width:6px;height:6px;border-radius:50%;flex-shrink:0}
 .pj-prio.bad{background:var(--alert-soft);color:var(--alert)}
@@ -4678,7 +4689,6 @@ h1>.pf-back{font-size:13px;vertical-align:middle}
 .pj-tbl td.pj-stat-col .pj-prio{min-width:78px;justify-content:center}
 .wk-item-row .pj-prio{width:82px !important;min-width:82px !important;justify-content:center !important;flex-shrink:0 !important}
 .tm-col-st .lvl-badge{width:64px;justify-content:center;text-align:center;padding:2px 6px}
-@keyframes pulseMint{0%,100%{box-shadow:0 0 0 0 rgba(90,201,154,0.48);}50%{box-shadow:0 0 0 5px rgba(90,201,154,0);}}
 #page-pj>.sub-hd{margin-bottom:14px}
 #page-pj.act>#pjBody{display:flex;flex-direction:column}
 .pj-more>summary.pj-more-btn{list-style:none;cursor:pointer;min-height:0;box-shadow:none;width:28px;height:28px;padding:0;border:1px solid transparent;background:transparent}
@@ -4740,7 +4750,7 @@ body:has(#page-dl.act) #subData .dl-hd{display:flex}
 .l2-panel-hd{padding:13px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px}
 .l2-panel-hd b{font-size:14.5px}
 .seg-3{display:inline-flex;background:var(--surface-2);padding:2px;border-radius:99px;border:1px solid var(--line);gap:2px;flex-shrink:0}
-.seg-3 button{border:0;border-radius:99px;padding:4px 10px;font-size:12px;font-weight:650;background:transparent;color:var(--ink-2);transition:all 0.14s}
+.seg-3 button{border:0;border-radius:99px;padding:4px 10px;font-size:12px;font-weight:650;background:transparent;color:var(--ink-2);transition:background-color 0.14s var(--ease),border-color 0.14s var(--ease),color 0.14s var(--ease)}
 .seg-3 button.act{background:var(--btn-bg);color:var(--btn-fg)}
 .list-grp-hd{padding:7px 18px;background:var(--surface-2);border-bottom:1px solid var(--line);font-size:11.5px;font-weight:700;color:var(--ink-3);display:flex;align-items:center;justify-content:space-between;flex-shrink:0;position:sticky;top:0;z-index:2}
 .mem-add-bar{padding:12px 18px;border-bottom:1px solid var(--line);background:var(--surface-2);display:flex;align-items:center;gap:10px;flex-shrink:0}
@@ -4841,7 +4851,7 @@ body:has(#page-dl.act) #subData .dl-hd{display:flex}
 #page-sc .sc-main .set-row .set-v br{display:none}
 #page-sc .sc-main .acct{padding:14px 22px;border-bottom:1px solid var(--line)}
 /* ══════════ 还原设计稿：单项目页页头（原型 renderL2Project）══════════ */
-.back-btn{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 12px;border-radius:var(--r-pill);border:1px solid var(--line-2);background:var(--surface);font-size:13px;font-weight:650;color:var(--ink);transition:all 0.15s var(--ease)}
+.back-btn{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 12px;border-radius:var(--r-pill);border:1px solid var(--line-2);background:var(--surface);font-size:13px;font-weight:650;color:var(--ink);transition:background-color 0.15s var(--ease),border-color 0.15s var(--ease),color 0.15s var(--ease)}
 .back-btn:hover{border-color:var(--brand);color:var(--brand)}
 .pj-chat-chips{display:inline-flex;align-items:center;gap:6px;margin-left:4px;flex-wrap:nowrap}
 .pj-chat-chip{height:26px;padding:0 9px;border-radius:99px;border:1px solid var(--line-2);background:var(--surface);color:var(--ink-2);display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;transition:border-color 0.13s,background 0.13s,color 0.13s}
@@ -7512,11 +7522,15 @@ async function poll() {
   pollBusy = true;
   try { await pollOnce(); } finally { pollBusy = false; }
 }
+let pollN = 0;
 async function pollOnce() {
   if (view === 'ov' && ind && !ind.demo && !document.hidden && ++indTick % 10 === 0) indHome();
   if (drvTour && drvOn()) return;   // 多步导览进行中不重绘，否则高亮框对不上被换掉的元素；单个提示不影响刷新
   try {
-    const w = wseq, s = await (await fetch('/api/state')).json();
+    // 接口清单和映射卡有一千多条、两百多 KB：只在用到它们的页面、以及每隔 10 轮取一次，其余各轮取不带它们的小份（原来每 3 秒整份取、整份解析，每轮卡界面约 0.1 秒）
+    const full = !state?.endpoints || view === 'ep' || view === 'mk' || ++pollN % 10 === 0;
+    const w = wseq, s = await (await fetch('/api/state' + (full ? '' : '?lite=1'))).json();
+    if (!full) { s.endpoints = state.endpoints; s.mappings = state.mappings; }
     // 取的路上有写请求发出或回来、或刚发的写还没回来：这份是写之前的状态，不用它、沿用上一份（不然刚翻过去的开关会闪回来）。
     // 只是不用这份状态，这一轮别的照常刷新（原来整轮退出，数据页的表格要等下一轮甚至几轮，清空筛选等了五六秒）
     if (!state || !(w !== wseq || (writes && Date.now() - wlast < 3000))) state = s;
@@ -7542,7 +7556,8 @@ async function pollOnce() {
       fetch('/api/products?size=1').then(r => r.json()).then(r => r.sources && renderSideSrc(r.sources)).catch(() => {});
     }
     guideTick();
-    renderDiscover();
+    pjSesTick();
+    if (view === 'ep') renderDiscover();   // 只在那一页画（原来每 3 秒在所有页面后台重画一遍，每次 30~60 毫秒）
     renderSettings();
     renderAlert();
     renderIfaces();
@@ -9870,7 +9885,7 @@ async function dlAll() {
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 // 动效 token 的值：JS 动画也只用 :root 那一套——时长回毫秒，曲线回原文
 const motion = n => { const v = getComputedStyle(document.documentElement).getPropertyValue(n).trim(); return /m?s$/.test(v) ? parseFloat(v) * (v.endsWith('ms') ? 1 : 1000) : v; };
-// 上浮淡入（方案 6.9 术语表，和切页的 page-in 同一组值）：内容整块换掉时（换来源、换分页、切分析、切分栏、评论换排序）
+// 上浮淡入（方案 6.9 术语表）：内容整块换掉时（换来源、换分页、切分析、切分栏、评论换排序）
 function fadeIn(el) {
   if (!calm.matches) el.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: motion('--t-slow'), easing: motion('--ease') });
 }
@@ -9926,7 +9941,8 @@ function inGrip(e) {
 try { const h = +localStorage.getItem('inH'); if (h) document.documentElement.style.setProperty('--in-h', h + 'px'); } catch {}
 // 同 put，但里面那个输入框（id）原样留着不重建：只换它周围的东西、沿途外壳只对齐属性。
 // 整块重写会把正在用的输入框换成新的，输入法打到一半的拼音就断了（会话页每 2.5 秒刷一次、Bot 干活时每来一步刷一次）
-function putKeep(el, html, id) {
+// stay：这一层里还要原地留着的一个兄弟（对话区的选择器）。留着时返回新画出来、没放进页面的那一个，由调用方把差别补到留着的那个上
+function putKeep(el, html, id, stay) {
   if (el._h === html) return;
   const live = el.querySelector('#' + id), t = document.createElement('template');
   t.innerHTML = html;
@@ -9935,15 +9951,109 @@ function putKeep(el, html, id) {
   const top = chain[chain.length - 1];
   if (!top || top[0].parentNode !== el || top[1].parentNode !== t.content) { el._h = html; el.innerHTML = html; return; }   // 结构对不上：照旧整块换
   el._h = html;
+  let kept = null;
   for (const [a, b] of chain) {
     for (const x of [...a.attributes]) if (!b.hasAttribute(x.name)) a.removeAttribute(x.name);
     for (const x of b.attributes) if (a.getAttribute(x.name) !== x.value) a.setAttribute(x.name, x.value);
     const kids = [...b.parentNode.childNodes], i = kids.indexOf(b);
+    const so = stay && [...a.parentNode.children].find(x => x !== a && x.matches(stay)), j = so ? kids.findIndex(x => x.nodeType === 1 && x !== b && x.matches(stay)) : -1;
+    if (so && j >= 0 && j < i && (so.compareDocumentPosition(a) & 4)) {
+      while (so.previousSibling) so.previousSibling.remove();
+      while (so.nextSibling !== a) so.nextSibling.remove();
+      while (a.nextSibling) a.nextSibling.remove();
+      so.before(...kids.slice(0, j)); a.before(...kids.slice(j + 1, i)); a.after(...kids.slice(i + 1));
+      kept = kids[j]; continue;
+    }
     while (a.previousSibling) a.previousSibling.remove();
     while (a.nextSibling) a.nextSibling.remove();
     a.before(...kids.slice(0, i)); a.after(...kids.slice(i + 1));
   }
+  return kept;
 }
+// 对话组件的输入区（附件条 + 输入框），Bot 与项目会话共用：结构、拖入 / 粘贴 / 选文件、回车发送、草稿、拉高、回到底部、发送 / 停止只写在这里。
+// 两页只给各自不同的：收哪些附件、提示文字、模型那一排、发到哪（CHAT 里登记）
+const CHAT = {
+  bc: { add: fs => bcAddFiles(fs), send: () => bcAsk(), dk: () => 'bcDraft', key: e => skSlashKey(e),
+    input: el => { if (!el.value && sg.picked) { sg.picked = null; sgShow(); } skSlash(); },
+    drop: e => { const fs = [...e.dataTransfer.files]; skDrop(e.dataTransfer).then(n => n || bcAddFiles(fs)); } },
+  as: { add: fs => asAddFiles(fs), send: () => asSend(), dk: () => 'asDraft:' + (ses.sid || ses.conn || '') },
+};
+function chatIn(c) {
+  const k = c.k;
+  return `<div class="bc-att" id="${k}Att">${c.att}</div>`
+    + `<div class="bc-in" ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="event.preventDefault();this.classList.remove('drop');chatDrop('${k}',event)"><i class="bc-grip" onpointerdown="inGrip(event)" ondblclick="inGrip()"></i><button type="button" class="bc-down" id="${k}Down" hidden onclick="feedDown(this)"></button>${c.pre || ''}`
+    + `<button class="ghost bc-clip" title="${c.clip}" aria-label="${c.clip}" onclick="$('${c.file}').click()"${c.clipOff ? ' disabled' : ''}>📎</button><input type="file" id="${c.file}" accept="${c.accept}" multiple hidden onchange="CHAT.${k}.add([...this.files]);this.value=''">`
+    + `<textarea id="${c.tx}" rows="1" placeholder="${c.ph}" onkeydown="chatKey('${k}',event)" oninput="chatInput('${k}',this)" onpaste="chatPaste('${k}',event)">${esc(c.draft || '')}</textarea>`
+    + c.tools
+    + `<button class="pri" onclick="${c.busy ? c.stop : c.send}">${c.busy ? L(['停止', 'Stop']) : L(['发送', 'Send'])}</button></div>`;
+}
+function chatKey(k, e) { if (CHAT[k].key?.(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); CHAT[k].send(); } }
+// 没发出去的字留着（切走、重开都在），发了就清
+function chatInput(k, el) { try { const d = CHAT[k].dk(); el.value ? localStorage[d] = el.value : localStorage.removeItem(d); } catch {} CHAT[k].input?.(el); }
+function chatPaste(k, e) { const fs = [...e.clipboardData?.files || []].filter(f => f.type.startsWith('image/')); if (fs.length) { e.preventDefault(); CHAT[k].add(fs); } }
+function chatDrop(k, e) { CHAT[k].drop ? CHAT[k].drop(e) : CHAT[k].add([...e.dataTransfer?.files || []]); }
+// 对话里的代码块和整条回复：鼠标移上去才出一个复制按钮（移上去时才建，不进每条消息的源码）
+document.addEventListener('mouseover', e => {
+  const t = e.target.closest?.('.bc-feed pre,.bc-feed .bc-a:not(.bt-card)');
+  if (!t || t.querySelector(':scope>.bc-cp')) return;
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'bc-cp'; b.title = L(['复制', 'Copy']); b.setAttribute('aria-label', b.title);
+  b.innerHTML = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-1h-8v8h1"/></svg>';
+  b.onclick = async ev => { ev.stopPropagation(); try { await navigator.clipboard.writeText(((t.tagName === 'PRE' && t.querySelector('code')) || t).innerText.trim()); okMark(b, L(['已复制', 'Copied'])); } catch (err) { toast(err.message); } };
+  t.append(b);
+});
+// 对话区重画（Bot 与项目会话共用，两页的滚动只有这一处）：人在底部就跟到底；往上翻着看时，眼前那一条停在原处不动
+// （按那一条本身定位，不按滚动距离：记录只留最近若干条，来一条新的顶上就掉一条，按距离会被一点点往下带）。key 换了（换会话）或 pane._end（自己刚发了一句）就到底
+function feedPut(pane, html, inId, key) {
+  const old = pane.querySelector('.bc-feed'), top = old?.scrollTop || 0, same = !!old && pane._k === key, away = same && !pane._end && old._end === false;   // _end 只在滚动时记：图片晚加载把内容撑高、页面藏着时画的，都不算人往上翻了
+  let anc = null, off = 0;
+  if (away) { const ft = old.getBoundingClientRect().top; anc = [...old.children].find(k => !k.classList.contains('bc-earlier') && k.getBoundingClientRect().bottom > ft); if (anc) off = anc.getBoundingClientRect().top - ft; }
+  pane._k = key; pane._end = 0;
+  const nf = putKeep(pane, html, inId, same ? '.bc-feed' : '');
+  const f = pane.querySelector('.bc-feed');
+  if (!f) return;
+  if (nf) { if (feedPatch(f, nf) && away) pane._new = 1; }
+  else if (f !== old) { for (const x of f.children) x._src = x.outerHTML; if (away) { f.scrollTop = top; f._end = false; pane._new = 1; } }
+  if (!away) f.scrollTop = f.scrollHeight;
+  else if (anc?.isConnected) f.scrollTop += anc.getBoundingClientRect().top - f.getBoundingClientRect().top - off;
+  feedFit(f, 1);
+}
+// 对话区只换变了的那几条：没变的原样留着（展开的步骤、选中的文字、滚动位置都不丢，也不用每次把几千个元素重排一遍）。
+// 按每条画出来时的源码（_src）比，不按现在的样子比：人点开过的 <details> 不算变了。顶上掉几条（记录只留最近若干条）、顶上多出更早的、底下来新的，都只动那几条
+function feedPatch(f, nf) {
+  const o = [...f.children], n = [...nf.children], src = x => x._src ??= x.outerHTML;
+  for (const x of n) x._src = x.outerHTML;
+  // 对齐：新的头几条里找一条旧的里也有的（顶上掉了几条、第一条的步骤数变了），找不到再反过来找（顶上多出更早的）。k / q：旧的、新的各从第几条开始对得上
+  let k = -1, q = -1, p = 0;
+  for (let j = 0; j < Math.min(6, n.length) && k < 0; j++) { k = o.findIndex(x => src(x) === n[j]._src); if (k >= 0) q = j; }
+  for (let i = 0; i < Math.min(6, o.length) && k < 0; i++) { q = n.findIndex(x => x._src === src(o[i])); if (q >= 0) k = i; }
+  if (k < 0) { k = o.length; q = 0; }
+  while (k + p < o.length && q + p < n.length && src(o[k + p]) === n[q + p]._src) p++;
+  if (!k && !q && p === o.length && p === n.length) return false;
+  for (let i = 0; i < k; i++) o[i].remove();
+  if (k < o.length) o[k].before(...n.slice(0, q));
+  for (let i = k + p; i < o.length; i++) o[i].remove();
+  const tail = n.slice(k < o.length ? q + p : 0);
+  f.append(...tail);
+  // 新来的那几条淡入；只是内容变了的（步骤数、「正在囤…」，旧的里有同类的）不动，不然每轮刷新都闪一下
+  if (p && !calm.matches) {
+    // 旧的里原样还在的（「正在囤…」被挤到后面）不算；剩下的按顺序一换一是更新，多出来的才是新来的
+    const gone = o.slice(k + p).map(src), fresh = tail.filter(x => { const i = gone.indexOf(x._src); return i < 0 || !gone.splice(i, 1); });
+    for (const x of fresh.slice(gone.length)) x.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: motion('--t-fast'), easing: motion('--ease') });
+  }
+  return tail.length > 0;   // 底下来了新的才算「有新消息」
+}
+// 往上翻着看时，输入区上方浮一个「回到底部」；期间来了新内容就写「有新消息」
+function feedFit(f, drawn) {
+  const pane = f.closest('#asMain,#botPane'), b = pane?.querySelector('.bc-down');
+  if (!b) return;
+  const gap = f.scrollHeight - f.scrollTop - f.clientHeight;
+  if (!drawn) f._end = gap < 80;
+  if (gap < 80) pane._new = 0;
+  b.hidden = gap < 240;
+  b.textContent = (pane._new ? L(['有新消息', 'New messages']) : L(['回到底部', 'Jump to bottom'])) + ' ↓';
+}
+function feedDown(btn) { const f = btn.closest('#asMain,#botPane').querySelector('.bc-feed'); f.scrollTop = f.scrollHeight; feedFit(f); }
 // 来源列表（数据页、首页等用）。侧栏「我的数据」 撤掉：它和导航看着一样、没有层级，比例条的轨道随数字宽度伸缩，
 // 飞书 2 条的条看着比微信 4000 条还长（用户截图）；各平台的条数改在「数据」页看
 function renderSideSrc(sources) { sideSources = platLabels(sources); }
@@ -11438,8 +11548,7 @@ function renderBots() {
   if (!btSched && !renderBots.asked) { renderBots.asked = 1; btAutoLoad(); }
   bcEngineNotice();
   if (!bcEngineSeq) void bcEngineRefresh();
-  putKeep($('botPane'), bcHtml(), 'bcIn');
-  bcScroll();
+  feedPut($('botPane'), bcHtml(), 'bcIn', 'bot');
   sgRender();
   btTkRender();
 }
@@ -11852,12 +11961,7 @@ function bcHtml() {
     : `<div class="bc-ex">${sgg.map(q => `<button class="mini" onclick="bcAsk(${esc(JSON.stringify(q))})">${esc(q)}</button>`).join('')}</div>`);
   return `<div class="bc-feed" id="bcFeed" onscroll="bcDownFit()">${(bc?.items || []).length >= bcLimit || (!bcOlder && (bc?.items || []).some(m => m.id <= (bc.since || 0))) ? `<button type="button" class="mini bc-earlier" onclick="bcEarlier()">${L(['更早的对话', 'Earlier messages'])}</button>` : ''}${out.join('') || (ready ? `<div class="bt-emp"><div>${L(['输入问题，开始对话', 'Type a question to start'])}${smp ? '' : `<div><button class="mini" onclick="gpStart('p1')">${L(['体验示例', 'Try the demo'])}</button></div>`}</div></div>` : '')}
       ${bcBusy ? bm(`<div class="bc-t bc-wait">${bcWaitText()}</div><div class="sub bc-wait-note"${bcEngInit() ? '' : ' hidden'}>${L(['仅首次需要，完成后自动回答', 'One-time setup; your answer starts automatically'])}</div><div class="bc-steps" id="bcSteps">${bcStepsHtml()}</div>`) : ''}</div>
-    ${`<div class="bc-ap" id="bcAp">${bcApHtml()}</div>` + (!ready ? `<div class="bt-nollm">${L(['没接模型，暂时不能提问', 'No model connected yet'])} <button class="mini pri" onclick="llmOpen()">${L(['接模型', 'Connect a model'])}</button></div>` : `    <div class="bc-att" id="bcAtt">${bcAttHtml()}</div>
-    <div class="bc-in" ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="event.preventDefault();this.classList.remove('drop');const fs=[...event.dataTransfer.files];skDrop(event.dataTransfer).then(n=>n||bcAddFiles(fs))"><i class="bc-grip" onpointerdown="inGrip(event)" ondblclick="inGrip()"></i><button type="button" class="bc-down" id="bcDown" hidden onclick="bcScroll()">${L(['回到底部', 'Jump to bottom'])} ↓</button><div class="sk-slash" id="skSlash" hidden></div>
-      <button class="ghost bc-clip" title="${L(['添加图片、视频或文件', 'Add images or a video'])}" aria-label="${L(['添加图片、视频或文件', 'Add images or a video'])}" onclick="$('bcFile').click()" ${bcBusy ? 'disabled' : ''}>📎</button><input type="file" id="bcFile" accept="image/*,video/*,.csv,.tsv,.json,.xlsx,.txt,.md,.pdf,.docx,.pptx" multiple hidden onchange="bcAddFiles(this.files);this.value=''">
-      <textarea id="bcIn" rows="1" placeholder="${bcBusy ? L(['随时输入插话…', 'Add a note any time…']) : L(['输入消息，或键入 / 调用技能…', 'Type a message, or / for skills…'])}" onkeydown="if(skSlashKey(event))return;if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();bcAsk()}" oninput="localStorage.bcDraft=this.value;if(!this.value&&sg.picked){sg.picked=null;sgShow()};skSlash()" onpaste="bcPaste(event)">${esc(localStorage.bcDraft || '')}</textarea>
-      ${bcCtxHtml()}${bcModelMenu()}
-      <button class="pri" onclick="${bcBusy?'bcStop()':'bcAsk()'}">${bcBusy?L(['停止','Stop']):L(['发送', 'Send'])}</button></div>`)}`;
+    ${`<div class="bc-ap" id="bcAp">${bcApHtml()}</div>` + (!ready ? `<div class="bt-nollm">${L(['没接模型，暂时不能提问', 'No model connected yet'])} <button class="mini pri" onclick="llmOpen()">${L(['接模型', 'Connect a model'])}</button></div>` : chatIn({ k: 'bc', tx: 'bcIn', file: 'bcFile', accept: 'image/*,video/*,.csv,.tsv,.json,.xlsx,.txt,.md,.pdf,.docx,.pptx', clip: `${L(['添加图片、视频或文件', 'Add images or a video'])}`, clipOff: bcBusy, ph: `${bcBusy ? L(['随时输入插话…', 'Add a note any time…']) : L(['输入消息，或键入 / 调用技能…', 'Type a message, or / for skills…'])}`, att: bcAttHtml(), pre: '<div class="sk-slash" id="skSlash" hidden></div>', tools: bcCtxHtml() + bcModelMenu(), busy: bcBusy, send: 'bcAsk()', stop: 'bcStop()', draft: localStorage.bcDraft }))}`;
 }
 // Bot model and reasoning share one compact picker. Configuration remains in Settings.
 let bcModelBusy=false;
@@ -11913,7 +12017,7 @@ async function bcModel(id,effort){
 function bcModelPick(index,effort){const m=bcMore?.items[index];if(m)return bcModel(m.id,effort);}
 function bcScroll() { const f = $('bcFeed'); if (f) f.scrollTop = f.scrollHeight; bcDownFit(); }
 // 往上翻看历史时，输入区上方浮一个「回到底部」
-function bcDownFit() { const f = $('bcFeed'), b = $('bcDown'); if (f && b) b.hidden = f.scrollHeight - f.scrollTop - f.clientHeight < 240; }
+function bcDownFit() { const f = $('bcFeed'); if (f) feedFit(f); }
 // 失败回复说人话（DESIGN §16；审查：真实记录里直接露出「Error: 400: {"message":…}」）：剥掉状态码和 JSON 外壳，常见的几类换成一句原因 + 怎么办
 function bcErrText(raw){
  let t=String(raw||'').replace(/^Error:\s*/i,'');const code=(t.match(/^(\d{3}):\s*/)||[])[1];if(code)t=t.slice(code.length+1).trim();
@@ -11936,7 +12040,7 @@ async function bcAsk(q) {
   let text = (q ?? $('bcIn')?.value ?? '').trim();
   if (q == null) localStorage.bcDraft = '';   // 没发出去的字跨页面留着，发了就清
   // Bot 正在做事时再发一句 = 插话，进同一轮
-  if (bcBusy) { if (q != null || !text || bcAtt.length) return; $('bcIn').value = ''; (bc ||= { items: [] }).items.push({ id: 1e12 + 1, role: 'user', msg: { role: 'user', content: text }, at: Math.floor(Date.now() / 1000) }); renderBots(); try { await postJ('/api/bot/chat', { text, lang: LANG }); } catch (e) { toast(e.message); } return; }
+  if (bcBusy) { if (q != null || !text || bcAtt.length) return; $('bcIn').value = ''; (bc ||= { items: [] }).items.push({ id: 1e12 + 1, role: 'user', msg: { role: 'user', content: text }, at: Math.floor(Date.now() / 1000) }); $('botPane')._end = 1; renderBots(); try { await postJ('/api/bot/chat', { text, lang: LANG }); } catch (e) { toast(e.message); } return; }
   const att = q == null ? bcAtt.slice() : [];
   if (!text && !att.length) return;
   if (att.some(a => a.kind === 'doc') && att.some(a => a.kind !== 'doc')) { toast(L(['文件与图片/视频请分开发送', 'Send documents separately from images or videos'])); return; }
@@ -11945,7 +12049,7 @@ async function bcAsk(q) {
   bcBusy = true;
   if (!bcEngineCurrent?.installed) bcEngineRefresh();   // 运行环境还没装：发问时现装，等待气泡跟着显示进度
   (bc ||= { items: [] }).items.push({ id: 1e12, role: 'user', msg: { role: 'user', content: text || L(['（附件）', '(attachments)']) }, local: att.filter(a => a.kind === 'img').map(a => a.url), at: Math.floor(Date.now() / 1000) });
-  renderBots();
+  $('botPane')._end = 1; renderBots();
   if (att.some(a => a.kind === 'doc')) {
     try {
       for (const a of att) {
@@ -11993,10 +12097,6 @@ async function bcAddFiles(list) {
   }
   renderBots(); $('bcIn')?.focus();
 }
-function bcPaste(e) {
-  const fs = [...e.clipboardData?.files || []].filter(f => f.type.startsWith('image/'));
-  if (fs.length) { e.preventDefault(); bcAddFiles(fs); }
-}
 async function bcShrink(f) {
   const img = await createImageBitmap(f);
   const k = Math.min(1, 1280 / Math.max(img.width, img.height));
@@ -12034,7 +12134,7 @@ async function sdkPoll(){const g=teamPageGeneration,local=sdkGeneration,seq=++sd
  for(const run of v.list||[])for(const e of run.events||[]){if(e.type!=='extension_ui_request'||sdkSeen.has(run.run_id+':'+e.id))continue;sdkSeen.add(run.run_id+':'+e.id);if(sdkSeen.size>2000)sdkSeen.delete(sdkSeen.values().next().value);if(e.method==='notify')toast(e.message);if(e.method==='set_editor_text'){const input=run.session===ses?.sid?$('asTx'):run.task_id===0&&view==='bot'?$('bcIn'):null;if(input){input.value=e.text||'';input.dispatchEvent(new Event('input'));}}if(e.method==='setTitle'&&run.active&&((sdkTarget&&run.session===sdkTarget)||(!sdkTarget&&run.task_id===0)))$('sdkHeading').textContent=e.title||'Pi';}
  if(sdkQuestion&&!(v.list||[]).some(r=>r.run_id===sdkQuestion.run_id&&(r.interactions||[]).some(q=>q.id===sdkQuestion.id))){sdkQuestion=null;$('dlgPiInteraction').close();put($('sdkQuestion'),'');}
  if(!sdkQuestion){const run=(v.list||[]).find(r=>r.active&&r.interactions?.length);if(run)sdkShowQuestion(run.run_id,run.interactions[0]);}
- const mainRun=(v.list||[]).find(r=>r.active&&r.task_id===0);const feed=$('bcFeed'),stuck=feed&&feed.scrollHeight-feed.scrollTop-feed.clientHeight<80;if($('bcSteps'))put($('bcSteps'),bcStepsHtml());if(mainRun?.stream_text&&view==='bot'){const target=$('bcFeed')?.querySelector('.bc-wait');if(target)target.textContent=mainRun.stream_text;}
+ const mainRun=(v.list||[]).find(r=>r.active&&r.task_id===0);const feed=$('bcFeed'),stuck=feed&&feed._end!==false;if($('bcSteps'))put($('bcSteps'),bcStepsHtml());if(mainRun?.stream_text&&view==='bot'){const target=$('bcFeed')?.querySelector('.bc-wait');if(target)target.textContent=mainRun.stream_text;}
  if(stuck)bcScroll();   // 待办和步骤变长时跟到底；用户自己往上翻了就不动
  if(sdkPendingJob){const pending=sdkPendingJob;try{const detail=await req('/api/bot/pi?run_id='+encodeURIComponent(pending.id));if(g!==teamPageGeneration||local!==sdkGeneration||seq!==sdkPollSeq)return;const run=detail.item;if(!run.active&&run.result){sdkPendingJob=null;if(run.result.ok){sdkResult=run.result.data;if(sdkResult?.providers)sdkCatalog=sdkResult;if(sdkResult?.artifact?.id)bcArtifactOpen(sdkResult.artifact.id);if(['login','logout'].includes(pending.operation))queueMicrotask(()=>sdkCall('catalog'));}else sdkError=run.result.error||L(['Pi操作未完成','Pi operation failed']);}}catch(e){if(g===teamPageGeneration)sdkError=e.message;}}
  if($('drPiHost').open&&!sdkDraft&&!$('sdkBody').contains(document.activeElement))sdkRender();bcModelRefreshPicker();
@@ -16608,6 +16708,7 @@ async function loadPj() {
   if (!pj && !$('pjBody').innerHTML) put($('pjBody'), `<div class="tm-loading"><i class="tm-loading-spinner"></i>${L(['读取中…', 'Loading…'])}</div>`);
   // 本机 AI 检测要等每家 --version（装了 hermes 的 Mac 一次约 10 秒，实测），不让项目列表等它：列表先出，检测完再补右侧那块
   const ai = req('/api/agent/ai').catch(() => null);
+  pjSesAt = Date.now(); req('/api/agent').then(a => { agData = a; if (view === 'pj' && pj) pjRender(); }).catch(() => {});   // 右栏「AI 会话」
   const [r] = await Promise.all([req('/api/projects').catch(() => null), tmFetch()]);
   if(generation!==teamPageGeneration||teamNeedsReopen)return;
   if (!r) return put($('pjBody'), `<p class="sub">${L(['读取失败', 'Failed to load'])}</p>`);
@@ -16663,11 +16764,33 @@ function pjSt(p) {
 }
 const pjStOf = p => { const g = p.progress || {}; return p.status === 'done' ? 'done' : g.blocked ? 'blocked' : g.delivered ? 'delivered' : g.doing ? 'doing' : g.raised ? 'raised' : 'none'; };
 // 名称下一行的实时徽标：等你 / 今天到期 / 在跑
+let pjSesAll = false;
+function pjSesAllList() {
+  const live = s => s.asks > 0 || s.st === 'running' || s.st === 'waiting' ? 1 : 0;
+  return (agData?.sessions || []).map(s => { const id = (agData.projects || []).find(c => c.id === s.project)?.project_id; return id == null ? null : { ...s, _pid: id, _pn: (pj?.projects || []).find(p => p.id === id)?.name || '' }; })
+    .filter(Boolean).sort((a, b) => live(b) - live(a) || b.updated - a.updated);
+}
+function pjSesHtml() {
+  const sAll = pjSesAllList(), sN = k => sAll.filter(s => k ? s.asks > 0 || s.st === 'waiting' : !s.asks && s.st === 'running').length;
+  return `<div class="pj-sch"><b>${L(['AI 会话', 'AI sessions'])}</b>${sN(1) ? `<span class="pj-live wait"><i></i>${L(['等你', 'Needs you'])} ${sN(1)}</span>` : ''}${sN(0) ? `<span class="pj-live run"><i></i>${L(['在跑', 'Running'])} ${sN(0)}</span>` : ''}</div><div>${(pjSesAll ? sAll : sAll.slice(0, 5)).map(s => asRowHtml(s, s._pid, s._pn)).join('')}</div>${sAll.length > 5 ? `<button class="sec-link" style="align-self:flex-end" onclick="pjSesAll=!pjSesAll;put($('pjSes'),pjSesHtml())">${pjSesAll ? L(['收起', 'Less']) : L([`全部 ${sAll.length} ›`, `All ${sAll.length} ›`])}</button>` : ''}`;
+}
+// 停在项目页时卡片自己跟上（每 6 秒取一次会话清单，只换这张卡，不动表格和搜索框）
+let pjSesAt = 0;
+function pjSesTick() {
+  if (view !== 'pj' || document.hidden || Date.now() - pjSesAt < 6000) return;
+  pjSesAt = Date.now();
+  req('/api/agent').then(a => { agData = a; const el = $('pjSes'); if (el && view === 'pj') { el.hidden = !pjSesAllList().length; put(el, pjSesHtml()); } }).catch(() => {});
+}
+// 点项目行上的「在跑 / 等你」：直接进那个会话；没找到就照常进项目
+function pjSesGo(e, pid, wait) {
+  const s = pjSesAllList().find(s => s._pid === pid && (wait ? s.asks > 0 || s.st === 'waiting' : s.st === 'running'));
+  if (s) { e.stopPropagation(); asOpen(pid, s.id); }
+}
 function pjLive(p) {
   if (p.status === 'done') return '';
   const sx = p.sessions || {};
-  return (p.sample ? `<span class="pj-live run">${L(['示例', 'Sample'])}</span>` : '') + (sx.wait ? `<span class="pj-live wait"><i></i>${L(['等你', 'Needs you'])}</span>` : '')
-    + (p.due_today ? `<span class="pj-live due"><i></i>${L(['今天到期', 'Due today'])}</span>` : '') + (sx.live ? `<span class="pj-live run"><i></i>${L(['在跑', 'Running'])}</span>` : '');
+  return (p.sample ? `<span class="pj-live run">${L(['示例', 'Sample'])}</span>` : '') + (sx.wait ? `<span class="pj-live wait" role="button" onclick="pjSesGo(event,${p.id},1)"><i></i>${L(['等你', 'Needs you'])}</span>` : '')
+    + (p.due_today ? `<span class="pj-live due"><i></i>${L(['今天到期', 'Due today'])}</span>` : '') + (sx.live ? `<span class="pj-live run" role="button" onclick="pjSesGo(event,${p.id},0)"><i></i>${L(['在跑', 'Running'])}</span>` : '');
 }
 let pjStatusView = 'all', pjPage = 1, pjPer = 20;
 const pjNum = (p, k) => p.progress?.[k] ? `<span class="num" style="font-weight:650">${p.progress[k]}</span>` : '<span class="pj-z num">0</span>';
@@ -16724,6 +16847,8 @@ function pjRender() {
   const prev = [...open].sort((a, b) => (late(b) - late(a)) || (b.created - a.created)).slice(0, 3);
   const loose = open.length ? `<div class="pj-scard"><div class="pj-sch"><b>${L(['未归属', 'Not in a project'])}</b><span class="lvl-badge num">${L([`${open.length} 未完`, `${open.length} open`])}</span><button class="sec-link" style="margin-left:auto" onclick="wkGo(0)">${L(['全部 ›', 'All ›'])}</button></div><div style="display:flex;flex-direction:column;gap:6px">`
     + prev.map(i => `<button type="button" class="pj-lr" onclick="fuOpen(${i.id},0)"><span class="pj-live ${late(i) ? 'wait' : i.kind === 'block' ? 'due' : 'run'}">${late(i) ? L(['过期', 'Overdue']) : L(WK_KIND[i.kind] || [i.kind, i.kind])}</span><span class="t" translate="no">${esc(i.title)}</span>${i.due ? `<small>${esc(L([`${i.due.slice(5).replace('-', '/')} 前`, `by ${i.due.slice(5).replace('-', '/')}`]))}</small>` : ''}</button>`).join('') + '</div></div>' : '';
+  // AI 会话：所有项目的会话，在跑 / 等你的在前，其余按最近；点一条直接进那个会话（不用先进项目、再过看板）
+  const sesCard = `<div class="pj-scard pj-ses" id="pjSes"${pjSesAllList().length ? '' : ' hidden'}>${pjSesHtml()}</div>`;
   // 我的周报：生成状态 + 本周范围 + 打开（历史在周报页里）
   const mon = new Date(); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - (mon.getDay() + 6) % 7);
   const stt = o => o.status === 'draft' ? L(['草稿', 'draft']) : L(['已交付', 'delivered']);
@@ -16747,13 +16872,13 @@ function pjRender() {
     + `<nt-select class="compact" aria-label="${L(['状态', 'Status'])}" onchange="pjStatusView=this.value;pjPage=1;pjFilter()">${stOpts.map(([v, t]) => `<option value="${v}"${pjStatusView === v ? ' selected' : ''}>${t}</option>`).join('')}</nt-select></div>`
     + `<div class="pj-tools-r"><input class="pj-search" type="search" placeholder="${L(['搜索项目…', 'Search projects…'])}" aria-label="${L(['搜索项目', 'Search projects'])}" value="${esc(pjQ)}" oninput="pjQ=this.value;pjPage=1;pjFilter()"></div></div>`
     + `<div class="tbl-scroll"><table class="pj-tbl"><thead><tr>${head.map((t, i) => `<th${i === 1 ? ' class="pj-stat-col"' : i > 1 && i < 7 ? ' class="pj-num-col"' : ''}>${t}</th>`).join('')}<th class="ta-c" style="width:40px"></th></tr></thead><tbody id="pjTb">${tb.body}</tbody></table></div>`
-    + `<div class="pane-foot" id="pjTf">${tb.foot}</div></div><aside class="pane-col-scroll">${wkCard}${found}${loose}${dist}</aside></section>`);
+    + `<div class="pane-foot" id="pjTf">${tb.foot}</div></div><aside class="pane-col-scroll">${sesCard}${wkCard}${found}${loose}${dist}</aside></section>`);
 }
 // 会话一行：标题；哪家 AI · 哪个项目 · 时间；状态（等你 / 在跑 / 做完，同 Bot 任务表）
 function asRowHtml(s, pid, withProj) {
   const st = s.asks > 0 ? ['warn', L(['等你', 'Needs you'])] : s.term ? ['ok', L(['终端里在跑', 'In terminal'])] : s.st === 'running' ? ['ok', s.bg?.length ? L(['等后台任务', 'Background task']) : L(['在跑', 'Running'])] : s.st === 'error' ? ['hot', L(['出错', 'Error'])] : ['', s.st === 'waiting' ? L(['等你', 'Needs you']) : L(['做完', 'Done'])];
-  return `<div class="as-row${ses.sid === s.id ? ' act' : ''}" role="button" tabindex="0" onclick="asOpen(${pid ?? 'null'},${jsq(s.id)})" onkeydown="keyAct(event,this)"><b translate="no">${esc(s.title)}</b><span class="f-st ${st[0]}">${st[1]}</span>`
-    + `<small translate="no">${esc([s.agent_name || agName(s.agent), withProj ? s.project_name : '', fmtAgo(s.updated)].filter(Boolean).join(' · '))}</small></div>`;
+  return `<div class="as-row${ses.sid === s.id ? ' act' : ''}" role="button" tabindex="0" onclick="asOpen(${pid ?? 'null'},${jsq(s.id)})" onkeydown="keyAct(event,this)"><i class="as-av a-${esc(s.agent)}" title="${esc(s.agent_name || agName(s.agent))}">${esc([...(s.agent_name || agName(s.agent))][0].toUpperCase())}</i><b translate="no">${esc(s.title)}</b><span class="f-st ${st[0]}">${st[0] === 'ok' || st[0] === 'warn' ? `<i class="run-dot${st[0] === 'warn' ? ' warn' : ''}"></i>` : ''}${st[1]}</span>`
+    + `<small translate="no">${esc([typeof withProj === 'string' ? '' : s.agent_name || agName(s.agent), withProj === true ? s.project_name : withProj || '', fmtAgo(s.updated)].filter(Boolean).join(' · '))}</small></div>`;
 }
 // 给项目接一个目录（开发连接器）：选目录 → 装了的 Claude Code / Codex、完全访问（新目录默认档）
 async function pjAttach(pid) {
@@ -16941,7 +17066,7 @@ async function pjFoundAdd(btn) {
 
 // ── AI 会话页：左边这个项目的会话，右边对话；电脑上也能说话、发图、批准、停 ──
 const ses = { pid: null, sid: null, ag: null, hist: null, imgs: [], t: 0, conn: '', agent: '', item: null, mode: 'chat', xt: null, model: null, effort: null };
-function asOpen(pid, sid) { if (ses.sid !== sid) { ses.xt?.close(); ses.mode = 'chat'; } ses.pid = pid; ses.sid = sid; ses.hist = null; asNow(); tab('as'); }
+function asOpen(pid, sid) { if (ses.sid !== sid) { ses.xt?.close(); ses.mode = 'chat'; ses.lim = 400; } ses.pid = pid; ses.sid = sid; ses.hist = null; asNow(); tab('as'); }
 // 换会话 / 换项目：手头有会话清单就立刻按新的画（对话区先空着，记录到了再填），不让上一个会话的画面留着
 function asNow() { if (ses.ag && pj) asRender(); else put($('asMain'), ''); }
 function asBack() { ses.pid > 0 ? wkGo(ses.pid) : tab('pj'); }
@@ -16950,12 +17075,14 @@ async function asLoad() {
   const generation=teamPageGeneration, sid = ses.sid;
   clearTimeout(ses.t);
   if (view !== 'as') { ses.xt?.close(); return; }
-  const [ag, h] = await Promise.all([req('/api/agent').catch(() => null), ses.sid ? req('/api/agent/session?id=' + ses.sid + '&limit=400').catch(() => null) : null]);
+  const [ag, h] = await Promise.all([req('/api/agent').catch(() => null), ses.sid ? req('/api/agent/session?id=' + ses.sid + '&limit=' + (ses.lim || 400)).catch(() => null) : null]);
   if (!ag || view !== 'as'||generation!==teamPageGeneration || sid !== ses.sid) return;   // 取的路上换了会话：这份是上一个会话的，不用
   agData = ses.ag = ag;
+  const first = !ses.hist;
   ses.hist = h;
   if (!pj) await req('/api/projects').then(r => pj = r).catch(() => {});
   asRender();
+  if (first && h && !calm.matches) $('asFeed')?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: motion('--t-fast'), easing: motion('--ease') });   // 换了会话：记录到了淡入一次
   const live = ag.sessions.some(s => (s.st === 'running' || s.st === 'waiting') && asConns().some(c => c.id === s.project));
   ses.t = setTimeout(asLoad, live ? 2500 : 10000);
 }
@@ -16972,16 +17099,16 @@ function asRender() {
   const conns = asConns(), cid = new Set(conns.map(c => c.id)), p = (pj?.projects || []).find(x => x.id === ses.pid);
   $('asBack').textContent = '‹ ' + (p?.name || L(['项目', 'Projects']));
   const ss = ses.ag.sessions.filter(s => cid.has(s.project));
-  put($('asList'), `<div class="as-new"><b>${L(['会话', 'Sessions'])} <span class="num sub">${ss.length}</span></b><button class="mini" onclick="ses.xt?.close();ses.mode='chat';ses.sid=null;ses.hist=null;asRender()"${conns.length ? '' : ' disabled'}>${L(['＋ 新会话', '+ New session'])}</button></div><div class="as-rows">${ss.map(s => asRowHtml(s, ses.pid)).join('') || `<p class="sub" style="padding:12px 16px">${L(['暂无会话', 'No sessions yet'])}</p>`}${asOthers()}</div>`);
+  put($('asList'), `<div class="as-new"><b translate="no">${esc(p?.name || L(['会话', 'Sessions']))}</b><button class="mini" onclick="ses.xt?.close();ses.mode='chat';ses.sid=null;ses.hist=null;asRender()"${conns.length ? '' : ' disabled'}>${L(['＋ 新会话', '+ New session'])}</button></div><div class="as-rows">${ss.map(s => asRowHtml(s, ses.pid)).join('') || `<p class="sub" style="padding:12px 16px">${L(['暂无会话', 'No sessions yet'])}</p>`}${asOthers()}</div>`);
   const s = ses.ag.sessions.find(x => x.id === ses.sid), canTerm = s && s.resumable && (s.agent === 'claude' || s.agent === 'codex');
   if (ses.mode === 'term' && !s?.term) ses.mode = 'chat';   // 终端退出了：回到聊天
   {
     // 页头（原型 renderL3AiSession）：会话标题（点开切换会话）· 目录；右侧 权限 · 聊天 / 终端 · 新会话 · 收起任务栏 · ⋯
     const c0 = conns.find(x => x.id === (s?.project || ses.conn)) || conns[0], TIER = { all: ['完全访问', 'Full access'], edits: ['自动编辑', 'Auto edit'], ask: ['逐项批准', 'Approve each'] };
     $('asTitle').textContent = s ? s.title : L(['新会话', 'New session']);
-    { // 切换钮上的状态：这个项目里几个在跑、几个等你；都没有就写会话数
+    { // 切换钮上的状态：这个项目里有在跑的、有等你的；不写个数（下拉里列的是所有项目的会话，个数只算本项目，看着对不上）
       const run = ss.filter(x => !x.asks && x.st === 'running').length, wait = ss.filter(x => x.asks > 0 || x.st === 'waiting').length;
-      put($('asSwSt'), (wait ? `<span class="f-st warn"><i class="run-dot warn"></i>${L(['等你', 'Needs you'])} ${wait}</span>` : '') + (run ? `<span class="f-st ok"><i class="run-dot"></i>${L(['在跑', 'Running'])} ${run}</span>` : '') + (!run && !wait ? `<span class="num sub">${ss.length}</span>` : ''));
+      put($('asSwSt'), (wait ? `<span class="f-st warn"><i class="run-dot warn"></i>${L(['等你', 'Needs you'])}</span>` : '') + (run ? `<span class="f-st ok"><i class="run-dot"></i>${L(['在跑', 'Running'])}</span>` : ''));
     }
     put($('asTier'), c0 ? `<nt-select aria-label="${L(['权限', 'Permission'])}" title="${L(['这个目录里的会话都按这一档；正在跑的 Claude Code 当场切换', 'Applies to every session in this folder'])}" onchange="asMode(${jsq(c0.id)},this.value)">${Object.entries(TIER).map(([k, t]) => `<option value="${k}"${k === (c0.mode || 'ask') ? ' selected' : ''}>${L(['权限：', 'Permission: '])}${esc(L(t))}</option>`).join('')}</nt-select>` : '');
     put($('asR'), (ses.mode !== 'term' ? `<button class="ghost-pill" style="height:31px" onclick="ses.xt?.close();ses.mode='chat';ses.sid=null;ses.hist=null;asRender()"${conns.length ? '' : ' disabled'}>${L(['新会话', 'New session'])}</button><button class="ghost-pill" style="height:31px" onclick="asRailToggle()">${asRailOn() ? L(['收起任务栏', 'Hide tasks']) : L(['展开任务栏', 'Show tasks'])}</button>` : '')
@@ -17002,25 +17129,19 @@ function asRender() {
   ses.conn = c.id;
   if (!s&&!c.agents.length)return put($('asMain'),head+`<div class="as-empty">${L(['没有可用AI，请先检查本机AI或准备Pi执行组件','No AI is ready. Check agents or prepare Pi.'])}<button class="mini" onclick="pjAiOpen(true)">${L(['检查本机AI','Check agents'])}</button></div>`);
   if (!c.agents.includes(ses.agent)) ses.agent = c.agents.includes('pi') ? 'pi' : c.agents[0];
-  const feed = s ? asFeed(ses.hist?.events || [], s.st === 'running', s.bg) + asks.map(asAskHtml).join('')
+  const feed = s ? ((ses.hist?.events || []).length >= (ses.lim || 400) ? `<button type="button" class="mini bc-earlier" onclick="ses.lim=(ses.lim||400)+400;asLoad()">${L(['更早的对话', 'Earlier messages'])}</button>` : '') + asFeed(ses.hist?.events || [], s.st === 'running' || !!ses.sending, s.bg) + asks.map(asAskHtml).join('')
     : `<div class="as-empty">${c.agents.length > 1 ? `<div class="as-ag" role="radiogroup" aria-label="${L(['用哪家 AI', 'Which AI'])}">${c.agents.map(a => `<button role="radio" aria-checked="${a === ses.agent}" class="${a === ses.agent ? 'act' : ''}" onclick="ses.agent='${a}';ses.model=ses.effort=null;asRender();$('asTx')?.focus()">${esc(agName(a))}</button>`).join('')}</div>` : ''}${L([`发出第一句后，${esc(agName(ses.agent))} 在这个目录里开始工作`, `Once you send the first message, ${esc(agName(ses.agent))} starts working in this folder`])}</div>`;
   const busy = !!s && (s.st === 'running' || s.st === 'waiting');
   const MODES = { all: ['完全访问', 'Full access'], edits: ['自动编辑', 'Auto edit'], ask: ['逐项批准', 'Approve each'] };
   const pick = s ? '' : `${conns.length > 1 ? `<nt-select class="mini" onchange="ses.conn=this.value;asRender()">${conns.map(x => `<option value="${x.id}"${x.id === c.id ? ' selected' : ''}>${esc(pjShort(x.dir))}</option>`).join('')}</nt-select>` : ''}${c.agents.length > 1 ? '' : `<span>${esc(agName(ses.agent))}</span>`}`;
-  const fd = $('asFeed'), oldTop = fd?.scrollTop || 0, atEnd = !fd || fd.scrollHeight - oldTop - fd.clientHeight < 40;
   if (s?.term) return put($('asMain'), head + `<div class="bc-feed" id="asFeed">${feed}</div><div class="as-in"><div class="row"><span>${L(['终端还开着，退出后回到这里接着聊', 'The terminal is still open; come back here when it exits'])}</span><span class="grow"></span><button class="mini pri" onclick="asTerm()">${L(['回到终端', 'Back to terminal'])}</button></div></div>`);
-  putKeep($('asMain'), head + `<div class="bc-feed" id="asFeed">${feed}</div>`
-    + `<div class="as-thumbs" id="asThumbs"></div>`
-    + `<div class="bc-in" ondragover="event.preventDefault()" ondrop="asDrop(event)"><i class="bc-grip" onpointerdown="inGrip(event)" ondblclick="inGrip()"></i><button class="ghost bc-clip" title="${L(['添加图片', 'Add images'])}" aria-label="${L(['添加图片', 'Add images'])}" onclick="$('asFile').click()">📎</button><input type="file" id="asFile" accept="image/*" multiple hidden onchange="asAddFiles([...this.files]);this.value=''">`
-    + `<textarea id="asTx" rows="1" placeholder="${busy ? L(['追加一句', 'Add a note']) : (s?.agent || ses.agent) === 'pi' ? L(['问囤囤鼠', 'Ask Nuttle']) : L(['问 ', 'Ask ']) + esc(agName(s?.agent || ses.agent))}" onpaste="asPaste(event)" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();asSend()}"></textarea>`
-    + `${ses.hist?.ctx ? `<span class="bc-ctx" style="cursor:default" title="${L(['这个会话的上下文 · 项目会话今日共用', 'Context of this session · project sessions today'])}" translate="no">${bcWan(ses.hist.ctx)} · ${L(['今日', 'Today'])} ${bcWan(ses.hist.today)}</span>` : ''}${pick}${asMdl(s, s?.agent || ses.agent)}<details class="more bc-mdl"><summary title="${L(['这个目录里的会话都按这一档；正在跑的 Claude Code 当场切换', 'Applies to every session in this folder; a running Claude Code switches right away'])}">${esc(L(MODES[c.mode] || MODES.ask))} ▾</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">${Object.entries(MODES).map(([k, t]) => `<button class="ghost${k === (c.mode || 'ask') ? ' act' : ''}" onclick="asMode(${jsq(c.id)},'${k}')">${esc(L(t))}</button>`).join('')}</div></details>`
-    + `<button class="pri" onclick="${busy ? `agStop(${jsq(s.id)})` : 'asSend()'}">${busy ? L(['停止', 'Stop']) : L(['发送', 'Send'])}</button></div>`, 'asTx');
-  if ($('asTx').value !== keep) $('asTx').value = keep;
+  feedPut($('asMain'), head + `<div class="bc-feed" id="asFeed" onscroll="feedFit(this)">${feed}</div>`
+    + chatIn({ k: 'as', tx: 'asTx', file: 'asFile', accept: 'image/*', clip: `${L(['添加图片', 'Add images'])}`, ph: `${busy ? L(['追加一句', 'Add a note']) : (s?.agent || ses.agent) === 'pi' ? L(['问囤囤鼠', 'Ask Nuttle']) : L(['问 ', 'Ask ']) + esc(agName(s?.agent || ses.agent))}`, att: asAttHtml(),
+      tools: `${ses.hist?.ctx ? `<span class="bc-ctx" style="cursor:default" title="${L(['这个会话的上下文 · 项目会话今日共用', 'Context of this session · project sessions today'])}" translate="no">${bcWan(ses.hist.ctx)} · ${L(['今日', 'Today'])} ${bcWan(ses.hist.today)}</span>` : ''}${pick}${asMdl(s, s?.agent || ses.agent)}<details class="more bc-mdl"><summary title="${L(['这个目录里的会话都按这一档；正在跑的 Claude Code 当场切换', 'Applies to every session in this folder; a running Claude Code switches right away'])}">${esc(L(MODES[c.mode] || MODES.ask))} ▾</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">${Object.entries(MODES).map(([k, t]) => `<button class="ghost${k === (c.mode || 'ask') ? ' act' : ''}" onclick="asMode(${jsq(c.id)},'${k}')">${esc(L(t))}</button>`).join('')}</div></details>`,
+      busy, send: 'asSend()', stop: `agStop(${jsq(s?.id)})` }), 'asTx', ses.sid || '');
+  const dk = CHAT.as.dk();   // 换了会话：输入框换成那个会话没发出去的字
+  if (asRender.dk !== dk) { asRender.dk = dk; $('asTx').value = localStorage[dk] || ''; } else if ($('asTx').value !== keep) $('asTx').value = keep;
   if (focus) $('asTx').focus();
-  asThumbs();
-  const f = $('asFeed');
-  // 整块重画后对话区是新元素、滚动位置归零：原来在底部就跟到底，不在底部就放回原处（AI 干活时往上看，每来一条进度就被弹回顶部）
-  f.scrollTop = atEnd ? f.scrollHeight : oldTop;
 }
 // 右栏「项目待办」（原型）：这个项目的事项与状态；底栏 已验收 a/b · 项目进展 ›
 const asRailOn = () => { try { return localStorage.getItem('asRail') !== '0'; } catch { return true; } };
@@ -17122,22 +17243,31 @@ function asAskHtml(a) {
     : `<button class="mini pri" onclick="agAnswer(${rid},this)">${L(['回答', 'Answer'])}</button>`;
   return `<div class="as-ask"><b translate="no">${esc(b.sum || '')}</b>${btns}</div>`;
 }
-function asThumbs() { put($('asThumbs'), ses.imgs.map((u, i) => `<span><img src="${u}" alt=""><a onclick="ses.imgs.splice(${i},1);asThumbs()" aria-label="${L(['去掉', 'Remove'])}">×</a></span>`).join('')); }
+const asAttHtml = () => ses.imgs.map((u, i) => `<span><img src="${u}" alt=""><button class="ghost" onclick="ses.imgs.splice(${i},1);asThumbs()" aria-label="${L(['移除', 'Remove'])}">×</button></span>`).join('');
+function asThumbs() { put($('asAtt'), asAttHtml()); }
 const asRead = f => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
 async function asAddFiles(fs) { for (const f of fs) if (f.type.startsWith('image/') && ses.imgs.length < 6) ses.imgs.push(await asRead(f)); asThumbs(); }
-function asPaste(e) { const fs = [...(e.clipboardData?.items || [])].filter(i => i.kind === 'file').map(i => i.getAsFile()).filter(Boolean); if (fs.length) { e.preventDefault(); asAddFiles(fs); } }
-function asDrop(e) { e.preventDefault(); asAddFiles([...(e.dataTransfer?.files || [])]); }
 async function asSend() {
-  const text = $('asTx').value.trim();
-  if (!text && !ses.imgs.length) return;
-  const body = { text: text || L(['见图', 'See image']), images: ses.imgs };
-  const r = ses.sid ? await postJ('/api/agent/say', { session: ses.sid, ...body }).catch(e => ({ error: e.message }))
+  const tx = $('asTx'), text = tx.value.trim();
+  if ((!text && !ses.imgs.length) || ses.sending) return;
+  const body = { text: text || L(['见图', 'See image']), images: ses.imgs }, dk = CHAT.as.dk(), sid = ses.sid, me = { kind: 'me', text: body.text, at: Math.floor(Date.now() / 1000) };
+  // 先把这句画出来、清空输入框、回到底部，再等后端（原来要等一个来回才看到自己发的话；Bot 页一直是先画）
+  ses.sending = 1; tx.value = ''; ses.imgs = [];
+  if (sid && ses.hist) ses.hist.events.push(me);
+  $('asMain')._end = 1; if (ses.ag) asRender();
+  const r = sid ? await postJ('/api/agent/say', { session: sid, ...body }).catch(e => ({ error: e.message }))
     : await postJ('/api/agent/open', { project: ses.conn, agent: ses.agent, item: ses.item || undefined, model: ses.model ?? undefined, effort: ses.effort ?? undefined, ...body }).catch(e => ({ error: e.message }));
-  if (r.error) return toast('✗ ' + r.error);
+  ses.sending = 0;
+  if (r.error) {   // 没发出去：字和图放回输入框
+    if ($('asTx') && !$('asTx').value) $('asTx').value = text;
+    ses.imgs = body.images; const i = ses.hist?.events.indexOf(me) ?? -1; if (i >= 0) ses.hist.events.splice(i, 1);
+    if (ses.ag) asRender();
+    return toast('✗ ' + r.error);
+  }
+  try { localStorage.removeItem(dk); } catch {}
   if (r.session) { ses.sid = r.session; ses.item = null; }
-  $('asTx').value = ''; ses.imgs = [];
+  $('asMain')._end = 1;
   await asLoad();
-  const f = $('asFeed'); if (f) f.scrollTop = f.scrollHeight;   // 自己发了一句：回到底部看它（之前往上翻着也一样）
 }
 // 终端模式（第 3b 步）：囤囤鼠里起真终端跑那家 AI 自己的界面；切过去时分出新会话，退出后聊天用新会话接着
 let xtLoaded = null;
@@ -20451,7 +20581,7 @@ function tab(v) {
   $('subData').hidden = v === 'wx' || NAV[v] !== 'Pr';
   ['Pr', 'Dl', 'Ep'].forEach(n => $('sub' + n).classList.toggle('act', v === n.toLowerCase()));
   if (v === 'dl') loadDownloads();
-  if (v === 'ep') signalAsk();
+  if (v === 'ep') { signalAsk(); if (state) renderDiscover(); }
   if (v === 'in') { loadInsights(); loadDigest(); }
   // 从阅读页返回（rdBacking）时留在原来那个主题页，不退回知识首页（返回保留位置与焦点）
   // kbKeep：从微信原文返回时原样留在那个子页（主题 / 案例…），只用一次

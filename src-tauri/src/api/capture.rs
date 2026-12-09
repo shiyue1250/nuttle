@@ -565,8 +565,7 @@ pub(super) async fn api_follows(State(app): State<Shared>) -> R {
         let db = app.reader().map_err(ie)?;
         let sig: String = db
             .query_row(
-                "SELECT COALESCE(group_concat(k || '=' || CASE WHEN k = 'wechat_chats_cache' THEN COALESCE(json_extract(v, '$.refreshed_at'), '') ELSE v END, char(1)), '')
-                 FROM settings WHERE k LIKE 'follow%' OR k IN ('wechat_chats_cache', 'feishu', 'wechat_local_enabled')",
+                "SELECT COALESCE(group_concat(k || '=' || v, char(1)), '') FROM settings WHERE k LIKE 'follow%' OR k IN ('feishu', 'wechat_local_enabled')",
                 [],
                 |r| r.get(0),
             )
@@ -577,7 +576,9 @@ pub(super) async fn api_follows(State(app): State<Shared>) -> R {
         static VER: std::sync::Mutex<(String, i64)> = std::sync::Mutex::new((String::new(), 0));
         let ver = {
             let mut g = VER.lock().unwrap_or_else(|p| p.into_inner());
-            let cur = data_cursor(&db);
+            // 微信会话缓存的刷新时间算「进了新数据」，不算「设置变了」：它几乎每次请求都变，原来放在 sig 里，等于每次都当场重算（实测 2.4~7.5 秒）
+            let wx: i64 = db.query_row("SELECT COALESCE(json_extract(v, '$.refreshed_at'), 0) FROM settings WHERE k = 'wechat_chats_cache'", [], |r| r.get(0)).unwrap_or(0);
+            let cur = format!("{}|{wx}", data_cursor(&db));
             if g.0 != cur && now() - g.1 >= 20 {
                 *g = (cur, now());
             }

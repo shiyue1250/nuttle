@@ -167,12 +167,14 @@ pub(super) async fn api_events() -> axum::response::sse::Sse<impl futures_util::
     Sse::new(stream).keep_alive(KeepAlive::default())
 }
 
-pub(super) async fn api_state(State(app): State<Shared>) -> R {
+pub(super) async fn api_state(State(app): State<Shared>, Query(q): Q) -> R {
+    // lite：不带接口清单和映射卡（一千多条、两百多 KB），界面每 3 秒一轮只要其余的小字段；这两样在用到的页面和每隔一阵才取
+    let lite = q.contains_key("lite");
     // 3 秒一轮：放阻塞线程、用只读连接（原来在全局库锁里跑，点按钮的写请求要排在它后面）
-    tokio::task::spawn_blocking(move || state(&app)).await.map_err(ie)?
+    tokio::task::spawn_blocking(move || state(&app, lite)).await.map_err(ie)?
 }
 
-pub(super) fn state(app: &Shared) -> R {
+pub(super) fn state(app: &Shared, lite: bool) -> R {
     let st = raw_stats(app);
     let mut eps: Vec<Obj> = serde_json::from_value(st["eps"].clone()).unwrap_or_default();
     let db = app.reader().map_err(ie)?;
@@ -201,7 +203,8 @@ pub(super) fn state(app: &Shared) -> R {
         [],
     )
     .map_err(ie)?;
-    Ok(j(json!({
+    let n_eps = eps.len();
+    let mut out = json!({
         "paused": store::setting(&db, "paused", "0") == "1",
         // 拆镜头队列里视频已下好、等着拆的条数：界面有活才去领
         "shotq_ready": crate::shotq::ready(&db),
@@ -274,7 +277,13 @@ pub(super) fn state(app: &Shared) -> R {
         "resources": count(&db, "SELECT COUNT(*) FROM resources", []).map_err(ie)?,
         // 首页「Agent 刚才读了什么」
         "mcp_calls": rows(&db, "SELECT ts, tool, args, n, bytes, ms, ok, err FROM mcp_calls ORDER BY id DESC LIMIT 12", []).map_err(ie)?,
-    })))
+    });
+    if lite {
+        out["endpoints"] = json!(null);
+        out["mappings"] = json!(null);
+        out["endpoints_n"] = json!(n_eps);
+    }
+    Ok(j(out))
 }
 
 pub(super) async fn api_settings(State(app): State<Shared>, Json(body): Json<Value>) -> R {

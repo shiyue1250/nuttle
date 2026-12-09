@@ -369,7 +369,17 @@ fn codex_windows(v: &Value) -> Vec<Value> {
 pub async fn report(app: &Shared, probe: bool) -> Value {
     let probe_err = if probe { probe_claude(app).await.err() } else { None };
     let (tokens, codex_tok) = tokio::task::spawn_blocking(|| (claude_tokens(&claude_root(), now()), codex_tokens(&codex_root(), now()))).await.unwrap_or((Value::Null, Value::Null));
-    let codex = codex_quota().await;
+    // 读 Codex 额度要起一次 codex 进程（实测 3~5 秒）：5 分钟内用上次的，打开用量抽屉（probe）时才重读
+    static CODEX_Q: Mutex<Option<(Value, i64)>> = Mutex::new(None);
+    let kept = CODEX_Q.lock().unwrap_or_else(|p| p.into_inner()).clone().filter(|x| !probe && now() - x.1 < 300);
+    let codex = match kept {
+        Some((v, _)) => v,
+        None => {
+            let v = codex_quota().await;
+            *CODEX_Q.lock().unwrap_or_else(|p| p.into_inner()) = Some((v.clone(), now()));
+            v
+        }
+    };
     let cq = claude_quota(&app.db());
     let mut agents = agent_list(&cq, &tokens, probe_err.as_deref(), &codex, &codex_tok);
     // 囤囤鼠自己调模型（Bot、数据处理都算「囤囤鼠」一项）与业务统计
