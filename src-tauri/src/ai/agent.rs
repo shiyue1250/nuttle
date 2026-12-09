@@ -1554,7 +1554,9 @@ fn claude_answers(input: &Value, answers: &Value) -> Value {
     for (i, q) in input["questions"].as_array().into_iter().flatten().enumerate() {
         let a = &answers[i];
         let picked: Vec<String> = a["pick"].as_array().into_iter().flatten().filter_map(|n| n.as_u64()).filter_map(|n| q["options"][n as usize]["label"].as_str().map(String::from)).collect();
-        let v = if !picked.is_empty() { picked.join(", ") } else { a["text"].as_str().unwrap_or("").to_string() };
+        // 界面交来的 text 已是整句（选中的选项 + 自己写的）；只有 pick 的旧写法照样认
+        let text = a["text"].as_str().unwrap_or("");
+        let v = if !text.is_empty() { text.to_string() } else { picked.join(", ") };
         if !v.is_empty() {
             out.insert(q["question"].as_str().unwrap_or("").to_string(), json!(v));
         }
@@ -1776,7 +1778,7 @@ fn on_claude(app: &Shared, session: &str, v: Value) {
             match name {
                 "AskUserQuestion" => {
                     let qs: Vec<Value> = input["questions"].as_array().into_iter().flatten()
-                        .map(|q| json!({ "q": q["question"], "options": q["options"].as_array().into_iter().flatten().map(|o| o["label"].clone()).collect::<Vec<_>>(), "multi": q["multiSelect"] == true }))
+                        .map(|q| json!({ "q": q["question"], "options": q["options"].as_array().into_iter().flatten().map(|o| o["label"].clone()).collect::<Vec<_>>(), "descs": q["options"].as_array().into_iter().flatten().map(|o| o["description"].clone()).collect::<Vec<_>>(), "multi": q["multiSelect"] == true }))
                         .collect();
                     let sum = qs.first().and_then(|q| q["q"].as_str()).unwrap_or("AI 有问题问你").to_string();
                     ask(app, session, "question", json!({ "sum": sum, "questions": qs }), native);
@@ -1905,7 +1907,7 @@ fn on_codex(app: &Shared, session: &str, v: Value) {
                 ask(app, session, "perm", json!({ "sum": "改文件", "risk": "write", "preview": cut(p["reason"].as_str().unwrap_or(""), 2000), "always": "这个会话里改这些文件都允许" }), native);
             }
             "item/tool/requestUserInput" => {
-                let qs: Vec<Value> = p["questions"].as_array().into_iter().flatten().map(|q| json!({ "q": q["question"].as_str().or(q["header"].as_str()).unwrap_or(""), "options": q["options"].as_array().into_iter().flatten().map(|o| o["label"].clone()).collect::<Vec<_>>(), "multi": false })).collect();
+                let qs: Vec<Value> = p["questions"].as_array().into_iter().flatten().map(|q| json!({ "q": q["question"].as_str().or(q["header"].as_str()).unwrap_or(""), "options": q["options"].as_array().into_iter().flatten().map(|o| o["label"].clone()).collect::<Vec<_>>(), "descs": q["options"].as_array().into_iter().flatten().map(|o| o["description"].clone()).collect::<Vec<_>>(), "multi": false })).collect();
                 let sum = qs.first().and_then(|q| q["q"].as_str()).unwrap_or("AI 有问题问你").to_string();
                 ask(app, session, "question", json!({ "sum": sum, "questions": qs }), native);
             }

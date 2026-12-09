@@ -1544,6 +1544,17 @@ body.smp-p5 .sc-main>.sc-grp:not(#scAi){visibility:hidden}body.smp-on #scAiDemo{
 .as-sys{align-self:center;font-size:12px;color:var(--mute)}.as-sys.err{color:var(--danger)}
 .as-ask{align-self:stretch;background:color-mix(in srgb,var(--warn) 12%,var(--panel));border:1px solid color-mix(in srgb,var(--warn) 30%,transparent);border-radius:10px;padding:10px 14px;display:flex;align-items:center;gap:10px}
 .as-ask b{flex:1;font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* 问题卡：题目读全，选项一行一个直接点，底下一格自己写 */
+.as-ask.as-q{flex-direction:column;align-items:stretch;gap:8px;padding:12px 14px}
+.as-q-hd{display:flex;gap:10px;align-items:baseline}.as-q-hd b{overflow:visible;overflow-wrap:anywhere}.as-q-hd .sub{flex:none}
+.as-q-os{display:flex;flex-direction:column;gap:6px}
+.as-q-o{display:flex;flex-direction:column;gap:2px;text-align:left;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg);font:inherit;cursor:pointer;overflow-wrap:anywhere;transition:border-color var(--t-fast),background var(--t-fast)}
+.as-q-o:hover{border-color:var(--accent)}.as-q-o:active{scale:.99}
+.as-q-o.act{border-color:var(--accent);background:var(--accent-soft)}
+.as-q-o>span:first-child{font-weight:600}.as-q-o>span+span{font-size:var(--fs-sm);color:var(--dim)}
+.as-q-o .chip{background:var(--accent-soft);color:var(--accent)}
+.as-q-ft{display:flex;gap:8px;align-items:center}
+.as-q-ft input{flex:1;min-width:0;border:1px solid var(--line2);border-radius:8px;padding:6px 10px;font:inherit;background:var(--panel);color:var(--fg)}
 .as-in{border-top:1px solid var(--line);padding:10px 14px;display:flex;flex-direction:column;gap:8px}
 /* 发送前就看得见 AI 在哪个目录干活，单目录也显示；长路径换行读全（UX-G08） */
 .as-in textarea{width:100%;min-height:44px;max-height:180px;resize:vertical;border:1px solid var(--line2);border-radius:10px;padding:8px 12px;font:inherit;background:var(--panel)}
@@ -16707,18 +16718,37 @@ async function agKeep(rid, el) {
   const v = await askPop(el, { title: L(['继续规划', 'Keep planning']), placeholder: L(['写意见', 'Your notes']), ok: L(['发送', 'Send']) });
   if (v !== null) agDecide(rid, 'keep', null, v);
 }
-// 问题：一题一问（写选项序号或自己的话），答完按题号交
-async function agAnswer(rid, el) {
-  const a = agData.asks.find(x => x.rid === rid);
-  const qs = (a && a.body.questions) || [];
-  const answers = [];
-  for (const q of qs) {
-    const v = await askPop(el, { title: q.q, msg: (q.options || []).map((o, i) => `${i + 1}. ${o}`).join('　'), placeholder: L(['选项序号或自己写', 'Option number or your own answer']), ok: L(['下一题', 'Next']) });
-    if (v === null) return;
-    const n = parseInt(v, 10);
-    answers.push(n >= 1 && n <= (q.options || []).length ? { pick: [n - 1] } : { text: v });
-  }
-  await postJ('/api/agent/decide', { rid, choice: 'answer', answers }).catch(e => toast(e.message));
+// 问题卡：选项直接点（单选点了就走，多选勾完再发），也能自己写；多题一题一题来，答完一起交
+const asQ = {}, asQRec = /\s*[（(](recommended|推荐)[)）]\s*$/i;
+function asQHtml(a) {
+  const qs = a.body.questions || [], st = asQ[a.rid] ||= { i: 0, ans: [], pick: [] }, q = qs[st.i] || {}, rid = jsq(a.rid);
+  const os = (q.options || []).map((o, k) => `<button type="button" class="as-q-o${st.pick.includes(k) ? ' act' : ''}"${q.multi ? ` aria-pressed="${st.pick.includes(k)}"` : ''}${st.busy ? ' disabled' : ''} onclick="asQPick(${rid},${k})"><span translate="no">${esc(String(o).replace(asQRec, ''))}${asQRec.test(o) ? `<span class="chip">${L(['推荐', 'Recommended'])}</span>` : ''}</span>${q.descs?.[k] ? `<span translate="no">${esc(q.descs[k])}</span>` : ''}</button>`).join('');
+  return `<div class="as-ask as-q"><div class="as-q-hd"><b translate="no">${esc(q.q || a.body.sum || '')}</b>${qs.length > 1 ? `<span class="sub">${st.i + 1} / ${qs.length}</span>` : ''}</div>${os ? `<div class="as-q-os">${os}</div>` : ''}`
+    + `<div class="as-q-ft">${st.i ? `<button class="mini" onclick="asQBack(${rid})">${L(['上一题', 'Back'])}</button>` : ''}<input placeholder="${L(['自己写', 'Your own answer'])}" aria-label="${L(['自己写', 'Your own answer'])}" onkeydown="if(event.key==='Enter'&&!event.isComposing)asQNext(${rid},this)"><button class="mini pri"${st.busy ? ' disabled' : ''} onclick="asQNext(${rid},this.previousElementSibling)">${st.i < qs.length - 1 ? L(['下一题', 'Next']) : L(['发送', 'Send'])}</button></div></div>`;
+}
+function asQPick(rid, k) {
+  const st = asQ[rid], q = agData.asks.find(x => x.rid === rid)?.body.questions[st.i];
+  if (!q) return;
+  if (!q.multi) return asQPut(rid, [k], '');
+  st.pick = st.pick.includes(k) ? st.pick.filter(x => x !== k) : [...st.pick, k].sort((a, b) => a - b);
+  asRender();
+}
+function asQNext(rid, input) {
+  const st = asQ[rid], text = input.value.trim();
+  if (!text && !st.pick.length) return input.focus();
+  asQPut(rid, st.pick, text);
+}
+function asQBack(rid) { const st = asQ[rid]; st.i--; st.pick = st.ans[st.i]?.pick || []; asRender(); }
+async function asQPut(rid, pick, text) {
+  const st = asQ[rid], qs = agData.asks.find(x => x.rid === rid)?.body.questions || [], q = qs[st.i];
+  if (!q || st.busy) return;
+  // text 是整句答案（选中的选项原文 + 自己写的），两家 AI 都按它收
+  st.ans[st.i] = { pick, text: [...pick.map(k => q.options[k]), text].filter(Boolean).join(', ') };
+  if (st.i < qs.length - 1) { st.i++; st.pick = st.ans[st.i]?.pick || []; return asRender(); }
+  st.busy = 1; st.pick = pick; asRender();
+  const r = await postJ('/api/agent/decide', { rid, choice: 'answer', answers: st.ans }).catch(e => ({ error: e.message }));
+  if (r?.error) { st.busy = 0; toast('✗ ' + r.error); asRender(); return; }
+  delete asQ[rid];
   agRender(await agLoad());
 }
 // ── 项目：跟进项目与目录项目合成一张——项目 = 一件在推进的事，客户群、目录 + AI 都可选 ──
@@ -17258,10 +17288,10 @@ function asFeed(evs, live, bg) {
 }
 // 要你批准的：浅黄卡（改文件 / 跑命令：拒绝 · 批准；计划：继续规划 · 批准；问题：回答）
 function asAskHtml(a) {
+  if (a.kind === 'question') return asQHtml(a);
   const b = a.body || {}, rid = jsq(a.rid);
   const btns = a.kind === 'perm' ? `${b.always ? `<button class="mini" onclick="agDecide(${rid},'always',this)">${esc(b.always)}</button>` : ''}<button class="mini" onclick="agDecide(${rid},'deny',this)">${L(['拒绝', 'Deny'])}</button><button class="mini pri" onclick="agDecide(${rid},'allow',this)">${L(['批准', 'Approve'])}</button>`
-    : a.kind === 'plan' ? `<button class="mini" onclick="agKeep(${rid},this)">${L(['继续规划', 'Keep planning'])}</button><button class="mini pri" onclick="agDecide(${rid},'approve',this)">${L(['批准', 'Approve'])}</button>`
-    : `<button class="mini pri" onclick="agAnswer(${rid},this)">${L(['回答', 'Answer'])}</button>`;
+    : `<button class="mini" onclick="agKeep(${rid},this)">${L(['继续规划', 'Keep planning'])}</button><button class="mini pri" onclick="agDecide(${rid},'approve',this)">${L(['批准', 'Approve'])}</button>`;
   return `<div class="as-ask"><b translate="no">${esc(b.sum || '')}</b>${btns}</div>`;
 }
 const asAttHtml = () => ses.imgs.map((u, i) => `<span><img src="${u}" alt=""><button class="ghost" onclick="ses.imgs.splice(${i},1);asThumbs()" aria-label="${L(['移除', 'Remove'])}">×</button></span>`).join('');
