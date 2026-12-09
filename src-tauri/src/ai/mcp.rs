@@ -2046,12 +2046,17 @@ impl McpServer {
         }
     }
 
-    #[tool(description = "One project: `chats` = the group chats bound to it (name + ref; read the messages with get_thread(ref=...), newest window via from/limit), and its items (kind: need = a request, todo, block = blocker, decision), each with owner (the person themself appears as the Chinese first-person pronoun), who asked, due date, status, and its history: every status change with the original chat quote and its nuttle: ref (read the message with get_thread). Add items and move them forward with set_work_item; accepting, dropping and writing reports are the person's job in the console.")]
+    #[tool(description = "One project: `chats` = the group chats bound to it (name + ref; read the messages with get_thread(ref=...), newest window via from/limit), and its items (kind: need = a request, todo, block = blocker, decision), each with owner (the person themself appears as the Chinese first-person pronoun), who asked, due date, status, and its history: every status change with the original chat quote and its nuttle: ref (read the message with get_thread). Add items and move them forward with set_work_item; accepting, dropping and writing reports are the person's job in the console. A project that is the person's part of a teammate's team project carries team_project: read the whole team project (everyone's items) with get_work_project(team_project=…).")]
     fn get_work_project(&self, Parameters(p): Parameters<GetWorkProject>) -> T {
         let db = self.app.reader().map_err(ie)?;
         let r = match (p.team_project.as_deref(), p.id) {
             (Some(tp), _) => crate::team::project_for_agent(&db, tp),
-            (None, Some(id)) => crate::work::project_for_agent(&db, id),
+            (None, Some(id)) => crate::work::project_for_agent(&db, id).map(|mut v| {
+                if let Some(tp) = crate::team::part_of(&db, id) {
+                    v["team_project"] = json!(tp);
+                }
+                v
+            }),
             (None, None) => Err("要 id（自己的在做）或 team_project（团队项目）".into()),
         };
         match r {

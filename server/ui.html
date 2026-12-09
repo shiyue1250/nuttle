@@ -11251,7 +11251,8 @@ async function wkOutPush(btn, id) {
   if (await wkDeliver('push', { push_id: id })) toast(L(['已推送并标为已交付', 'Pushed and marked delivered']));
 }
 // 在做页
-const wkGo = id => { if (id === -1) { mwWk = null; mwSel = null; } wkLooseY = null; if (id !== wkCur && id > 0) put($('wkMain'), `<div class="tm-loading"><i class="tm-loading-spinner"></i>${L(['读取中…', 'Loading…'])}</div>`); wkCur = id; wkTm = null; dlgWx.open && dlgWx.close(); tab('wk'); };
+// 并进团队项目的那份（任务 133 第 2 步）：打开时进团队看板——它的事项在那里和别人的合在一起；raw 才进本机这份（配置、笔记）
+const wkGo = (id, raw) => { const sh = !raw && id > 0 && tm?.shares?.['project:' + id]; if (sh?.parent && (tm.teams || []).some(t => t.id === sh.team && (t.projects || []).some(p => p.obj === sh.parent && p.readable))) return wkTmGo(sh.team, sh.parent); if (id === -1) { mwWk = null; mwSel = null; } wkLooseY = null; if (id !== wkCur && id > 0) put($('wkMain'), `<div class="tm-loading"><i class="tm-loading-spinner"></i>${L(['读取中…', 'Loading…'])}</div>`); wkCur = id; wkTm = null; dlgWx.open && dlgWx.close(); tab('wk'); };
 // 项目列表「待验收 N」直达：看板画好后定位到待验收列、焦点到第一张卡（bdRender 里消费，只用一次）
 let bdFocusCol = null;
 const pjGoWait = id => { bdFocusCol = 'live'; wkGo(id); };
@@ -14000,11 +14001,12 @@ function bdRender(el, pid, where) {
   if (where === 'home') hd[0].innerHTML = ([client && esc(L([`客户 ${client}`, `Client ${client}`])), (where === 'home' ? pg.convos || [] : []).map(x => `<a class="pj-gn" onclick="wxGoto(${jsq(x.chat_id)})" title="${L(['看聊天记录', 'View chat'])}" translate="no">${esc(x.name || x.chat_id)}</a>`).join('、')].filter(Boolean).join(' · '));   // 群名点了去看聊天（这行别的首页场景直接改文字，不用 put 的缓存）
   const pjx = (pj?.projects || []).find(x => x.id === pid);
   const chkA = c.chk.length ? `<a class="f-go bd-chk" role="button" tabindex="0" onclick="fuCheck(bdCols(bdPg[${pid}].items).chk)" onkeydown="keyAct(event,this)">${L([`${c.chk.length} 条 AI 判断待核对 ›`, `${c.chk.length} AI calls to check ›`])}</a>` : '';   // 不是一件已上线的事，不进第三列；页头只放动作，它在底栏最前
-  const outs = pg.outputs || [], tps = pg.topics || [], team = pid === TM_BD;   // 团队项目：笔记、配置、汇报、AI 会话都是本机项目的，先不出（任务 133 第 2 步接目录与会话）
-  const hdR = team ? '' : ((where !== 'home' && tps.length ? `<details class="more wk-out-m"><summary>${L(['生成文稿', 'Write'])}</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">${['post', 'script', 'storyboard', 'selection'].map(k => `<button class="ghost" onclick="wkCreate(this.closest('details'),'${k}')">${L(WK_OUT[k])}</button>`).join('')}</div></details>` : '')
+  const outs = pg.outputs || [], tps = pg.topics || [], team = pid === TM_BD;   // 团队项目：笔记、配置、汇报是本机项目的，不出；AI 会话开在本机自己那份（tmBdAi）
+  const aiBtn = (x, go) => `<button class="btn-ok" style="height:32px;padding:0 14px" data-tour="wk-as" onclick="${go}">${x?.sessions?.wait ? `<i class="run-dot warn"></i>${L(['AI 会话 · 等你 ›', 'AI sessions · needs you ›'])}` : x?.sessions?.live ? `<i class="run-dot"></i>${L(['AI 会话 · 在跑 ›', 'AI sessions · running ›'])}` : L(['AI 会话 ›', 'AI sessions ›'])}</button>`;
+  const hdR = team ? aiBtn(tmBdPart(), 'tmBdAi()') : ((where !== 'home' && tps.length ? `<details class="more wk-out-m"><summary>${L(['生成文稿', 'Write'])}</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">${['post', 'script', 'storyboard', 'selection'].map(k => `<button class="ghost" onclick="wkCreate(this.closest('details'),'${k}')">${L(WK_OUT[k])}</button>`).join('')}</div></details>` : '')
     + (where !== 'home' && outs.length + (pg.pieces || []).length ? `<button class="ghost-pill" onclick="pjOutList(${pid})">${L([`交付物 (${outs.length + (pg.pieces || []).length})`, `Deliverables (${outs.length + (pg.pieces || []).length})`])}</button>` : '')
     + `<button class="ghost-pill" onclick="ntOpen(${pid})">${L(['笔记', 'Notes'])}</button><button class="ghost-pill" onclick="pjCfgOpen(${pid})">${L(['项目配置与关联', 'Setup & links'])}</button><button class="ghost-pill" onclick="bdMode[${pid}]='rp';rpRender(bdEl(),${pid},'wk')">${L(['出汇报 ›', 'Report ›'])}</button>`
-    + `<button class="btn-ok" style="height:32px;padding:0 14px" data-tour="wk-as" onclick="${pjx?.dirs?.length ? `asOpen(${pid},${jsq(pjx.recent?.[0]?.id || '')}||null)` : `toast(L(['先选工作目录，AI 在这个目录里工作','Choose a working folder first']));pjAttach(${pid})`}">${pjx?.sessions?.wait ? `<i class="run-dot warn"></i>${L(['AI 会话 · 等你 ›', 'AI sessions · needs you ›'])}` : pjx?.sessions?.live ? `<i class="run-dot"></i>${L(['AI 会话 · 在跑 ›', 'AI sessions · running ›'])}` : L(['AI 会话 ›', 'AI sessions ›'])}</button>`
+    + aiBtn(pjx, pjx?.dirs?.length ? `asOpen(${pid},${jsq(pjx.recent?.[0]?.id || '')}||null)` : `toast(L(['先选工作目录，AI 在这个目录里工作','Choose a working folder first']));pjAttach(${pid})`)
     );
   // 已上线列：等待验收的展开在前（客户要做动作的）；客户已确认的收成一行，点开看全部
   const lWait = c.live.filter(i => i.status !== 'accepted'), lOk = c.live.filter(i => i.status === 'accepted');
@@ -16794,16 +16796,18 @@ let pjRoleView='all',pjRoleScope=null;
 function pjViewScope(){const scope=JSON.stringify([tm?.namespace,teamPageGeneration]);if(pjRoleScope!==scope){pjRoleScope=scope;pjRoleView='all';pjQ='';}}
 function pjViewProjects(){
   if (smp) return pj?.projects || [];
-  pjViewScope();const teams=tm?.teams||[],seen=new Set(),rows=[];
+  pjViewScope();const teams=tm?.teams||[],seen=new Set(),rows=[],parts={};
   for(const p of pj?.projects||[]){
     const share=tm?.shares?.['project:'+p.id],t=share&&teams.find(t=>t.id===share.team),meta=t?.projects?.find(o=>o.obj===share.obj&&o.readable);
+    // 并进团队项目的那份不单独占一行：算在那个团队项目上，它的会话状态挂在那一行
+    if(share?.parent&&t?.projects?.some(o=>o.obj===share.parent&&o.readable)){parts[t.id+'/'+share.parent]=p;continue;}
     if(meta&&meta.authority==='enterprise')continue;
     if(meta){seen.add(t.id+'/'+meta.obj);rows.push({...p,__team:t,__object:meta.obj,__role:meta.owner===tm.me?'lead':'participant'});}
     else rows.push({...p,__role:'personal'});
   }
   for(const t of teams)for(const p of t.projects||[]){
     const key=t.id+'/'+p.obj;if(!p.readable||seen.has(key))continue;seen.add(key);
-    rows.push({...p,name:p.title||L(['（等待钥匙）','(waiting for key)']),__team:t,__object:p.obj,__remote:true,__role:p.owner===tm.me?'lead':'participant'});
+    rows.push({...p,name:p.title||L(['（等待钥匙）','(waiting for key)']),__team:t,__object:p.obj,__remote:true,__part:parts[key],__role:p.owner===tm.me?'lead':'participant'});
   }
   return rows;
 }
@@ -16854,7 +16858,7 @@ let pjStatusView = 'all', pjPage = 1, pjPer = 20;
 const pjNum = (p, k) => p.progress?.[k] ? `<span class="num" style="font-weight:650">${p.progress[k]}</span>` : '<span class="pj-z num">0</span>';
 function pjTeamRow(p){
   const go=`wkTmGo(${jsq(p.__team.id)},${jsq(p.__object)})`;
-  return `<tr data-team="${esc(p.__team.id)}" data-object="${esc(p.__object)}" class="${p.status==='done'?'done':''}" tabindex="0" onclick="${go}" onkeydown="if(event.target===this)keyAct(event,this)"><td><div class="pj-name-row"><b translate="no">${esc(p.name)}</b></div><div class="pj-sub-row"><span class="pj-sub-txt" translate="no">${esc(p.__team.name)} · ${pjRoleLabel(p.__role)}</span></div></td><td class="pj-stat-col">${pjSt(p)}</td>${['raised','doing','delivered','accepted','blocked'].map(k=>`<td class="pj-num-col">${pjNum(p,k)}</td>`).join('')}<td class="pj-mat-cell">${L(p.authority==='enterprise'?['企业项目','Corporate project']:['个人共享项目','Personal shared project'])}</td><td class="ta-c" onclick="event.stopPropagation()"><button class="pj-more-btn" title="${L(['打开项目','Open project'])}" onclick="${go}">›</button></td></tr>`;
+  return `<tr data-team="${esc(p.__team.id)}" data-object="${esc(p.__object)}" class="${p.status==='done'?'done':''}" tabindex="0" onclick="${go}" onkeydown="if(event.target===this)keyAct(event,this)"><td><div class="pj-name-row"><b translate="no">${esc(p.name)}</b></div><div class="pj-sub-row"><span class="pj-sub-txt" translate="no">${esc(p.__team.name)} · ${pjRoleLabel(p.__role)}</span>${p.__part ? pjLive(p.__part) : ''}</div></td><td class="pj-stat-col">${pjSt(p)}</td>${['raised','doing','delivered','accepted','blocked'].map(k=>`<td class="pj-num-col">${pjNum(p,k)}</td>`).join('')}<td class="pj-mat-cell">${L(p.authority==='enterprise'?['企业项目','Corporate project']:['个人共享项目','Personal shared project'])}</td><td class="ta-c" onclick="event.stopPropagation()"><button class="pj-more-btn" title="${L(['打开项目','Open project'])}" onclick="${go}">›</button></td></tr>`;
 }
 // 表身单独出：搜索、筛选、翻页只换行和底栏，输入框不重画（不丢焦点和输入法）
 function pjTb() {
@@ -20212,7 +20216,7 @@ function tmMineMenu(o, kind, extra = '') {
   if (src && kind === 'topic') h += `<button class="ghost" onclick="kbSel=${id};kbPg=null;tab('kb')">${L(['打开我的知识主题', 'Open my topic'])}</button>`;
   if(src&&kind==='project'&&o.meta.mine&&tm.realm==='enterprise'&&tm.corporate_writable)h+=`<button class="ghost" onclick="tmCorpAction('convert',this.closest('details'))">${L(TM_CORP_ACTIONS.convert)}…</button>`;
   if (kind === 'project' && !o.meta.mine) h += `<button class="ghost" onclick="tmJoinPart(${jsq(o.team)},${jsq(o.meta.obj)},this.closest('details'))">${L(['把我的项目并进来…', 'Add one of my projects…'])}</button>`;
-  for (const p of (o.data?.parts || []).filter(p => p.owner === o.me)) h += `<button class="ghost" onclick="tmUnshare(${jsq(o.team)},${jsq(p.obj)},this.closest('details'))" translate="no">${L([`把「${esc(p.title)}」移出…`, `Take “${esc(p.title)}” out…`])}</button>`;
+  for (const p of (o.data?.parts || []).filter(p => p.owner === o.me)) h += (tsPartId(p.obj) ? `<button class="ghost" onclick="wkGo(${tsPartId(p.obj)},true)" translate="no">${L([`打开本机的「${esc(p.title)}」`, `Open my “${esc(p.title)}”`])}</button>` : '') + `<button class="ghost" onclick="tmUnshare(${jsq(o.team)},${jsq(p.obj)},this.closest('details'))" translate="no">${L([`把「${esc(p.title)}」移出…`, `Take “${esc(p.title)}” out…`])}</button>`;
   if (o.meta.mine || tmTeam()?.role === 'owner') h += (h ? '<hr class="wk-hr">' : '') + `<button class="ghost danger-t" onclick="tmUnshare(${jsq(o.team)},${jsq(o.meta.obj)},this.closest('details'))">${L(['取消共享…', 'Stop sharing…'])}</button>`;
   return h||extra ? wkMore(h+(h&&extra?'<hr class="wk-hr">':'')+extra) : '';
 }
@@ -20629,6 +20633,28 @@ function tmBdPg(o) {
 }
 const tmBdItem = id => bdPg[TM_BD]?.items.find(x => x.id === id)?.tm;
 function tmBdOpen(id) { const it = tmBdItem(id); if (it) tmItemOpen(it.obj, it.id); }
+// 团队项目上的 AI 会话（任务 133 第 2 步）：开在本机自己并进这个项目的那份里——目录、会话只在本机，投影里只有事项。
+// 还没有就选目录、建一份同名的并进来，再开会话
+const tsPartId = obj => +(Object.keys(tm?.shares || {}).find(k => k.startsWith('project:') && tm.shares[k].obj === obj)?.split(':')[1] || 0);
+const tmBdPart = () => { const id = tmObj ? +tsMineProject(tmObj) || 0 : 0; return id ? (pj?.projects || []).find(x => x.id === id) || { id } : null; };
+async function tmBdAi() {
+  const o = tmObj; if (!o) return;
+  const p = tmBdPart();
+  if (p?.dirs?.length) return asOpen(p.id, p.recent?.[0]?.id || null);
+  if (o.ctx?.readonly) return toast(L(['当前身份或许可只允许阅读', 'Your identity or license is read-only']));
+  toast(L(['先选工作目录，AI 在这个目录里工作', 'Choose a working folder first']));
+  let dir = null;
+  try { dir = (await postJ('/api/files/pick', {})).path; } catch (e) { return toast(e.message); }
+  if (!dir) return;
+  let id = p?.id;
+  if (!id) {
+    const r = await post('/api/work/projects', { name: o.meta.title });
+    if (r.error) return toast('✗ ' + r.error);
+    if (!await tmAct({ share: { team: o.team, kind: 'project', id: r.id, parent: o.meta.obj } })) return;
+    id = r.id;
+  }
+  if (await pjAddDir(dir, id)) asOpen(id, null);
+}
 // 拖动 / ← → 改状态：先按 tmMay 核一遍（提出人那台还会再核），不许的说明原因，不发
 function tmBdSet(id, b) {
   const it = tmBdItem(id), c = tmObj?.ctx;

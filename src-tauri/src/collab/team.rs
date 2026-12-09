@@ -58,6 +58,16 @@ fn shares(db: &Connection) -> Map<String, Value> {
     serde_json::from_str::<Value>(&store::setting(db, "team_shares", "{}")).ok().and_then(|v| v.as_object().cloned()).unwrap_or_default()
 }
 
+/// 本机这件在做并进了哪个团队项目：它的 team_project 引用。成员在团队项目上开的 AI 会话就开在这份里（任务 133 第 2 步），
+/// AI 读这份时顺带拿到整个团队项目的引用
+pub fn part_of(db: &Connection, id: i64) -> Option<String> {
+    crate::enterprise::session::validate_realm(db).ok()?;
+    let sh = shares(db);
+    let e = sh.get(&format!("project:{id}"))?;
+    let (namespace, _) = crate::enterprise::namespace::active(db).ok()?;
+    Some(format!("{namespace}/{}/{}", e["team"].as_str()?, e["parent"].as_str()?))
+}
+
 fn save_shares(db: &Connection, m: &Map<String, Value>) {
     let _ = store::set_setting(db, "team_shares", &Value::Object(m.clone()).to_string());
 }
@@ -1795,6 +1805,7 @@ mod tests {
             (q, db.last_insert_rowid())
         };
         go(&b, &tb, json!({ "share": { "team": team, "kind": "project", "id": qid, "parent": obj } })).await.unwrap();
+        assert!(part_of(&b.db(), qid).is_some_and(|r| r.ends_with(&format!("/{team}/{obj}"))), "B 的 AI 读这份时拿到整个团队项目的引用");
         rd(&a, &ta).await;
         let o = object(&a.db(), &team, &obj).unwrap();
         let qit = o["data"]["items"].as_array().unwrap().iter().find(|it| it["title"] == "整理图片样例").cloned().expect("A 看到 B 并进来的事项");
