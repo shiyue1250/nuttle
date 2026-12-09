@@ -4980,6 +4980,13 @@ body:has(#page-dl.act) #subData .dl-hd{display:flex}
 [data-theme="night"] .pc-read .paper-in .pc-pv,:root.ind .pc-read .paper-in .pc-pv{background:#fff;color:#333;padding:28px 32px;border-radius:var(--r-lg);color-scheme:light}
 /* 正文是白纸：全局「表格行悬停 = 深色面板」不进来（截图：悬停那行变黑、字看不见） */
 .pc-pv tbody tr:hover{background:rgba(18,43,35,.04)}
+/* 阅读页里直接改表格：双击单元格就地改，表格下面移上去才出「＋ 行」「＋ 列」 */
+.pc-pv section[data-tb] :is(td,th){cursor:cell}
+.pc-pv section[data-tb] td:empty::after{content:'\00a0'}
+.pc-pv section[data-tb] .pc-tb-ed{outline:2px solid var(--accent);outline-offset:-2px;background:#fff!important;color:#1a1a1a!important;cursor:text;white-space:pre-wrap!important;text-align:left!important}
+.pc-tb-acts{display:flex;gap:6px;margin:-14px 16px 12px;opacity:0;transition:opacity var(--t-fast)}
+.pc-pv section[data-tb]:hover+.pc-tb-acts,.pc-tb-acts:hover,.pc-tb-acts:focus-within{opacity:1}
+.pc-tb-acts button{font-size:12px;padding:2px 10px}
 .pc-read .pc-side{max-width:none;margin:0;display:flex;flex-direction:column;gap:10px;font-size:12.5px}
 .pc-dl>summary{list-style:none;cursor:pointer}
 .pc-dl>summary::after{content:none}
@@ -21204,7 +21211,64 @@ function pcPreview() {
     const hs = [...($('pcPv')?.querySelectorAll('h2,h3,h4') || [])];   // 右栏目录跟着正文标题走
     if (pc.findQ) pcFind(0);   // 正文重画后重新标出本文搜索
     if ($('pcToc')) { $('pcToc').innerHTML = hs.map((h, i) => `<a class="pc-toc-${h.tagName.toLowerCase()}" onclick="pcTocGo(${i})">${esc(h.textContent)}</a>`).join(''); $('pcTocN').textContent = hs.length || ''; }
+    pcTbWire();
   }, 300);
+}
+// 阅读页里直接改表格（只在看最新版时）：后端给每行带了正文里的行号（data-l），改的是 Markdown 那一行，存下就是新的一版。
+// 单元格的切法和后端一样（去掉两头的竖线再按竖线切）；格子里的竖线换成全角、换行换成 <br>
+const pcTbCells = l => l.trim().replace(/^\|+|\|+$/g, '').split('|').map(c => c.trim());
+const pcTbLine = cs => '| ' + cs.join(' | ') + ' |';
+function pcTbWire() {
+  const pv = $('pcPv');
+  if (!pv || pc.ver || !pc.cur) return;
+  pv.querySelectorAll('section[data-tb]').forEach(s => s.insertAdjacentHTML('afterend', `<div class="pc-tb-acts"><button type="button" class="mini" onclick="pcTbAdd(this,'row')">${L(['＋ 行', '+ Row'])}</button><button type="button" class="mini" onclick="pcTbAdd(this,'col')">${L(['＋ 列', '+ Column'])}</button></div>`));
+  pv.ondblclick = e => { const td = e.target.closest('td,th'); if (td?.parentNode.dataset.l && !td.isContentEditable) pcTbEdit(td); };
+  if (pc.tbFocus != null) { const td = pv.querySelector(`tr[data-l="${pc.tbFocus}"]`)?.cells[0]; pc.tbFocus = null; if (td) pcTbEdit(td); }
+}
+function pcTbEdit(td) {
+  const tr = td.parentNode, ln = +tr.dataset.l, j = td.cellIndex, raw = pcTbCells((pc.cur.body || '').split('\n')[ln] || '')[j] ?? '', old = td.innerHTML;
+  td.contentEditable = 'plaintext-only'; td.textContent = raw; td.classList.add('pc-tb-ed'); td.focus();
+  getSelection().selectAllChildren(td);
+  let done = false;
+  const end = save => {
+    if (done) return;
+    done = true;
+    const v = td.textContent.replace(/\r?\n/g, '<br>').replace(/\|/g, '｜').trim();
+    td.contentEditable = 'false'; td.classList.remove('pc-tb-ed'); td.onblur = td.onkeydown = null;
+    if (!save || v === raw) { td.innerHTML = old; return; }
+    td.textContent = v;
+    const lines = (pc.cur.body || '').split('\n'), cs = pcTbCells(lines[ln] || '');   // 现取：上一格刚改完的也在里面
+    if (cs.length !== tr.cells.length) return pcPreview();   // 正文在别处变了，对不上：不写，重画
+    cs[j] = v; lines[ln] = pcTbLine(cs);
+    pcTbSave(lines);
+  };
+  td.onblur = () => end(true);
+  td.onkeydown = e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(false); }
+    else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); end(true); }
+    else if (e.key === 'Tab') {   // 连着填：Tab 到下一格，行末换到下一行
+      const all = [...td.closest('table').querySelectorAll('tr[data-l]>*')], nx = all[all.indexOf(td) + (e.shiftKey ? -1 : 1)];
+      e.preventDefault(); end(true);
+      if (nx) pcTbEdit(nx);
+    }
+  };
+}
+function pcTbAdd(btn, what) {
+  const trs = [...btn.parentNode.previousElementSibling.querySelectorAll('tr[data-l]')], lines = (pc.cur.body || '').split('\n');
+  const a = +trs[0].dataset.l, b = +trs[trs.length - 1].dataset.l;
+  if (what === 'row') { lines.splice(b + 1, 0, pcTbLine(Array(pcTbCells(lines[a]).length).fill(''))); pc.tbFocus = b + 1; }
+  else for (let i = a; i <= b; i++) {
+    if (!lines[i].trim().startsWith('|')) continue;
+    const cs = pcTbCells(lines[i]);
+    lines[i] = pcTbLine([...cs, cs.every(c => /^:?-+:?$/.test(c)) ? '---' : i === a ? L(['新列', 'New']) : '']);
+  }
+  pcTbSave(lines);
+}
+// 先把手头这份正文换成新的（连着改下一格时读到的就是最新的），再存；没有格子还在改才重画
+async function pcTbSave(lines) {
+  pc.cur.body = lines.join('\n');
+  await pcSave({ body: pc.cur.body }, true);
+  if ($('pcPv') && !$('pcPv').querySelector('.pc-tb-ed')) pcPreview();
 }
 function pcAutosave() { clearTimeout(pcSaveT); pcSaveT = setTimeout(() => pc.dirty && pcSave({ body: $('pcBody').value }, true), 1500); }
 // 保存排队发（旧请求晚回不会盖掉新的）；返回是否存上。正文：存上且框里还是发出去那版才算干净，

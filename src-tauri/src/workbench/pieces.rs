@@ -372,32 +372,124 @@ pub fn media_url(id: i64, media: &Value) -> impl Fn(&str) -> Option<String> + '_
 }
 
 pub fn to_wechat_with(md: &str, img: &dyn Fn(&str) -> Option<String>) -> String {
+    render(md, img, false)
+}
+
+/// 成品页阅读用：同一份排版，表格每行多带正文里的行号（data-l），界面据此就地改单元格、加行加列
+pub fn to_preview(md: &str, img: &dyn Fn(&str) -> Option<String>) -> String {
+    render(md, img, true)
+}
+
+/// 表格里的状态胶囊 [文字]：颜色按词义定，也可写明 [绿:…] [红:…] [黄:…] [蓝:…] [灰:…]。s 已转义
+fn pill_html(s: &str) -> String {
+    const TONE: [(&str, &str, &str); 5] = [("绿", "#e6f5ef", "#00735a"), ("红", "#fdecea", "#b3261e"), ("黄", "#fdf3e0", "#8a5a12"), ("蓝", "#e8f0fe", "#1a56b0"), ("灰", "#eef1f0", "#55615c")];
+    let (tone, text) = match s.split_once([':', '：']) {
+        Some((k, v)) if TONE.iter().any(|x| x.0 == k.trim()) && !v.trim().is_empty() => (k.trim(), v.trim()),
+        _ => ("", s.trim()),
+    };
+    let low = text.to_lowercase();
+    let has = |ws: &[&str]| ws.iter().any(|w| low.contains(w));
+    let is = |ws: &[&str]| ws.contains(&low.as_str());
+    let tone = if !tone.is_empty() {
+        tone
+    } else if has(&["失败", "拒", "风险", "错", "不", "未", "放下", "放弃", "停", "否", "过期", "逾期", "阻", "无效", "取消"]) || is(&["no", "fail", "failed", "error", "rejected", "blocked", "canceled", "cancelled", "expired"]) {
+        "红"
+    } else if has(&["待", "备选", "进行", "注意", "观望", "部分", "暂", "处理中"]) || is(&["pending", "warn", "warning", "in progress", "partial", "draft", "trial"]) {
+        "黄"
+    } else if has(&["成功", "生效", "通过", "完成", "可以", "推荐", "是", "正常", "已"]) || is(&["ok", "yes", "done", "success", "succeeded", "active", "paid", "pass", "passed", "live"]) {
+        "绿"
+    } else {
+        "灰"
+    };
+    let (_, bg, fg) = TONE.iter().find(|x| x.0 == tone).unwrap();
+    format!("<span style=\"display:inline-block;padding:0 8px;border-radius:10px;background:{bg};color:{fg};font-size:12px;line-height:20px;font-weight:700;letter-spacing:0;white-space:nowrap\">{text}</span>")
+}
+
+/// 单元格：行内排版 + [文字] 胶囊（纯数字的 [1] 是脚注、[ ] [x] 是勾选，不算）+ <br> 换行，换行后的字变小变淡（主副两行）
+fn cell_html(c: &str) -> String {
+    let mut h = inline_html(c).replace("&lt;br/&gt;", "&lt;br&gt;").replace("&lt;br /&gt;", "&lt;br&gt;");
+    let mut out = String::new();
+    while let Some(a) = h.find('[') {
+        let Some(b) = h[a..].find(']').map(|b| a + b) else { break };
+        let inner = h[a + 1..b].to_string();
+        let n = inner.chars().count();
+        if n > 16 || inner.trim().is_empty() || inner == "x" || inner.contains(['[', '<']) || inner.chars().all(|c| c.is_ascii_digit()) {
+            out.push_str(&h[..=a]);
+            h = h[a + 1..].to_string();
+            continue;
+        }
+        out.push_str(&h[..a]);
+        out.push_str(&pill_html(&inner));
+        h = h[b + 1..].to_string();
+    }
+    out.push_str(&h);
+    match out.split_once("&lt;br&gt;") {
+        Some((a, b)) => format!("{a}<br><span style=\"font-size:12px;line-height:18px;color:#7a8a83;font-weight:400\">{}</span>", b.replace("&lt;br&gt;", "<br>")),
+        None => out,
+    }
+}
+
+/// 这一格是不是数（带千分位、货币符号、% 万 k 这类单位，「90 / 1,881」也算）；空着或一个横杠 = None，不影响这一列的判断
+fn cell_num(s: &str) -> Option<bool> {
+    let t = s.trim();
+    if t.is_empty() || matches!(t, "-" | "—" | "–" | "/") {
+        return None;
+    }
+    let t = t.trim_start_matches("US").trim_start_matches(['$', '¥', '￥', '€', '£', '+', '-', '~', '≈', '<', '>']).trim_end_matches("USD").trim();
+    let t = t.trim_end_matches(|c: char| "%％万亿kKwWmM元天个次条人倍秒分+".contains(c)).trim();
+    Some(t.chars().any(|c| c.is_ascii_digit()) && t.chars().all(|c| c.is_ascii_digit() || matches!(c, ',' | '.' | ' ' | '/')))
+}
+
+/// 表格：数字列右对齐（分隔行写了 :-- / --: / :-: 的照写的来）；行首格以「! 」开头整行高亮；列多时横向滚动
+fn table_html(out: &mut String, rows: &mut Vec<(usize, Vec<String>)>, align: &mut Vec<char>, edit: bool) {
+    const C: &str = "#009874";
+    if rows.is_empty() {
+        align.clear();
+        return;
+    }
+    let n = rows.iter().map(|r| r.1.len()).max().unwrap_or(0);
+    let al: Vec<&str> = (0..n).map(|j| match align.get(j) {
+        Some('r') => "right",
+        Some('c') => "center",
+        Some('l') => "left",
+        _ => {
+            let col: Vec<Option<bool>> = rows[1..].iter().map(|r| cell_num(r.1.get(j).map(|s| s.as_str()).unwrap_or(""))).collect();
+            if j > 0 && col.contains(&Some(true)) && !col.contains(&Some(false)) { "right" } else { "left" }
+        }
+    }).collect();
+    // 长文字的列给个最小宽度：列多时宁可横向滚动，也不把一句话挤成一竖条
+    let wide: Vec<bool> = (0..n).map(|j| n >= 5 && rows[1..].iter().any(|r| r.1.get(j).is_some_and(|c| c.chars().count() > 24))).collect();
+    out.push_str(&format!("<section{} style=\"margin:20px 16px;overflow-x:auto\"><table style=\"width:100%;margin:0;border-collapse:collapse;font-size:14px;line-height:24px;letter-spacing:0.5px;color:#1a1a1a\">", if edit { " data-tb" } else { "" }));
+    for (i, (ln, r)) in rows.iter().enumerate() {
+        out.push_str(&if edit { format!("<tr data-l=\"{ln}\">") } else { "<tr>".to_string() });
+        let hi = i > 0 && r.first().is_some_and(|c| c.starts_with("! "));
+        for (j, c) in r.iter().enumerate() {
+            let nw = if j == 0 { "white-space:nowrap;" } else { "" };
+            let ta = al[j];
+            let c = if hi && j == 0 { &c[2..] } else { c.as_str() };
+            if i == 0 {
+                out.push_str(&format!("<th style=\"{nw}padding:8px 10px;background:{C};color:#fff;font-weight:700;text-align:{ta};border:0\">{}</th>", cell_html(c)));
+            } else {
+                let num = if ta == "right" { ";white-space:nowrap;font-variant-numeric:tabular-nums" } else { "" };
+                let bg = if hi { ";background:#fff7ea" } else { "" };
+                let num = if wide[j] { format!("{num};min-width:220px") } else { num.to_string() };
+                out.push_str(&format!("<td style=\"{nw}padding:8px 10px;border:0;border-bottom:1px solid #e3e6ea;vertical-align:top;text-align:{ta}{num}{bg}\">{}</td>", cell_html(c)));
+            }
+        }
+        out.push_str("</tr>");
+    }
+    out.push_str("</table></section>");
+    rows.clear();
+    align.clear();
+}
+
+fn render(md: &str, img: &dyn Fn(&str) -> Option<String>, edit: bool) -> String {
     const C: &str = "#009874";
     const BODY: &str = "font-size:16px;line-height:32px;letter-spacing:1px;word-spacing:1px;color:#1a1a1a;";
     let p = format!("margin:20px 16px;{BODY}");
     let mut out = String::new();
-    let (mut list, mut quote, mut rows) = (false, Vec::<String>::new(), Vec::<Vec<String>>::new());
+    let (mut list, mut quote, mut rows, mut align) = (false, Vec::<String>::new(), Vec::<(usize, Vec<String>)>::new(), Vec::<char>::new());
     let mut card: Option<(String, Vec<String>)> = None;
-    let table = |out: &mut String, rows: &mut Vec<Vec<String>>| {
-        if rows.is_empty() {
-            return;
-        }
-        out.push_str("<table style=\"width:calc(100% - 32px);margin:20px 16px;border-collapse:collapse;font-size:14px;line-height:24px;letter-spacing:0.5px;color:#1a1a1a\">");
-        for (i, r) in rows.iter().enumerate() {
-            out.push_str("<tr>");
-            for (j, c) in r.iter().enumerate() {
-                let nw = if j == 0 { "white-space:nowrap;" } else { "" };
-                if i == 0 {
-                    out.push_str(&format!("<th style=\"{nw}padding:8px 10px;background:{C};color:#fff;font-weight:700;text-align:left;border:0\">{}</th>", inline_html(c)));
-                } else {
-                    out.push_str(&format!("<td style=\"{nw}padding:8px 10px;border:0;border-bottom:1px solid #e3e6ea;vertical-align:top;text-align:left\">{}</td>", inline_html(c)));
-                }
-            }
-            out.push_str("</tr>");
-        }
-        out.push_str("</table>");
-        rows.clear();
-    };
     let slot = |t: &str| format!("<section style=\"margin:24px 16px;padding:1.6em 0;border-top:1px solid #e3e6ea;border-bottom:1px solid #e3e6ea;text-align:center\"><p style=\"margin:0;font-size:14px;line-height:1.7;color:#9aa0a8\">▢ {}</p></section>", inline_html(t.trim()));
     let flush = |out: &mut String, quote: &mut Vec<String>| {
         if quote.is_empty() {
@@ -408,6 +500,18 @@ pub fn to_wechat_with(md: &str, img: &dyn Fn(&str) -> Option<String>) -> String 
             out.push_str(&slot(t));
         } else if let Some(t) = first.strip_prefix("【图").and_then(|r| r.split_once('】')).map(|(_, c)| c) {
             out.push_str(&slot(t));
+        } else if let Some((kind, title)) = first.strip_prefix("[!").and_then(|r| r.split_once(']')) {
+            // 提示条 `> [!结论] 标题`（GitHub 的写法）：结论 / 提示 绿，注意 黄，风险 红，其余灰；没写标题就用类型那个词
+            let (bg, fg) = match kind.trim().to_lowercase().as_str() {
+                "结论" | "提示" | "建议" | "tip" | "important" => ("#f4faf7", C),
+                "注意" | "警告" | "warning" => ("#fdf6ea", "#8a5a12"),
+                "风险" | "危险" | "caution" => ("#fdf1f0", "#b3261e"),
+                _ => ("#f5f6f7", "#55615c"),
+            };
+            let head = if title.trim().is_empty() { esc(kind.trim()) } else { inline_html(title.trim()) };
+            let rest: Vec<String> = quote[1..].iter().map(|x| inline_html(x)).collect();
+            let body = if rest.is_empty() { String::new() } else { format!("<p style=\"margin:4px 0 0;font-size:15px;line-height:1.8;color:#1f2a25\">{}</p>", rest.join("<br>")) };
+            out.push_str(&format!("<section style=\"margin:24px 16px;padding:14px 16px;border-radius:8px;background:{bg}\"><p style=\"margin:0;font-size:16px;line-height:1.6;font-weight:700;color:{fg}\">{head}</p>{body}</section>"));
         } else if let Some(t) = first.strip_prefix("【注】") {
             let rest: Vec<String> = std::iter::once(t.trim().to_string()).chain(quote[1..].iter().cloned()).map(|x| inline_html(&x)).collect();
             out.push_str(&format!("<section style=\"margin:10px 16px 30px;padding:10px;border-radius:3px;background:#f8f8f8\"><p style=\"margin:0;font-size:14px;line-height:28px;letter-spacing:1px;color:#333\">{}</p></section>", rest.join("<br>")));
@@ -417,7 +521,7 @@ pub fn to_wechat_with(md: &str, img: &dyn Fn(&str) -> Option<String>) -> String 
         }
         quote.clear();
     };
-    for line in md.lines() {
+    for (ln, line) in md.lines().enumerate() {
         let l = line.trim_end();
         if let Some((kind, body)) = card.as_mut() {
             if l.trim() == "```" {
@@ -435,11 +539,13 @@ pub fn to_wechat_with(md: &str, img: &dyn Fn(&str) -> Option<String>) -> String 
         if l.trim_start().starts_with('|') {
             let cells: Vec<String> = l.trim().trim_matches('|').split('|').map(|c| c.trim().to_string()).collect();
             if !cells.iter().all(|c| !c.is_empty() && c.chars().all(|ch| ch == '-' || ch == ':')) {
-                rows.push(cells);
+                rows.push((ln, cells));
+            } else if rows.len() == 1 {
+                align = cells.iter().map(|c| match (c.starts_with(':'), c.ends_with(':')) { (true, true) => 'c', (false, true) => 'r', (true, false) => 'l', _ => ' ' }).collect();
             }
             continue;
         }
-        table(&mut out, &mut rows);
+        table_html(&mut out, &mut rows, &mut align, edit);
         if list && li.is_none() {
             out += "</ul>";
             list = false;
@@ -499,7 +605,7 @@ pub fn to_wechat_with(md: &str, img: &dyn Fn(&str) -> Option<String>) -> String 
     if let Some((kind, body)) = card.take() {
         out.push_str(&card_html(&kind, &body));
     }
-    table(&mut out, &mut rows);
+    table_html(&mut out, &mut rows, &mut align, edit);
     if list {
         out += "</ul>";
     }
@@ -554,7 +660,14 @@ fn card_html(kind: &str, lines: &[String]) -> String {
     match kind {
         "引用" => tpl("quote", &[("text", br(get("原话"))), source("source-line")]),
         "数字" => tpl("number", &[("from", inline_html(get("从"))), ("to", inline_html(get("到"))), ("label", br(get("说明"))), source("source-line")]),
-        "三个数" => tpl("stats", &[title("title"), ("cells", cols.iter().map(|(n, l)| tpl("stat", &[("n", inline_html(n)), ("text", br(l))])).collect()), source("source")]),
+        // 几个都行（「数字卡」是同一种）；说明的第二行起是小字补充
+        "三个数" | "数字卡" => tpl("stats", &[title("title"), ("cells", cols.iter().map(|(n, l)| {
+            let (a, b) = l.split_once('\n').unwrap_or((l.as_str(), ""));
+            let sub = if b.is_empty() { String::new() } else { format!("<br><span style=\"font-size:12px;color:#009874\">{}</span>", br(b)) };
+            // 数字长（「4,910 / 76.3万」）就缩字号，不让它在窄格子里断成三行
+            let size = match n.chars().count() { 0..=5 => "34", 6..=8 => "26", _ => "20" };
+            tpl("stat", &[("size", size.to_string()), ("n", inline_html(n)), ("text", format!("{}{sub}", inline_html(a)))])
+        }).collect()), source("source")]),
         "对照" => tpl("compare", &[title("title"), ("cols", cols.iter().enumerate().map(|(i, (h, b))| tpl("col", &[("head", one(if i == 0 { "head-good" } else { "head" }, inline_html(h))), ("text", br(b))])).collect()), source("source")]),
         "清单" => tpl("checklist", &[title("title-big"), ("groups", groups.iter().map(|(h, items)| tpl("group", &[("head", one("head-good", inline_html(h))), ("items", items.iter().map(|i| tpl("item", &[("text", inline_html(i))])).collect())])).collect()), source("source")]),
         _ => tpl("plain", &[title("title"), ("text", lines.iter().map(|l| inline_html(l)).collect::<Vec<_>>().join("<br>")), source("source")]),
@@ -1113,6 +1226,19 @@ mod tests {
         assert!(h.contains("white-space:nowrap;padding:8px 10px;background:#009874") && h.contains("white-space:nowrap;padding:8px 10px;border:0"));
         assert!(h.contains("两个开头") && h.contains("先立一个人<br>第二行") && h.contains("2px solid #009874") && h.contains("先报数字") && !h.contains("```"));
         assert!(h.contains("✓</span>一句判断") && h.contains("✓</span>一件事") && h.contains(">动笔前</p>"));
+        // 表格：胶囊、数字列右对齐、行高亮、主副两行；阅读版带行号；提示条；数字卡
+        let tb = "前言\n\n| 词 | 月均 | 状态 | 日期 |\n|---|---|---|---|\n| a<br>副 | 1,200 | [成功] | 2026-12-07 |\n| ! b | — | [红:稳] [1] | x |";
+        let h = to_wechat(tb);
+        assert!(h.contains("text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums\">1,200</td>") && h.contains("text-align:left\">2026-12-07</td>"), "{h}");
+        assert!(h.contains("background:#e6f5ef;color:#00735a") && h.contains(">成功</span>") && h.contains("background:#fdecea;color:#b3261e") && h.contains(">稳</span> [1]"), "{h}");
+        assert!(h.contains(";background:#fff7ea\">b</td>") && h.contains("a<br><span") && !h.contains("data-l"), "{h}");
+        let pv = to_preview(tb, &|_| None);
+        assert!(pv.contains("<section data-tb") && pv.contains("<tr data-l=\"2\">") && pv.contains("<tr data-l=\"5\">"), "{pv}");
+        assert!(to_wechat("| a | b |\n|:-:|--:|\n| x | y |").contains("text-align:center\">x</td><td style=\"padding:8px 10px;border:0;border-bottom:1px solid #e3e6ea;vertical-align:top;text-align:right"));
+        let co = to_wechat("> [!风险] 10 个词 0 个达标\n> 都不建议立项\n\n> [!结论]\n> 先做 A");
+        assert!(co.contains("background:#fdf1f0") && co.contains("color:#b3261e\">10 个词 0 个达标</p>") && co.contains(">都不建议立项</p>") && co.contains("color:#009874\">结论</p>") && !co.contains("[!") && !co.contains("<blockquote"), "{co}");
+        let st = to_wechat("```卡片 数字卡\n数 4,910：总点击\n单日 13 涨到 194\n数 5：落地页\n数 10：重复页\n数 3：坑词\n```");
+        assert!(st.matches("flex:1 1 120px").count() == 4 && st.contains("总点击<br><span style=\"font-size:12px;color:#009874\">单日 13 涨到 194</span>"), "{st}");
         let x = to_wechat("```卡片 未知\n<b>x</b>\n```");
         assert!(x.contains("&lt;b&gt;x") && !x.contains("<b>x"), "{x}");
     }

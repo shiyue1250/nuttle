@@ -850,6 +850,8 @@ pub struct WritePiece {
     /// Full Markdown body (replaces the current one; the old one is kept as a version the person can go back to).
     /// To show an image or video in place, put a line `![caption](file name)` where the file is one passed in media (its original file name works)
     /// Charts: a fenced block opened with ```卡片 走势 (line, over time), ```卡片 柱状 (bars, compare or rank) or ```卡片 占比 (donut, parts of a whole), lines `标题：…`, optional `单位：…`, `列：name | series 1 | series 2`, then one row per line `label | 3 | 5`, optional `出处：…`, closed with ```
+    /// Tables are plain Markdown tables, with extras the page draws: a short status word written `[成功]` / `[先放下]` in a cell becomes a coloured pill (colour follows the word; force one with `[绿:…]` `[红:…]` `[黄:…]` `[蓝:…]` `[灰:…]`); number columns right-align by themselves (write `—` for a missing number); `<br>` inside a cell puts a small grey second line under the first; start a row's first cell with `! ` to highlight the row. The person can edit cells in place
+    /// Callouts: a quote whose first line is `> [!结论] one-line headline` (also 提示 / 注意 / 风险 / 说明), following `> ` lines are the detail. Number tiles: ```卡片 数字卡 with one `数 <number>：<label>` line per tile (a line under it is a small note)
     pub body: Option<String>,
     /// Existing pieces only: Markdown to add at the end of the current body. Use this (or edits) instead of resending a long body
     pub append: Option<String>,

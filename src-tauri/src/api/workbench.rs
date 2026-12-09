@@ -469,7 +469,7 @@ pub(super) async fn api_pieces_export(State(app): State<Shared>, Query(q): Q) ->
         let md = old.as_deref().unwrap_or(p["body"].as_str().unwrap_or(""));
         let text = match fmt.as_str() {
             // pv=1：本机预览，正文里引用的图片 / 视频原地显示；复制到公众号不带（本机地址粘过去打不开，照配图位）
-            "wechat" if q.contains_key("pv") => crate::pieces::to_wechat_with(md, &crate::pieces::media_url(id, &p["media"])),
+            "wechat" if q.contains_key("pv") => crate::pieces::to_preview(md, &crate::pieces::media_url(id, &p["media"])),
             "wechat" => crate::pieces::to_wechat(md),
             "xhs" => format!("{}\n\n{}", p["title"].as_str().unwrap_or(""), crate::pieces::to_xhs(md)),
             "xhsbody" => crate::pieces::to_xhs(md),   // 发布包正文框的「复制」：小红书标题和正文是两个框
