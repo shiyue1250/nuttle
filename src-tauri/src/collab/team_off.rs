@@ -21,6 +21,7 @@ pub(crate) mod team {
     pub fn object(_db: &Connection, _team: &str, _obj: &str) -> Option<Value> { None }
     pub fn projects_for_agent(_db: &Connection) -> Vec<Value> { Vec::new() }
     pub fn project_for_agent(_db: &Connection, _team_project: &str) -> Result<Value, String> { Err(OFF.into()) }
+    pub fn part_of(_db: &Connection, _id: i64) -> Option<String> { None }
     pub fn reveal_decided(_app: &Shared, _p: &Value, _ok: bool) -> Result<(), String> { Err(OFF.into()) }
     pub async fn act(_app: &Shared, _b: &Value) -> Result<Value, String> { Err(OFF.into()) }
     pub(crate) async fn act_scoped(_app: &Shared, _b: &Value, _stamp: Option<&Stamp>) -> transport::Result<Value> { Err(transport::Failure::at(404, OFF)) }
