@@ -2179,6 +2179,14 @@ fn entity_filter(platform: &str, kind: &str, source: &str, keyword: &str, tag: &
     }
     // 表头筛选：按卡里的字段；`_first_seen` 是进库时间列（数据页概览条点柱子筛那一天）
     for f in filters {
+        // `_keys`：只要这几条（值是 ["平台/类型/编号", …]；数据页按项目筛，由服务端自己拼进来）
+        if f.field == "_keys" {
+            if f.value.is_array() {
+                sql += " AND (e.platform || '/' || e.kind || '/' || e.id) IN (SELECT value FROM json_each(?))";
+                args.push(Sql::Text(f.value.to_string()));
+            }
+            continue;
+        }
         let expr = if f.field == "_first_seen" { "first_seen".to_string() } else { format!("json_extract(data, '$.{}')", f.field) };
         push_filter(&expr, f, &mut sql, &mut args);
     }

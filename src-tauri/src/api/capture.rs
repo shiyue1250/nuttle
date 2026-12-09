@@ -1961,6 +1961,32 @@ pub(super) fn source_set(app: &Shared, src: &str) -> String {
     members_of(&sources, src)
 }
 
+/// 各项目用到的内容：项目的成品引用过的那些（引用是 nuttle:平台/类型/编号 的直接认，是网址的按内容的 url 对）。
+/// 只算数据页「全部」里有的来源（members）；一条也没有的项目不出现。没被引用的内容就是没有项目，不另外归类。
+fn project_content(db: &rusqlite::Connection, members: &[Value]) -> rusqlite::Result<HashMap<i64, Vec<String>>> {
+    let mut out: HashMap<i64, Vec<String>> = HashMap::new();
+    let refs = rows(db, "SELECT p.project_id AS pid, json_extract(r.value, '$.ref') AS ref FROM pieces p, json_each(p.refs) r WHERE p.project_id IS NOT NULL", [])?;
+    for r in refs {
+        let (Some(pid), Some(rf)) = (r.get("pid").and_then(Value::as_i64), r.get("ref").and_then(Value::as_str)) else { continue };
+        let hit = if let Some(k) = rf.strip_prefix("nuttle:") {
+            let mut p = k.splitn(3, '/');
+            let (Some(a), Some(b), Some(c)) = (p.next(), p.next(), p.next()) else { continue };
+            rows(db, "SELECT platform || '/' || kind || '/' || id AS k, source FROM entities WHERE platform=?1 AND kind=?2 AND id=?3", [a, b, c])?
+        } else if rf.starts_with("http") {
+            rows(db, "SELECT platform || '/' || kind || '/' || id AS k, source FROM entities WHERE json_extract(data, '$.url') = ?1", [rf])?
+        } else {
+            continue;
+        };
+        for e in hit {
+            let Some(k) = e.get("k").and_then(Value::as_str) else { continue };
+            if members.contains(&e["source"]) && !out.get(&pid).is_some_and(|v| v.iter().any(|x| x == k)) {
+                out.entry(pid).or_default().push(k.to_string());
+            }
+        }
+    }
+    Ok(out)
+}
+
 pub(super) fn products(app: &Shared, q: &HashMap<String, String>) -> R {
     let get = |k: &str| q.get(k).map(String::as_str).unwrap_or("");
     let col = match get("order_by") {
@@ -2011,8 +2037,11 @@ pub(super) fn products(app: &Shared, q: &HashMap<String, String>) -> R {
     let src = src.as_str();
     // source=*: every record source at once (the data page's "all" option) - the same query with all their members
     let all = src == "*";
-    // chat sessions are not content: they live on the chats page, never in the "all" list
-    let set = if all { json!(sources.iter().filter(|s| s["kind"] == "record" && s["entity"] != "chat").flat_map(|s| s.get("members").and_then(Value::as_array).cloned().unwrap_or_default()).collect::<Vec<_>>()).to_string() } else { members_of(&sources, src) };
+    // chat sessions are not content: they live on the chats page, never in the "all" list; WeChat favorites stay out of it too (still reachable as their own source)
+    let all_members: Vec<Value> = sources.iter().filter(|s| s["kind"] == "record" && s["entity"] != "chat" && s["entity"] != "favorite").flat_map(|s| s.get("members").and_then(Value::as_array).cloned().unwrap_or_default()).collect();
+    let set = if all { json!(all_members).to_string() } else { members_of(&sources, src) };
+    let by_project = project_content(&db, &all_members).map_err(ie)?;
+    let proj = q.get("project").and_then(|s| s.parse::<i64>().ok());
 
     let kind = if all { "record" } else { sources
         .iter()
@@ -2061,7 +2090,11 @@ pub(super) fn products(app: &Shared, q: &HashMap<String, String>) -> R {
         // 实体页：三段键和标签跟着每行走，控制台靠它们打标
         // total 必须是过滤之后的条数，和取页用同一套过滤条件，否则分页器页数是错的
         let sort = if sort.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') { sort } else { "" };
-        let total = store::count_entities_by(&db, "", "", &set, keyword, get("tag"), &filters).map_err(ie)?;
+        let mut filters = filters.clone();
+        if let Some(pid) = proj {
+            filters.push(store::Filt { field: "_keys".into(), op: "eq".into(), value: json!(by_project.get(&pid).cloned().unwrap_or_default()) });
+        }
+        let total =store::count_entities_by(&db, "", "", &set, keyword, get("tag"), &filters).map_err(ie)?;
         let items: Vec<Obj> = store::query_entities_by(&db, "", "", &set, keyword, get("tag"), &filters, sort, desc, size, offset)
             .map_err(ie)?
             .into_iter()
@@ -2123,6 +2156,7 @@ pub(super) fn products(app: &Shared, q: &HashMap<String, String>) -> R {
         return Ok(j(json!({
             "kind": "record", "source": src, "list": items, "total": total, "page": page, "size": size,
             "columns": cols, "sources": sources, "days": { "day0": d0, "n": days },
+            "projects": by_project.iter().map(|(id, k)| json!({ "id": id, "n": k.len() })).collect::<Vec<_>>(),
             "labels": d.as_ref().map(|d| d["labels"].clone()).unwrap_or(Value::Null),
             // 行能点开详情；没有评论的（如微信收藏）也能点，详情只有一栏
             "thread": all || cards.contains_key(src),

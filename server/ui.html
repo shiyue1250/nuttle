@@ -4048,7 +4048,7 @@ nt-select[hidden]{display:none}
 .magic-bar input,.magic-bar input:focus{padding:6px 0;border:0;border-radius:0;background:transparent;box-shadow:none}
 .magic-bar .kp-k{flex:none;font-weight:500}
 .magic-send,.magic-send:hover{background:var(--btn-bg);color:var(--btn-fg)}
-.hero-search-pop .cmd-row{color:var(--ink);font-weight:550}
+.hero-search-pop .cmd-row{color:var(--ink);font-weight:550}.hero-search-pop .cmd-row>span{min-width:0;overflow:hidden;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical}.hero-search-pop .cmd-row.act>span{-webkit-line-clamp:3}.hero-search-pop .cmd-row kbd{flex:none}
 .hero-search-pop .cmd-row.act{background:var(--brand-soft);color:var(--brand);font-weight:700}
 .q-chip{white-space:nowrap}
 .btn-ok,.btn-ok:hover{background:var(--btn-bg);color:var(--btn-fg);padding:0 12px}
@@ -5502,7 +5502,7 @@ dialog.drawer.tm-adm>.dhd.sub-hd{background:none;padding:0 0 12px;margin:0 0 14p
         <div class="pr-ov" id="prOv" hidden></div>
       </div>
       <div class="card">
-        <div class="pj-tools" id="prTools"><div class="pj-tools-l"><span class="plat-pills" id="prSrcChips"></span><nt-select id="src" aria-label="来源" onchange="prFocus=null;pagePr=1;prSel.clear();prFilters=[];prSort=null;$('prKw').value='';$('prTime').value='';loadPr()"></nt-select><nt-select id="prTime" aria-label="记下时间" onchange="prTimeSet(this.value)"><option value="">全部时间</option><option value="today">今天</option><option value="yday">昨天</option><option value="week">近 7 天</option></nt-select><nt-select id="prProj" class="compact" aria-label="项目" onchange="if(this.value){this.value='';toast('内容暂无项目归属，暂不能按项目筛选')}"><option value="">全部项目</option></nt-select></div>
+        <div class="pj-tools" id="prTools"><div class="pj-tools-l"><span class="plat-pills" id="prSrcChips"></span><nt-select id="src" aria-label="来源" onchange="prPj='';prFocus=null;pagePr=1;prSel.clear();prFilters=[];prSort=null;$('prKw').value='';$('prTime').value='';loadPr()"></nt-select><nt-select id="prTime" aria-label="记下时间" onchange="prTimeSet(this.value)"><option value="">全部时间</option><option value="today">今天</option><option value="yday">昨天</option><option value="week">近 7 天</option></nt-select><nt-select id="prProj" class="compact" aria-label="项目" hidden onchange="prPjSet(this.value)"><option value="">全部项目</option></nt-select></div>
           <div class="pj-tools-r"><input id="prKw" type="search" class="pj-search" placeholder="搜索标题、作者…" aria-label="在该来源中搜索" oninput="prKwIn()"><span class="view-tog" id="prViewSeg" hidden><button id="prV-list" onclick="prSetView('list')">列表</button><button id="prV-card" onclick="prSetView('card')">卡片</button></span></div></div>
         <div class="body flush">
           <div class="pr-state" id="prState" role="status" aria-live="polite" hidden></div>
@@ -6533,7 +6533,8 @@ let prTotal = 0;
 let kind = 'product', columns = [], colLabels = null, colTypes = {}, prThread = false, prDownloadable = false;
 const prSel = new Set();
 // 表头筛选：[{field, op: like|eq|gte|lte, value, text}]；排序 {field, desc}；只看收藏
-let prFilters = [], prSort = null, prFav = false;
+let prFilters = [], prSort = null, prFav = false, prPj = '';   // prPj：按项目筛（项目的成品引用过的内容）
+function prPjSet(v) { if (v && [...$('src').options].some(o => o.value === '*')) $('src').value = '*'; prPj = v; prFocus = null; pagePr = 1; prSel.clear(); loadPr(); }
 let prSeq = 0;     // 数据页请求序号：只认最后发出的那次
 let prBusy = null; // 正在路上的数据页请求（同样的请求不重复发）
 let prSrcs = [];  // 数据页最近一次的来源列表（平台按钮用）
@@ -7587,10 +7588,10 @@ async function pollOnce() {
 // 数据页取数（从 poll 拆出）：筛选、排序、翻页、搜索、换来源直接调它取数重画，不先等 /api/state，也不会被轮询那一轮跳过
 // 数据页按现在的来源、收藏、筛选、排序取一页（loadPr 与「分析这些内容」共用）
 // 条件快照（R76-02）：屏幕上的结果、计数和「下载 / 分析筛选结果」都按「最后一次成功取数」的条件 prOk，不按输入框里正在改的
-const prCond = () => ({ src: prWant ?? $('src').value, kw: $('prKw').value.trim(), filters: prFilters.map(({ field, op, value, text }) => ({ field, op, value, text })), fav: prFav, sort: prSort ? { ...prSort } : null });
+const prCond = () => ({ src: prWant ?? $('src').value, kw: $('prKw').value.trim(), filters: prFilters.map(({ field, op, value, text }) => ({ field, op, value, text })), fav: prFav, pj: prPj, sort: prSort ? { ...prSort } : null });
 let prOk = null, prStale = null;   // prStale：新条件没取成（{ msg }），屏幕上仍是 prOk 的结果
 const prQuery = (page, size, c = prCond()) => `/api/products?order_by=${order}&source=${encodeURIComponent(c.src)}&tag=${encodeURIComponent(c.fav ? '收藏' : '')}`
-  + `&page=${page}&size=${size}&keyword=${encodeURIComponent(c.kw)}`   // 搜索在服务端、对整个来源（原来固定传空）
+  + `&page=${page}&size=${size}&keyword=${encodeURIComponent(c.kw)}` + (c.pj ? `&project=${c.pj}` : '')   // 搜索在服务端、对整个来源（原来固定传空）
   + `&filters=${encodeURIComponent(JSON.stringify(c.filters.map(({ field, op, value }) => ({ field, op, value }))))}`
   + (c.sort ? `&sort=${encodeURIComponent(c.sort.field)}&desc=${c.sort.desc ? 1 : 0}` : '');
 // 没取成：就地说清屏幕上还是哪批结果、给重试，并停用依赖整个结果集的下载 / 分析（只闪一下提示条不够，R76-02）
@@ -7637,7 +7638,7 @@ async function loadPr() {
       $('btnFav').style.display = kind === 'record' ? '' : 'none';
       prHdSync();
       renderChips();
-      $('btnDlAll').hidden = !prDownloadable;
+      $('btnDlAll').hidden = !prDownloadable || !!cond.pj;   // 按项目筛时不给「全部下载」：下载接口不认项目，会下成整个来源
       $('btnClearParsed').hidden = kind === 'resource' || r.source === '*';
       prSelLabel();
       $('btnDlAll').textContent = L([`全部下载 ${prTotal.toLocaleString()} 条`, `Download all ${prTotal.toLocaleString()}`]);
@@ -7651,7 +7652,7 @@ async function loadPr() {
       const opts = [...grp].sort((a, b) => tot(b[1]) - tot(a[1])).map(([g, ss]) => `<optgroup label="${esc(g)}">${ss.map(s =>
         `<option value="${esc(s.name)}">${esc(srcLabel(s))}（${s.n}）</option>`).join('')}</optgroup>`)
         .concat(hasProducts ? ['<option value="">商品</option>'] : []);
-      const recs = named.filter(s => s.kind === 'record' && s.entity !== 'chat'); if (recs.length > 1) opts.unshift(`<option value="*">${L(['全部内容', 'All content'])}（${tot(recs)}）</option>`);
+      const recs = named.filter(s => s.kind === 'record' && s.entity !== 'chat' && s.entity !== 'favorite'); if (recs.length > 1) opts.unshift(`<option value="*">${L(['全部内容', 'All content'])}（${tot(recs)}）</option>`);
       // 比原始字符串而不是 innerHTML：英文界面会翻译 DOM，比 innerHTML 永远不等，下拉框每 3 秒被重建（展开即被关掉）
       put($('src'), opts.join(''));
       $('src').value = r.source ?? src;
@@ -7660,7 +7661,14 @@ async function loadPr() {
         put($('prSrcChips'), (recs.length > 1 ? `<button class="p-pill sm${cur === '*' ? ' act' : ''}" onclick="prSrcGo('*')">${L(['全部', 'All'])}</button>` : '')
           + top.map(([g, ss]) => `<button class="p-pill sm${ss.some(x => x.name === cur) ? ' act' : ''}" translate="no" onclick="prSrcGo(${jsq(big(ss).name)})">${esc(g)}</button>`).join(''));
         $('nPrSub').textContent = tot(recs) ? tot(recs).toLocaleString() : '';
-        if (pj?.projects) put($('prProj'), `<option value="">${L(['全部项目', 'All projects'])}</option>` + pj.projects.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join(''));
+        {
+          // 只列有内容的项目；一个也没有就不出这个下拉
+          const ps = (r.projects || []).filter(x => x.n > 0).sort((a, b) => b.n - a.n || a.id - b.id);   // 后端给的顺序不固定，这里排死，否则下拉每轮被重建
+          if (ps.length && !pj) await req('/api/projects').then(x => pj = x).catch(() => {});
+          $('prProj').hidden = !ps.length;
+          put($('prProj'), `<option value="">${L(['全部项目', 'All projects'])}</option>` + ps.map(x => `<option value="${x.id}">${esc((pj?.projects || []).find(p => p.id === x.id)?.name || '#' + x.id)}（${x.n}）</option>`).join(''));
+          $('prProj').value = prPj;
+        }
       }
       prWant = null;  // 已按它取数并切过去（过期的结果在上面就丢弃了，不会把它覆盖回去）
       renderSideSrc(r.sources); prSrcs = r.sources;
@@ -11774,9 +11782,12 @@ let bc = null, bcBusy = false, bcExt = null, bcLlm = null, bcMore = null, bcRemo
 let bcLimit = 200;   // 往上翻到头时可以再取更早的（对话记录一直留在本机）
 let bcOlder = false;   // 「新对话」之前的记录默认不显示，点「更早的对话」才带出来
 async function bcEarlier() { const f = $('bcFeed'), from = f ? f.scrollHeight : 0; if (!bcOlder) bcOlder = true; else bcLimit += 400; await bcLoad(); renderBots(); const g = $('bcFeed'); if (g) g.scrollTop = g.scrollHeight - from; }
+let bcPend = null;
 async function bcLoad() {
   [bc, bcExt, bcLlm, bcMore] = await Promise.all(['/api/bot/chat?limit=' + bcLimit, '/api/mcp-servers', '/api/llm', '/api/llm/more'].map(u => req(u).catch(() => null)));
   // 别处发起的（另一个窗口、手机、接口）：界面只看不管，每 3 秒问一次，后端忙完就关掉「正在囤…」；自己发的由发送流程开关
+  // 自己刚发、后端还没存下的那句：这次取回来的记录里没有就补上（从首页「交给 Bot」过来时，进页面的取数会把先画的这句盖掉）
+  if (bcPend && bc?.items && !bc.items.some(x => x.role === 'user' && x.at >= bcPend.at - 2 && x.msg?.content === bcPend.msg.content)) bc.items.push(bcPend);
   if (bc?.busy && !bcBusy) bcRemote = true;
   if (bc?.busy) { bcBusy = true; if (bcRemote) { clearTimeout(bcRemoteT); bcRemoteT = setTimeout(() => view === 'bot' && bcLoad().then(renderBots), 3000); } }
   else if (bcRemote) { bcRemote = false; bcBusy = false; }
@@ -12043,7 +12054,7 @@ async function bcAsk(q) {
   let text = (q ?? $('bcIn')?.value ?? '').trim();
   if (q == null) localStorage.bcDraft = '';   // 没发出去的字跨页面留着，发了就清
   // Bot 正在做事时再发一句 = 插话，进同一轮
-  if (bcBusy) { if (q != null || !text || bcAtt.length) return; $('bcIn').value = ''; (bc ||= { items: [] }).items.push({ id: 1e12 + 1, role: 'user', msg: { role: 'user', content: text }, at: Math.floor(Date.now() / 1000) }); $('botPane')._end = 1; renderBots(); try { await postJ('/api/bot/chat', { text, lang: LANG }); } catch (e) { toast(e.message); } return; }
+  if (bcBusy) { if (q != null || !text || bcAtt.length) return; $('bcIn').value = ''; (bc ||= { items: [] }).items.push(bcPend = { id: 1e12 + 1, role: 'user', msg: { role: 'user', content: text }, at: Math.floor(Date.now() / 1000) }); $('botPane')._end = 1; renderBots(); try { await postJ('/api/bot/chat', { text, lang: LANG }); } catch (e) { toast(e.message); } bcPend = null; return; }
   const att = q == null ? bcAtt.slice() : [];
   if (!text && !att.length) return;
   if (att.some(a => a.kind === 'doc') && att.some(a => a.kind !== 'doc')) { toast(L(['文件与图片/视频请分开发送', 'Send documents separately from images or videos'])); return; }
@@ -12051,7 +12062,7 @@ async function bcAsk(q) {
   if (q == null) sgSent(text);   // 点过顶上的建议再发：记一次发出
   bcBusy = true;
   if (!bcEngineCurrent?.installed) bcEngineRefresh();   // 运行环境还没装：发问时现装，等待气泡跟着显示进度
-  (bc ||= { items: [] }).items.push({ id: 1e12, role: 'user', msg: { role: 'user', content: text || L(['（附件）', '(attachments)']) }, local: att.filter(a => a.kind === 'img').map(a => a.url), at: Math.floor(Date.now() / 1000) });
+  (bc ||= { items: [] }).items.push(bcPend = { id: 1e12, role: 'user', msg: { role: 'user', content: text || L(['（附件）', '(attachments)']) }, local: att.filter(a => a.kind === 'img').map(a => a.url), at: Math.floor(Date.now() / 1000) });
   $('botPane')._end = 1; renderBots();
   if (att.some(a => a.kind === 'doc')) {
     try {
@@ -12061,7 +12072,7 @@ async function bcAsk(q) {
       const r = await postJ('/api/bot/files/task', {text, input_ids:att.map(a => a.inputId), lang:LANG});
       if (r.error) throw new Error(r.error);
     } catch (e) { bcAtt.unshift(...att); toast(e.message); }
-    finally { bcBusy = false; await bcLoad(); renderBots(); if (bcAtt.length && $('bcIn')) $('bcIn').value = text; }
+    finally { bcBusy = false; bcPend = null; await bcLoad(); renderBots(); if (bcAtt.length && $('bcIn')) $('bcIn').value = text; }
     return;
   }
   // 视频：本机切镜头取关键帧（最多 8 张）+ 转写台词，变成图片与文字（模型不收视频）
@@ -12073,9 +12084,9 @@ async function bcAsk(q) {
       images.push(...v.frames);
       text += (text ? '\n\n' : '') + v.text;
     }
-  } catch (e) { bcBusy = false; toast(e.message); await bcLoad(); return renderBots(); }
+  } catch (e) { bcBusy = false; bcPend = null; toast(e.message); await bcLoad(); return renderBots(); }
   const r = await postJ('/api/bot/chat', { text, images: images.slice(0, 9), lang: LANG }).catch(e => ({ error: e.message }));
-  bcBusy = false;
+  bcBusy = false; bcPend = null;
   await bcLoad();
   renderBots();
   if (r.error) toast(r.error); else $('bcIn')?.focus();
