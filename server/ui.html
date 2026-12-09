@@ -2545,7 +2545,9 @@ html.demo #cardFollow,html.demo #cardTodo,html.demo #cardGuide,html.demo .cap-pi
   #page-wk.act:has(#wkMain>.kb-hd) #wkMain>.kb-hd{top:var(--hd-top)}   /* 上面那行不在了，吸顶就贴标题栏 */
   #page-wk.act:has(#wkBd) #wkMain>.kb-hd{position:static;padding-bottom:12px}   /* 页头那行不在了：标题行不再按 48+48 吸顶往下顶、盖住列标题 */
   /* 项目看板与首页看板同一个外框（不能直接落在背景上） */
-  #wkMain>#wkBd{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;box-sizing:border-box}
+  #wkMain>#tmProjectWork:not([hidden]){display:contents}   /* 团队项目看板：事项页签只是包一层，看板照样是 #wkMain 的一块 */
+  #wkMain>.ts-project-tabs{margin:0 0 12px}
+  #wkMain>#wkBd,#wkMain>#tmProjectWork>#wkBd{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;box-sizing:border-box}
   /* 知识首页：两张卡铺到窗口下部，列表在卡里滚，底栏贴卡底（框架先出来） */
   #knView:has(>.kn-g){display:flex;flex-direction:column}
   #knView>.kn-g{flex:1;min-height:0}
@@ -2558,8 +2560,8 @@ html.demo #cardFollow,html.demo #cardTodo,html.demo #cardGuide,html.demo .cap-pi
   #page-sc .sc-main>.card.sc-grp.cur{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin}
   #page-sc .sc-grp.cur .set-row:last-child{border-bottom:1px solid var(--line)}   /* 面板拉长后末行收尾 */
   #page-wk.act:has(#wkBd)>.kb-g{flex:1;min-height:0;align-items:stretch}
-  #wkMain:has(>#wkBd){display:flex;flex-direction:column;min-height:0}
-  #wkMain>#wkBd{flex:1;height:auto;min-height:0}
+  #wkMain:has(>#wkBd),#wkMain:has(>#tmProjectWork>#wkBd){display:flex;flex-direction:column;min-height:0}
+  #wkMain>#wkBd,#wkMain>#tmProjectWork>#wkBd{flex:1;height:auto;min-height:0}
   /* 项目页（CLARITY-R2）：外框到窗口下部，表在框里滚、表头和底栏固定；右栏放不下自己滚 */
   .main:has(#page-pj.act){height:100vh;display:flex;flex-direction:column;padding-bottom:20px}
   #page-pj.act{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -4393,7 +4395,7 @@ nt-select.pg-size{font-size:12px}
 .pj-chat-chip i{flex:none;width:17px;height:17px;border-radius:50%;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand);font-style:normal;font-size:10px;font-weight:700}
 .pj-chat-chip span{overflow:hidden;text-overflow:ellipsis}
 .pj-chat-chip.more{padding:0 9px}
-#wkMain>#wkBd{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-lg);padding:0;overflow:hidden;box-shadow:var(--shadow-card)}
+#wkMain>#wkBd,#wkMain>#tmProjectWork>#wkBd{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-lg);padding:0;overflow:hidden;box-shadow:var(--shadow-card)}
 .kb-tools{flex:none;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line)}
 .kb-goal{display:flex;align-items:center;gap:12px;min-width:0}
 .kb-goal-t{font-size:13.5px;font-weight:650;color:var(--ink);cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -13140,6 +13142,7 @@ async function bdReorder(pid, ids) {
   await Promise.all(ids.map((id, i) => post('/api/work/item', { id, rank: i + 1 })));
 }
 async function fuSet(id, b, quiet) {
+  if (id < 0) return tmBdSet(id, b);
   const nxt = b.status && $('drFuCard').open && fuCur === id ? fuNextId(id) : undefined;
   const it = fuFind(id), r = await post('/api/work/item', { id, ...b });
   if (r.error) return toast('✗ ' + r.error);
@@ -13959,6 +13962,7 @@ function bdCols(items) {
 function bdCard(i, client, live) {
   const m = [], o = fuOff(i);
   if (i.asker && i.asker !== client && !wkMe(i.asker)) m.push(`<span class="x" translate="no">${esc(i.asker)} ${L(['提', 'asked'])}</span>`);
+  if (i.wait) m.push(`<span class="tg w" title="${esc(L([`等 ${i.waitWho} 的电脑确认`, `Waiting for ${i.waitWho}’s computer`]))}">${L(['等确认', 'Pending'])}</span>`);   // 团队项目：改动还没被提出人那台并进
   if (i.via && i.via !== '其他') m.push(`<span class="x">${esc(i.via)}</span>`);
   if (i.ai) m.push(`<span class="x">${i.ai.live ? (i.ai.wait ? L(['AI 在做 · 等你批准', 'AI working · needs you']) : L(['AI 在做', 'AI working'])) : L([`AI 做完了 · ${i.ai.n} 个会话`, `AI done · ${i.ai.n} session(s)`])}</span>`);
   if (live) m.unshift(`<span class="tg ${FU_CATC[fuCat(i)]}">${fuCat(i)}</span>`);
@@ -13978,15 +13982,15 @@ function bdRender(el, pid, where) {
   if (where === 'home') hd[0].innerHTML = ([client && esc(L([`客户 ${client}`, `Client ${client}`])), (where === 'home' ? pg.convos || [] : []).map(x => `<a class="pj-gn" onclick="wxGoto(${jsq(x.chat_id)})" title="${L(['看聊天记录', 'View chat'])}" translate="no">${esc(x.name || x.chat_id)}</a>`).join('、')].filter(Boolean).join(' · '));   // 群名点了去看聊天（这行别的首页场景直接改文字，不用 put 的缓存）
   const pjx = (pj?.projects || []).find(x => x.id === pid);
   const chkA = c.chk.length ? `<a class="f-go bd-chk" role="button" tabindex="0" onclick="fuCheck(bdCols(bdPg[${pid}].items).chk)" onkeydown="keyAct(event,this)">${L([`${c.chk.length} 条 AI 判断待核对 ›`, `${c.chk.length} AI calls to check ›`])}</a>` : '';   // 不是一件已上线的事，不进第三列；页头只放动作，它在底栏最前
-  const outs = pg.outputs || [], tps = pg.topics || [];
-  const hdR = ((where !== 'home' && tps.length ? `<details class="more wk-out-m"><summary>${L(['生成文稿', 'Write'])}</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">${['post', 'script', 'storyboard', 'selection'].map(k => `<button class="ghost" onclick="wkCreate(this.closest('details'),'${k}')">${L(WK_OUT[k])}</button>`).join('')}</div></details>` : '')
+  const outs = pg.outputs || [], tps = pg.topics || [], team = pid === TM_BD;   // 团队项目：笔记、配置、汇报、AI 会话都是本机项目的，先不出（任务 133 第 2 步接目录与会话）
+  const hdR = team ? '' : ((where !== 'home' && tps.length ? `<details class="more wk-out-m"><summary>${L(['生成文稿', 'Write'])}</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">${['post', 'script', 'storyboard', 'selection'].map(k => `<button class="ghost" onclick="wkCreate(this.closest('details'),'${k}')">${L(WK_OUT[k])}</button>`).join('')}</div></details>` : '')
     + (where !== 'home' && outs.length + (pg.pieces || []).length ? `<button class="ghost-pill" onclick="pjOutList(${pid})">${L([`交付物 (${outs.length + (pg.pieces || []).length})`, `Deliverables (${outs.length + (pg.pieces || []).length})`])}</button>` : '')
     + `<button class="ghost-pill" onclick="ntOpen(${pid})">${L(['笔记', 'Notes'])}</button><button class="ghost-pill" onclick="pjCfgOpen(${pid})">${L(['项目配置与关联', 'Setup & links'])}</button><button class="ghost-pill" onclick="bdMode[${pid}]='rp';rpRender(bdEl(),${pid},'wk')">${L(['出汇报 ›', 'Report ›'])}</button>`
     + `<button class="btn-ok" style="height:32px;padding:0 14px" data-tour="wk-as" onclick="${pjx?.dirs?.length ? `asOpen(${pid},${jsq(pjx.recent?.[0]?.id || '')}||null)` : `toast(L(['先选工作目录，AI 在这个目录里工作','Choose a working folder first']));pjAttach(${pid})`}">${pjx?.sessions?.wait ? `<i class="run-dot warn"></i>${L(['AI 会话 · 等你 ›', 'AI sessions · needs you ›'])}` : pjx?.sessions?.live ? `<i class="run-dot"></i>${L(['AI 会话 · 在跑 ›', 'AI sessions · running ›'])}` : L(['AI 会话 ›', 'AI sessions ›'])}</button>`
     );
   // 已上线列：等待验收的展开在前（客户要做动作的）；客户已确认的收成一行，点开看全部
   const lWait = c.live.filter(i => i.status !== 'accepted'), lOk = c.live.filter(i => i.status === 'accepted');
-  const col = (k, t, n, hint, body, foot = '') => `<div class="bd-c" data-k="${k}"><div class="bd-ch"><b>${t}</b><button type="button" class="bd-add" title="${L(['登记事项', 'Add item'])}" aria-label="${L(['登记事项', 'Add item'])}" onclick="fuReg(this,${pid},'${{ todo: 'raised', doing: 'doing', live: 'delivered' }[k]}')">＋</button><span class="n">${n}</span><span>${hint}</span></div><div class="bd-cb">${body}</div><a class="bd-more" hidden onclick="bdMore(${pid},'${k}')"></a>${foot}</div>`;
+  const col = (k, t, n, hint, body, foot = '') => `<div class="bd-c" data-k="${k}"><div class="bd-ch"><b>${t}</b>${team ? '' : `<button type="button" class="bd-add" title="${L(['登记事项', 'Add item'])}" aria-label="${L(['登记事项', 'Add item'])}" onclick="fuReg(this,${pid},'${{ todo: 'raised', doing: 'doing', live: 'delivered' }[k]}')">＋</button>`}<span class="n">${n}</span><span>${hint}</span></div><div class="bd-cb">${body}</div><a class="bd-more" hidden onclick="bdMore(${pid},'${k}')"></a>${foot}</div>`;
   const others = items.filter(i => ['todo', 'block'].includes(i.kind) && !FU_DONE.includes(i.status) && !wkMe(i.owner)), dec = items.filter(i => i.kind === 'decision' && !i.dismissed);
   fuMore['bd-wait'] = [L(['等待他人的', 'Waiting on others']), others.map(i => fuRow({ t: esc(i.title), sm: esc(i.owner || ''), st: fuRel(i.created), open: `fuCard(${i.id})` }))];
   fuMore['bd-dec'] = [L(['已定事项', 'Decided']), dec.map(i => fuRow({ t: esc(i.title), st: fuRel(i.created), open: `fuCard(${i.id})` }))];
@@ -13994,7 +13998,7 @@ function bdRender(el, pid, where) {
   const g = pg.project?.progress || {}, sum = (g.accepted || 0) + (g.delivered || 0) + (g.doing || 0) + (g.raised || 0), pct = sum ? Math.round(((g.accepted || 0) + (g.delivered || 0)) / sum * 100) : 0, w = k => sum ? ((g[k] || 0) / sum * 100).toFixed(1) : 0;
   const owners = [...new Set(items.filter(i => i.kind === 'need' || i.kind === 'block').map(i => i.owner).filter(Boolean))];
   const goal = pg.project?.goal || '';
-  const goalH = `<div class="kb-goal"><a class="kb-goal-t${goal ? '' : ' none'}" role="button" tabindex="0" translate="no" title="${L(['修改目标', 'Edit goal'])}" onclick="bdGoal(this,${pid})" onkeydown="keyAct(event,this)">${goal ? `<i class="kb-goal-k" translate="yes">${L(['目标', 'Goal'])}</i>${esc(goal)}` : L(['＋ 写一句目标', '+ Add a goal'])}</a></div>`, progH = `<span class="kb-goal" style="flex:none">${sum ? `<span class="kb-prog" role="img" aria-label="${pct}%">${['accepted', 'delivered', 'doing', 'raised'].map(k => g[k] ? `<i class="${k}" style="width:${w(k)}%"></i>` : '').join('')}</span><b class="num">${pct}%</b>` : ''}</span>`, toolsH = `${owners.length > 1 ? `<nt-select id="bdOwner" aria-label="${L(['负责人', 'Owner'])}" onchange="bdFilter()"><option value="">${L(['全部负责人', 'All owners'])}</option>${owners.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}</nt-select>` : ''}<input id="bdQ" type="search" class="pj-search" placeholder="${L(['搜索事项', 'Search items'])}" aria-label="${L(['搜索事项', 'Search items'])}" oninput="bdFilter()">`;
+  const goalH = team ? (goal ? `<div class="kb-goal"><span class="kb-goal-t" translate="no"><i class="kb-goal-k" translate="yes">${L(['目标', 'Goal'])}</i>${esc(goal)}</span></div>` : '') : `<div class="kb-goal"><a class="kb-goal-t${goal ? '' : ' none'}" role="button" tabindex="0" translate="no" title="${L(['修改目标', 'Edit goal'])}" onclick="bdGoal(this,${pid})" onkeydown="keyAct(event,this)">${goal ? `<i class="kb-goal-k" translate="yes">${L(['目标', 'Goal'])}</i>${esc(goal)}` : L(['＋ 写一句目标', '+ Add a goal'])}</a></div>`, progH = `<span class="kb-goal" style="flex:none">${sum ? `<span class="kb-prog" role="img" aria-label="${pct}%">${['accepted', 'delivered', 'doing', 'raised'].map(k => g[k] ? `<i class="${k}" style="width:${w(k)}%"></i>` : '').join('')}</span><b class="num">${pct}%</b>` : ''}</span>`, toolsH = `${owners.length > 1 ? `<nt-select id="bdOwner" aria-label="${L(['负责人', 'Owner'])}" onchange="bdFilter()"><option value="">${L(['全部负责人', 'All owners'])}</option>${owners.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}</nt-select>` : ''}<input id="bdQ" type="search" class="pj-search" placeholder="${L(['搜索事项', 'Search items'])}" aria-label="${L(['搜索事项', 'Search items'])}" oninput="bdFilter()">`;
   const inHd = where !== 'home' && innerWidth >= 1100;   // 窄窗口页头放不下：目标与搜索退回看板上方一行，标题不被挤掉
   // 页头里：搜索与负责人收进一个按钮，登记事项留在外面
   const toolsHd = `<details class="more bd-flt"><summary class="ghost-pill" title="${L(['搜索与筛选', 'Search & filter'])}" aria-label="${L(['搜索与筛选', 'Search & filter'])}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></summary><div class="more-pop">${toolsH}</div></details>`;
@@ -14028,6 +14032,7 @@ function bdRender(el, pid, where) {
       e.preventDefault(); cl.classList.remove('drop');
       const id = +e.dataTransfer.getData('text/plain'), it = items.find(x => x.id === id), k = cl.dataset.k, to = TO[k];
       const cards = [...cl.querySelectorAll('.bd-cb > .cd[data-id]')], from = cards.find(x => +x.dataset.id === id);
+      if (from && team) return;   // 团队项目的顺序不进投影，列内拖动不改
       if (from && (k === 'todo' || k === 'doing')) {   // 同一列里拖：只改顺序
         const rest = cards.filter(x => x !== from), ids = rest.map(x => +x.dataset.id);
         const before = rest.find(x => { const r = x.getBoundingClientRect(); return x.offsetParent && e.clientY < r.top + r.height / 2; });   // 松手处下面的第一张
@@ -14168,6 +14173,7 @@ async function fuMerge(id, other) {
 }
 function fuDupNo(id, other) { localStorage.setItem('fuNotDup', JSON.stringify([...fuNotDup(), [id, other].sort().join('-')].slice(-200))); fuCard(id); }
 function fuCard(id) {
+  if (id < 0) return tmBdOpen(id);
   const it = fuFind(id);
   if (!it) return;
   fuCur = id;
@@ -19186,9 +19192,13 @@ async function tsScopeSetState(index, state, button) {
   catch(e) { if (tsScope === current && $('drTmSources').open) { $('tsScopeError').textContent = e.message; button.disabled = false; } }
 }
 function tmLoadingState(label){return `<div class="tm-loading" role="status" aria-live="polite" aria-busy="true"><span class="tm-loading-spinner" aria-hidden="true"></span><span>${esc(L(label))}</span></div>`;}
-function tsProjectTabs(o,heading='') {
+const tsTabSeg = () => `<span class="seg"><button class="act" id="tsWorkTab" onclick="tsProjectTab('work')">${L(['事项', 'Items'])}</button><button id="tsChatTab" onclick="tsProjectTab('chats')">${L(['群聊', 'Chats'])}</button><button id="tsMaterialTab" onclick="tsProjectTab('materials')">${L(['资料','Materials'])}</button><button id="tsActivityTab" onclick="tsProjectTab('activity')">${L(['动态','Activity'])}</button></span>`;
+function tsScopeBtn(o) {
   const project = tsMineProject(o);
-  return `<div class="ts-project-tabs">${heading}<span class="seg"><button class="act" id="tsWorkTab" onclick="tsProjectTab('work')">${L(['事项', 'Items'])}</button><button id="tsChatTab" onclick="tsProjectTab('chats')">${L(['群聊', 'Chats'])}</button><button id="tsMaterialTab" onclick="tsProjectTab('materials')">${L(['资料','Materials'])}</button><button id="tsActivityTab" onclick="tsProjectTab('activity')">${L(['动态','Activity'])}</button></span><span class="grow"></span>${o.meta.authority==='enterprise'?`<button class="mini" onclick="tsCorpScope(${jsq(o.team)},${jsq(o.meta.obj)})">${L(['共享范围','Sharing scope'])}</button>`:project ? `<button class="mini" onclick="tsScopeOpen(${+project})">${L(['共享范围', 'Sharing scope'])}</button>` : ''}</div><div id="tsReadHost" hidden></div><div id="tmProjectMaterials" hidden></div>`;
+  return o.meta.authority==='enterprise'?`<button class="mini" onclick="tsCorpScope(${jsq(o.team)},${jsq(o.meta.obj)})">${L(['共享范围','Sharing scope'])}</button>`:project ? `<button class="mini" onclick="tsScopeOpen(${+project})">${L(['共享范围', 'Sharing scope'])}</button>` : '';
+}
+function tsProjectTabs(o,heading='') {
+  return `<div class="ts-project-tabs">${heading}${tsTabSeg()}<span class="grow"></span>${tsScopeBtn(o)}</div><div id="tsReadHost" hidden></div><div id="tmProjectMaterials" hidden></div>`;
 }
 let tmProjectTabState={};
 function tsProjectTab(tab,source=null,sourceObject=null) {
@@ -20045,6 +20055,9 @@ function tmRender() {
   const t = tmTeam(), hd = $('tmHd'), el = $('tmBody');
   if (t) tmCur = t.id;
   const owner = t?.role === 'owner', ps = t?.projects || [], lib = t?.library || [];
+  // 任务 133①：囤囤鼠账号下团队页不再放一份项目界面，项目在「项目」页的同一个看板里推进；企业空间没有项目页，照旧
+  const pjTab = tm?.realm === 'enterprise';
+  if (!pjTab && tmTab === 'pj') { const p = ps.find(p => p.obj === tmSel && p.readable); if (p) return tmOpenProject(t.id, p.obj); tmTab = 'lib'; }
   // 团队名就是切换入口：这个身份下的各个团队 + 其它身份（囤囤鼠账号 / 已保存的企业连接）。原来换身份要进 设置 → 账号 → 企业服务 → 设置 → 切换
   const others = entState ? [
     ...(tm?.realm === 'enterprise' ? [[`entChoose('public',null,null)`, L(['囤囤鼠账号', 'Nuttle account']), entState.public?.email || L(['未登录', 'Signed out'])]] : []),
@@ -20055,7 +20068,7 @@ function tmRender() {
       + (others.length ? `<div class="sep">${L(['换一个身份', 'Switch identity'])}</div>` + others.map(([act, n, who]) => `<button class="ghost" onclick="${act}"><span>${n}<small translate="no">${esc(who)}</small></span></button>`).join('') : '')
       + `</div></details>`
     : t ? `<span class="tm-name" translate="no">${esc(t.name)}</span>` : '';
-  const seg = t ? `<div class="seg-pill tm-seg" role="tablist">${[['pj', L(['项目', 'Projects']), ps.length], ['lib', L(['资料', 'Library']), lib.length], ['mem', L(['成员', 'Members']), `${t.seats.used}/${t.seats.free}`]]
+  const seg = t ? `<div class="seg-pill tm-seg" role="tablist">${[...(pjTab ? [['pj', L(['项目', 'Projects']), ps.length]] : []), ['lib', L(['资料', 'Library']), lib.length], ['mem', L(['成员', 'Members']), `${t.seats.used}/${t.seats.free}`]]
     .map(([k, n, c]) => `<button role="tab" aria-selected="${tmTab === k}" class="${tmTab === k ? 'act' : ''}" onclick="tmTab='${k}';tmSel=null;tmRender()">${n}<small>${tm.err && c === 0 ? '—' : c}</small></button>`).join('')}</div>` : '';
   // 真正为空时中间的空状态已给出同样的入口，顶部不再重复；读取失败的空页面没有中间入口，顶部照留（UX-G09）
   const blank = t && !tm.err && (tmTab === 'pj' ? !ps.length : tmTab === 'lib' && !lib.length);
@@ -20072,6 +20085,7 @@ function tmRender() {
   const menuConfirm=ent?'':confirmTools;
   put(hd, `<div class="sub-hd-l"><h2 class="sub-title">${L(['团队','Team'])}</h2>${sw}${seg}</div><div class="sub-hd-r">${tm?.realm==='enterprise'&&tm.enterprise_role==='admin'?`<button class="ghost-pill" onclick="tmAdminOpen()">${L(['企业管理','Enterprise management'])}</button>`:''}${waiting.replace('<details class="more"', '<details class="more tm-warn-m"')}<button class="ghost-pill" onclick="entOpen()">${L(['企业服务','Enterprise service'])}</button>${act.replace('<details class="more"', '<details class="more tm-pri"')}`
     + (tm?.signed_in ? wkMore(menuConfirm + (teamTools?`${menuConfirm?'<hr class="wk-hr">':''}${teamTools}`:'') + (menuConfirm||teamTools?'<hr class="wk-hr">':'')
+      + (t && !pjTab && !(tm?.realm==='enterprise'&&!tm.enterprise_writable) ? `<button class="ghost" onclick="tmNewProject(this.closest('details'))">${L(['新建团队项目…', 'New team project…'])}</button><button class="ghost" onclick="tmShareProject(this.closest('details'))">${L(['共享一个项目…', 'Share a project…'])}</button><hr class="wk-hr">` : '')
       + (t ? `<button class="ghost" onclick="tmNick(this.closest('details'))">${L(['改昵称…', 'Nickname…'])}</button>` : '')
       + `<button class="ghost" onclick="tmNew(this.closest('details'))">${L(['新建团队…', 'New team…'])}</button>`
       + (t ? `<hr class="wk-hr"><button class="ghost danger-t" onclick="tmLeave(this.closest('details'))">${L(['离开团队…', 'Leave team…'])}</button>` : '')) : '') + '</div>');
@@ -20290,7 +20304,8 @@ const tmItems = (items,c) => {const today=new Date().toLocaleDateString('sv'),fi
       return `<div class="tm-item-row" role="button" tabindex="0" onclick="if(!event.target.closest('button,a,input'))${open}" onkeydown="keyAct(event,this)"><span class="tm-col-st"><span class="lvl-badge" style="${pend||late?'background:var(--acorn-soft);color:var(--acorn)':''}">${pend?L(['待确认','Pending']):wkSt(e.status)}</span></span><span class="tm-col-title" title="${esc(it.title)}" translate="no">${esc(it.title)}</span><span class="tm-col-who" translate="no">${esc(e.assignee!=null?c.nick[e.assignee]||'—':it.owner||'—')} · ${L(WK_KIND[it.kind]||[it.kind,it.kind])}</span><span class="tm-col-time">${late?`<span class="tm-late" title="${esc(it.due)}">${L([`逾期 ${late} 天`,`${late}d late`])}</span>`:esc(it.due||'—')}</span><span class="tm-col-act"><button class="ghost-pill" onclick="event.stopPropagation();${open}">${L(['详情','Details'])}</button></span></div>`;}).join('')
       || `<div style="padding:36px;text-align:center;color:var(--ink-3)">${L(['暂无事项','No items yet'])}</div>`) + '</div>';};
 // 团队项目：团队页与在做页同一个画法；并进来的部分合在一起，每条写从谁那里来；没有原话（出示过的除外）
-function tmProjectHtml(o) {
+// board：在项目页里打开时事项换成看板（同个人项目的 bdRender，见 wkTmPage）；团队页企业空间照旧是列表
+function tmProjectHtml(o, board) {
   const m = o.meta, d = o.data;
   if(m.readable===false){tmObj=null;return `<h2 translate="no">${esc(m.title||'')}</h2><div class="empty"><h3>${L(['你没有这个项目的访问权限','You do not have access to this project'])}</h3><p>${L(['可以向项目负责人申请；群消息及附件仍按来源授权开放。','Ask the project lead for access. Chat messages and attachments retain their source permissions.'])}</p><button class="mini" onclick="tmAccessOpen(${jsq(o.team)},${jsq(m.obj)})">${L(['申请访问','Request access'])}</button></div>`;}
 
@@ -20309,9 +20324,11 @@ function tmProjectHtml(o) {
   const g = d.progress || {}, pct = g.need ? Math.round(((g.accepted || 0) + (g.delivered || 0)) / g.need * 100) : 0, items = d.items || [];
   const ev = items.flatMap(it => (it.history || []).map(h => ({ ...h, title: it.title, item:it.id, obj:it.obj }))).sort((a, b) => b.at - a.at).slice(0, 40);
   const parts = (d.parts || []).length ? `<p class="sub tm-parts" translate="no">${L(['并进来的：', 'Added by others: '])}${d.parts.map(p => `${esc(p.title)}（${esc(p.owner_nick)}）`).join('、')}</p>` : '';
-  return tsProjectTabs(o,hd) + '<div id="tmProjectWork">' + ai + (d.goal ? `<p class="kb-need" translate="no">${esc(d.goal)}</p>` : '') + parts
-    + (items.length ? `<div class="tm-project-summary"><span class="sub">${L([`${items.filter(i=>!TM_FIN.includes(tmEff(i).status)).length} 条待处理 · 共 ${items.length} 条事项`,`${items.filter(i=>!TM_FIN.includes(tmEff(i).status)).length} pending · ${items.length} items`])}</span>${g.need?`<div class="wk-bar"><i style="width:${pct}%"></i></div>`:''}</div>` : '')
-    + `${tmItems(items, c)}</div><div id="tmProjectActivity" hidden>`
+  // 看板：页头同个人项目看板（一行：返回、项目名、来自谁、页签；右边搜索筛选、共享范围、⋯）
+  const top = board ? `<div class="sub-hd pj-hd2 ts-project-tabs"><div class="sub-hd-l" style="min-width:0;flex:1;flex-wrap:nowrap"><button class="back-btn" onclick="tab('pj')">${L(['‹ 项目', '‹ Projects'])}</button><h2 class="sub-title pj-nm" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:default" translate="no">${esc(m.title)}</h2>${tmMineChip(m.obj)}<span class="sub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0" translate="no">${corporate?L(state)+' · ':''}${description}</span><span id="wkBdS" hidden></span>${tsTabSeg()}</div><div class="sub-hd-r" id="wkBdR"></div>${tsScopeBtn(o)}${tmMineMenu(o, 'project',tools)}</div><div id="tsReadHost" hidden></div><div id="tmProjectMaterials" hidden></div>` : tsProjectTabs(o,hd);
+  return top + '<div id="tmProjectWork">' + ai + (board ? parts + '<div class="bd-host" id="wkBd"></div>' : (d.goal ? `<p class="kb-need" translate="no">${esc(d.goal)}</p>` : '') + parts
+    + (items.length ?`<div class="tm-project-summary"><span class="sub">${L([`${items.filter(i=>!TM_FIN.includes(tmEff(i).status)).length} 条待处理 · 共 ${items.length} 条事项`,`${items.filter(i=>!TM_FIN.includes(tmEff(i).status)).length} pending · ${items.length} items`])}</span>${g.need?`<div class="wk-bar"><i style="width:${pct}%"></i></div>`:''}</div>` : '')
+    + tmItems(items, c)) + `</div><div id="tmProjectActivity" hidden>`
     + tmTable([[['时间','Time'],'tm-col-time'],[['操作人','By'],'tm-col-person'],[['事项','Item'],''],[['变更','Change'],'tm-col-status']],ev.map(e=>`<tr><td>${esc(tsTime(e.at))}</td><td translate="no">${e.by==='ai'?L(['AI 整理','AI']):esc(nick[e.by]||(typeof e.by==='string'?e.by:'')||'—')}</td><td><button class="tm-activity-row" title="${esc(e.title)}" onclick="tmItemOpen(${jsq(e.obj)},${e.item})">${esc(e.title)}</button></td><td>${e.to?wkSt(e.to):L(['内容更新','Updated'])}</td></tr>`).join(''),L(['暂无变化','No changes yet']),'tm-activity-table') + '</div>';
 }
 // 团队资料里的知识主题（只读）：现状与当前方案，私人来源的出处不带原话
@@ -20448,7 +20465,7 @@ async function tmTransfer(user, anchor) {
 }
 // 在做 / 知识主题的 ⋯ 里：共享到团队（只加入一个团队就直接是它）；共享过的改参与人或取消
 // 个人项目 ↔ 团队项目互相指路（d）：页头一个标记，点了到另一页。原来两边的入口都藏在 ⋯ 里
-const wkTeamChip = pid => { const sh = tm?.shares?.[`project:${pid}`], t = sh && (tm.teams || []).find(x => x.id === sh.team); return t ? `<a class="hd-link" role="button" tabindex="0" translate="no" onclick="tmCur=${jsq(t.id)};tmSel=${jsq(sh.obj || '')};tmTab='pj';tab('tm')" onkeydown="keyAct(event,this)">${esc(t.name)} ›</a>` : ''; };
+const wkTeamChip = pid => { const sh = tm?.shares?.[`project:${pid}`], t = sh && (tm.teams || []).find(x => x.id === sh.team); return t ? `<a class="hd-link" role="button" tabindex="0" translate="no" onclick="tmCur=${jsq(t.id)};tmSel=null;tmTab='mem';tab('tm')" onkeydown="keyAct(event,this)">${esc(t.name)} ›</a>` : ''; };
 const tmMineChip = obj => { const k = Object.keys(tm?.shares || {}).find(k => k.startsWith('project:') && tm.shares[k].obj === obj); return k ? `<a class="hd-link" role="button" tabindex="0" onclick="wkGo(${+k.split(':')[1].split('@')[0]})" onkeydown="keyAct(event,this)">${L(['我的项目', 'My project'])} ›</a>` : ''; };
 const tmShareBtn = (kind, id) => {
   if (!tm?.teams?.length) return '';
@@ -20541,6 +20558,11 @@ async function tmTodoAsk(i, anchor) {
 // 在做左列：我参与的团队项目按团队名分段（不含我自己共享出去的），点开同一套项目页、只读
 let wkTm = null;
 const wkTmGo = (team, obj) => { wkTm = team + '/' + obj; wkCur = -2; tab('wk'); };
+// 打开一个团队项目：我共享出去的回我本机那份，别人的进同一个看板
+function tmOpenProject(team, obj) {
+  const src = Object.keys(tm?.shares || {}).find(k => k.startsWith('project:') && tm.shares[k].team === team && tm.shares[k].obj === obj && tm.shares[k].mode !== 'enterprise');
+  return src ? wkGo(+src.split(':')[1].split('@')[0]) : wkTmGo(team, obj);
+}
 const tmWkRows = () => (tm?.teams || []).map(t => {
   const ps = (t.projects || []).filter(p => p.readable && (!p.mine||p.authority==='enterprise'));
   return ps.length ? `<div class="wk-tmh" translate="no">${esc(t.name)}</div>` + ps.map(p => `<button class="kb-t${wkCur === -2 && wkTm === t.id + '/' + p.obj ? ' act' : ''}" onclick="wkTmGo(${jsq(t.id)},${jsq(p.obj)})"><b translate="no">${esc(p.title || L(['（等待钥匙）', '(waiting for key)']))}</b><span translate="no">${L([`负责人 ${tmWho(p.owner_nick, p.owner_left)}`, `Lead ${tmWho(p.owner_nick, p.owner_left)}`])}</span></button>`).join('') : '';
@@ -20552,8 +20574,31 @@ async function wkTmPage() {
   if (view !== 'wk'||reference!==wkTm||generation!==teamPageGeneration||namespace!==tm?.namespace||teamNeedsReopen) return;
   wkPage = { items: [] };
   tmObj=null;
-  put($('wkMain'), ob ? tmProjectHtml(ob) : `<p class="sub">${L(['该团队项目已不在', 'This team project is gone'])}</p>`);
+  const board = ob?.meta?.kind === 'project' && !!ob.data;
+  put($('wkMain'), ob ? tmProjectHtml(ob, board) : `<p class="sub">${L(['该团队项目已不在', 'This team project is gone'])}</p>`);
+  if (board) { $('page-wk').classList.add('wk-pjhd'); bdPg[TM_BD] = tmBdPg(ob); bdRender($('wkBd'), TM_BD, 'wk'); }
   if(ob)tmPublishedLoad(ob);
+}
+// 团队项目进同一个看板：事项换成看板认识的样子。编号用负数（本机事项都是正数），点开、改状态走团队改动通道（fuCard / fuSet 开头转过来）
+const TM_BD = -2;
+function tmBdPg(o) {
+  const c = tmObj.ctx, d = o.data, mine = c.nick[c.me];
+  const items = (d.items || []).map((it, n) => {
+    const e = tmEff(it), h = it.history || [], own = e.assignee != null ? c.nick[e.assignee] || '' : it.owner || '';
+    return { id: -(n + 1), kind: it.kind, title: it.title, status: e.status, owner: own && own === mine ? '我' : own, asker: it.asker === mine ? '我' : it.asker, due: it.due,
+      created: h[0]?.at || 0, updated: Math.max(h.at(-1)?.at || 0, ...(it.pending || []).map(x => x.at || 0)), wait: !!(it.pending || []).length, waitWho: c.nick[it.origin] || '', tm: it };
+  });
+  return { project: { id: TM_BD, name: o.meta.title, goal: d.goal, status: d.status, progress: d.progress || {} }, items };
+}
+const tmBdItem = id => bdPg[TM_BD]?.items.find(x => x.id === id)?.tm;
+function tmBdOpen(id) { const it = tmBdItem(id); if (it) tmItemOpen(it.obj, it.id); }
+// 拖动 / ← → 改状态：先按 tmMay 核一遍（提出人那台还会再核），不许的说明原因，不发
+function tmBdSet(id, b) {
+  const it = tmBdItem(id), c = tmObj?.ctx;
+  if (!it || !c || !b.status) return;
+  if (c.readonly) return toast(L(['当前身份或许可只允许阅读', 'Your identity or license is read-only']));
+  if (!tmMay('status', b.status, it, c)) return toast(L(b.status === 'accepted' || b.status === 'dropped' ? ['只有提出人或负责人能验收或取消', 'Only the requester or lead can accept or drop this'] : ['已经派给别人了，由做的人改', 'Assigned to someone else; they move it']));
+  tmOp(c.team, it.obj, it.id, 'status', { to: b.status });
 }
 tmFetch();
 // 页面切换：左侧导航 + URL hash，刷新不丢位置。
