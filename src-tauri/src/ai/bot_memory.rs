@@ -113,7 +113,7 @@ pub fn list_filtered(db:&Connection,q:&str,project:&str,scope:&str,state:&str,pa
     };
     let pred="m.namespace=?1 AND m.state!='deleted' AND (?2='[]' OR m.project_id IN (SELECT value FROM json_each(?2))) AND (?5='' OR m.scope=?5) AND (?6='' OR m.state=?6) AND (?4='' OR (?3!='' AND m.id IN (SELECT rowid FROM bot_memory_fts WHERE bot_memory_fts MATCH ?3)) OR instr(m.content,?4)>0)";
     let total:i64=db.query_row(&format!("SELECT count(*) FROM bot_memories m WHERE {pred}"),params![ns,keys,terms,q,scope,state],|r|r.get(0)).map_err(|e|e.to_string())?;
-    let mut st=db.prepare(&format!("SELECT {COLS} FROM bot_memories m WHERE {pred} ORDER BY m.priority DESC,{ranking},m.id DESC LIMIT ?7 OFFSET ?8")).map_err(|e|e.to_string())?;
+    let mut st=db.prepare(&format!("SELECT {COLS} FROM bot_memories m WHERE {pred} ORDER BY m.state='candidate' DESC,m.priority DESC,{ranking},m.id DESC LIMIT ?7 OFFSET ?8")).map_err(|e|e.to_string())?;
     let mut list=st.query_map(params![ns,keys,terms,q,scope,state,size,(page-1).saturating_mul(size)],row).map_err(|e|e.to_string())?.collect::<rusqlite::Result<Vec<_>>>().map_err(|e|e.to_string())?;
     for memory in &mut list{
         memory["project_name"]=project_name(db,memory["project_id"].as_str().unwrap_or("")).map(Value::String).unwrap_or(Value::Null);
