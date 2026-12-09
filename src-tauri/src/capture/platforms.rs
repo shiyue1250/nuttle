@@ -798,7 +798,11 @@ pub async fn decide(app: &Shared, id: i64, approve: bool, note: &str) -> Result<
             // 交回结果：确认 = 事项改成交付了、结果记进历史
             "hand_back" => {
                 let (a2, p2) = (app.clone(), a["payload"].clone());
-                blocking(move || crate::work::hand_back(&a2.db(), &p2).map_err(|e| fail(StatusCode::BAD_REQUEST, e))).await
+                blocking(move || {
+                    let db = a2.db();
+                    crate::work::hand_back(&db, &p2).map(|_| crate::team::local_hand_back(&db, &p2)).map_err(|e| fail(StatusCode::BAD_REQUEST, e))
+                })
+                .await
             }
             // 另一台电脑想读这台（devlink.rs 发起，AI 申请不了这一种）：允许 = 只读、范围全部
             "device_access" => {

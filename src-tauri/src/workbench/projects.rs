@@ -151,6 +151,22 @@ pub fn list(db: &Connection) -> Result<Value, String> {
     Ok(json!({ "projects": projects, "sessions": recent }))
 }
 
+/// 一个会话的用量：Claude 读本机会话记录的 usage（输入 + 写缓存 + 输出，不含缓存读）；别家暂时算不出，0。读文件，别在库锁里调
+pub fn session_tokens(agent: &str, native: &str) -> u64 {
+    if native.is_empty() || agent != "claude" {
+        return 0;
+    }
+    let dir = home().join(".claude").join("projects");
+    let Some(f) = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path().join(format!("{native}.jsonl"))).find(|p| p.exists()) else { return 0 };
+    std::fs::read_to_string(f)
+        .unwrap_or_default()
+        .lines()
+        .filter(|l| l.contains("\"usage\""))
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .map(|v| ["input_tokens", "cache_creation_input_tokens", "output_tokens"].iter().map(|k| v["message"]["usage"][*k].as_u64().unwrap_or(0)).sum::<u64>())
+        .sum()
+}
+
 /// 一张卡片交给 AI 的情况：先在库锁里取会话，用时、用量、提交在锁外算
 pub struct ItemAi {
     sessions: Vec<store::Obj>,
@@ -182,20 +198,10 @@ pub fn item_ai(r: ItemAi) -> Value {
     for v in r.stamps.values() {
         secs += v.windows(2).map(|w| w[1] - w[0]).filter(|g| *g < 300).sum::<i64>();
     }
-    let claude_dir = home().join(".claude").join("projects");
     let mut tokens = 0u64;
     let mut commits: Vec<Value> = vec![];
     for s in &r.sessions {
-        let native = s["native"].as_str().unwrap_or("");
-        if !native.is_empty() && s["agent"] == "claude" {
-            if let Some(f) = std::fs::read_dir(&claude_dir).into_iter().flatten().flatten().map(|e| e.path().join(format!("{native}.jsonl"))).find(|p| p.exists()) {
-                for l in std::fs::read_to_string(f).unwrap_or_default().lines().filter(|l| l.contains("\"usage\"")) {
-                    let Ok(v) = serde_json::from_str::<Value>(l) else { continue };
-                    let u = &v["message"]["usage"];
-                    tokens += ["input_tokens", "cache_creation_input_tokens", "output_tokens"].iter().map(|k| u[*k].as_u64().unwrap_or(0)).sum::<u64>();
-                }
-            }
-        }
+        tokens += session_tokens(s["agent"].as_str().unwrap_or(""), s["native"].as_str().unwrap_or(""));
         let Some(dir) = s["dir"].as_str().filter(|d| Path::new(d).join(".git").exists()) else { continue };
         let (a, b) = (s["created"].as_i64().unwrap_or(0), s["updated"].as_i64().unwrap_or(0) + 600);
         let mut c = std::process::Command::new("git");

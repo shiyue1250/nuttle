@@ -630,11 +630,11 @@ async fn public_team_readers_and_agent_approval_entrypoints_fail_closed_when_the
         db.execute("UPDATE team_cache SET data=?1",[json!({"name":"Protected","items":[{"id":1,"title":"Protected work","kind":"need","status":"raised","assignee":1,"origin":2}]}).to_string()]).unwrap();
         let reference=namespace::reference(&db,&team,&object).unwrap();
         assert_eq!(crate::team::projects_for_agent(&db).len(),1);assert!(crate::team::project_for_agent(&db,&reference).is_ok());assert_eq!(crate::team::invites(&db).as_array().unwrap().len(),1);
-        crate::team::hand_back_request(&db,&reference,1,"Verified identity result",&[],"fixture","fixture").unwrap();
+        crate::team::hand_back_request(&db,&reference,1,"Verified identity result",&[],"","fixture","fixture").unwrap();
         let approvals=store::count(&db,"SELECT COUNT(*) FROM approvals",[]).unwrap();
         db.execute("UPDATE enterprise_connections SET auth_state='invalid'",[]).unwrap();
         assert!(crate::team::projects_for_agent(&db).is_empty());assert!(crate::team::project_for_agent(&db,&reference).is_err());assert_eq!(crate::team::todo(&db),json!([]));assert_eq!(crate::team::invites(&db),json!([]));
-        assert!(crate::team::hand_back_request(&db,&reference,1,"Must not queue",&[],"fixture","fixture").is_err());assert_eq!(store::count(&db,"SELECT COUNT(*) FROM approvals",[]).unwrap(),approvals);
+        assert!(crate::team::hand_back_request(&db,&reference,1,"Must not queue",&[],"","fixture","fixture").is_err());assert_eq!(store::count(&db,"SELECT COUNT(*) FROM approvals",[]).unwrap(),approvals);
         drop(db);
     });drop(lease);tokio::task::block_in_place(||drop((app,cleanup,fixture)));
 }

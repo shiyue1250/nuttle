@@ -737,6 +737,11 @@ pub(crate) fn emit(app: &Shared, session: &str, kind: &str, text: Option<&str>, 
         state_soon(app);
         item_note(app, session, "ai_done");
     }
+    // 团队事项的运行记录（任务 133 第 4、5 步）：谁的哪个 AI、用量、失败原因；读用量要读文件，放到别的线程
+    if matches!(kind, "done" | "error") {
+        let (a, s, e) = (app.clone(), session.to_string(), if kind == "error" { cut(text.unwrap_or(""), 200) } else { String::new() });
+        std::thread::spawn(move || crate::team::run_note(&a, &s, &e));
+    }
     let note = matches!(kind, "done" | "error").then(|| {
         let (who, title) = titles(app, session);
         json!({ "title": who, "body": if kind == "done" { format!("做完了：{title}") } else { format!("出错：{}", cut(text.unwrap_or(""), 80)) }, "cat": kind, "session": session })

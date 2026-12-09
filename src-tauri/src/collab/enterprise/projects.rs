@@ -281,7 +281,7 @@ mod tests {
             let p=crate::team::object(&db,team,child).unwrap();assert_eq!(p["meta"]["root_owner"],1);assert_eq!(p["meta"]["root_obj"],root);assert_eq!(p["data"]["items"].as_array().unwrap().len(),1);
             let reference=super::super::namespace::reference(&db,team,child).unwrap();assert_eq!(p["data"]["items"][0]["team_project"],reference);
             // This protocol fixture has no factory-verified desktop identity.
-            assert!(crate::team::hand_back_request(&db,&reference,7,"Child deliverable",&[],"Fixture AI","fixture-ai").unwrap_err().contains("团队身份尚未恢复"));
+            assert!(crate::team::hand_back_request(&db,&reference,7,"Child deliverable",&[],"","Fixture AI","fixture-ai").unwrap_err().contains("团队身份尚未恢复"));
             assert_eq!(db.query_row("SELECT COUNT(*) FROM approvals",[],|r|r.get::<_,i64>(0)).unwrap(),0);
             assert_eq!(db.query_row("SELECT COUNT(*) FROM work_projects",[],|r|r.get::<_,i64>(0)).unwrap(),0);
         });

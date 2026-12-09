@@ -13,11 +13,11 @@ async fn repeated_ai_delivery_preserves_the_confirmation_command_id_but_changed_
     let lease=namespace::write_lease().await;let(app,clean)=tokio::task::block_in_place(fixture);
     tokio::task::block_in_place(||{let db=app.db();let target=Target::public("https://approval.example",1).unwrap();namespace::switch(&db,&target,&lease).unwrap();seed(&db,"Delivery");
         let reference=projects_for_agent_unchecked(&db)[0]["team_project"].as_str().unwrap().to_owned();
-        let(id,_)=hand_back_request_unchecked(&db,&reference,1,"Same result",&[],"agent","fixture").unwrap();let first=crate::platforms::approval(&db,id).unwrap()["payload"].clone();
-        let(repeated,_)=hand_back_request_unchecked(&db,&reference,1,"Same result",&[],"agent","fixture").unwrap();assert_eq!(id,repeated);assert_eq!(corporate_approval_key(&crate::platforms::approval(&db,id).unwrap()["payload"]),corporate_approval_key(&first));
+        let(id,_)=hand_back_request_unchecked(&db,&reference,1,"Same result",&[],"","agent","fixture").unwrap();let first=crate::platforms::approval(&db,id).unwrap()["payload"].clone();
+        let(repeated,_)=hand_back_request_unchecked(&db,&reference,1,"Same result",&[],"","agent","fixture").unwrap();assert_eq!(id,repeated);assert_eq!(corporate_approval_key(&crate::platforms::approval(&db,id).unwrap()["payload"]),corporate_approval_key(&first));
         db.execute("UPDATE approvals SET payload=json_remove(payload,'$.command_id') WHERE id=?1",[id]).unwrap();let legacy=crate::platforms::approval(&db,id).unwrap()["payload"].clone();let stable=corporate_approval_key(&legacy);
-        hand_back_request_unchecked(&db,&reference,1,"Same result",&[],"agent","fixture").unwrap();assert_eq!(corporate_approval_key(&crate::platforms::approval(&db,id).unwrap()["payload"]),stable);
-        hand_back_request_unchecked(&db,&reference,1,"Changed result",&[],"agent","fixture").unwrap();assert_ne!(corporate_approval_key(&crate::platforms::approval(&db,id).unwrap()["payload"]),stable);
+        hand_back_request_unchecked(&db,&reference,1,"Same result",&[],"","agent","fixture").unwrap();assert_eq!(corporate_approval_key(&crate::platforms::approval(&db,id).unwrap()["payload"]),stable);
+        hand_back_request_unchecked(&db,&reference,1,"Changed result",&[],"","agent","fixture").unwrap();assert_ne!(corporate_approval_key(&crate::platforms::approval(&db,id).unwrap()["payload"]),stable);
     });tokio::task::block_in_place(||drop((app,clean)));
 }
 #[tokio::test(flavor="multi_thread",worker_threads=2)]
@@ -27,8 +27,8 @@ async fn identical_project_and_item_ids_cannot_reuse_another_identitys_agent_ref
         let db=app.db();let(a,b)=(Target::public("https://a.example",1).unwrap(),Target::public("https://b.example",1).unwrap());
         namespace::switch(&db,&a,&lease).unwrap();seed(&db,"A");let reference=projects_for_agent_unchecked(&db)[0]["team_project"].as_str().unwrap().to_string();
         assert_eq!(reference,format!("{}/t/o",a.id()));assert_eq!(project_for_agent_unchecked(&db,&reference).unwrap()["items"][0]["team_project"],reference);
-        let(id,_)=hand_back_request_unchecked(&db,&reference,1,"A result",&[],"agent","fixture").unwrap();let payload=crate::platforms::approval(&db,id).unwrap()["payload"].clone();assert_eq!(payload["namespace"],a.id());
-        namespace::switch(&db,&b,&lease).unwrap();seed(&db,"B");assert!(project_for_agent_unchecked(&db,&reference).is_err());assert!(hand_back_request_unchecked(&db,&reference,1,"wrong identity",&[],"agent","fixture").is_err());
+        let(id,_)=hand_back_request_unchecked(&db,&reference,1,"A result",&[],"","agent","fixture").unwrap();let payload=crate::platforms::approval(&db,id).unwrap()["payload"].clone();assert_eq!(payload["namespace"],a.id());
+        namespace::switch(&db,&b,&lease).unwrap();seed(&db,"B");assert!(project_for_agent_unchecked(&db,&reference).is_err());assert!(hand_back_request_unchecked(&db,&reference,1,"wrong identity",&[],"","agent","fixture").is_err());
         assert_eq!(db.query_row("SELECT COUNT(*) FROM approvals WHERE action='team_hand_back'",[],|r|r.get::<_,i64>(0)).unwrap(),0);
         let current=projects_for_agent_unchecked(&db)[0]["team_project"].as_str().unwrap().to_string();assert_ne!(current,reference);assert_eq!(project_for_agent_unchecked(&db,&current).unwrap()["name"],"B");
         assert!(project_for_agent_unchecked(&db,"t/o").is_err());assert!(namespace::approval_scope(&db,&payload).is_err());
@@ -46,8 +46,8 @@ async fn merged_parts_with_identical_item_ids_keep_distinct_scoped_references_an
         let items=root["items"].as_array().unwrap();assert_eq!(items.len(),2);assert!(items.iter().all(|it|it["id"]==1));
         let part_ref=items.iter().find(|it|it["title"]=="Part item").unwrap()["team_project"].as_str().unwrap().to_string();assert_ne!(root_ref,part_ref);assert!(part_ref.starts_with(target.id()));
         assert_eq!(project_for_agent_unchecked(&db,&part_ref).unwrap()["items"][0]["title"],"Part item");
-        let(root_approval,_)=hand_back_request_unchecked(&db,&root_ref,1,"Root result",&[],"agent","fixture").unwrap();
-        let(part_approval,_)=hand_back_request_unchecked(&db,&part_ref,1,"Part result",&[],"agent","fixture").unwrap();assert_ne!(root_approval,part_approval);
+        let(root_approval,_)=hand_back_request_unchecked(&db,&root_ref,1,"Root result",&[],"","agent","fixture").unwrap();
+        let(part_approval,_)=hand_back_request_unchecked(&db,&part_ref,1,"Part result",&[],"","agent","fixture").unwrap();assert_ne!(root_approval,part_approval);
         assert_eq!(crate::platforms::approval(&db,root_approval).unwrap()["payload"]["obj"],"o");assert_eq!(crate::platforms::approval(&db,part_approval).unwrap()["payload"]["obj"],"part");
     });drop(lease);tokio::task::block_in_place(||drop((app,clean)));
 }
@@ -73,7 +73,7 @@ async fn corporate_child_approval_core_keeps_child_reference_and_part_owner_afte
         let child_ref=namespace::reference(&db,"t","part").unwrap();
         let child=root["items"].as_array().unwrap().iter().find(|i|i["team_project"]==child_ref).unwrap();assert_eq!(child["part_owner"],1);assert!(child["obj"].is_null()&&child["origin"].is_null());
         let reference=child["team_project"].as_str().unwrap();let object=object(&db,"t","part").unwrap();assert_eq!(object["meta"]["root_owner"],2);assert_eq!(object["data"]["items"][0]["origin"],3);assert_eq!(object["data"]["items"][0]["part_owner"],1);
-        let(id,_)=hand_back_request_unchecked(&db,reference,1,"Only child result",&[],"agent","fixture").unwrap();let approval=crate::platforms::approval(&db,id).unwrap();
+        let(id,_)=hand_back_request_unchecked(&db,reference,1,"Only child result",&[],"","agent","fixture").unwrap();let approval=crate::platforms::approval(&db,id).unwrap();
         assert_eq!(approval["payload"]["obj"],"part");assert_eq!(approval["payload"]["namespace"],target.id());
         assert_eq!(db.query_row("SELECT COUNT(*) FROM work_projects",[],|r|r.get::<_,i64>(0)).unwrap(),0);
     });drop(lease);tokio::task::block_in_place(||drop((app,clean)));

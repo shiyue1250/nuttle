@@ -1005,6 +1005,9 @@ pub struct HandBack {
     /// For an item in a team project (e.g. one in waiting_on_me): that item's team_project from get_work_project. The person confirms in Nuttle, then the result goes to the team
     #[serde(default)]
     pub team_project: Option<String>,
+    /// When the deliverable is a document or report: its full text (up to 3,000 characters), so the person and teammates can open it on the item. Code is not pasted here: push it and put the commit / pull request in links
+    #[serde(default)]
+    pub document: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -1217,7 +1220,7 @@ impl McpServer {
         ok(crate::work::agent_item(&self.app.db(), &b, &who).unwrap_or_else(|e| json!({ "error": e })))
     }
 
-    #[tool(description = "Hand back the result of a work item (a request, to-do or blocker from get_work_project) for the person to confirm: what you did, links (commit, pull request, preview), and optionally a short reply they can send the customer. Nothing changes until the person confirms it in Nuttle on the computer the item lives on; then the item becomes delivered (a to-do done, a blocker resolved) with your summary and links in its history. Handing back the same item again replaces your earlier draft. For an item in a team project (one assigned to the person, in waiting_on_me), also pass its team_project; after the person confirms, the result goes to the team and the item becomes delivered there. Check the outcome with get_approval(approval_id).")]
+    #[tool(description = "Hand back the result of a work item (a request, to-do or blocker from get_work_project) for the person to confirm: what you did, links (commit, pull request, preview), the document's full text when the deliverable is a document or report, and optionally a short reply they can send the customer. Nothing changes until the person confirms it in Nuttle on the computer the item lives on; then the item becomes delivered (a to-do done, a blocker resolved) with your summary and links in its history. Handing back the same item again replaces your earlier draft. For an item in a team project (one assigned to the person, in waiting_on_me), also pass its team_project; after the person confirms, the result goes to the team and the item becomes delivered there. Check the outcome with get_approval(approval_id).")]
     fn hand_back(&self, Parameters(p): Parameters<HandBack>) -> T {
         let summary = p.summary.trim();
         if summary.is_empty() || summary.chars().count() > 4000 {
@@ -1228,10 +1231,14 @@ impl McpServer {
             return ok(json!({ "error": "links 最多 10 个，每个是 http(s) 网址" }));
         }
         let reply = p.reply.as_deref().map(str::trim).filter(|r| !r.is_empty()).map(|r| r.chars().take(1000).collect::<String>());
+        let doc = p.document.as_deref().map(str::trim).unwrap_or("");
+        if doc.chars().count() > crate::team::DOC_MAX {
+            return ok(json!({ "error": "document 最多 3000 字：长文放进仓库或文档里，交回里放链接" }));
+        }
         let (who, tag) = (self.who(), self.tag());
         // 团队项目里派给这个人的事项：先进本机「待处理」，人点了「交回」才发给团队
         if let Some(tp) = p.team_project.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
-            let r = crate::team::hand_back_request(&self.app.db(), tp, p.item, summary, &links, &who, &tag);
+            let r = crate::team::hand_back_request(&self.app.db(), tp, p.item, summary, &links, doc, &who, &tag);
             return ok(match r {
                 Ok((id, title)) => {
                     crate::devlink::notify_hand_back(&self.app, &who, &title);
@@ -1247,7 +1254,7 @@ impl McpServer {
         if kind == "decision" {
             return ok(json!({ "error": "决定类事项不用交回结果" }));
         }
-        let payload = json!({ "item": p.item, "title": title, "summary": summary, "links": links, "reply": reply, "by": who, "by_tag": tag });
+        let payload = json!({ "item": p.item, "title": title, "summary": summary, "links": links, "reply": reply, "doc": doc, "by": who, "by_tag": tag });
         let reason = format!("{who} 交回了「{title}」");
         // 同一调用方对同一事项再交一次：替换前一份
         let old: Option<i64> = db

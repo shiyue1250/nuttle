@@ -2558,6 +2558,8 @@ html.demo #cardFollow,html.demo #cardTodo,html.demo #cardGuide,html.demo .cap-pi
   /* 项目看板与首页看板同一个外框（不能直接落在背景上） */
   #wkMain>#tmProjectWork:not([hidden]){display:contents}   /* 团队项目看板：事项页签只是包一层，看板照样是 #wkMain 的一块 */
   #wkMain>.ts-project-tabs{margin:0 0 12px}
+.tm-doc{white-space:pre-wrap;line-height:1.7;font-size:14px;color:var(--ink)}
+.tm-hb-doc{display:block;width:100%;margin-top:var(--sp-1);resize:vertical;font:inherit}
   #wkMain>#wkBd,#wkMain>#tmProjectWork>#wkBd{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;box-sizing:border-box}
   /* 知识首页：两张卡铺到窗口下部，列表在卡里滚，底栏贴卡底（框架先出来） */
   #knView:has(>.kn-g){display:flex;flex-direction:column}
@@ -20275,8 +20277,13 @@ async function tmAssign(team, obj, item, anchor) {
 }
 async function tmHandBack(team, obj, item, anchor) {
   const scope=tmCorpContext(team,tmObj?.meta?.obj);
-  const v = await askPop(anchor, { title: L(['交回结果', 'Hand back the result']), msg: L(['写明做了什么，可贴链接', 'What you did; links welcome']), placeholder: L(['做了什么', 'What you did']), ok: L(['交回', 'Hand back']) });
-  if (v !== null && v.trim() && (!scope||tmCorpLive(scope))) tmOp(team, obj, item, 'hand_back', { summary: v.trim(), links: (v.match(/https?:\/\/\S+/g) || []).slice(0, 10) });
+  // 成品正文框接在「做了什么」下面（askPop 只有一格输入）；关掉就拿走。企业项目走企业服务，不带
+  const ask = askPop(anchor, { title: L(['交回结果', 'Hand back the result']), msg: L(['写明做了什么，可贴链接', 'What you did; links welcome']), placeholder: L(['做了什么', 'What you did']), ok: L(['交回', 'Hand back']) });
+  if (tmObj?.meta?.authority !== 'enterprise') $('paInput').insertAdjacentHTML('afterend', `<textarea id="tmHbDoc" class="tm-hb-doc" rows="6" maxlength="3000" placeholder="${esc(L(['成品正文（可选）：文档、报告贴这里，代码给提交链接', 'Deliverable text (optional): paste a document or report; for code give the commit link']))}"></textarea>`);
+  const v = await ask;
+  const doc = ($('tmHbDoc')?.value || '').trim();
+  $('tmHbDoc')?.remove();
+  if (v !== null && v.trim() && (!scope||tmCorpLive(scope))) tmOp(team, obj, item, 'hand_back', { summary: v.trim(), links: (v.match(/https?:\/\/\S+/g) || []).slice(0, 10), ...(doc ? { doc } : {}) });
 }
 // 一条事项：派给谁、从谁那里来、等确认、知悉几人、交回的结果、出示过的原话、我上一条没生效的原因；⋯ 里只放我能做的
 function tmItemRow(it, c, detail = false) {
@@ -20289,7 +20296,7 @@ function tmItemRow(it, c, detail = false) {
   const ack = it.kind === 'decision' ? `<i>${L([`知悉 ${e.acks.length}/${c.parts.length}`, `seen by ${e.acks.length}/${c.parts.length}`])}</i>` : '';
   const no = [...(it.log || [])].reverse().find(x => x.by === c.me);
   const deny = no && !no.ok ? `<i class="tm-no">${L(['没生效：', 'Not applied: '])}${esc(no.note || '')}</i>` : '';
-  const hb = it.hand_back ? `<span class="tm-hb">${L([`${who(it.hand_back.by)} 交回：`, `${who(it.hand_back.by)} handed back: `])}${esc(it.hand_back.summary || '')}${(it.hand_back.links || []).map(l => ' ' + extLink(l, L(['链接', 'link']))).join('')}</span>` : '';
+  const hb = it.hand_back ? `<span class="tm-hb">${L([`${who(it.hand_back.by)} 交回：`, `${who(it.hand_back.by)} handed back: `])}${esc(it.hand_back.summary || '')}${(it.hand_back.links || []).map(l => ' ' + extLink(l, L(['链接', 'link']))).join('')}${it.hand_back.doc ? ` <a class="f-go" role="button" tabindex="0" onclick="event.stopPropagation();tmDocOpen(${jsq(it.obj)},${it.id})" onkeydown="keyAct(event,this)">${L(['打开成品', 'Open deliverable'])}</a>` : ''}</span>` : '';
   const rv = (it.reveals || []).flatMap(r => r.quotes || []).map(q => `<span class="wk-q">「${esc(q.text)}」</span>`).join('');
   const go = (k, extra) => `tmOp(${jsq(c.team)},${jsq(it.obj)},${it.id},'${k}'${extra ? ',' + extra : ''})`;
   const sts = (WK_STS[it.kind] || []).filter(s => s !== e.status && tmMay('status', s, it, c));
@@ -20314,8 +20321,24 @@ function tmItemOpen(obj,id){
   tmItemState={...tmCorpContext(o.team,o.meta.obj),itemObj:obj,item:id};
   const d=tmEnsureDrawer('drTmItem',L(['事项详情','Item details'])),e=tmEff(it),c=o.ctx;
   const statuses=(WK_STS[it.kind]||[]).filter(to=>to!==e.status&&tmMay('status',to,it,c));
-  put(d.querySelector('.dbd'),`<h3 translate="no">${esc(it.title)}</h3><p class="sub" translate="no">${esc(o.meta.title)}</p>${tmItemRow(it,c,true)}${!statuses.length?`<p class="sub">${L(['','You can read this item. Actions depend on project permissions and item status.'])}</p>`:''}<h3>${L(['操作记录','History'])}</h3>${(it.history||[]).length?it.history.map(h=>`<div class="set-row"><span>${esc(tsTime(h.at))}</span><span>${esc(h.to?wkSt(h.to):h.summary||L(['内容更新','Updated']))}</span></div>`).join(''):`<p class="sub">${L(['暂无操作记录','No changes yet'])}</p>`}`);
+  put(d.querySelector('.dbd'),`<h3 translate="no">${esc(it.title)}</h3><p class="sub" translate="no">${esc(o.meta.title)}</p>${tmItemRow(it,c,true)}${!statuses.length?`<p class="sub">${L(['','You can read this item. Actions depend on project permissions and item status.'])}</p>`:''}<h3>${L(['操作记录','History'])}</h3>${(it.history||[]).length?it.history.map(h=>`<div class="set-row"><span>${esc(tsTime(h.at))}</span><span>${esc(h.to?wkSt(h.to):h.summary||L(['内容更新','Updated']))}</span></div>`).join(''):`<p class="sub">${L(['暂无操作记录','No changes yet'])}</p>`}${tmRunsHtml(it,c)}`);
   put(d.querySelector('.dft'),`${statuses.map(to=>`<button class="mini" onclick="tmItemStatus('${to}')">${wkSt(to)}</button>`).join('')}${tmMay('assign','',it,c)?`<button class="mini" onclick="tmItemAssign(this)">${L(['派单','Assign'])}</button>`:''}${!TM_FIN.includes(e.status)&&it.kind!=='decision'&&!c.readonly&&o.meta.authority!=='enterprise'&&tmMay('hand_back','',it,c)?`<button class="mini" onclick="tmItemAi(this)">${L(['派给 AI…','Give to AI…'])}</button>`:''}${!TM_FIN.includes(e.status)&&tmMay('hand_back','',it,c)?`<button class="mini pri" onclick="tmItemHandBack(this)">${L(['交回结果','Hand back'])}</button>`:''}`);drOpen('drTmItem');
+}
+// AI 运行记录（任务 133 第 5 步）：每轮跑完一条，谁的哪个 AI、累计用量、失败原因
+function tmRunsHtml(it, c) {
+  const rs = (it.log || []).filter(x => x.k === 'ai_run').reverse();
+  if (!rs.length) return '';
+  const tok = n => n >= 10000 ? L([`${Math.round(n / 10000)} 万 token`, `${Math.round(n / 1000)}k tokens`]) : n ? `${n} token` : '';
+  return `<h3>${L(['AI 运行', 'AI runs'])}</h3>` + rs.map(x => `<div class="set-row"><span>${esc(tsTime(x.at))}</span><span translate="no">${esc(c.nick[x.by] || '')}${L(['的 ', '’s '])}${esc(aiNm(x.agent))}${x.tokens ? ' · ' + tok(x.tokens) : ''}${x.ok ? '' : ` · <b class="tm-no">${L(['失败：', 'Failed: '])}${esc(x.note || '')}</b>`}</span></div>`).join('');
+}
+// 交回带的成品正文：抽屉里直接读
+function tmDocOpen(obj, id) {
+  const it = tmObj?.data?.items?.find(x => x.obj === obj && x.id === id), h = it?.hand_back;
+  if (!h?.doc) return;
+  const d = tmEnsureDrawer('drTmDoc', L(['成品', 'Deliverable']));
+  put(d.querySelector('.dbd'), `<h3 translate="no">${esc(it.title)}</h3><p class="sub">${esc(L([`${tmObj.ctx.nick[h.by] || ''} 交回 · ${tsTime(h.at)}`, `Handed back by ${tmObj.ctx.nick[h.by] || ''} · ${tsTime(h.at)}`]))}</p><div class="tm-doc" translate="no">${esc(h.doc)}</div>`);
+  put(d.querySelector('.dft'), `<button class="mini" onclick="navigator.clipboard.writeText(tmObj.data.items.find(x=>x.obj===${jsq(obj)}&&x.id===${id}).hand_back.doc).then(()=>toast(L(['已复制','Copied'])))">${L(['复制', 'Copy'])}</button>`);
+  drOpen('drTmDoc');
 }
 function tmCurrentItem(){const s=tmItemState;if(!s||!tmCorpLive(s))return null;const it=tmObj?.data?.items?.find(i=>i.obj===s.itemObj&&i.id===s.item);return it?{s,it,c:tmObj.ctx}:null;}
 async function tmItemStatus(to){const v=tmCurrentItem();if(!v||!tmMay('status',to,v.it,v.c)||!(WK_STS[v.it.kind]||[]).includes(to))return;await tmOp(v.s.team,v.s.itemObj,v.s.item,'status',{to});}

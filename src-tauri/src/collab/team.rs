@@ -91,6 +91,19 @@ fn local_ai(db: &Connection, item: i64) -> Option<(String, &'static str, i64)> {
 async fn ai_sync(app: &Shared, base: &str, tok: &str) {
     let runs = ai_runs(&app.db());
     for (sid, r) in runs {
+        let (team, obj) = (r["team"].as_str().unwrap_or(""), r["obj"].as_str().unwrap_or(""));
+        for x in r["runs"].as_array().into_iter().flatten() {
+            let op = json!({ "k": "ai_run", "item": r["item"], "agent": r["agent"], "ok": x["ok"], "note": x["note"], "tokens": x["tokens"], "at": x["at"] });
+            if send_op(app, base, tok, team, obj, op).await.is_err() {
+                break;
+            }
+            let db = app.db();
+            let mut all = ai_runs(&db);
+            if let Some(a) = all.get_mut(&sid).and_then(|a| a["runs"].as_array_mut()) {
+                a.retain(|y| y["at"] != x["at"]);
+            }
+            let _ = store::set_setting(&db, "team_ai_runs", &Value::Object(all).to_string());
+        }
         let st = ai_state(&app.db(), &sid).map_or("done", |x| x.0);
         if r["sent"] == st {
             continue;
@@ -99,7 +112,7 @@ async fn ai_sync(app: &Shared, base: &str, tok: &str) {
         if send_op(app, base, tok, r["team"].as_str().unwrap_or(""), r["obj"].as_str().unwrap_or(""), op).await.is_ok() {
             let db = app.db();
             let mut all = ai_runs(&db);
-            if st == "done" {
+            if ai_state(&db, &sid).is_none() {
                 all.remove(&sid);
             } else if let Some(x) = all.get_mut(&sid) {
                 x["sent"] = json!(st);
@@ -107,6 +120,61 @@ async fn ai_sync(app: &Shared, base: &str, tok: &str) {
             let _ = store::set_setting(&db, "team_ai_runs", &Value::Object(all).to_string());
         }
     }
+}
+
+/// 交回的成品正文上限（字）：一条改动的密文上限 16 KB，中文一字 3 字节
+pub const DOC_MAX: usize = 3000;
+
+/// 一条 AI 运行记录（进 team_items 的改动记录）：谁的哪个 AI、用量、失败原因
+fn run_rec(by: Value, at: i64, x: &Value) -> Value {
+    let note = cut(x["note"].as_str().unwrap_or(""), 200);
+    json!({ "k": "ai_run", "by": by, "at": at, "ok": note.is_empty(), "note": note, "agent": cut(x["agent"].as_str().unwrap_or(""), 30), "tokens": x["tokens"].as_u64() })
+}
+
+/// 本机这件事项所在的在做共享着：那样共享的 obj
+fn shared_obj(db: &Connection, item: i64) -> Option<String> {
+    let pid: i64 = db.query_row("SELECT project_id FROM work_items WHERE id=?1", [item], |r| r.get(0)).ok()?;
+    shares(db).get(&format!("project:{pid}"))?["obj"].as_str().map(String::from)
+}
+
+/// 每轮 AI 跑完（agent.rs 的 done / error，另起线程调）：本机事项、项目共享着 → 记进 team_items 的改动记录，随版本给团队；
+/// 别人的团队事项（team_ai_runs 里有）→ 攒着，下一轮 ai_sync 发给负责人。跟团队无关的会话直接返回，不读用量
+pub fn run_note(app: &Shared, session: &str, err: &str) {
+    let (agent, native, item) = {
+        let db = app.db();
+        let Ok(r) = db.query_row("SELECT agent, COALESCE(native,''), item_id FROM agent_sessions WHERE id=?1", [session], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<i64>>(2)?))) else { return };
+        let local = r.2.and_then(|i| shared_obj(&db, i));
+        if local.is_none() && !ai_runs(&db).contains_key(session) {
+            return;
+        }
+        r
+    };
+    let x = json!({ "agent": agent, "note": err, "tokens": crate::projects::session_tokens(&agent, &native), "at": now() });
+    let db = app.db();
+    if let Some((item, obj)) = item.and_then(|i| Some((i, shared_obj(&db, i)?))) {
+        let mut t = titem(&db, &obj, item);
+        log_push(&mut t, run_rec(saved(&db)["me"].clone(), now(), &x));
+        let _ = titem_save(&db, &obj, item, &t);
+        return;
+    }
+    let mut all = ai_runs(&db);
+    if let Some(r) = all.get_mut(session) {
+        if !r["runs"].is_array() {
+            r["runs"] = json!([]);
+        }
+        r["runs"].as_array_mut().expect("刚设成数组").push(x);
+        let _ = store::set_setting(&db, "team_ai_runs", &Value::Object(all).to_string());
+    }
+}
+
+/// 本机确认了 AI 的交回（platforms 的 hand_back）：这条事项所在的在做共享着，就把总结、链接、成品记进团队事项，别人能直接打开
+pub fn local_hand_back(db: &Connection, p: &Value) {
+    let Some(item) = p["item"].as_i64() else { return };
+    let Some(obj) = shared_obj(db, item) else { return };
+    let mut t = titem(db, &obj, item);
+    let links: Vec<Value> = p["links"].as_array().into_iter().flatten().filter_map(Value::as_str).take(10).map(|l| json!(l)).collect();
+    t["hand_back"] = json!({ "summary": cut(p["summary"].as_str().unwrap_or(""), 2000), "links": links, "doc": cut(p["doc"].as_str().unwrap_or(""), DOC_MAX), "by": saved(db)["me"], "at": now() });
+    let _ = titem_save(db, &obj, item, &t);
 }
 
 /// 本机这件在做并进了哪个团队项目：它的 team_project 引用。成员在团队项目上开的 AI 会话就开在这份里（任务 133 第 2 步），
@@ -369,7 +437,7 @@ fn may(k: &str, to: &str, author: i64, owner: i64, lead: i64, assignee: Option<i
         "hand_back" => doer,
         "accept" => boss,
         "assign" => boss || assignee == Some(author),
-        "ack" | "reveal_ask" | "ai" => true,
+        "ack" | "reveal_ask" | "ai" | "ai_run" => true,
         _ => false,
     };
     if ok {
@@ -469,7 +537,7 @@ fn apply_ops(db: &Connection, c: &Ctx, ops: &[(i64, i64, i64, Value)]) -> Result
                 }
                 "hand_back" => {
                     let links: Vec<Value> = op["links"].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|l| l.starts_with("http") && l.len() <= 500).take(10).map(|l| json!(l)).collect();
-                    t["hand_back"] = json!({ "summary": cut(op["summary"].as_str().unwrap_or(""), 2000), "links": links, "by": author, "at": created });
+                    t["hand_back"] = json!({ "summary": cut(op["summary"].as_str().unwrap_or(""), 2000), "links": links, "doc": cut(op["doc"].as_str().unwrap_or(""), DOC_MAX), "by": author, "at": created });
                 }
                 "ai" => {
                     if let Some(st) = op["to"].as_str().filter(|s| matches!(*s, "live" | "wait" | "done")) {
@@ -502,7 +570,9 @@ fn apply_ops(db: &Connection, c: &Ctx, ops: &[(i64, i64, i64, Value)]) -> Result
                 _ => {}
             }
         }
-        if k != "ai" {
+        if k == "ai_run" {
+            log_push(&mut t, run_rec(json!(author), *created, op));
+        } else if k != "ai" {
             log_push(&mut t, json!({ "k": k, "by": author, "at": created, "ok": res.is_ok(), "note": res.err().unwrap_or(""), "to": op["to"], "user": op["user"] }));
         }
         titem_save(db, c.obj, item, &t)?;
@@ -1358,6 +1428,10 @@ pub(crate) async fn act_scoped(app:&Shared,b:&Value,stamp:Option<&crate::enterpr
 
 /// 对一样共享发一条改动（第二期）：用当前版本的项目钥匙加密；刚好换了版本就重读一次再发
 pub(crate) async fn send_op(app: &Shared, base: &str, tok: &str, team: &str, obj: &str, op: Value) -> Result<(), String> {
+    // ponytail: 官网一条改动的密文上限 16 KB（TEAM_OP_MAX），加密 + base64 后约放大 4/3；更长的成品要走项目资料（另一样共享）再放链接
+    if op.to_string().len() > 11_500 {
+        return Err("这次改动太长了（交回的总结加成品约 11 KB 以内）：长文放进仓库或文档里，交回里放链接".into());
+    }
     check_private_endpoint(app,base).await?;
     let me = crate::enterprise::session::device(app)?;
     let pub_ = B64.encode(x25519_dalek::PublicKey::from(&me).as_bytes());
@@ -1375,11 +1449,11 @@ pub(crate) async fn send_op(app: &Shared, base: &str, tok: &str, team: &str, obj
 
 /// MCP hand_back 带 team_project（第二期）：派给我的团队事项，AI 交回结果 → 先进本机「待处理」，人点了「交回」才发出去。
 /// 同一调用方对同一条再交一次：替换前一份。返回 (审批编号, 事项标题)
-pub fn hand_back_request(db: &Connection, team_project: &str, item: i64, summary: &str, links: &[String], who: &str, tag: &str) -> Result<(i64, String), String> {
+pub fn hand_back_request(db: &Connection, team_project: &str, item: i64, summary: &str, links: &[String], doc: &str, who: &str, tag: &str) -> Result<(i64, String), String> {
     crate::enterprise::session::validate_realm(db).map_err(|e|e.message)?;
-    hand_back_request_unchecked(db,team_project,item,summary,links,who,tag)
+    hand_back_request_unchecked(db,team_project,item,summary,links,doc,who,tag)
 }
-fn hand_back_request_unchecked(db:&Connection,team_project:&str,item:i64,summary:&str,links:&[String],who:&str,tag:&str)->Result<(i64,String),String>{
+fn hand_back_request_unchecked(db:&Connection,team_project:&str,item:i64,summary:&str,links:&[String],doc:&str,who:&str,tag:&str)->Result<(i64,String),String>{
     let (team,obj)=crate::enterprise::namespace::parse_reference(db,team_project)?;
     let o = object(db, team, obj).filter(|o| o["meta"]["readable"] == true).ok_or("没有这个团队项目，或你不是参与人")?;
     let it = o["data"]["items"].as_array().into_iter().flatten().find(|it| it["id"] == item && it["obj"] == obj).cloned().ok_or("这个团队项目里没有这条事项：用 get_work_project 里事项的 id 与它的 team_project")?;
@@ -1388,6 +1462,7 @@ fn hand_back_request_unchecked(db:&Connection,team_project:&str,item:i64,summary
     }
     let title = it["title"].as_str().unwrap_or("").to_string();
     let mut payload = json!({ "namespace":crate::enterprise::namespace::active(db)?.0, "team": team, "team_name": o["team_name"], "obj": obj, "item": item, "title": title, "summary": summary, "links": links, "by": who, "by_tag": tag, "command_id":hex::encode(carry::random::<32>()) });
+    payload["doc"] = json!(doc);
     let reason = format!("{who} 交回了团队事项「{title}」");
     let old: Option<i64> = db
         .query_row(
@@ -1399,7 +1474,7 @@ fn hand_back_request_unchecked(db:&Connection,team_project:&str,item:i64,summary
     let id = match old {
         Some(id) => {
             let previous:Value=db.query_row("SELECT payload FROM approvals WHERE id=?1",[id],|r|r.get::<_,String>(0)).ok().and_then(|s|serde_json::from_str(&s).ok()).unwrap_or(Value::Null);
-            if ["namespace","team","obj","item","summary","links"].iter().all(|k|previous[*k]==payload[*k]) {payload["command_id"]=json!(corporate_approval_key(&previous));}
+            if ["namespace","team","obj","item","summary","links","doc"].iter().all(|k|previous[*k]==payload[*k]) {payload["command_id"]=json!(corporate_approval_key(&previous));}
             db.execute("UPDATE approvals SET payload=?1, reason=?2, created=?3 WHERE id=?4", params![payload.to_string(), reason, now(), id]).map_err(|e| e.to_string())?;
             id
         }
@@ -1429,7 +1504,7 @@ pub(crate) async fn hand_back_under_lease(app:&Shared,p:&Value,_scope:&crate::en
 }
 
 async fn hand_back_with(app: &Shared, base: &str, tok: &str, p: &Value) -> Result<(), String> {
-    let op = json!({ "k": "hand_back", "item": p["item"], "summary": p["summary"], "links": p["links"], "at": now() });
+    let op = json!({ "k": "hand_back", "item": p["item"], "summary": p["summary"], "links": p["links"], "doc": p["doc"], "at": now() });
     send_op(app, base, tok, p["team"].as_str().unwrap_or(""), p["obj"].as_str().unwrap_or(""), op).await?;
     wake();
     Ok(())
@@ -1535,6 +1610,10 @@ pub(crate) async fn act_with(app: &Shared, base: &str, tok: &str, b: &Value) -> 
         if k == "hand_back" && (summary.trim().is_empty() || summary.chars().count() > 2000) {
             return Err("交回要写做了什么（2000 字以内）".into());
         }
+        let doc = s(&c["doc"]);
+        if k == "hand_back" && doc.trim().chars().count() > DOC_MAX {
+            return Err("成品正文最多 3000 字：长文放进仓库或文档里，交回里放链接".into());
+        }
         let mut op = json!({ "k": k, "item": c["item"], "to": c["to"], "user": c["user"], "summary": summary.trim(), "links": c["links"], "at": now() });
         if k == "add" {
             op["title"] = json!(title.trim());
@@ -1543,6 +1622,9 @@ pub(crate) async fn act_with(app: &Shared, base: &str, tok: &str, b: &Value) -> 
         }
         if k == "ai" {
             op["agent"] = json!(cut(&s(&c["agent"]), 30));
+        }
+        if k == "hand_back" && !doc.trim().is_empty() {
+            op["doc"] = json!(doc.trim());
         }
         send_op(app, base, tok, &s(&c["team"]), &s(&c["obj"]), op).await?;
     } else if let Some(c) = b.get("follow") {
@@ -1683,6 +1765,12 @@ mod tests {
         apply_ops(&db, &c, &[(3, 2, 200, ai("live")), (4, 2, 300, ai("bogus"))]).unwrap();
         let t = titem(&db, "o", rows[0].0);
         assert_eq!((t["ai"]["by"].as_str(), t["ai"]["st"].as_str(), t["log"].as_array().unwrap().len()), (Some("阿明"), Some("live"), 1));
+        // 第 5 步：交回带成品正文；AI 运行记一条（谁、哪个 AI、用量、失败原因）
+        apply_ops(&db, &c, &[(5, 2, now() + 60, json!({ "k": "hand_back", "item": rows[0].0, "summary": "好了", "doc": "正文\n第二行" })), (6, 2, 500, json!({ "k": "ai_run", "item": rows[0].0, "agent": "claude", "note": "超时", "tokens": 100 }))]).unwrap();
+        let t = titem(&db, "o", rows[0].0);
+        assert_eq!(t["hand_back"]["doc"], "正文\n第二行");
+        let run = t["log"].as_array().unwrap().last().unwrap().clone();
+        assert_eq!((run["k"].as_str(), run["by"].as_i64(), run["ok"].as_bool(), run["note"].as_str(), run["tokens"].as_u64()), (Some("ai_run"), Some(2), Some(false), Some("超时"), Some(100)));
     }
 
     fn app() -> (Shared, store::TempDir) {
@@ -1901,7 +1989,7 @@ mod tests {
         rd(&a, &ta).await;
         go(&a, &ta, op("assign", need2, json!({ "user": ub }))).await.unwrap();
         rd(&b, &tb).await;
-        let (apid, _) = hand_back_request_unchecked(&b.db(), &tp, need2, "筛选做好了", &["https://example.com/pr/2".to_string()], "Claude Code", "local:test").unwrap();
+        let (apid, _) = hand_back_request_unchecked(&b.db(), &tp, need2, "筛选做好了", &["https://example.com/pr/2".to_string()], "", "Claude Code", "local:test").unwrap();
         let pl: String = b.db().query_row("SELECT payload FROM approvals WHERE id=?1", [apid], |r| r.get(0)).unwrap();
         assert_eq!(a.db().query_row("SELECT status FROM work_items WHERE id=?1", [need2], |r| r.get::<_, String>(0)).unwrap(), "raised", "B 还没点交回：没发出去");
         hand_back_with(&b, &base, &tb, &parse(&pl)).await.unwrap();

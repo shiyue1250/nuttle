@@ -743,10 +743,14 @@ pub fn hand_back(db: &Connection, p: &Value) -> Result<(), String> {
     if !links.is_empty() {
         note.push_str(&format!("\n{}", links.join("\n")));
     }
+    // 成品正文（文档 / 报告类，任务 133 第 5 步）
+    if let Some(d) = p["doc"].as_str().map(str::trim).filter(|d| !d.is_empty()) {
+        note.push_str(&format!("\n\n成品：\n{d}"));
+    }
     let t = now();
     let tx = db.unchecked_transaction().map_err(ie)?;
     tx.execute("UPDATE work_items SET status=?1, by='human', updated=?2 WHERE id=?3", params![to, t, id]).map_err(ie)?;
-    tx.execute("INSERT INTO work_events (item_id, from_status, to_status, by, quote, msg_ts, created) VALUES (?1,?2,?3,'human',?4,?5,?5)", params![id, status, to, cut(&note, 4000), t])
+    tx.execute("INSERT INTO work_events (item_id, from_status, to_status, by, quote, msg_ts, created) VALUES (?1,?2,?3,'human',?4,?5,?5)", params![id, status, to, cut(&note, 8000), t])
         .map_err(ie)?;
     tx.commit().map_err(ie)
 }
