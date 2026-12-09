@@ -14012,7 +14012,7 @@ function bdRender(el, pid, where) {
     );
   // 已上线列：等待验收的展开在前（客户要做动作的）；客户已确认的收成一行，点开看全部
   const lWait = c.live.filter(i => i.status !== 'accepted'), lOk = c.live.filter(i => i.status === 'accepted');
-  const col = (k, t, n, hint, body, foot = '') => `<div class="bd-c" data-k="${k}"><div class="bd-ch"><b>${t}</b>${team ? '' : `<button type="button" class="bd-add" title="${L(['登记事项', 'Add item'])}" aria-label="${L(['登记事项', 'Add item'])}" onclick="fuReg(this,${pid},'${{ todo: 'raised', doing: 'doing', live: 'delivered' }[k]}')">＋</button>`}<span class="n">${n}</span><span>${hint}</span></div><div class="bd-cb">${body}</div><a class="bd-more" hidden onclick="bdMore(${pid},'${k}')"></a>${foot}</div>`;
+  const col = (k, t, n, hint, body, foot = '') => `<div class="bd-c" data-k="${k}"><div class="bd-ch"><b>${t}</b>${team && k !== 'todo' ? '' : `<button type="button" class="bd-add" title="${L(['登记事项', 'Add item'])}" aria-label="${L(['登记事项', 'Add item'])}" onclick="${team ? 'tmBdAdd(this)' : `fuReg(this,${pid},'${{ todo: 'raised', doing: 'doing', live: 'delivered' }[k]}')`}">＋</button>`}<span class="n">${n}</span><span>${hint}</span></div><div class="bd-cb">${body}</div><a class="bd-more" hidden onclick="bdMore(${pid},'${k}')"></a>${foot}</div>`;
   const others = items.filter(i => ['todo', 'block'].includes(i.kind) && !FU_DONE.includes(i.status) && !wkMe(i.owner)), dec = items.filter(i => i.kind === 'decision' && !i.dismissed);
   fuMore['bd-wait'] = [L(['等待他人的', 'Waiting on others']), others.map(i => fuRow({ t: esc(i.title), sm: esc(i.owner || ''), st: fuRel(i.created), open: `fuCard(${i.id})` }))];
   fuMore['bd-dec'] = [L(['已定事项', 'Decided']), dec.map(i => fuRow({ t: esc(i.title), st: fuRel(i.created), open: `fuCard(${i.id})` }))];
@@ -20251,7 +20251,7 @@ function tmMay(k, to, it, c) {
   if (k === 'assign') return boss || a === c.me;
   return true;
 }
-const TM_OK = { status: ['已改', 'Changed'], assign: ['已派单', 'Assigned'], hand_back: ['已交回', 'Handed back'], accept: ['已验收', 'Accepted'], ack: ['已知悉', 'Marked as seen'], reveal_ask: ['已申请，等提出人同意', 'Asked; waiting for them to agree'] };
+const TM_OK = { status: ['已改', 'Changed'], assign: ['已派单', 'Assigned'], hand_back: ['已交回', 'Handed back'], accept: ['已验收', 'Accepted'], ack: ['已知悉', 'Marked as seen'], reveal_ask: ['已申请，等提出人同意', 'Asked; waiting for them to agree'], add: ['已添加，等负责人的电脑确认', 'Added; waiting for the lead’s computer'] };
 function tmObjectMeta(team,obj) {
   const t=(tm?.teams||[]).find(t=>t.id===team);
   return (t?.projects||[]).flatMap(p=>[p,...(p.parts||[])]).find(p=>p.obj===obj);
@@ -20634,7 +20634,17 @@ function tmBdPg(o) {
   return { project: { id: TM_BD, name: o.meta.title, goal: d.goal, status: d.status, progress: d.progress || {} }, items };
 }
 const tmBdItem = id => bdPg[TM_BD]?.items.find(x => x.id === id)?.tm;
-function tmBdOpen(id) { const it = tmBdItem(id); if (it) tmItemOpen(it.obj, it.id); }
+// 成员新建、负责人那台还没并进的（adding）：还不是一条真事项，打不开也改不了
+const tmBdAdding = it => it?.adding && (toast(L(['等负责人的电脑确认后才能打开', 'Available once the lead’s computer confirms it'])), true);
+function tmBdOpen(id) { const it = tmBdItem(id); if (it && !tmBdAdding(it)) tmItemOpen(it.obj, it.id); }
+// 团队看板「要做」栏的 ＋（任务 133 第 3 步）：发一条新建改动，负责人那台应用时落进它的在做；之前先挂「等确认」
+async function tmBdAdd(btn) {
+  const o = tmObj, c = o?.ctx;
+  if (!c) return;
+  if (c.readonly) return toast(L(['当前身份或许可只允许阅读', 'Your identity or license is read-only']));
+  const t = await askPop(btn, { title: L(['添加到「要做」', 'Add to To do']), placeholder: L(['一句话写要做什么', 'What needs doing, in a line']), ok: L(['添加', 'Add']) });
+  if (t?.trim()) tmOp(c.team, o.meta.obj, 0, 'add', { title: t.trim(), kind: 'need' });
+}
 // 团队项目上的 AI 会话（任务 133 第 2 步）：开在本机自己并进这个项目的那份里——目录、会话只在本机，投影里只有事项。
 // 还没有就选目录、建一份同名的并进来，再开会话
 const tsPartId = obj => +(Object.keys(tm?.shares || {}).find(k => k.startsWith('project:') && tm.shares[k].obj === obj)?.split(':')[1] || 0);
@@ -20660,7 +20670,7 @@ async function tmBdAi() {
 // 拖动 / ← → 改状态：先按 tmMay 核一遍（提出人那台还会再核），不许的说明原因，不发
 function tmBdSet(id, b) {
   const it = tmBdItem(id), c = tmObj?.ctx;
-  if (!it || !c || !b.status) return;
+  if (!it || !c || !b.status || tmBdAdding(it)) return;
   if (c.readonly) return toast(L(['当前身份或许可只允许阅读', 'Your identity or license is read-only']));
   if (!tmMay('status', b.status, it, c)) return toast(L(b.status === 'accepted' || b.status === 'dropped' ? ['只有提出人或负责人能验收或取消', 'Only the requester or lead can accept or drop this'] : ['已经派给别人了，由做的人改', 'Assigned to someone else; they move it']));
   tmOp(c.team, it.obj, it.id, 'status', { to: b.status });

@@ -350,6 +350,19 @@ fn apply_ops(db: &Connection, c: &Ctx, ops: &[(i64, i64, i64, Value)]) -> Result
     let mut last = 0;
     for (seq, author, created, op) in ops {
         last = *seq;
+        // 成员新建事项（任务 133 第 3 步）：参与人提的落进本机在做「要做」，提出人写他；不是参与人的不收
+        if op["k"] == "add" {
+            if c.members.contains(author) {
+                let nick = c.nicks.get(author).cloned().unwrap_or_else(|| format!("#{author}"));
+                let kind = if op["kind"] == "todo" { "todo" } else { "need" };
+                if let Ok(id) = crate::work::register(db, &json!({ "project_id": c.project, "title": op["title"], "via": "其他", "kind": kind, "asker": nick, "due": op["due"], "quote": format!("{nick} 在团队项目里新建") })) {
+                    let mut t = titem(db, c.obj, id);
+                    log_push(&mut t, json!({ "k": "add", "by": author, "at": created, "ok": true }));
+                    titem_save(db, c.obj, id, &t)?;
+                }
+            }
+            continue;
+        }
         let item = op["item"].as_i64().unwrap_or(0);
         let row: Option<(String, String, String)> = db
             .query_row("SELECT kind, status, title FROM work_items WHERE id=?1 AND project_id=?2 AND dismissed=0", params![item, c.project], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
@@ -1076,6 +1089,7 @@ pub fn object(db: &Connection, team: &str, obj: &str) -> Option<Value> {
         if let Some(d) = data.as_mut() {
             let mut items = d["items"].as_array().cloned().unwrap_or_default();
             tag(&mut items, obj, row["owner"].as_i64().unwrap_or(0), &ops);
+            items.extend(adding(&t, obj, &ops));
             // 并进来的部分（只有团队项目有）
             let mut parts = vec![];
             for p in row["parts"].as_array().into_iter().flatten() {
@@ -1095,6 +1109,21 @@ pub fn object(db: &Connection, team: &str, obj: &str) -> Option<Value> {
         }
     }
     Some(json!({ "team": team, "team_name": t["name"], "me": v["me"], "members": t["members"], "meta": row, "data": data }))
+}
+
+/// 成员新建、主人那台还没并进的事项（任务 133 第 3 步）：先按一条挂「等确认」的事项显示，id 是负的 seq，adding=true（不能再改）
+fn adding(t: &Value, obj: &str, ops: &[Value]) -> Vec<Value> {
+    ops.iter()
+        .filter(|x| x["op"]["k"] == "add")
+        .map(|x| {
+            let by = x["author"].as_i64().unwrap_or(0);
+            let nick = t["members"].as_array().into_iter().flatten().find(|m| m["user"].as_i64() == Some(by)).and_then(|m| m["nick"].as_str()).unwrap_or("").to_string();
+            let kind = if x["op"]["kind"] == "todo" { "todo" } else { "need" };
+            json!({ "id": -x["seq"].as_i64().unwrap_or(0), "kind": kind, "title": x["op"]["title"], "owner": "", "asker": nick, "due": x["op"]["due"], "status": statuses(kind)[0],
+                    "history": [{ "to": statuses(kind)[0], "at": x["created"], "by": nick }], "obj": obj, "origin": Value::Null, "adding": true,
+                    "pending": [{ "seq": x["seq"], "by": by, "at": x["created"], "k": "add" }] })
+        })
+        .collect()
 }
 
 /// 一条事项算上没并进的改动之后：(状态, 派给谁, 知悉的人)
@@ -1425,8 +1454,12 @@ pub(crate) async fn act_with(app: &Shared, base: &str, tok: &str, b: &Value) -> 
     } else if let Some(c) = b.get("op") {
         // 第二期：改状态、派单、交回、验收、知悉、申请看原话
         let k = s(&c["k"]);
-        if !matches!(k.as_str(), "status" | "assign" | "hand_back" | "accept" | "ack" | "reveal_ask") {
+        if !matches!(k.as_str(), "status" | "assign" | "hand_back" | "accept" | "ack" | "reveal_ask" | "add") {
             return Err("不认识的改动".into());
+        }
+        let title = s(&c["title"]);
+        if k == "add" && (title.trim().is_empty() || title.chars().count() > 200) {
+            return Err("写一句要做什么（200 字以内）".into());
         }
         if k == "status" && !["need", "todo", "block", "decision"].iter().any(|kd| statuses(kd).contains(&s(&c["to"]).as_str())) {
             return Err("不认识的状态".into());
@@ -1435,7 +1468,12 @@ pub(crate) async fn act_with(app: &Shared, base: &str, tok: &str, b: &Value) -> 
         if k == "hand_back" && (summary.trim().is_empty() || summary.chars().count() > 2000) {
             return Err("交回要写做了什么（2000 字以内）".into());
         }
-        let op = json!({ "k": k, "item": c["item"], "to": c["to"], "user": c["user"], "summary": summary.trim(), "links": c["links"], "at": now() });
+        let mut op = json!({ "k": k, "item": c["item"], "to": c["to"], "user": c["user"], "summary": summary.trim(), "links": c["links"], "at": now() });
+        if k == "add" {
+            op["title"] = json!(title.trim());
+            op["kind"] = json!(if c["kind"] == "todo" { "todo" } else { "need" });
+            op["due"] = c["due"].clone();
+        }
         send_op(app, base, tok, &s(&c["team"]), &s(&c["obj"]), op).await?;
     } else if let Some(c) = b.get("follow") {
         // 团队资料的关注清单里「我也关注」（第二期）：作者或关键词加进本机的关注
@@ -1556,6 +1594,20 @@ mod tests {
         apply_ops(&db, &c, &[(3, 2, 300, json!({ "k": "status", "item": 5, "to": "doing" }))]).unwrap();
         let st: String = db.query_row("SELECT status FROM work_items WHERE id=5", [], |r| r.get(0)).unwrap();
         assert_eq!(st, "raised");
+    }
+
+    /// 成员新建事项（任务 133 第 3 步）：参与人的落进本机在做「要做」、提出人是他、改动记录有一条；不是参与人的不收
+    #[test]
+    fn member_add_lands_in_owner_project() {
+        let (app, _dir) = app();
+        let db = app.db();
+        db.execute("INSERT INTO work_projects (id, name, goal, created, updated) VALUES (7, '团队项目', '', 1, 1)", []).unwrap();
+        let c = Ctx { team: "t", team_name: "队", obj: "o", project: 7, owner: 1, lead: 1, members: [1, 2].into_iter().collect(), nicks: [(2, "阿明".to_string())].into_iter().collect() };
+        let add = |t: &str| json!({ "k": "add", "title": t, "kind": "need" });
+        apply_ops(&db, &c, &[(1, 2, 100, add("写接口")), (2, 3, 100, add("外人加的"))]).unwrap();
+        let rows: Vec<(i64, String, String, String)> = db.prepare("SELECT id, title, asker, status FROM work_items WHERE project_id=7").unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).unwrap().map(Result::unwrap).collect();
+        assert_eq!(rows.iter().map(|r| (r.1.as_str(), r.2.as_str(), r.3.as_str())).collect::<Vec<_>>(), [("写接口", "阿明", "raised")]);
+        assert_eq!(titem(&db, "o", rows[0].0)["log"][0]["k"], "add");
     }
 
     fn app() -> (Shared, store::TempDir) {
