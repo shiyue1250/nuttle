@@ -13985,7 +13985,7 @@ function bdCard(i, client, live) {
   if (i.asker && i.asker !== client && !wkMe(i.asker)) m.push(`<span class="x" translate="no">${esc(i.asker)} ${L(['提', 'asked'])}</span>`);
   if (i.wait) m.push(`<span class="tg w" title="${esc(L([`等 ${i.waitWho} 的电脑确认`, `Waiting for ${i.waitWho}’s computer`]))}">${L(['等确认', 'Pending'])}</span>`);   // 团队项目：改动还没被提出人那台并进
   if (i.via && i.via !== '其他') m.push(`<span class="x">${esc(i.via)}</span>`);
-  if (i.ai) m.push(`<span class="x">${i.ai.live ? (i.ai.wait ? L(['AI 在做 · 等你批准', 'AI working · needs you']) : L(['AI 在做', 'AI working'])) : L([`AI 做完了 · ${i.ai.n} 个会话`, `AI done · ${i.ai.n} session(s)`])}</span>`);
+  if (i.ai) m.push(`<span class="x"${i.ai.who ? ` title="${esc(i.ai.who)}"` : ''}>${i.ai.live ? `<i class="run-dot${i.ai.wait ? ' warn' : ''}"></i>` : ''}${i.ai.live ? (i.ai.wait ? L(['AI 在做 · 等你批准', 'AI working · needs you']) : L(['AI 在做', 'AI working'])) : L([`AI 做完了 · ${i.ai.n} 个会话`, `AI done · ${i.ai.n} session(s)`])}</span>`);
   if (live) m.unshift(`<span class="tg ${FU_CATC[fuCat(i)]}">${fuCat(i)}</span>`);
   let st = '', cls = '';
   if (o) m.push(`<span class="tg w">${L(['说法不一致', 'Mismatch'])}</span><span class="x" translate="no">${L(['你说上线了，客户：', 'You shipped; client: '])}${esc(fuPend(i)?.quote || '')}</span>`);
@@ -14221,7 +14221,8 @@ function fuCard(id) {
     open: [['done', L(['标记完成', 'Mark done'])], ''],
   }[it.status] || [null, ''];
   const nb = (x, pri) => x ? `<button class="mini${pri ? ' pri' : ''}" onclick="fuSet(${id},{status:'${x[0]}'})">${x[1]}</button>` : '';
-  const next = `<div class="cd-next"><span>${NEXT[1]}</span><span class="grow"></span>${nb(NEXT[2])}${nb(NEXT[0], 1)}</div>`;
+  const give = ['raised', 'doing', 'open'].includes(it.status) && it.kind !== 'decision' ? `<button class="mini" onclick="aiGive(this,{pid:${it.project_id},item:${id},title:${jsq(it.title)}})">${L(['派给 AI…', 'Give to AI…'])}</button>` : '';
+  const next = `<div class="cd-next"><span>${NEXT[1]}</span><span class="grow"></span>${give}${nb(NEXT[2])}${nb(NEXT[0], 1)}</div>`;
   $('fuCardT').textContent = it.title;
   const sb = fuSibs(id);
   put($('fuNav'), sb.ids.length > 1 ? `<button class="mini" onclick="fuStep(-1)"${sb.i > 0 ? '' : ' disabled'} aria-label="${L(['上一张', 'Previous'])}">‹</button><span class="sub mono">${sb.i + 1} / ${sb.ids.length}</span><button class="mini" onclick="fuStep(1)"${sb.i < sb.ids.length - 1 ? '' : ' disabled'} aria-label="${L(['下一张', 'Next'])}">›</button>` : '');
@@ -17320,7 +17321,7 @@ async function asSend() {
   if (sid && ses.hist) ses.hist.events.push(me);
   $('asMain')._end = 1; if (ses.ag) asRender();
   const r = sid ? await postJ('/api/agent/say', { session: sid, ...body }).catch(e => ({ error: e.message }))
-    : await postJ('/api/agent/open', { project: ses.conn, agent: ses.agent, item: ses.item || undefined, model: ses.model ?? undefined, effort: ses.effort ?? undefined, ...body }).catch(e => ({ error: e.message }));
+    : await postJ('/api/agent/open', { project: ses.conn, agent: ses.agent, item: ses.item || undefined, team_item: ses.titem || undefined, model: ses.model ?? undefined, effort: ses.effort ?? undefined, ...body }).catch(e => ({ error: e.message }));
   ses.sending = 0;
   if (r.error) {   // 没发出去：字和图放回输入框
     if ($('asTx') && !$('asTx').value) $('asTx').value = text;
@@ -17329,7 +17330,7 @@ async function asSend() {
     return toast('✗ ' + r.error);
   }
   try { localStorage.removeItem(dk); } catch {}
-  if (r.session) { ses.sid = r.session; ses.item = null; }
+  if (r.session) { ses.sid = r.session; ses.item = null; ses.titem = null; }
   $('asMain')._end = 1;
   await asLoad();
 }
@@ -17470,8 +17471,8 @@ function pjDirsHtml(pid) {
   return `<div class="kb-h">${L(['工作目录', 'Working folder'])}</div><div class="kb-items">`
     + ((p.dirs || []).map(d => `<div class="kb-it" style="cursor:default"><span class="tt mono" title="${esc(d.dir)}" translate="no">${esc(pjShort(d.dir))}</span><button class="ghost mini" onclick="pjAiOpen(true)">${esc(pjAi?((pjAi.installed||[]).filter(a=>a.ready!==false).map(a=>a.name).join(' · ')||L(['暂无可用AI','No AI ready'])):L(['读取AI状态失败','AI status unavailable']))}</button><button class="ghost mini" onclick="pjDirSwap(${pid},${jsq(d.id)},this)">${L(['换目录', 'Change'])}</button><button class="ghost mini" onclick="pjDirDel(${jsq(d.id)},${jsq(pjShort(d.dir))},this)">${L(['移除', 'Remove'])}</button></div>`).join('')) + `</div>`;
 }
-function pjAsGo(pid, text, item) {
-  ses.pid = pid; ses.sid = null; ses.hist = null; ses.item = item || null;
+function pjAsGo(pid, text, item, titem) {
+  ses.pid = pid; ses.sid = null; ses.hist = null; ses.item = item || null; ses.titem = titem || null;
   asNow(); tab('as');
   if (text) setTimeout(() => { if ($('asTx')) $('asTx').value = text; }, 400);
 }
@@ -20284,6 +20285,7 @@ function tmItemRow(it, c, detail = false) {
   const meta = [e.assignee != null ? L([`派给 ${who(e.assignee)}`, `assigned to ${who(e.assignee)}`]) : esc(it.owner || ''), it.due && L([`${esc(it.due)} 前`, `due ${esc(it.due)}`]), wkSt(e.status)].filter(Boolean).join(' · ');
   const from = it.origin !== c.lead ? `<i>${L([`来自 ${who(it.origin)}`, `from ${who(it.origin)}`])}</i>` : '';
   const wait = (it.pending || []).length ? `<i class="tm-pend">${L([`等 ${who(it.origin)} 的电脑确认`, `waiting for ${who(it.origin)}’s computer`])}</i>` : '';
+  const ai = it.ai && it.ai.st !== 'done' ? `<i><i class="run-dot${it.ai.st === 'wait' ? ' warn' : ''}"></i>${L([`${esc(it.ai.by)}的 ${esc(aiNm(it.ai.agent))}${it.ai.st === 'wait' ? '在等批准' : '在跑'}`, `${esc(it.ai.by)}’s ${esc(aiNm(it.ai.agent))} ${it.ai.st === 'wait' ? 'needs approval' : 'is running'}`])}</i>` : '';
   const ack = it.kind === 'decision' ? `<i>${L([`知悉 ${e.acks.length}/${c.parts.length}`, `seen by ${e.acks.length}/${c.parts.length}`])}</i>` : '';
   const no = [...(it.log || [])].reverse().find(x => x.by === c.me);
   const deny = no && !no.ok ? `<i class="tm-no">${L(['没生效：', 'Not applied: '])}${esc(no.note || '')}</i>` : '';
@@ -20299,7 +20301,7 @@ function tmItemRow(it, c, detail = false) {
     + (!c.readonly && it.kind === 'decision' && it.origin !== c.me && !e.acks.includes(c.me) ? `<button class="ghost" onclick="${go('ack')}">${L(['已知悉', 'Got it'])}</button>` : '')
     + (!c.readonly && it.quotes > 0 && it.origin !== c.me && !(it.reveals || []).length ? `<button class="ghost" onclick="${go('reveal_ask')}">${L(['申请看原话', 'Ask to see the original words'])}</button>` : '');
   return `<div class="wk-it${detail?'':' tm-item-row'}"${detail?'':` onclick="if(!event.target.closest('button,a,details,summary,input,nt-select,textarea'))tmItemOpen(${jsq(it.obj)},${it.id})"`}><span class="wk-k ${esc(it.kind)}">${WK_KIND[it.kind] ? L(WK_KIND[it.kind]) : esc(it.kind)}</span>`
-    + `<span class="t" translate="no">${detail?'':`<button class="tm-item-title" onclick="tmItemOpen(${jsq(it.obj)},${it.id})">${esc(it.title)}</button>`}<i>${meta}</i>${from}${wait}${ack}${deny}${hb}${rv}${it.ai_result?.text?`<details><summary>${L(['查看已确认的完整结果及引用','View the confirmed result and citations'])}</summary><div class="wk-q">${esc(it.ai_result.text).replace(/\n/g,'<br>')}</div>${(it.ai_result.citations||[]).map(ref=>`<small class="sub">${esc(ref.title)} · ${L(['版本','Version'])} ${ref.ver}</small>`).join('')}${it.ai_result.id?`<div class="acts"><button class="mini" onclick="tmPublishedOpen(${jsq(c.team)},${jsq(it.obj)},${jsq(it.ai_result.id)})">${L(['查看引用来源','View cited sources'])}</button></div>`:''}</details>`:''}</span>${menu ? wkMore(menu) : ''}</div>`;
+    + `<span class="t" translate="no">${detail?'':`<button class="tm-item-title" onclick="tmItemOpen(${jsq(it.obj)},${it.id})">${esc(it.title)}</button>`}<i>${meta}</i>${from}${wait}${ai}${ack}${deny}${hb}${rv}${it.ai_result?.text?`<details><summary>${L(['查看已确认的完整结果及引用','View the confirmed result and citations'])}</summary><div class="wk-q">${esc(it.ai_result.text).replace(/\n/g,'<br>')}</div>${(it.ai_result.citations||[]).map(ref=>`<small class="sub">${esc(ref.title)} · ${L(['版本','Version'])} ${ref.ver}</small>`).join('')}${it.ai_result.id?`<div class="acts"><button class="mini" onclick="tmPublishedOpen(${jsq(c.team)},${jsq(it.obj)},${jsq(it.ai_result.id)})">${L(['查看引用来源','View cited sources'])}</button></div>`:''}</details>`:''}</span>${menu ? wkMore(menu) : ''}</div>`;
 }
 let tmItemState=null;
 function tmEnsureDrawer(id,title){
@@ -20313,11 +20315,12 @@ function tmItemOpen(obj,id){
   const d=tmEnsureDrawer('drTmItem',L(['事项详情','Item details'])),e=tmEff(it),c=o.ctx;
   const statuses=(WK_STS[it.kind]||[]).filter(to=>to!==e.status&&tmMay('status',to,it,c));
   put(d.querySelector('.dbd'),`<h3 translate="no">${esc(it.title)}</h3><p class="sub" translate="no">${esc(o.meta.title)}</p>${tmItemRow(it,c,true)}${!statuses.length?`<p class="sub">${L(['','You can read this item. Actions depend on project permissions and item status.'])}</p>`:''}<h3>${L(['操作记录','History'])}</h3>${(it.history||[]).length?it.history.map(h=>`<div class="set-row"><span>${esc(tsTime(h.at))}</span><span>${esc(h.to?wkSt(h.to):h.summary||L(['内容更新','Updated']))}</span></div>`).join(''):`<p class="sub">${L(['暂无操作记录','No changes yet'])}</p>`}`);
-  put(d.querySelector('.dft'),`${statuses.map(to=>`<button class="mini" onclick="tmItemStatus('${to}')">${wkSt(to)}</button>`).join('')}${tmMay('assign','',it,c)?`<button class="mini" onclick="tmItemAssign(this)">${L(['派单','Assign'])}</button>`:''}${!TM_FIN.includes(e.status)&&tmMay('hand_back','',it,c)?`<button class="mini pri" onclick="tmItemHandBack(this)">${L(['交回结果','Hand back'])}</button>`:''}`);drOpen('drTmItem');
+  put(d.querySelector('.dft'),`${statuses.map(to=>`<button class="mini" onclick="tmItemStatus('${to}')">${wkSt(to)}</button>`).join('')}${tmMay('assign','',it,c)?`<button class="mini" onclick="tmItemAssign(this)">${L(['派单','Assign'])}</button>`:''}${!TM_FIN.includes(e.status)&&it.kind!=='decision'&&!c.readonly&&o.meta.authority!=='enterprise'&&tmMay('hand_back','',it,c)?`<button class="mini" onclick="tmItemAi(this)">${L(['派给 AI…','Give to AI…'])}</button>`:''}${!TM_FIN.includes(e.status)&&tmMay('hand_back','',it,c)?`<button class="mini pri" onclick="tmItemHandBack(this)">${L(['交回结果','Hand back'])}</button>`:''}`);drOpen('drTmItem');
 }
 function tmCurrentItem(){const s=tmItemState;if(!s||!tmCorpLive(s))return null;const it=tmObj?.data?.items?.find(i=>i.obj===s.itemObj&&i.id===s.item);return it?{s,it,c:tmObj.ctx}:null;}
 async function tmItemStatus(to){const v=tmCurrentItem();if(!v||!tmMay('status',to,v.it,v.c)||!(WK_STS[v.it.kind]||[]).includes(to))return;await tmOp(v.s.team,v.s.itemObj,v.s.item,'status',{to});}
 function tmItemAssign(button){const v=tmCurrentItem();if(v&&tmMay('assign','',v.it,v.c))return tmAssign(v.s.team,v.s.itemObj,v.s.item,button);}
+function tmItemAi(button){const v=tmCurrentItem();if(!v)return;const it=v.it,own=tsPartId(it.obj);return aiGive(button,own?{pid:own,item:it.id,title:it.title}:{team:v.s.team,obj:it.obj,item:it.id,ref:it.team_project,title:it.title});}
 function tmItemHandBack(button){const v=tmCurrentItem();if(v&&tmMay('hand_back','',v.it,v.c))return tmHandBack(v.s.team,v.s.itemObj,v.s.item,button);}
 let tmMaterialDraft=null;
 function tmMaterialCreate(){
@@ -20629,7 +20632,8 @@ function tmBdPg(o) {
   const items = (d.items || []).map((it, n) => {
     const e = tmEff(it), h = it.history || [], own = e.assignee != null ? c.nick[e.assignee] || '' : it.owner || '';
     return { id: -(n + 1), kind: it.kind, title: it.title, status: e.status, owner: own && own === mine ? '我' : own, asker: it.asker === mine ? '我' : it.asker, due: it.due,
-      created: h[0]?.at || 0, updated: Math.max(h.at(-1)?.at || 0, ...(it.pending || []).map(x => x.at || 0)), wait: !!(it.pending || []).length, waitWho: c.nick[it.origin] || '', tm: it };
+      created: h[0]?.at || 0, updated: Math.max(h.at(-1)?.at || 0, ...(it.pending || []).map(x => x.at || 0)), wait: !!(it.pending || []).length, waitWho: c.nick[it.origin] || '', tm: it,
+      ai: it.ai && { n: 1, live: it.ai.st !== 'done', wait: it.ai.st === 'wait', who: L([`${it.ai.by}的 ${aiNm(it.ai.agent)}`, `${it.ai.by}’s ${aiNm(it.ai.agent)}`]) } };
   });
   return { project: { id: TM_BD, name: o.meta.title, goal: d.goal, status: d.status, progress: d.progress || {} }, items };
 }
@@ -20650,22 +20654,55 @@ async function tmBdAdd(btn) {
 const tsPartId = obj => +(Object.keys(tm?.shares || {}).find(k => k.startsWith('project:') && tm.shares[k].obj === obj)?.split(':')[1] || 0);
 const tmBdPart = () => { const id = tmObj ? +tsMineProject(tmObj) || 0 : 0; return id ? (pj?.projects || []).find(x => x.id === id) || { id } : null; };
 async function tmBdAi() {
-  const o = tmObj; if (!o) return;
   const p = tmBdPart();
   if (p?.dirs?.length) return asOpen(p.id, p.recent?.[0]?.id || null);
-  if (o.ctx?.readonly) return toast(L(['当前身份或许可只允许阅读', 'Your identity or license is read-only']));
+  const id = await tmBdPartReady();
+  if (id) asOpen(id, null);
+}
+// 本机并进这个团队项目、接了目录的那份：没有就选目录、建一份并进来；返回它的编号，没成 0
+async function tmBdPartReady() {
+  const o = tmObj; if (!o) return 0;
+  const p = tmBdPart();
+  if (p?.dirs?.length) return p.id;
+  if (o.ctx?.readonly) return toast(L(['当前身份或许可只允许阅读', 'Your identity or license is read-only'])), 0;
   toast(L(['先选工作目录，AI 在这个目录里工作', 'Choose a working folder first']));
   let dir = null;
-  try { dir = (await postJ('/api/files/pick', {})).path; } catch (e) { return toast(e.message); }
-  if (!dir) return;
+  try { dir = (await postJ('/api/files/pick', {})).path; } catch (e) { return toast(e.message), 0; }
+  if (!dir) return 0;
   let id = p?.id;
   if (!id) {
     const r = await post('/api/work/projects', { name: o.meta.title });
-    if (r.error) return toast('✗ ' + r.error);
-    if (!await tmAct({ share: { team: o.team, kind: 'project', id: r.id, parent: o.meta.obj } })) return;
+    if (r.error) return toast('✗ ' + r.error), 0;
+    if (!await tmAct({ share: { team: o.team, kind: 'project', id: r.id, parent: o.meta.obj } })) return 0;
     id = r.id;
   }
-  if (await pjAddDir(dir, id)) asOpen(id, null);
+  return await pjAddDir(dir, id) ? id : 0;
+}
+const aiNm = a => ({ claude: 'Claude', codex: 'Codex', pi: 'Bot', antigravity: 'Antigravity' })[a] || a || 'AI';
+// 事项派给 AI（任务 133 第 4 步）：选哪个 AI 就开一个带这条事项的会话；「先不开始」只把话填进会话页。
+// t = {pid, item, title} 本机事项（AI 最多推到待验收）；{team, obj, item, ref, title} 别人的团队事项（会话开在本机并进来的那份里，做完 hand_back 等人确认）
+async function aiGive(btn, t) {
+  const pid = t.team ? await tmBdPartReady() : t.pid;
+  if (!pid) return;
+  const p = (pj?.projects || []).find(x => x.id === pid);
+  if (!p?.dirs?.length) { toast(L(['先选工作目录，AI 在这个目录里工作', 'Choose a working folder first'])); return pjAttach(pid); }
+  const ai = ((await req('/api/agent/ai').catch(() => ({}))).installed?.filter(a => a.ready !== false) || []).sort((a, b) => (({ claude: 0, codex: 1 })[a.id] ?? 2) - (({ claude: 0, codex: 1 })[b.id] ?? 2));   // Claude、Codex 在前，Claude 是主按钮
+  if (!ai.length) return toast(L(['没有可用AI，请检查本机AI或准备Pi执行组件', 'No AI is ready. Check installed agents or prepare Pi.']));
+  const v = await askPop(btn, { title: L([`「${t.title}」派给哪个 AI`, `Give “${t.title}” to which AI`]), msg: L(['AI 最多做到待验收，验收由人来', 'The AI stops at awaiting sign-off; a person signs off']),
+    actions: [['', L(['先不开始', 'Not yet'])], ...ai.map((a, n) => [a.id, a.name, n ? '' : 'pri'])] });
+  if (v === null) return;
+  const text = t.team
+    ? L([`处理团队项目里的事项「${t.title}」：get_work_project(team_project=${t.ref}) 里 id=${t.item} 的那条。做完用 hand_back(item=${t.item}, team_project=${t.ref}) 交回，我确认后它就是待验收，验收由负责人来。`,
+      `Work on the team item “${t.title}”: id=${t.item} in get_work_project(team_project=${t.ref}). When done, hand_back(item=${t.item}, team_project=${t.ref}); once I confirm it is awaiting sign-off, and the lead signs off.`])
+    : L([`处理事项「${t.title}」：get_work_project(id=${pid}) 里 id=${t.item} 的那条。做完用 set_work_item 推到 delivered（待验收），验收由我来。`,
+      `Work on the item “${t.title}”: id=${t.item} in get_work_project(id=${pid}). When done, move it to delivered (awaiting sign-off) with set_work_item; I sign off.`]);
+  const titem = t.team ? { team: t.team, obj: t.obj, item: t.item } : undefined;
+  if (!v) return pjAsGo(pid, text, t.team ? null : t.item, titem);
+  const r = await postJ('/api/agent/open', { project: p.dirs[0].id, agent: v, text, item: t.team ? undefined : t.item, team_item: titem }).catch(e => ({ error: e.message }));
+  if (r.error) return toast('✗ ' + r.error);
+  if ($('drFuCard').open) drClose('drFuCard');
+  if ($('drTmItem')?.open) drClose('drTmItem');
+  asOpen(pid, r.session);
 }
 // 拖动 / ← → 改状态：先按 tmMay 核一遍（提出人那台还会再核），不许的说明原因，不发
 function tmBdSet(id, b) {

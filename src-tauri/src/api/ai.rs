@@ -351,6 +351,10 @@ pub(super) async fn api_agent_open(State(app): State<Shared>, Json(b): Json<Valu
     if let Some(item) = b["item"].as_i64() {
         crate::agent::set_item(&app, &id, item);
     }
+    // 别人的团队事项派给本机的 AI（任务 133 第 4 步）：记下会话是为哪条干的，团队每轮把在跑 / 做完发给负责人
+    if b["team_item"].is_object() {
+        crate::team::ai_link(&app.db(), &id, &b["team_item"], b["agent"].as_str().unwrap_or("claude")).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+    }
     Ok(j(json!({ "session": id })))
 }
 

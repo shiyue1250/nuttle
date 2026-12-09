@@ -1079,6 +1079,8 @@ pub fn open(data: PathBuf) -> Result<App, Box<dyn std::error::Error>> {
         "ALTER TABLE bot_subs ADD COLUMN ns TEXT",
         // 项目关联直播间（按平台 + 主播，[{platform, author}]）
         "ALTER TABLE work_projects ADD COLUMN lives TEXT NOT NULL DEFAULT '[]'",
+        // 团队事项派给了谁的哪个 AI、在跑没有（任务 133 第 4 步，{by, agent, st, at}）
+        "ALTER TABLE team_items ADD COLUMN ai TEXT",
     ] {
         let _ = db.execute(sql, []);
     }

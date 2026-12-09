@@ -58,6 +58,57 @@ fn shares(db: &Connection) -> Map<String, Value> {
     serde_json::from_str::<Value>(&store::setting(db, "team_shares", "{}")).ok().and_then(|v| v.as_object().cloned()).unwrap_or_default()
 }
 
+/// 事项派给 AI（任务 133 第 4 步）。本机自己的事项：看本机最近一个为它开的会话；
+/// 别人的团队事项：会话开在本机，`team_ai_runs` 记 会话 → 哪条事项，每轮状态变了发一条 ai 改动，负责人那台记进 team_items、随版本给所有人
+fn ai_runs(db: &Connection) -> Map<String, Value> {
+    serde_json::from_str::<Value>(&store::setting(db, "team_ai_runs", "{}")).ok().and_then(|v| v.as_object().cloned()).unwrap_or_default()
+}
+
+pub fn ai_link(db: &Connection, session: &str, t: &Value, agent: &str) -> Result<(), String> {
+    let (Some(team), Some(obj), Some(item)) = (t["team"].as_str(), t["obj"].as_str(), t["item"].as_i64()) else { return Err("团队事项参数不正确".into()) };
+    let mut all = ai_runs(db);
+    all.insert(session.into(), json!({ "sid": session, "team": team, "obj": obj, "item": item, "agent": cut(agent, 30), "sent": "" }));
+    store::set_setting(db, "team_ai_runs", &Value::Object(all).to_string()).map_err(|e| e.to_string())
+}
+
+/// 会话现在是 live（在跑）/ wait（等人批准）/ done，和最后动的时间；会话没了 None
+fn ai_state(db: &Connection, session: &str) -> Option<(&'static str, i64)> {
+    db.query_row(
+        "SELECT st, updated, (SELECT COUNT(*) FROM agent_asks a WHERE a.session=s.id AND a.result IS NULL) FROM agent_sessions s WHERE id=?1",
+        [session],
+        |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?)),
+    )
+    .ok()
+    .map(|(st, at, asks)| (if asks > 0 { "wait" } else if matches!(st.as_str(), "running" | "waiting") { "live" } else { "done" }, at))
+}
+
+/// 本机事项最近一个会话：(哪个 AI, 状态, 时间)
+fn local_ai(db: &Connection, item: i64) -> Option<(String, &'static str, i64)> {
+    let (sid, agent): (String, String) = db.query_row("SELECT id, agent FROM agent_sessions WHERE item_id=?1 ORDER BY updated DESC LIMIT 1", [item], |r| Ok((r.get(0)?, r.get(1)?))).ok()?;
+    ai_state(db, &sid).map(|(st, at)| (agent, st, at))
+}
+
+async fn ai_sync(app: &Shared, base: &str, tok: &str) {
+    let runs = ai_runs(&app.db());
+    for (sid, r) in runs {
+        let st = ai_state(&app.db(), &sid).map_or("done", |x| x.0);
+        if r["sent"] == st {
+            continue;
+        }
+        let op = json!({ "k": "ai", "item": r["item"], "agent": r["agent"], "to": st, "at": now() });
+        if send_op(app, base, tok, r["team"].as_str().unwrap_or(""), r["obj"].as_str().unwrap_or(""), op).await.is_ok() {
+            let db = app.db();
+            let mut all = ai_runs(&db);
+            if st == "done" {
+                all.remove(&sid);
+            } else if let Some(x) = all.get_mut(&sid) {
+                x["sent"] = json!(st);
+            }
+            let _ = store::set_setting(&db, "team_ai_runs", &Value::Object(all).to_string());
+        }
+    }
+}
+
 /// 本机这件在做并进了哪个团队项目：它的 team_project 引用。成员在团队项目上开的 AI 会话就开在这份里（任务 133 第 2 步），
 /// AI 读这份时顺带拿到整个团队项目的引用
 pub fn part_of(db: &Connection, id: i64) -> Option<String> {
@@ -143,9 +194,9 @@ fn titem_empty() -> Value {
 
 /// 主人这台记的团队状态（team_items）：派给谁、谁知悉了、交回的结果、出示过的原话、团队里的改动记录
 fn titem(db: &Connection, obj: &str, item: i64) -> Value {
-    db.query_row("SELECT assignee, acks, hand_back, reveals, log FROM team_items WHERE obj_id=?1 AND item_id=?2", params![obj, item], |r| {
+    db.query_row("SELECT assignee, acks, hand_back, reveals, log, ai FROM team_items WHERE obj_id=?1 AND item_id=?2", params![obj, item], |r| {
         Ok(json!({ "assignee": r.get::<_, Option<i64>>(0)?, "acks": parse(&r.get::<_, String>(1)?), "hand_back": r.get::<_, Option<String>>(2)?.map(|s| parse(&s)).unwrap_or(Value::Null),
-                   "reveals": parse(&r.get::<_, String>(3)?), "log": parse(&r.get::<_, String>(4)?) }))
+                   "reveals": parse(&r.get::<_, String>(3)?), "log": parse(&r.get::<_, String>(4)?), "ai": r.get::<_, Option<String>>(5)?.map(|s| parse(&s)).unwrap_or(Value::Null) }))
     })
     .unwrap_or_else(|_| titem_empty())
 }
@@ -153,9 +204,9 @@ fn titem(db: &Connection, obj: &str, item: i64) -> Value {
 fn titem_save(db: &Connection, obj: &str, item: i64, v: &Value) -> Result<(), String> {
     let arr = |k: &str| if v[k].is_array() { v[k].to_string() } else { "[]".into() };
     db.execute(
-        "INSERT INTO team_items (obj_id, item_id, assignee, acks, hand_back, reveals, log) VALUES (?1,?2,?3,?4,?5,?6,?7)
-         ON CONFLICT(obj_id, item_id) DO UPDATE SET assignee=excluded.assignee, acks=excluded.acks, hand_back=excluded.hand_back, reveals=excluded.reveals, log=excluded.log",
-        params![obj, item, v["assignee"].as_i64(), arr("acks"), (!v["hand_back"].is_null()).then(|| v["hand_back"].to_string()), arr("reveals"), arr("log")],
+        "INSERT INTO team_items (obj_id, item_id, assignee, acks, hand_back, reveals, log, ai) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
+         ON CONFLICT(obj_id, item_id) DO UPDATE SET assignee=excluded.assignee, acks=excluded.acks, hand_back=excluded.hand_back, reveals=excluded.reveals, log=excluded.log, ai=excluded.ai",
+        params![obj, item, v["assignee"].as_i64(), arr("acks"), (!v["hand_back"].is_null()).then(|| v["hand_back"].to_string()), arr("reveals"), arr("log"), (!v["ai"].is_null()).then(|| v["ai"].to_string())],
     )
     .map(|_| ())
     .map_err(|e| e.to_string())
@@ -203,9 +254,10 @@ fn projection(db: &Connection, src: &str, nick: &str, obj: Option<&str>) -> Opti
                     let iid = it["id"].as_i64().unwrap_or(0);
                     let history: Vec<Value> = it["history"].as_array().into_iter().flatten().map(|h| json!({ "to": h["to"], "at": h["at"], "by": who(&h["by"]) })).collect();
                     let t = obj.map(|o| titem(db, o, iid)).unwrap_or_else(titem_empty);
+                    let ai = local_ai(db, iid).map(|(agent, st, at)| json!({ "by": nick, "agent": agent, "st": st, "at": at })).unwrap_or_else(|| t["ai"].clone());
                     json!({ "id": it["id"], "kind": it["kind"], "title": it["title"], "owner": who(&it["owner"]), "asker": who(&it["asker"]),
                             "due": it["due"], "status": it["status"], "history": history, "quotes": quotes.get(&iid).copied().unwrap_or(0),
-                            "assignee": t["assignee"], "acks": t["acks"], "hand_back": t["hand_back"], "reveals": t["reveals"], "log": t["log"] })
+                            "assignee": t["assignee"], "acks": t["acks"], "hand_back": t["hand_back"], "reveals": t["reveals"], "log": t["log"], "ai": ai })
                 })
                 .collect();
             let mut progress = p["progress"].clone();
@@ -317,7 +369,7 @@ fn may(k: &str, to: &str, author: i64, owner: i64, lead: i64, assignee: Option<i
         "hand_back" => doer,
         "accept" => boss,
         "assign" => boss || assignee == Some(author),
-        "ack" | "reveal_ask" => true,
+        "ack" | "reveal_ask" | "ai" => true,
         _ => false,
     };
     if ok {
@@ -419,6 +471,11 @@ fn apply_ops(db: &Connection, c: &Ctx, ops: &[(i64, i64, i64, Value)]) -> Result
                     let links: Vec<Value> = op["links"].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|l| l.starts_with("http") && l.len() <= 500).take(10).map(|l| json!(l)).collect();
                     t["hand_back"] = json!({ "summary": cut(op["summary"].as_str().unwrap_or(""), 2000), "links": links, "by": author, "at": created });
                 }
+                "ai" => {
+                    if let Some(st) = op["to"].as_str().filter(|s| matches!(*s, "live" | "wait" | "done")) {
+                        t["ai"] = json!({ "by": nick, "agent": cut(op["agent"].as_str().unwrap_or(""), 30), "st": st, "at": created });
+                    }
+                }
                 "ack" => {
                     let mut a: Vec<i64> = t["acks"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect();
                     if !a.contains(author) {
@@ -445,7 +502,9 @@ fn apply_ops(db: &Connection, c: &Ctx, ops: &[(i64, i64, i64, Value)]) -> Result
                 _ => {}
             }
         }
-        log_push(&mut t, json!({ "k": k, "by": author, "at": created, "ok": res.is_ok(), "note": res.err().unwrap_or(""), "to": op["to"], "user": op["user"] }));
+        if k != "ai" {
+            log_push(&mut t, json!({ "k": k, "by": author, "at": created, "ok": res.is_ok(), "note": res.err().unwrap_or(""), "to": op["to"], "user": op["user"] }));
+        }
         titem_save(db, c.obj, item, &t)?;
     }
     Ok(last)
@@ -506,6 +565,7 @@ async fn check_private_endpoint(app:&Shared,base:&str)->Result<(),String> {
 pub(crate) async fn round_with(app: &Shared, base: &str, tok: &str) -> Result<Value, String> {
     let _one = ROUND.lock().await;
     check_private_endpoint(app,base).await?;
+    ai_sync(app, base, tok).await;
     let r = sync(app, base, tok).await;
     let db = app.db();
     let mut st = saved(&db);
@@ -1072,6 +1132,8 @@ pub fn object(db: &Connection, team: &str, obj: &str) -> Option<Value> {
         row["root_obj"]=root_obj;row["root_owner"]=root_owner;
     }
     let (mut data, ops) = cached(db, team, obj);
+    let runs = ai_runs(db);
+    let me_nick = t["members"].as_array().into_iter().flatten().find(|m| m["user"] == v["me"]).and_then(|m| m["nick"].as_str()).unwrap_or("").to_string();
     let tag = |items: &mut Vec<Value>, o: &str, origin: i64, ops: &[Value]| {
         for it in items.iter_mut() {
             let id = it["id"].clone();
@@ -1082,6 +1144,11 @@ pub fn object(db: &Connection, team: &str, obj: &str) -> Option<Value> {
             it["origin"] = json!(if row["authority"]=="enterprise" {it["proposer_user"].as_i64().unwrap_or(origin)}else{origin});
             if row["authority"]=="enterprise" {it["part_owner"]=json!(origin);}
             it["team_project"] = json!(format!("{namespace}/{team}/{o}"));
+            if let Some(r) = runs.values().find(|r| r["obj"] == o && r["item"] == id) {
+                if let Some((st, at)) = r["sid"].as_str().and_then(|sid| ai_state(db, sid)) {
+                    it["ai"] = json!({ "by": me_nick, "agent": r["agent"], "st": st, "at": at });
+                }
+            }
             it["pending"] = json!(ops.iter().filter(|x| x["op"]["item"] == id && ok(x)).map(|x| json!({ "seq": x["seq"], "by": x["author"], "at": x["created"], "k": x["op"]["k"], "to": x["op"]["to"], "user": x["op"]["user"], "summary": x["op"]["summary"] })).collect::<Vec<_>>());
         }
     };
@@ -1454,7 +1521,7 @@ pub(crate) async fn act_with(app: &Shared, base: &str, tok: &str, b: &Value) -> 
     } else if let Some(c) = b.get("op") {
         // 第二期：改状态、派单、交回、验收、知悉、申请看原话
         let k = s(&c["k"]);
-        if !matches!(k.as_str(), "status" | "assign" | "hand_back" | "accept" | "ack" | "reveal_ask" | "add") {
+        if !matches!(k.as_str(), "status" | "assign" | "hand_back" | "accept" | "ack" | "reveal_ask" | "add" | "ai") {
             return Err("不认识的改动".into());
         }
         let title = s(&c["title"]);
@@ -1473,6 +1540,9 @@ pub(crate) async fn act_with(app: &Shared, base: &str, tok: &str, b: &Value) -> 
             op["title"] = json!(title.trim());
             op["kind"] = json!(if c["kind"] == "todo" { "todo" } else { "need" });
             op["due"] = c["due"].clone();
+        }
+        if k == "ai" {
+            op["agent"] = json!(cut(&s(&c["agent"]), 30));
         }
         send_op(app, base, tok, &s(&c["team"]), &s(&c["obj"]), op).await?;
     } else if let Some(c) = b.get("follow") {
@@ -1608,6 +1678,11 @@ mod tests {
         let rows: Vec<(i64, String, String, String)> = db.prepare("SELECT id, title, asker, status FROM work_items WHERE project_id=7").unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).unwrap().map(Result::unwrap).collect();
         assert_eq!(rows.iter().map(|r| (r.1.as_str(), r.2.as_str(), r.3.as_str())).collect::<Vec<_>>(), [("写接口", "阿明", "raised")]);
         assert_eq!(titem(&db, "o", rows[0].0)["log"][0]["k"], "add");
+        // 第 4 步：成员的 AI 在跑 → 记进 team_items（不进改动记录）；不认识的状态不改
+        let ai = |to: &str| json!({ "k": "ai", "item": rows[0].0, "agent": "claude", "to": to });
+        apply_ops(&db, &c, &[(3, 2, 200, ai("live")), (4, 2, 300, ai("bogus"))]).unwrap();
+        let t = titem(&db, "o", rows[0].0);
+        assert_eq!((t["ai"]["by"].as_str(), t["ai"]["st"].as_str(), t["log"].as_array().unwrap().len()), (Some("阿明"), Some("live"), 1));
     }
 
     fn app() -> (Shared, store::TempDir) {
