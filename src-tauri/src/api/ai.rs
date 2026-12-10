@@ -446,6 +446,19 @@ pub(super) async fn api_agent_img(State(app): State<Shared>, Query(q): Q) -> R {
     Ok(([(header::CONTENT_TYPE, ct)], b).into_response())
 }
 
+/// 回复里指到本机的图片 / 视频 / 音频（支持 Range）：只给这几类文件，要完整路径
+pub(super) async fn api_agent_media(Query(q): Q, req: axum::extract::Request) -> axum::response::Response {
+    use tower::ServiceExt;
+    const EXT: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", "mp4", "webm", "mov", "m4v", "mp3", "wav", "m4a", "ogg", "flac"];
+    let path = std::path::PathBuf::from(q.get("p").cloned().unwrap_or_default());
+    let ok = path.is_absolute() && path.extension().and_then(|e| e.to_str()).is_some_and(|e| EXT.contains(&e.to_ascii_lowercase().as_str())) && path.is_file();
+    if !ok { return (StatusCode::NOT_FOUND, "not found").into_response(); }
+    match tower_http::services::ServeFile::new(path).oneshot(req).await {
+        Ok(r) => r.into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
 pub(super) async fn api_agent(State(app): State<Shared>) -> R {
     Ok(j(crate::agent::view(&app).await))
 }

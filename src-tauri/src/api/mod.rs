@@ -384,6 +384,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/agent/say", post(api_agent_say))
         .route("/api/agent/set", post(api_agent_set))
         .route("/api/agent/img", get(api_agent_img))
+        .route("/api/agent/media", get(api_agent_media))
         .route("/api/agent/term", post(api_agent_term))
         .route("/api/agent/term/close", post(api_agent_term_close))
         .route("/api/agent/term/ws", get(api_agent_term_ws))
