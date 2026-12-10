@@ -5076,26 +5076,40 @@ html[lang=en] #page-wx .wx-view.wx-both #wxToday::before{content:'Today in this 
 #page-tm .tm-item-row{cursor:pointer}
 #page-tm .tm-col-act .ghost-pill{height:28px;font-size:12px}
 #page-tm .tm-library-shell{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-xl);box-shadow:var(--shadow-card);overflow:hidden}
-/* 团队概览（囤囤鼠账号）：一页往下排，整页滚动 */
-#page-tm .tm-home{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:var(--sp-3)}
-#page-tm .tm-home .tm-library-shell{flex:none}
-#page-tm .tm-home .tm-library-tools{border-bottom:0;background:none;padding:var(--sp-3) var(--sp-4) 4px}
-#page-tm .tm-home .tm-library-shell>footer:empty{display:none}
-#page-tm .tm-home #tmLibraryRows{padding:0 var(--sp-4) var(--sp-3)}
-#tmHomeTop{display:flex;flex-direction:column;gap:var(--sp-3)}
-.tm-home-box{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-xl);box-shadow:var(--shadow-card);padding:var(--sp-3) var(--sp-4);min-width:0}
-.tm-home-hd{display:flex;align-items:center;gap:6px;height:32px;margin-bottom:4px}
+/* 团队页（囤囤鼠账号）：团队项目 | 成员 两栏，通用资料整宽在下；整页滚动 */
+#page-tm .tm-home{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:var(--sp-4);padding-bottom:var(--sp-4)}
+.tm-home-2{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:var(--sp-4);align-items:start}
+@media (max-width:900px){.tm-home-2{grid-template-columns:minmax(0,1fr)}}
+.tm-home-box{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-xl);box-shadow:var(--shadow-card);min-width:0}
+.tm-home-hd{display:flex;align-items:center;gap:8px;height:48px;padding:0 var(--sp-4) 0 var(--sp-5);border-bottom:1px solid var(--line)}
+.tm-home-hd>b{font-size:14px;font-weight:700}
 .tm-home-n{font-size:12px;color:var(--ink-3);font-weight:600}
-.tm-home-2{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-3)}
-@media (max-width:900px){.tm-home-2{grid-template-columns:1fr}}
-.tm-home-row{display:flex;align-items:center;gap:10px;padding:8px 6px;margin:0 -6px;border-radius:var(--r-sm);cursor:pointer;min-width:0}
-.tm-home-row:hover{background:var(--hover,rgba(0,0,0,.04))}
-.tm-home-row.tm-gone{cursor:default}
-.tm-home-row .nm{flex:1;min-width:0;display:flex;flex-direction:column}
-.tm-home-row .nm b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tm-home-row .nm i{font-style:normal;font-size:11.5px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tm-home-row .go{color:var(--brand);font-weight:650;font-size:13px;flex-shrink:0}
-.tm-home-empty{color:var(--ink-3);font-size:13px;margin:6px 0}
+.tm-home-hd>details>summary,.tm-home-add{height:28px;padding:0 10px;border-radius:99px;border:0;background:none;color:var(--brand);font-size:13px;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;list-style:none}
+.tm-home-hd>details>summary::-webkit-details-marker{display:none}
+.tm-home-hd>details>summary:hover,.tm-home-add:hover{background:var(--brand-soft)}
+.tm-home-hd>details{position:relative}
+.tm-home-bd{padding:var(--sp-2) var(--sp-3)}
+.tm-home-bd>.wk-roles{gap:0}
+.tm-home-row{display:flex;align-items:center;gap:12px;min-height:56px;padding:6px var(--sp-2);border-radius:var(--r-md,10px);cursor:pointer;min-width:0}
+.tm-home-row+.tm-home-row{box-shadow:0 -1px 0 var(--line)}
+.tm-home-row:hover{background:var(--brand-soft);box-shadow:none}
+.tm-home-row:hover+.tm-home-row{box-shadow:none}
+.tm-home-row:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.tm-home-row.tm-gone{cursor:default;opacity:.7}
+.tm-home-row.tm-gone:hover{background:none}
+.tm-home-row .nm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.tm-home-row .nm b{font-size:14px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tm-home-row .nm i{font-style:normal;font-size:12px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tm-home-row .go{color:var(--ink-3);font-size:18px;line-height:1;flex-shrink:0;width:12px;text-align:center}
+.tm-home-row:hover .go{color:var(--brand)}
+.tm-home-sp{width:28px;flex-shrink:0}
+.tm-stack{display:inline-flex;align-items:center;flex-shrink:0}
+.tm-stack .fl-av{width:24px;height:24px;font-size:11px;box-shadow:0 0 0 2px var(--surface)}
+.tm-stack .fl-av+.fl-av{margin-left:-6px}
+.tm-stack small{margin-left:4px;font-size:11.5px;color:var(--ink-3)}
+.tm-home-empty{color:var(--ink-3);font-size:13px;margin:0;padding:var(--sp-4) var(--sp-2)}
+.tm-home-foot{margin:4px var(--sp-2) 6px;font-size:12px;color:var(--ink-3)}
+
 #page-tm .tm-library-tools{padding:13px 18px;border-bottom:1px solid var(--line)}
 #page-tm .tm-work-footer{height:auto;padding:10px 18px;border-top:1px solid var(--line);background:var(--surface-2);font-size:12px;color:var(--ink-3)}
 /* ══════════ 还原设计稿：邮箱简报与等你回（原型 renderL2Mail）══════════ */
@@ -5734,7 +5748,7 @@ dialog.drawer.tm-adm>.dhd.sub-hd{background:none;padding:0 0 12px;margin:0 0 14p
         </div><div class="pane-foot"><span id="scVer" translate="no">Nuttle</span></div></nav>
         <div class="sc-main pane-box">
           <!-- 账号（改成整块）：没登录在页里直接登录；登录了写邮箱 · 限时免费，⋯ 里退出、注销 -->
-          <div class="card sc-grp cur" id="scAcct"><header><h2>账号与同步</h2></header><div class="acct" id="acctBox"><span class="sub">读取中…</span></div><div class="set-list"><div class="set-row"><span class="set-k">我的 AI 活动画像</span><span class="set-v">AI 眼里的工作习惯与活跃时段</span><button class="mini" onclick="tab('ov');nwSubGo('me')">查看画像 ›</button></div><div class="set-row"><span class="set-k">企业服务连接</span><span class="set-v" id="entSummary">未连接</span><button class="mini" onclick="entOpen()">设置</button></div></div></div>
+          <div class="card sc-grp cur" id="scAcct"><header><h2>账号与同步</h2></header><div class="acct" id="acctBox"><span class="sub">读取中…</span></div><div class="set-list"><div class="set-row"><span class="set-k">我的 AI 活动画像</span><span class="set-v">AI 眼里的工作习惯与活跃时段</span><button class="mini" onclick="tab('ov');nwSubGo('me')">查看画像 ›</button></div><div class="set-row"><span class="set-k">企业私有化部署</span><span class="set-v" id="entSummary">未连接</span><button class="mini" onclick="entOpen()">设置</button></div></div></div>
           <div class="card sc-grp" id="scLook"><header><h2>外观与皮肤</h2></header><div class="sk-hd">小囤皮肤</div><div class="skin-grid" id="skinGrid"></div><div class="set-list"><div class="set-row"><span class="set-k">主题配色</span><span class="set-v" id="thSum"></span><span class="seg-pill" id="thSeg"><button onclick="themeSet('linen')">森光暖纸</button><button onclick="themeSet('night')">暗夜森林</button><button onclick="themeSet('')">跟随系统</button></span></div></div></div>
           <div class="card sc-grp" id="scAi"><header><h2>AI 与用量</h2><button class="mini" id="scAiDemo" onclick="gpStart('p5')" hidden>体验示例</button></header><div class="set-list">
             <div class="set-row" id="rowLlm"><span class="set-k">主力模型 <button type="button" class="qm" data-tip="对话模型需支持看图；生图、生视频按服务商计费，生成前报价" data-tip-en="The chat model must read images; image and video generation is billed by the provider and quoted first">?</button></span><span class="set-v"><span id="llmSum"><span class="sub">读取中…</span></span><br><span class="sub" id="mdMore"></span></span>
@@ -6962,7 +6976,7 @@ async function entSummaryLoad() {
       // 没在用企业身份时写「未连接 / 未使用」（原来写「个人服务」，和左边「企业服务」连读不通）
       const saved = entState.connections.length;
       $('entSummary').textContent = current ? `${current.email} · ${L(current.auth_state === 'active' ? ['企业服务', 'Enterprise service'] : ['已断开', 'Disconnected'])}` : saved ? L([`未使用 · 已保存 ${saved} 个连接`, `Not in use · ${saved} saved`]) : L(['未连接', 'Not connected']);
-      $('entSummary').parentElement.querySelector('.set-k').textContent = L(['企业服务', 'Enterprise service']);
+      $('entSummary').parentElement.querySelector('.set-k').textContent = L(['企业私有化部署', 'Enterprise self-hosting']);
       $('entSummary').parentElement.querySelector('button').textContent = L(['设置', 'Settings']);
     }
     return entState;
@@ -18712,8 +18726,7 @@ function renderTodo() {
   $('cardTodo').hidden = !n;
   put($('homeTodo'), html);
   if (fuData && view === 'ov' && nw.sub === 'today') tdRender();   // 「需要判断」页签的空态跟着变
-  $('nTm').textContent = (home?.team_invites || []).length + (home?.team_todo || []).reduce((n, t) => n + t.rows.length, 0) + (home?.approvals || []).filter(a => TM_AP.includes(a.action)).length || '';
-  if (view === 'tm' && $('tmHomeTop')) tmRender();
+  $('nTm').textContent = (home?.team_invites || []).length || '';
 }
 // 从「待处理」点知识矛盾：打开那个主题，滚到那一条
 let kbFocus = 0;
@@ -20204,16 +20217,14 @@ function tmLibraryRow(o) {
   return `<tr><td><button class="tm-row-title" onclick="tmLibraryRead(${jsq(o.obj)})">${name}</button></td><td>${kind}</td><td translate="no">${tmFrom(o)||'—'}</td><td>${o.updated?esc(tsTime(o.updated)):'—'}</td><td>${L(o.scope_project?['项目成员','Project members']:['全队可见','Whole team'])}</td><td class="tm-col-actions"><button class="ghost mini" onclick="tmLibraryRead(${jsq(o.obj)})">${L(['阅读','Read'])}</button>${tmLibraryCanDelete(o)?`<button class="ghost mini danger-t" onclick="tmLibraryDelete(${jsq(o.obj)},this)">${L(['删除','Delete'])}</button>`:''}</td></tr>`;
 }
 function tmLibraryCanDelete(o){return tmMaterialWritable()&&(o.mine||tmTeam()?.role==='owner');}
-// 资料少（≤5 份）时不出类型筛选和搜索；企业空间照旧
-const tmLibraryFilters=t=>tm?.realm==='enterprise'||(t.library||[]).filter(o=>o.readable).length>5;
 function tmLibraryToolbar(t) {
   const readable=(t.library||[]).filter(o=>o.readable);
-  return `<div class="tm-library-tools"><strong>${L(['团队资料','Team library'])}</strong>${tm?.realm==='enterprise'?'':`<small class="tm-home-n">${readable.length}</small>`}<span class="grow"></span>${tmLibraryFilters(t)?`<nt-select id="tmLibraryKind" aria-label="${L(['资料类型','Material type'])}" onchange="tmLibrarySearch()">${tmLibraryKinds().map(([kind,label])=>`<option value="${kind}"${tmLibrary.kind===kind?' selected':''}>${label} · ${readable.filter(o=>!kind||o.kind===kind).length}</option>`).join('')}</nt-select><input id="tmLibraryQuery" type="search" maxlength="200" value="${esc(tmLibrary.query)}" placeholder="${L(['搜索资料或来源人','Search materials or owners'])}" aria-label="${L(['搜索已授权资料','Search authorized materials'])}" oninput="tmLibrarySearch()">`:''}${tmMaterialWritable()?dropMenu(L(['＋ 共享资料','+ Share material']),tmLibActs(t,false)):''}</div>`;
+  return `<div class="tm-library-tools"><strong>${L(['团队资料','Team library'])}</strong><span class="grow"></span><nt-select id="tmLibraryKind" aria-label="${L(['资料类型','Material type'])}" onchange="tmLibrarySearch()">${tmLibraryKinds().map(([kind,label])=>`<option value="${kind}"${tmLibrary.kind===kind?' selected':''}>${label} · ${readable.filter(o=>!kind||o.kind===kind).length}</option>`).join('')}</nt-select><input id="tmLibraryQuery" type="search" maxlength="200" value="${esc(tmLibrary.query)}" placeholder="${L(['搜索资料或来源人','Search materials or owners'])}" aria-label="${L(['搜索已授权资料','Search authorized materials'])}" oninput="tmLibrarySearch()">${tmMaterialWritable()?dropMenu(L(['＋ 共享资料','+ Share material']),tmLibActs(t,false)):''}</div>`;
 }
 function tmLibrarySearch(clear=false) {
   const t=tmTeam();if(view!=='tm'||tmTab!=='lib'||!t||!$('tmLibraryRows'))return;
-  tmLibraryScope(t);const input=$('tmLibraryQuery'),select=$('tmLibraryKind');if(clear&&input){input.value='';select.value='';}
-  tmLibrary.query=(input?.value||'').slice(0,200);tmLibrary.kind=tmLibraryKinds().some(([k])=>k===select?.value)?select.value:'';tmLibraryRefresh(t);
+  tmLibraryScope(t);const input=$('tmLibraryQuery'),select=$('tmLibraryKind');if(clear){input.value='';select.value='';}
+  tmLibrary.query=input.value.slice(0,200);tmLibrary.kind=tmLibraryKinds().some(([k])=>k===select.value)?select.value:'';tmLibraryRefresh(t);
 }
 function tmLibraryRefresh(t) {
   const host=$('tmLibraryRows');if(!host)return;const readable=(t.library||[]).filter(o=>o.readable),q=tmLibrary.query.trim().toLocaleLowerCase();
@@ -20223,10 +20234,9 @@ function tmLibraryRefresh(t) {
   if (!list.some(o => o.obj === tmLibSel)) tmLibSel = list[0]?.obj ?? null;
   const nm = o => ({favs:L([`${tmFrom(o)} 的收藏`,`${tmFrom(o)}’s saved items`]),follows:L([`${tmFrom(o)} 的关注清单`,`${tmFrom(o)}’s follow list`])}[o.kind]||esc(o.title||L(['资料','Material'])));
   const kd = o => tmLibraryKinds().find(([k])=>k===o.kind)?.[1]||L(['资料','Material']), cur = list.find(o => o.obj === tmLibSel);
-  if(tm?.realm!=='enterprise')put(host,!list.length?`<p class="tm-home-empty">${empty}</p>`:list.map(o=>`<div class="tm-home-row" role="button" tabindex="0" onclick="tmLibraryRead(${jsq(o.obj)})" onkeydown="if(event.target===this)keyAct(event,this)"><span class="nm"><b translate="no">${nm(o)}</b><i>${kd(o)} · ${L(['来自 ','from '])}${tmFrom(o)||'—'}${o.updated?' · '+esc(tsTime(o.updated)):''}</i></span>${tmLibraryCanDelete(o)?wkMore(`<button class="ghost danger-t" onclick="tmLibraryDelete(${jsq(o.obj)},this.closest('details'))">${L(['删除…','Delete…'])}</button>`):''}<span class="go">${L(['打开 ›','Open ›'])}</span></div>`).join(''));
-  else put(host, !list.length ? `<div style="padding:48px;text-align:center;color:var(--ink-3)">${empty}</div>` : `<section class="pane-split even tm-lib-split"><div class="pane-scroll" style="padding:10px;gap:4px;border-right:1px solid var(--line)">${list.map(o => `<button class="list-nav-btn${o.obj === tmLibSel ? ' act' : ''}" onclick="tmLibSel=${jsq(o.obj)};tmLibrarySearch()"><div style="font-weight:700;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" translate="no">${nm(o)}</div><div style="font-size:11.5px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${kd(o)} · ${L(['来自 ','from '])}${tmFrom(o)||'—'}${o.updated?' · '+esc(tsTime(o.updated)):''}</div></button>`).join('')}</div>`
+  put(host, !list.length ? `<div style="padding:48px;text-align:center;color:var(--ink-3)">${empty}</div>` : `<section class="pane-split even tm-lib-split"><div class="pane-scroll" style="padding:10px;gap:4px;border-right:1px solid var(--line)">${list.map(o => `<button class="list-nav-btn${o.obj === tmLibSel ? ' act' : ''}" onclick="tmLibSel=${jsq(o.obj)};tmLibrarySearch()"><div style="font-weight:700;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" translate="no">${nm(o)}</div><div style="font-size:11.5px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${kd(o)} · ${L(['来自 ','from '])}${tmFrom(o)||'—'}${o.updated?' · '+esc(tsTime(o.updated)):''}</div></button>`).join('')}</div>`
     + `<div class="pane-scroll">${cur ? `<div><span class="lvl-badge">${kd(cur)}</span><h3 style="margin:8px 0 4px;font-size:19px" translate="no">${nm(cur)}</h3><div style="font-size:12.5px;color:var(--ink-3)">${L(['来自 ','From '])}${tmFrom(cur)||'—'} · ${L(cur.scope_project?['项目成员可见','Project members']:['全队可见','Whole team'])}${cur.updated?' · '+esc(tsTime(cur.updated)):''}</div></div><div class="nod-item" style="cursor:pointer" onclick="tmLibraryRead(${jsq(cur.obj)})"><div><b style="font-size:14px">${L(['阅读这份资料','Read this material'])}</b><div style="font-size:12px;color:var(--ink-3);margin-top:2px">${L(['内容在本机解开，只读','Decrypted on this computer, read-only'])}</div></div><span style="color:var(--brand);font-weight:650">${L(['打开 ›','Open ›'])}</span></div>${tmLibraryCanDelete(cur)?`<div><button class="btn-no danger-t" onclick="tmLibraryDelete(${jsq(cur.obj)},this)">${L(['删除','Delete'])}</button></div>`:''}` : ''}</div></section>`);
-  put($('tmLibraryFooter'),tm?.realm!=='enterprise'?'':L([`共 ${list.length} 份资料${q||tmLibrary.kind?' · 已筛选':''}`,`${list.length} materials${q||tmLibrary.kind?' · filtered':''}`]));
+  put($('tmLibraryFooter'),L([`共 ${list.length} 份资料${q||tmLibrary.kind?' · 已筛选':''}`,`${list.length} materials${q||tmLibrary.kind?' · filtered':''}`]));
   if(tmLibraryViewState&&!readable.some(o=>o.obj===tmLibraryViewState.material)){tmLibraryViewState=null;$('drTmLibraryRead')?.close();}
 }
 let tmLibraryViewState=null;
@@ -20305,24 +20315,25 @@ function tmRender() {
   // 任务 133①：囤囤鼠账号下团队页不再放一份项目界面，项目在「项目」页的同一个看板里推进；企业空间没有项目页，照旧
   const pjTab = tm?.realm === 'enterprise';
   if (!pjTab && tmTab === 'pj') { const p = ps.find(p => p.obj === tmSel && p.readable); if (p) return tmOpenProject(t.id, p.obj); tmTab = 'lib'; }
-  // 囤囤鼠账号下团队页是一页概览（等你处理、团队项目、成员、资料），不分页签；成员页签的入口也落到这里
+  // 囤囤鼠账号下团队页是一页（团队项目、成员、通用资料），不分页签；成员页签的入口也落到这里
   if (!pjTab && tmTab === 'mem') tmTab = 'lib';
   // 团队名就是切换入口：这个身份下的各个团队 + 其它身份（囤囤鼠账号 / 已保存的企业连接）。原来换身份要进 设置 → 账号 → 企业服务 → 设置 → 切换
-  const others = entState ? [
+  const others = pjTab && entState ? [
     ...(tm?.realm === 'enterprise' ? [[`entChoose('public',null,null)`, L(['囤囤鼠账号', 'Nuttle account']), entState.public?.email || L(['未登录', 'Signed out'])]] : []),
     ...(entState.connections || []).filter(c => !c.selected && c.auth_state === 'active').map(c => [`entChoose('select',${jsq(c.namespace_id)},null)`, L(['企业服务', 'Enterprise service']), c.email])] : [];
-  const sw = (tm?.teams || []).length > 1 || others.length
+  const sw = (tm?.teams || []).length > 1 || others.length || (t && !pjTab)
     ? `<details class="more tm-pick" onclick="event.stopPropagation()"><summary translate="no" aria-label="${L(['切换团队或身份', 'Switch team or identity'])}">${esc(t?.name || L(['团队', 'Teams']))}</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">`
       + (tm?.teams || []).map(x => `<button class="ghost${x.id === t?.id ? ' act' : ''}" translate="no" onclick="tmCur=${jsq(x.id)};tmSel=null;tmRender()">${esc(x.name)}</button>`).join('')
+      + (!pjTab ? `<hr class="wk-hr"><button class="ghost" onclick="tmNew(this.closest('details'))">${L(['新建团队…', 'New team…'])}</button>` : '')
       + (others.length ? `<div class="sep">${L(['换一个身份', 'Switch identity'])}</div>` + others.map(([act, n, who]) => `<button class="ghost" onclick="${act}"><span>${n}<small translate="no">${esc(who)}</small></span></button>`).join('') : '')
       + `</div></details>`
     : t ? `<span class="tm-name" translate="no">${esc(t.name)}</span>` : '';
   const seg = t && pjTab ? `<div class="seg-pill tm-seg" role="tablist">${[...(pjTab ? [['pj', L(['项目', 'Projects']), ps.length]] : []), ['lib', L(['资料', 'Library']), lib.length], ['mem', L(['成员', 'Members']), `${t.seats.used}/${t.seats.free}`]]
     .map(([k, n, c]) => `<button role="tab" aria-selected="${tmTab === k}" class="${tmTab === k ? 'act' : ''}" onclick="tmTab='${k}';tmSel=null;tmRender()">${n}<small>${tm.err && c === 0 ? '—' : c}</small></button>`).join('')}</div>` : '';
   // 真正为空时中间的空状态已给出同样的入口，顶部不再重复；读取失败的空页面没有中间入口，顶部照留（UX-G09）
-  const blank = t && !tm.err && (tmTab === 'pj' ? !ps.length : tmTab === 'lib' && pjTab && !lib.length);
+  const blank = t && !tm.err && (tmTab === 'pj' ? !ps.length : tmTab === 'lib' && !lib.length);
   const act = !t || blank || (tm?.realm==='enterprise'&&!tm.enterprise_writable) ? '' : tmTab === 'pj' ? dropMenu(L(['＋ 共享项目', '+ Share a project']), `<button class="ghost" onclick="tmNewProject(this.closest('details'))">${L(['新建项目…', 'New project…'])}</button><button class="ghost" onclick="tmShareProject(this.closest('details'))">${L(['共享一个项目…', 'Share a project…'])}</button>`)
-    : tmTab === 'lib' && pjTab ? ''
+    : tmTab === 'lib' ? ''
     : owner ? `<button class="btn-ok" style="height:32px;padding:0 14px" onclick="tmInvite(this)">${L(['邀请成员', 'Invite'])}</button>` : '';
   const ent=tm?.realm==='enterprise',nTransfer=t?.transfers?.length||0,nRecover=t?.recoveries?.length||0;
   const confirmTools=(t?`<button class="ghost" onclick="tmAccessOpen(${jsq(t.id)})">${L(['访问申请','Access requests'])}</button>`:'')
@@ -20332,11 +20343,10 @@ function tmRender() {
     +(tmCorpRecords().some(x=>x.team_id===t?.id)?`<button class="ghost" onclick="tmCorpPending(this)">${L(['操作记录','Operations'])}</button>`:'');
   const waiting=ent&&t&&confirmTools?dropMenu(L(['待我确认','Awaiting me'])+(nTransfer+nRecover?' '+(nTransfer+nRecover):''),confirmTools):'';
   const menuConfirm=ent?'':confirmTools;
-  put(hd, `<div class="sub-hd-l"><h2 class="sub-title">${L(['团队','Team'])}</h2>${sw}${seg}</div><div class="sub-hd-r">${tm?.realm==='enterprise'&&tm.enterprise_role==='admin'?`<button class="ghost-pill" onclick="tmAdminOpen()">${L(['企业管理','Enterprise management'])}</button>`:''}${waiting.replace('<details class="more"', '<details class="more tm-warn-m"')}<button class="ghost-pill" onclick="entOpen()">${L(['企业服务','Enterprise service'])}</button>${act.replace('<details class="more"', '<details class="more tm-pri"')}`
+  put(hd, `<div class="sub-hd-l"><h2 class="sub-title">${L(['团队','Team'])}</h2>${sw}${seg}</div><div class="sub-hd-r">${tm?.realm==='enterprise'&&tm.enterprise_role==='admin'?`<button class="ghost-pill" onclick="tmAdminOpen()">${L(['企业管理','Enterprise management'])}</button>`:''}${waiting.replace('<details class="more"', '<details class="more tm-warn-m"')}${pjTab?`<button class="ghost-pill" onclick="entOpen()">${L(['企业服务','Enterprise service'])}</button>`:''}${act.replace('<details class="more"', '<details class="more tm-pri"')}`
     + (tm?.signed_in ? wkMore(menuConfirm + (teamTools?`${menuConfirm?'<hr class="wk-hr">':''}${teamTools}`:'') + (menuConfirm||teamTools?'<hr class="wk-hr">':'')
-      + (t && !pjTab && !(tm?.realm==='enterprise'&&!tm.enterprise_writable) ? `<button class="ghost" onclick="tmNewProject(this.closest('details'))">${L(['新建团队项目…', 'New team project…'])}</button><button class="ghost" onclick="tmShareProject(this.closest('details'))">${L(['共享一个项目…', 'Share a project…'])}</button><hr class="wk-hr">` : '')
       + (t ? `<button class="ghost" onclick="tmNick(this.closest('details'))">${L(['改昵称…', 'Nickname…'])}</button>` : '')
-      + `<button class="ghost" onclick="tmNew(this.closest('details'))">${L(['新建团队…', 'New team…'])}</button>`
+      + (pjTab || !t ? `<button class="ghost" onclick="tmNew(this.closest('details'))">${L(['新建团队…', 'New team…'])}</button>` : '')
       + (t ? `<hr class="wk-hr"><button class="ghost danger-t" onclick="tmLeave(this.closest('details'))">${L(['离开团队…', 'Leave team…'])}</button>` : '')) : '') + '</div>');
   const empty = (h, p, acts) => `<div class="empty"><h2>${h}</h2>${p ? `<p>${p}</p>` : ''}${acts ? `<div class="acts">${acts}</div>` : ''}</div>`;
   if (!tm) return put(el, empty(L(['读不出团队信息', 'Could not load teams'])));
@@ -20374,11 +20384,10 @@ function tmRender() {
   if (!list.some(o => o.obj === tmSel && o.readable)) tmSel = readable[0]?.obj ?? null;
   if(tmTab==='lib'){
     tmLibraryScope(t);tmDetailSequence++;tmSel=null;tmObj=null;
-    const shell=`<div id="tmLibraryStatus">${warn+inv+wait}</div>${pjTab?'':'<div id="tmHomeTop"></div>'}<div class="tm-library-shell">${tmLibraryToolbar(t)}<div id="tmLibraryRows"></div><footer id="tmLibraryFooter" class="tm-work-footer"></footer></div>`;
-    if(!$('tmLibraryRows')||!$('tmLibraryFooter')||!$('tmHomeTop')!==pjTab||!$('tmLibraryKind')!==!tmLibraryFilters(t))put(el,pjTab?shell:`<div class="tm-home">${shell}</div>`);
-    else if(!$('tmLibraryKind'))put($('tmLibraryStatus'),warn+inv+wait);
+    // 囤囤鼠账号：团队页只管团队这层——团队项目、成员、通用资料（跨项目共用）
+    if(!pjTab)return put(el,`<div class="tm-home">${warn+inv+wait}${tmHome(t,memRows)}</div>`);
+    if(!$('tmLibraryRows')||!$('tmLibraryFooter'))put(el,`<div id="tmLibraryStatus">${warn+inv+wait}</div><div class="tm-library-shell">${tmLibraryToolbar(t)}<div id="tmLibraryRows"></div><footer id="tmLibraryFooter" class="tm-work-footer"></footer></div>`);
     else{put($('tmLibraryStatus'),warn+inv+wait);const selected=$('tmLibraryKind').value,readable=lib.filter(o=>o.readable);put($('tmLibraryKind'),tmLibraryKinds().map(([kind,label])=>`<option value="${kind}"${selected===kind?' selected':''}>${label} · ${readable.filter(o=>!kind||o.kind===kind).length}</option>`).join(''));}
-    if(!pjTab)put($('tmHomeTop'),tmHomeTop(t,memRows));
     tmLibraryRefresh(t);return;
   }
   const row = o => o.readable
@@ -20389,15 +20398,34 @@ function tmRender() {
     + `<div class="pane-box">${tmSel ? `<div class="tm-project-shell"><div id="tmMain">${tmLoadingState(['正在读取项目…','Loading project…'])}</div></div>` : `<div style="margin:auto;color:var(--ink-3);font-size:13px">${L(['暂无可查看的项目', 'No project to show'])}</div>`}</div></section>`);
   if (tmSel) return tmDetail(t.id, tmSel);
 }
-let tmHomeTodoAll=false;
-function tmHomeTop(t,memRows){
-  const todo=tmTodoGroups().find(g=>g[3]===t.id)?.[1]||[],ps=(t.projects||[]).filter(p=>p.authority!=='enterprise');
-  const box=(h,n,body,extra='')=>`<section class="tm-home-box"><div class="tm-home-hd"><b>${h}</b><small class="tm-home-n">${n}</small><span class="grow"></span>${extra}</div>${body}</section>`;
-  const more=todo.length>5?`<button class="sec-link" onclick="tmHomeTodoAll=!tmHomeTodoAll;tmRender()">${tmHomeTodoAll?L(['收起','Less']):L([`全部 ${todo.length} ›`,`All ${todo.length} ›`])}</button>`:'';
-  const pjRow=p=>p.readable?`<div class="tm-home-row" role="button" tabindex="0" onclick="wkTmGo(${jsq(t.id)},${jsq(p.obj)})" onkeydown="if(event.target===this)keyAct(event,this)"><span class="nm"><b translate="no">${esc(p.title||'')}</b><i>${L([`负责人 ${tmWho(p.owner_nick,p.owner_left)} · ${p.members.length} 人`,`Lead ${tmWho(p.owner_nick,p.owner_left)} · ${p.members.length}`])}</i></span><span class="go">›</span></div>`
-    :`<div class="tm-home-row tm-gone"><span class="nm"><b translate="no">${esc(p.title||'')}</b><i>${L(['仅参与者可见','Participants only'])}</i></span></div>`;
-  return (todo.length?box(L(['等你处理','Waiting for you']),todo.length,`<div class="td-list">${(tmHomeTodoAll?todo:todo.slice(0,5)).join('')}</div>`,more):'')
-    +`<div class="tm-home-2">${box(L(['团队项目','Team projects']),ps.length,ps.length?ps.map(pjRow).join(''):`<p class="tm-home-empty">${L(['暂无团队项目','No team projects yet'])}</p>`)}${box(L(['成员','Members']),`${t.seats.used}/${t.seats.free}`,`<div class="wk-roles">${memRows}</div>`)}</div>`;
+function tmHome(t,memRows){
+  const owner=t.role==='owner',ps=(t.projects||[]).filter(p=>p.authority!=='enterprise'),nick=u=>t.members.find(m=>m.user===u)?.nick||'';
+  const av=n=>`<span class="fl-av" style="--h:${flHue(n)}" title="${esc(n)}" translate="no">${esc(flInit(n))}</span>`;
+  const box=(cls,h,n,act,body)=>`<section class="tm-home-box ${cls}"><header class="tm-home-hd"><b>${h}</b><small class="tm-home-n num">${n}</small><span class="grow"></span>${act}</header><div class="tm-home-bd">${body}</div></section>`;
+  const empty=t=>`<p class="tm-home-empty">${t}</p>`;
+  // 团队项目：我共享进来的那几个能改参与人、取消共享（同项目页 ⋯ 里的那两项）
+  const mine=p=>Object.entries(tm.shares||{}).find(([k,v])=>/^project:\d+$/.test(k)&&v.team===t.id&&v.obj===p.obj&&!v.parent)?.[0].slice(8);
+  const pjRow=p=>{
+    if(!p.readable)return `<div class="tm-home-row tm-gone"><span class="nm"><b translate="no">${esc(p.title||'')}</b><i>${L([`负责人 ${tmWho(p.owner_nick,p.owner_left)} · 仅参与者可见`,`Lead ${tmWho(p.owner_nick,p.owner_left)} · participants only`])}</i></span></div>`;
+    const id=mine(p),us=(p.members||[]).map(m=>m.user);
+    return `<div class="tm-home-row" role="button" tabindex="0" onclick="wkTmGo(${jsq(t.id)},${jsq(p.obj)})" onkeydown="if(event.target===this)keyAct(event,this)"><span class="nm"><b translate="no">${esc(p.title||'')}</b><i>${L([`负责人 ${tmWho(p.owner_nick,p.owner_left)} · ${us.length} 人参与`,`Lead ${tmWho(p.owner_nick,p.owner_left)} · ${us.length} people`])}</i></span>`
+      +`<span class="tm-stack">${us.slice(0,4).map(u=>av(nick(u))).join('')}${us.length>4?`<small>+${us.length-4}</small>`:''}</span>`
+      +(id?wkMore(`<button class="ghost" onclick="tmShare('project',${id},this.closest('details'))">${L(['改参与人…','Change people…'])}</button><button class="ghost danger-t" onclick="tmUnshare(${jsq(t.id)},${jsq(p.obj)},this.closest('details'))">${L(['取消共享…','Stop sharing…'])}</button>`):'<span class="tm-home-sp"></span>')+`<span class="go" aria-hidden="true">›</span></div>`;
+  };
+  const addPj=dropMenu(L(['＋ 新建','+ New']),`<button class="ghost" onclick="tmNewProject(this.closest('details'))">${L(['新建团队项目…','New team project…'])}</button><button class="ghost" onclick="tmShareProject(this.closest('details'))">${L(['共享一个项目…','Share a project…'])}</button>`);
+  // 通用资料：不属于哪个项目、几个项目都要用的；项目自己的资料在项目里
+  const mats=(t.library||[]).filter(m=>m.readable&&!m.scope_project);
+  const matRow=m=>{
+    const name={favs:L([`${tmFrom(m)} 的收藏`,`${tmFrom(m)}’s saved items`]),follows:L([`${tmFrom(m)} 的关注清单`,`${tmFrom(m)}’s follow list`])}[m.kind]||esc(m.title||L(['资料','Material']));
+    const kind=tmLibraryKinds().find(([k])=>k===m.kind)?.[1]||L(['资料','Material']),used=ps.filter(p=>(p.material_refs||[]).some(r=>r.id===m.obj&&r.active)).length;
+    return `<div class="tm-home-row" role="button" tabindex="0" onclick="tmLibraryRead(${jsq(m.obj)})" onkeydown="if(event.target===this)keyAct(event,this)"><span class="nm"><b translate="no">${name}</b><i>${kind} · ${L(['来自 ','from '])}${tmFrom(m)||'—'}${used?L([` · 用在 ${used} 个项目`,` · used in ${used} projects`]):''}</i></span>`
+      +(tmLibraryCanDelete(m)?wkMore(`<button class="ghost danger-t" onclick="tmLibraryDelete(${jsq(m.obj)},this.closest('details'))">${L(['删除…','Delete…'])}</button>`):'<span class="tm-home-sp"></span>')+`<span class="go" aria-hidden="true">›</span></div>`;
+  };
+  const full=t.seats.used>=t.seats.free?`<p class="tm-home-foot">${L([`免费名额已满（${t.seats.free} 人，含所有者）`,`All ${t.seats.free} free seats are used (owner included)`])}</p>`:'';
+  return `<div class="tm-home-2">`
+    +box('tm-home-pj',L(['团队项目','Team projects']),ps.length,addPj,ps.length?ps.map(pjRow).join(''):empty(L(['暂无团队项目','No team projects yet'])))
+    +box('tm-home-mem',L(['成员','Members']),`${t.seats.used}/${t.seats.free}`,owner?`<button class="tm-home-add" onclick="tmInvite(this)">${L(['＋ 邀请','+ Invite'])}</button>`:'',`<div class="wk-roles">${memRows}</div>${full}`)
+    +`</div>`+box('tm-home-mat',L(['通用资料','Shared materials']),mats.length,tmMaterialWritable()?dropMenu(L(['＋ 共享','+ Share']),tmLibActs(t,false)):'',mats.length?mats.map(matRow).join(''):empty(L(['暂无通用资料','No shared materials yet'])));
 }
 function tmSelectProject(team,obj){
   if(view!=='tm'||tmTab!=='pj'||tmCur!==team||!tmTeam()?.projects.some(p=>p.obj===obj&&p.readable))return;
@@ -20802,7 +20830,7 @@ async function tmUnshare(team, obj, anchor) {
 const TM_AP = ['team_reveal', 'team_hand_back'];
 let tmTodoList = [];
 function tmTodoGroups() {
-  const g = {}, add = (id, name, row) => (g[id] ||= [esc(name || ''), [], true, id])[1].push(row);
+  const g = {}, add = (id, name, row) => (g[id] ||= [esc(name || ''), [], true])[1].push(row);
   for (const i of home?.team_invites || []) add(i.team, i.team_name, tdRow({ ic: 'team', t: L([`${esc(i.inviter_nick)} 邀请你加入`, `${esc(i.inviter_nick)} invited you`]),
     go: `tmInviteAsk(${jsq(i.id)},this)` }));
   for (const a of (home?.approvals || []).filter(a => TM_AP.includes(a.action))) {
