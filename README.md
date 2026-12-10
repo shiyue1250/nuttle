@@ -2,6 +2,8 @@
 
 <h1 align="center">Nuttle</h1>
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-shiyue1250-nuttle-a4550b26/badge.svg)](https://www.tensorblock.co/mcp/servers/github-shiyue1250-nuttle-a4550b26)
+
 <p align="center"><b>Your real context, Nuttle gets it done.</b><br>
 Nuttle gathers what you read and discuss across platforms, runs tasks on your own computer, and delivers outputs you can verify against the original quotes.</p>
 
