@@ -4942,7 +4942,8 @@ body:has(#page-dl.act) #subData .dl-hd{display:flex}
 .as-sw>summary>h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .as-sw>summary>i{font-style:normal;font-size:11px;color:var(--ink-3)}
 .as-sw>.more-pop.as-side{left:0;right:auto;width:320px;max-height:60vh;padding:0;border-radius:var(--r-md)}
-#asMain .bc-in>details.bc-mdl:last-of-type{display:none}
+.as-rt{order:8;margin-left:auto;display:inline-flex;align-items:center;gap:7px}.bt-box .bc-in .as-rt~button.pri{margin-left:0}
+.as-q{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--ink-3);white-space:nowrap;font-variant-numeric:tabular-nums}.as-q b{font-weight:600;color:var(--ink)}.as-q b.w{color:var(--viz2)}.as-q b.d{color:var(--danger)}
 /* ══════════ 还原设计稿：知识页页头（原型 renderL2Topic）══════════ */
 #page-kb.act>div.sub-hd:not([hidden]){margin-bottom:14px;flex:none;overflow:visible}
 #page-kb>.sub-hd .kb-bar{display:inline-flex;align-items:center;gap:8px;flex:none;margin:0}
@@ -5620,7 +5621,7 @@ dialog.drawer.tm-adm>.dhd.sub-hd{background:none;padding:0 0 12px;margin:0 0 14p
     <section class="page" id="page-as">
       <div class="sub-hd"><div class="sub-hd-l" style="min-width:0;flex:1;flex-wrap:nowrap"><button class="back-btn" id="asBack" onclick="asBack()">‹ 项目</button>
           <details class="more as-sw"><summary aria-label="切换会话"><h2 class="sub-title" id="asTitle" translate="no">AI 会话</h2><span id="asSwSt"></span><i aria-hidden="true">▾</i></summary><div class="more-pop as-side" id="asList" onclick="if(event.target.closest('.as-row,button'))this.parentNode.open=false"></div></details></div>
-        <div class="sub-hd-r"><span id="asTier"></span><span class="seg-pill" id="asMode"></span><span id="asR" style="display:inline-flex;gap:8px;align-items:center"></span></div></div>
+        <div class="sub-hd-r"><span class="seg-pill" id="asMode"></span><span id="asR" style="display:inline-flex;gap:8px;align-items:center"></span></div></div>
       <div class="chat-layout" id="asLay"><div class="chat-main-col"><div class="chat-hd v12-hd"><span class="chat-hd-status" id="asStat"></span></div><div class="as-main bt-box" id="asMain"></div></div>
         <aside class="task-rail" id="asRail" aria-label="项目待办"></aside></div>
     </section>
@@ -17296,7 +17297,6 @@ function asRender() {
       const run = ss.filter(x => !x.asks && x.st === 'running').length, wait = ss.filter(x => x.asks > 0 || x.st === 'waiting').length;
       put($('asSwSt'), (wait ? `<span class="f-st warn"><i class="run-dot warn"></i>${L(['等你', 'Needs you'])}</span>` : '') + (run ? `<span class="f-st ok"><i class="run-dot"></i>${L(['在跑', 'Running'])}</span>` : ''));
     }
-    put($('asTier'), c0 ? `<nt-select aria-label="${L(['权限', 'Permission'])}" title="${L(['这个目录里的会话都按这一档；正在跑的 Claude Code 当场切换', 'Applies to every session in this folder'])}" onchange="asMode(${jsq(c0.id)},this.value)">${Object.entries(TIER).map(([k, t]) => `<option value="${k}"${k === (c0.mode || 'ask') ? ' selected' : ''}>${L(['权限：', 'Permission: '])}${esc(L(t))}</option>`).join('')}</nt-select>` : '');
     put($('asR'), (ses.mode !== 'term' ? `<button class="ghost-pill" style="height:31px" onclick="ses.xt?.close();ses.mode='chat';ses.sid=null;ses.hist=null;asRender()"${conns.length ? '' : ' disabled'}>${L(['新会话', 'New session'])}</button><button class="ghost-pill" style="height:31px" onclick="asRailToggle()">${asRailOn() ? L(['收起任务栏', 'Hide tasks']) : L(['展开任务栏', 'Show tasks'])}</button>` : '')
       + (s ? (s.agent === 'pi' ? `<button class="ghost-pill" style="height:31px" onclick="sdkOpen(${jsq(s.id)})">Pi</button>` : '') + agMore(`<button class="ghost" onclick="agRenameSession(${jsq(s.id)}, ${jsq(s.title)}, this.closest('details'))">${L(['改名', 'Rename'])}</button>${s.resumable && s.agent !== 'pi' ? `<button class="ghost" onclick="agHandoff(${jsq(s.id)})">${L(['在外部终端打开', 'Open in an external terminal'])}</button>` : ''}<button class="ghost danger-t" onclick="agDelSession(${jsq(s.id)}, this.closest('details'))">${L(['删除', 'Delete'])}</button>`) : ''));
     $('asStat').title = c0?.dir || '';
@@ -17323,7 +17323,7 @@ function asRender() {
   if (s?.term) return put($('asMain'), head + `<div class="bc-feed" id="asFeed">${feed}</div><div class="as-in"><div class="row"><span>${L(['终端还开着，退出后回到这里接着聊', 'The terminal is still open; come back here when it exits'])}</span><span class="grow"></span><button class="mini pri" onclick="asTerm()">${L(['回到终端', 'Back to terminal'])}</button></div></div>`);
   feedPut($('asMain'), head + `<div class="bc-feed" id="asFeed" onscroll="feedFit(this)">${feed}</div>`
     + chatIn({ k: 'as', tx: 'asTx', file: 'asFile', accept: 'image/*', clip: `${L(['添加图片', 'Add images'])}`, ph: `${busy ? L(['追加一句', 'Add a note']) : (s?.agent || ses.agent) === 'pi' ? L(['问囤囤鼠', 'Ask Nuttle']) : L(['问 ', 'Ask ']) + esc(agName(s?.agent || ses.agent))}`, att: asAttHtml(),
-      tools: `${ses.hist?.ctx ? `<span class="bc-ctx" style="cursor:default" title="${L(['这个会话的上下文 · 项目会话今日共用', 'Context of this session · project sessions today'])}" translate="no">${bcWan(ses.hist.ctx)} · ${L(['今日', 'Today'])} ${bcWan(ses.hist.today)}</span>` : ''}${pick}${asMdl(s, s?.agent || ses.agent)}<details class="more bc-mdl"><summary title="${L(['这个目录里的会话都按这一档；正在跑的 Claude Code 当场切换', 'Applies to every session in this folder; a running Claude Code switches right away'])}">${esc(L(MODES[c.mode] || MODES.ask))} ▾</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">${Object.entries(MODES).map(([k, t]) => `<button class="ghost${k === (c.mode || 'ask') ? ' act' : ''}" onclick="asMode(${jsq(c.id)},'${k}')">${esc(L(t))}</button>`).join('')}</div></details>`,
+      tools: `${ses.hist?.ctx ? `<span class="bc-ctx" style="cursor:default" title="${L(['这个会话的上下文 · 项目会话今日共用', 'Context of this session · project sessions today'])}" translate="no">${bcWan(ses.hist.ctx)} · ${L(['今日', 'Today'])} ${bcWan(ses.hist.today)}</span>` : ''}${pick}${asMdl(s, s?.agent || ses.agent)}<span class="as-rt">${asQuota(s?.agent || ses.agent)}<details class="more bc-mdl"><summary title="${L(['这个目录里的会话都按这一档；正在跑的 Claude Code 当场切换', 'Applies to every session in this folder; a running Claude Code switches right away'])}">${esc(L(MODES[c.mode] || MODES.ask))} ▾</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">${Object.entries(MODES).map(([k, t]) => `<button class="ghost${k === (c.mode || 'ask') ? ' act' : ''}" onclick="asMode(${jsq(c.id)},'${k}')">${esc(L(t))}</button>`).join('')}</div></details></span>`,
       busy, send: 'asSend()', stop: `agStop(${jsq(s?.id)})` }), 'asTx', ses.sid || '');
   const dk = CHAT.as.dk();   // 换了会话：输入框换成那个会话没发出去的字
   if (asRender.dk !== dk) { asRender.dk = dk; $('asTx').value = localStorage[dk] || ''; } else if ($('asTx').value !== keep) $('asTx').value = keep;
@@ -17433,6 +17433,12 @@ const asAttHtml = () => ses.imgs.map((u, i) => `<span><img src="${u}" alt=""><bu
 function asThumbs() { put($('asAtt'), asAttHtml()); }
 const asRead = f => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
 async function asAddFiles(fs) { for (const f of fs) if (f.type.startsWith('image/') && ses.imgs.length < 6) ses.imgs.push(await asRead(f)); asThumbs(); }
+// 输入框底部的额度：这家 AI 有额度窗口才显示（「5 小时 5% · 7 天 70%」），数据与设置 → 组件同一份；5 分钟取一次
+function asQuota(agent) {
+  if (!(Date.now() - (asQuota.at || 0) < 3e5)) { asQuota.at = Date.now(); req('/api/ai-usage').then(d => { useData = d; if ($('asTx')) asRender(); }).catch(() => {}); }
+  const ws = ((useData?.agents || []).find(a => a.id === agent)?.quota?.windows || []).filter(w => !/^Claude/.test(w.label)).slice(0, 2);
+  return ws.length ? `<span class="as-q" translate="no">${ws.map(w => `<span>${esc(w.label)} <b class="${w.pct >= 90 ? 'd' : w.pct >= 70 ? 'w' : ''}">${Math.round(w.pct)}%</b></span>`).join('')}</span>` : '';
+}
 async function asSend() {
   const tx = $('asTx'), text = tx.value.trim();
   if ((!text && !ses.imgs.length) || ses.sending) return;
