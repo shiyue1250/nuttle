@@ -2808,8 +2808,8 @@ body:has(#page-pr.act) #subData .pr-hd{display:flex}
 .bc-a{align-self:flex-start;max-width:min(92%,760px);font-size:var(--fs-sm);line-height:1.75;overflow-wrap:anywhere}
 .bc-feed pre,.bc-feed .bc-a{position:relative}
 .bc-cp{position:absolute;top:6px;right:6px;display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 7px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--panel);color:var(--dim);font-size:var(--fs-xs);opacity:0;transition:opacity var(--t-fast);cursor:pointer;z-index:1}.bc-cp:hover{color:var(--fg)}
-.bc-a>.bc-cp{top:auto;bottom:-27px;right:0}
-.bc-feed pre:hover>.bc-cp,.bc-feed .bc-a:hover>.bc-cp,.bc-cp:focus-visible{opacity:1}
+.bc-u{position:relative}.bc-a>.bc-cp,.bc-u>.bc-cp{top:auto;bottom:-27px;right:0}
+.bc-feed pre:hover>.bc-cp,.bc-feed .bc-a:hover>.bc-cp,.bc-feed .bc-u:hover>.bc-cp,.bc-cp:focus-visible{opacity:1}
 .bc-a p,.bc-a ul,.bc-a ol{margin:0 0 10px}.bc-a ul,.bc-a ol{padding-left:22px}.bc-a>:last-child{margin-bottom:0}
 /* 行内代码与代码块（mdLite 出的，Bot 回复、直播总结、正文共用）：路径、命令从正文里分出来，不再和句子混成一片 */
 code.md{font-family:var(--mono);font-size:.9em;padding:1px 5px;border-radius:5px;background:color-mix(in srgb,var(--fg) 7%,transparent);overflow-wrap:anywhere}
@@ -10030,16 +10030,39 @@ function chatIn(c) {
 function chatKey(k, e) { if (CHAT[k].key?.(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); CHAT[k].send(); } }
 // 没发出去的字留着（切走、重开都在），发了就清
 function chatInput(k, el) { try { const d = CHAT[k].dk(); el.value ? localStorage[d] = el.value : localStorage.removeItem(d); } catch {} CHAT[k].input?.(el); }
-function chatPaste(k, e) { const fs = [...e.clipboardData?.files || []].filter(f => f.type.startsWith('image/')); if (fs.length) { e.preventDefault(); CHAT[k].add(fs); } }
+// 自己发出去的那条整条复制（字 + 图）：系统剪贴板里放字和第一张图（贴到别的应用用），应用内再记一份全部的图；
+// 贴进任一对话输入框时认出是这一份（text/html 里的记号），就把字和全部图一起放进去
+let chatClip = null;
+async function chatCopyMsg(el, btn) {
+  try {
+    const c = el.cloneNode(true); c.querySelectorAll('.bc-imgs,.bc-cp').forEach(x => x.remove());
+    const text = c.textContent.trim(), id = 'ntclip-' + Date.now();
+    const files = await Promise.all([...el.querySelectorAll('.bc-imgs img')].map(async (im, i) => { const b = await (await fetch(im.src)).blob(); return new File([b], `image-${i + 1}.${(b.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: b.type || 'image/png' }); }));
+    const item = { 'text/plain': new Blob([text], { type: 'text/plain' }), 'text/html': new Blob([`<span data-clip="${id}">${esc(text)}</span>`], { type: 'text/html' }) };
+    if (files[0]) { const bmp = await createImageBitmap(files[0]), cv = new OffscreenCanvas(bmp.width, bmp.height); cv.getContext('2d').drawImage(bmp, 0, 0); item['image/png'] = await cv.convertToBlob({ type: 'image/png' }); }
+    await navigator.clipboard.write([new ClipboardItem(item)]);
+    chatClip = { id, text, files };
+    okMark(btn, L(['已复制', 'Copied']));
+  } catch (err) { toast(err.message); }
+}
+function chatPaste(k, e) {
+  if (chatClip && (e.clipboardData?.getData('text/html') || '').includes(chatClip.id)) {
+    e.preventDefault();
+    const ta = e.target; ta.setRangeText(chatClip.text, ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input', { bubbles: true }));
+    if (chatClip.files.length) CHAT[k].add(chatClip.files);
+    return;
+  }
+  const fs = [...e.clipboardData?.files || []].filter(f => f.type.startsWith('image/')); if (fs.length) { e.preventDefault(); CHAT[k].add(fs); }
+}
 function chatDrop(k, e) { CHAT[k].drop ? CHAT[k].drop(e) : CHAT[k].add([...e.dataTransfer?.files || []]); }
 // 对话里的代码块和整条回复：鼠标移上去才出一个复制按钮（移上去时才建，不进每条消息的源码）
 document.addEventListener('mouseover', e => {
-  const t = e.target.closest?.('.bc-feed pre,.bc-feed .bc-a:not(.bt-card)');
+  const t = e.target.closest?.('.bc-feed pre,.bc-feed .bc-a:not(.bt-card),.bc-feed .bc-u');
   if (!t || t.querySelector(':scope>.bc-cp')) return;
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'bc-cp'; b.title = L(['复制', 'Copy']); b.setAttribute('aria-label', b.title);
   b.innerHTML = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-1h-8v8h1"/></svg>';
-  b.onclick = async ev => { ev.stopPropagation(); try { await navigator.clipboard.writeText(((t.tagName === 'PRE' && t.querySelector('code')) || t).innerText.trim()); okMark(b, L(['已复制', 'Copied'])); } catch (err) { toast(err.message); } };
+  b.onclick = async ev => { ev.stopPropagation(); if (t.classList.contains('bc-u')) return chatCopyMsg(t, b); try { await navigator.clipboard.writeText(((t.tagName === 'PRE' && t.querySelector('code')) || t).innerText.trim()); okMark(b, L(['已复制', 'Copied'])); } catch (err) { toast(err.message); } };
   t.append(b);
 });
 // 对话区重画（Bot 与项目会话共用，两页的滚动只有这一处）：人在底部就跟到底；往上翻着看时，眼前那一条停在原处不动
