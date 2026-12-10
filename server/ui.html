@@ -4036,6 +4036,17 @@ nt-select[hidden]{display:none}
 .nod-item > .ghost-pill,.nod-item > .btn-ok,.nod-item > .btn-no{white-space:nowrap;flex-shrink:0}
 .hw-list-scroll{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;justify-content:flex-start;gap:0;padding-right:2px}
 .hw-list-scroll.gapped{gap:7px}
+.aib-g{flex:none;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.aib-g>header{display:flex;align-items:center;gap:8px;padding:8px 12px 2px;font-size:12.5px;font-weight:700}.aib-g>header span{font-weight:500;color:var(--ink-m)}.aib-g>header em{margin-left:auto;font-style:normal;color:var(--ink-m)}
+.aib-g>header>i{width:9px;height:9px;border-radius:50%;background:var(--accent)}
+.aib-g.wait{background:var(--acorn-soft);border-color:color-mix(in srgb,var(--acorn) 35%,transparent)}.aib-g.wait>header>i{background:var(--acorn)}
+.aib-g.run>header>i{animation:lv-pulse 1.2s ease-in-out infinite}
+.aib-g.done>header{padding:8px 12px;font-weight:500;color:var(--ink-m);cursor:pointer}.aib-g.done>header>i{background:var(--ok,var(--accent));opacity:.7}
+.aib-r{display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:1px 10px;align-items:baseline;padding:7px 12px;cursor:pointer}.aib-r:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.aib-r>i{width:7px;height:7px;border-radius:50%;background:var(--accent);align-self:center}.aib-r>i.k-ask{background:var(--acorn)}.aib-r>i.k-dv{background:none;box-shadow:inset 0 0 0 1.5px var(--accent)}
+.aib-r>b{font-size:13px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.aib-r>time{font-size:11.5px;color:var(--ink-m);white-space:nowrap}
+.aib-r>small{grid-column:2/4;font-size:12px;color:var(--ink-m);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.aib-g.run>header>i{animation:none}}
 .hw-body-col{justify-content:flex-start !important;overflow-y:auto}
 .hw-fl-row{flex:0 0 auto !important;max-height:none !important;min-height:50px;padding:7px 6px !important;border-bottom:1px solid var(--line);border-radius:0 !important}
 .hw-fl-row:last-child{border-bottom:1px solid var(--line)}
@@ -5439,7 +5450,7 @@ dialog.drawer.tm-adm>.dhd.sub-hd{background:none;padding:0 0 12px;margin:0 0 14p
     <div class="brand"><button type="button" class="rail-logo" id="railLogo" popovertarget="railPop" onpointerdown="railKind='space'" title="切换工作台与空间" aria-label="切换工作台与空间"><img class="mark" src="data:image/png;base64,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" alt="" aria-hidden="true" width="44" height="44"></button><button type="button" class="cap-pill" id="capTrack" popovertarget="railPop" onpointerdown="railKind='status'" title="采集与来源状态"><i></i><span>记录中</span></button></div>
     <div class="live-rec" id="liveRec" hidden role="button" tabindex="0" onclick="liveRecOpen()" onkeydown="keyAct(event,this)"><i></i><span id="liveRecT"></span><button id="liveRecB" onclick="event.stopPropagation();liveRecBtn()"></button></div>
     <nav class="nav">
-      <a id="navOv" onclick="nw.sub='';tab('ov')"><i></i>此刻<b id="nOv" title="关注有更新"></b></a>
+      <a id="navOv" onclick="nw.sub='';tab('ov')"><i></i>此刻<b id="nOv"></b></a>
       <a id="navPr" onclick="tab('pr')"><i></i>刚记下</a>
       <a id="navPc" onclick="tab('pc')"><i></i>成品</a>
       <a id="navPj" onclick="tab('pj')"><i></i>项目</a>
@@ -13437,6 +13448,7 @@ const NW_CAT = [
   { id: 'projects', name: ['项目脉搏', 'Projects'], desc: ['进行中项目，按需要你的程度排序', 'Active projects, most urgent first'], sizes: [[2, 1], [2, 2], [4, 1]] },
   { id: 'followed', name: ['关注的群聊', 'Followed chats'], desc: ['关注的群、人与关键词的最新动态', 'Latest from chats, people and keywords you follow'], sizes: [[2, 1], [2, 2]] },
   { id: 'nods', name: ['等你拍板', 'Needs you'], desc: ['AI 的申请、待核对的判断、到期事项与待回邮件', 'AI requests, calls to check, due items and mail awaiting reply'], sizes: [[2, 1], [4, 1]] },
+  { id: 'ai', name: ['AI 看板', 'AI board'], desc: ['各项目里等你的 AI 与正在跑的 AI', 'AIs waiting on you and AIs at work, across projects'], sizes: [[1, 2], [2, 1], [2, 2]] },
   { id: 'recent', name: ['刚整理好', 'Just prepared'], desc: ['最近的成品、简报与分析', 'Recent pieces, briefs and analyses'], sizes: [[2, 1], [4, 1]] },
   { id: 'live', name: ['直播复盘', 'Live recap'], desc: ['最近一场直播的互动节奏', 'Engagement of the latest live'], sizes: [[2, 1], [2, 2]] },
   { id: 'mail', name: ['邮箱简报', 'Mail brief'], desc: ['等你回的邮件与每日简报', 'Mail awaiting reply and the daily brief'], sizes: [[1, 1], [2, 1]] },
@@ -13447,7 +13459,7 @@ const NW_CAT = [
 const NW_PRESETS = {
   general: { name: ['通用工作台', 'General'], items: [['projects', 0, 0, 2, 1], ['followed', 2, 0, 2, 1], ['nods', 0, 1, 2, 1], ['recent', 2, 1, 2, 1]] },
   live: { name: ['直播与内容', 'Live & content'], items: [['live', 0, 0, 2, 2], ['recent', 2, 0, 2, 1], ['nods', 2, 1, 2, 1]] },
-  dev: { name: ['研发与交付', 'Build & deliver'], items: [['projects', 0, 0, 2, 1], ['followed', 2, 0, 2, 1], ['nods', 0, 1, 2, 1], ['mail', 2, 1, 1, 1], ['bot', 3, 1, 1, 1]] },
+  dev: { name: ['研发与交付', 'Build & deliver'], items: [['projects', 0, 0, 2, 1], ['followed', 2, 0, 2, 1], ['nods', 0, 1, 2, 1], ['ai', 2, 1, 2, 1]] },
   minimal: { name: ['极简留白', 'Minimal'], items: [['projects', 0, 0, 2, 1], ['nods', 2, 0, 2, 1], ['recent', 0, 1, 2, 1], ['capture', 2, 1, 1, 1]] },
 };
 const nwPreset = k => NW_PRESETS[k].items.map(([id, col, row, w, h]) => ({ id, col, row, w, h }));
@@ -13533,7 +13545,7 @@ function nwNods() {
   const out = [], push = (t, s, ok, no) => out.push({ t, s, ok, no });
   const g = fuGroups(fuData.items || []), h = fuHero(), hid = h?.x.id, not = i => i.id !== hid;
   const pn = i => (fuData.projects || []).find(p => p.id === i.project_id)?.name || '';
-  for (const a of home?.agent_asks || []) push(a.sum, a.who, [L(['打开会话', 'Open']), `asOpen(${a.project_id ?? 'null'},${jsq(a.session)})`]);
+  if (!nw.widgets.some(w => w.id === 'ai')) for (const a of home?.agent_asks || []) push(a.sum, a.who, [L(['打开会话', 'Open']), `asOpen(${a.project_id ?? 'null'},${jsq(a.session)})`]);
   for (const a of (home?.approvals || []).filter(a => !fromDevice(a))) {
     let host = a.payload?.url || ''; try { host = new URL(host).host; } catch { }
     const t = a.action === 'pi_native' ? L(['批准工具：', 'Approve tool: ']) + (a.payload?.toolName || '') : a.action === 'pi_script' ? L(['批准脚本：', 'Approve script: ']) + (a.payload?.script || '')
@@ -13637,6 +13649,50 @@ function nwTasks() {
   if (Date.now() - nw.tasksAt > 30000) { nw.tasksAt = Date.now(); req('/api/tasks').then(r => { nw.tasks = r?.items || []; nwRender(); }).catch(() => { }); }
   return nw.tasks || [];
 }
+// AI 看板（此刻页卡片）：跨项目看哪些 AI 在等你、哪些在跑。
+// 等你 = 要你批准 / 问你的 → 回复了你还没看的 → 做完等验收的（一个项目一条）；处理掉的记进「今天已处理」。
+// 「没看过」只记在这台电脑：打开过那个会话就算看过（aiSeen：会话 → 看到的那次更新时间；t0 之前的旧会话不算）
+const aiSeen = (() => { try { const v = JSON.parse(localStorage.aiSeen); if (v?.t0) return v; } catch { } return { t0: Math.floor(Date.now() / 1000) }; })();
+const aiSave = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } }; if (!localStorage.aiSeen) aiSave('aiSeen', aiSeen);
+function aiMark(ag, sid) {
+  const s = ag?.sessions?.find(x => x.id === sid);
+  if (!s || s.st !== 'idle' || (aiSeen[sid] || 0) >= s.updated) return;
+  aiSeen[sid] = s.updated;
+  for (const k of Object.keys(aiSeen)) if (k !== 't0' && !ag.sessions.some(x => x.id === k)) delete aiSeen[k];
+  aiSave('aiSeen', aiSeen);
+}
+const aiDone = () => { try { const v = JSON.parse(localStorage.aiDone); if (v.d === fuYmd(new Date())) return v; } catch { } return { d: fuYmd(new Date()), items: [] }; };
+function aiBoard() {
+  const ag = nw.ag, ps = pj?.projects || [], pOf = c => ps.find(p => (p.dirs || []).some(d => d.id === c));
+  const one = t => String(t || '').replace(/[*][*]|`|^[#>\s]+/gm, '').split('\n').find(l => l.trim())?.trim() || '';
+  const wait = [], run = [];
+  for (const a of ag?.asks || []) { const s = ag.sessions.find(x => x.id === a.session), p = pOf(s?.project); if (!s) continue;
+    wait.push({ k: 'a' + a.rid, c: 'ask', pid: p?.id, t: [p?.name, agName(s.agent).replace(/（.*）/, '')].filter(Boolean).join(' · '), s: one(a.body?.questions?.[0]?.q || a.body?.sum) || L(['等你批准', 'Needs your approval']), at: a.created, go: `asOpen(${p?.id ?? 'null'},${jsq(s.id)})` }); }
+  for (const s of ag?.sessions || []) { const p = pOf(s.project), it = { pid: p?.id, t: [p?.name, agName(s.agent).replace(/（.*）/, '')].filter(Boolean).join(' · '), at: s.updated, go: `asOpen(${p?.id ?? 'null'},${jsq(s.id)})` };
+    if (s.st === 'running') run.push({ ...it, k: 'r' + s.id, s: one(s.title) });
+    else if (s.st === 'idle' && !s.asks && s.last && s.updated > Math.max(aiSeen.t0, aiSeen[s.id] || 0)) wait.push({ ...it, k: 's' + s.id + ':' + s.updated, c: 're', s: one(s.last) }); }
+  wait.sort((a, b) => (a.c === 'ask' ? 0 : 1) - (b.c === 'ask' ? 0 : 1) || b.at - a.at);
+  // 上一轮在、这一轮不在了 = 处理掉了（批准了、回复了、看过了）
+  if (ag) { const now = new Set(wait.map(x => x.k)), gone = [...(nw.aiPrev || new Map()).values()].filter(x => !now.has(x.k));
+    if (gone.length) { const d = aiDone(); d.items = [...gone.map(({ t, s, go }) => ({ t, s, go })), ...d.items].slice(0, 30); aiSave('aiDone', d); }
+    nw.aiPrev = new Map(wait.map(x => [x.k, x])); }
+  for (const p of ps) if (p.status === 'active' && p.progress?.delivered) wait.push({ k: 'd' + p.id, c: 'dv', pid: p.id, t: p.name, s: L([`${p.progress.delivered} 件做完了，等你验收`, `${p.progress.delivered} done, awaiting sign-off`]), go: `pjGoWait(${p.id})` });
+  const names = [...new Set([...wait, ...run].map(x => x.pid).filter(Boolean))].map(id => ps.find(p => p.id === id));
+  if (nw.aiPj && !names.some(p => p.id === nw.aiPj)) nw.aiPj = 0;
+  const f = l => nw.aiPj ? l.filter(x => x.pid === nw.aiPj) : l;
+  return { wait: f(wait), run: f(run), done: aiDone().items, names, n: wait.filter(x => x.c !== 'dv').length };
+}
+// 看板的数据：/api/agent 15 秒取一次（页面藏着不取）；「此刻」导航上的点 = 关注有更新，或有 AI 在等你
+function ovDot() { $('nOv')?.classList.toggle('dot', !!nw.flDot || nw.aiN > 0); }
+async function aiPoll() {
+  if (document.hidden) return;
+  const ag = await req('/api/agent').catch(() => null); if (!ag) return;
+  nw.ag = ag; agData ||= ag;
+  if (!pj || Date.now() - (nw.aiPjAt || 0) > 60000) { nw.aiPjAt = Date.now(); pj = await req('/api/projects').catch(() => pj); }
+  nw.aiN = aiBoard().n; ovDot();
+  if (view === 'ov' && !nw.sub && nw.widgets.some(w => w.id === 'ai')) nwRender();
+}
+setInterval(aiPoll, 15000); setTimeout(aiPoll, 1500);
 const NW_TK = { done: ['完成', 'Done'], running: ['进行中', 'Running'], queued: ['排队', 'Queued'], wait: ['待确认', 'Needs you'], failed: ['失败', 'Failed'], cancelled: ['已取消', 'Cancelled'] };
 function nwCard(w) {
   const m = nwMeta(w.id), tall = w.h === 2, full = w.w === 4, mini = w.w === 1;
@@ -13675,6 +13731,15 @@ function nwCard(w) {
     const one = n => `<div class="nod-item hw-nod-row">${row2(n.t, n.s)}<span class="nod-btns"><button class="btn-ok" onclick="${n.ok[1]}">${esc(n.ok[0])}</button>${n.no ? `<button class="btn-no" onclick="${n.no[1]}">${esc(n.no[0])}</button>` : ''}</span></div>`;
     return art('acorn-card', `<div class="vc-top"><span class="hw-hd"><h3 class="vc-title">${L(m.name)}</h3><span class="vc-tag num">${L([`${list.length} 件`, `${list.length}`])}</span></span><button class="sec-link" id="nwNodAll" onclick="nwSubGo('today')">${L([`全部 ${list.length} 件 ›`, `All ${list.length} ›`])}</button></div>
       <div class="${full ? 'hw-body-grid-2 hw-nod-4' : 'hw-list-scroll gapped'}">${list.map(one).join('') || none(L(['暂无等你拍板的事', 'Nothing needs you']))}</div>`);
+  }
+  if (w.id === 'ai') {
+    const b = aiBoard();
+    const row = x => `<div class="aib-r" role="button" tabindex="0" onclick="${x.go}" onkeydown="keyAct(event,this)"><i class="k-${x.c || ''}"></i><b translate="no">${esc(x.t)}</b><time>${x.at ? fmtAgo(x.at) : ''}</time><small translate="no">${esc(x.s || '')}</small></div>`;
+    const grp = (cls, t, list) => list.length ? `<section class="aib-g ${cls}"><header><i></i>${t}<span class="num">${list.length}</span></header>${list.map(row).join('')}</section>` : '';
+    const pick = b.names.length > 1 ? `<nt-select class="mini" aria-label="${L(['项目', 'Project'])}" onchange="nw.aiPj=+this.value;nwRender()"><option value="0">${L(['全部项目', 'All projects'])}</option>${b.names.map(p => `<option value="${p.id}"${p.id === nw.aiPj ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</nt-select>` : '';
+    const done = b.done.length ? `<section class="aib-g done"><header role="button" tabindex="0" aria-expanded="${!!nw.aiOpen}" onclick="nw.aiOpen=!nw.aiOpen;nwRender()" onkeydown="keyAct(event,this)"><i></i>${L(['今天已处理', 'Handled today'])}<span class="num">${b.done.length}</span><em>${nw.aiOpen ? '⌃' : '›'}</em></header>${nw.aiOpen ? b.done.map(row).join('') : ''}</section>` : '';
+    return art('', `<div class="vc-top"><h3 class="vc-title">${L(m.name)}</h3>${pick}</div>
+      <div class="hw-list-scroll gapped">${!nw.ag ? none(L(['读取中…', 'Loading…'])) : (grp('wait', L(['等你', 'Needs you']), b.wait) + grp('run', L(['在跑', 'Running']), b.run) || none(L(['没有 AI 在等你', 'No AI is waiting on you']))) + done}</div>`);
   }
   if (w.id === 'recent') {
     const list = nwRecent().slice(0, full ? 4 : 3);
@@ -17270,7 +17335,7 @@ async function asLoad() {
   if (view !== 'as') { ses.xt?.close(); return; }
   const [ag, h] = await Promise.all([req('/api/agent').catch(() => null), ses.sid ? req('/api/agent/session?id=' + ses.sid + '&limit=' + (ses.lim || 400)).catch(() => null) : null]);
   if (!ag || view !== 'as'||generation!==teamPageGeneration || sid !== ses.sid) return;   // 取的路上换了会话：这份是上一个会话的，不用
-  agData = ses.ag = ag;
+  agData = ses.ag = ag; aiMark(ag, sid);
   const first = !ses.hist;
   ses.hist = h;
   if (!pj) await req('/api/projects').then(r => pj = r).catch(() => {});
@@ -18113,7 +18178,7 @@ function renderFollows() {
   const hint = follows.wechat_enabled ? '' : `<div class="sub" style="margin-top:var(--sp-3)">${L(['开启微信本机数据后可关注会话', 'Turn on WeChat local data to follow chats'])}</div>`;
   // 微信看门狗（SSE 真推）接管实时刷新：去掉「N 秒前检查过 / 每 N 分钟」那行——
   // 会话列表自带更新时间，右上角还有手动刷新按钮；后台另有固定 5 分钟静默兜底，防看门狗漏事件 / 微信关着。
-  $('nOv').classList.toggle('dot', it.some(i => i.unread > 0));   // 只亮一个点，几个在首页「关注」卡上
+  nw.flDot = it.some(i => i.unread > 0); ovDot();   // 只亮一个点，几个在首页「关注」卡上
   const fresh = it.filter(i => i.unread > 0).length;
   $('flNew').textContent = fresh ? L([`${fresh} 个有更新`, `${fresh} with news`]) : '';
   const tabs = [];
