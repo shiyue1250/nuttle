@@ -1436,6 +1436,11 @@ body.smp-p5 .sc-main>.sc-grp:not(#scAi){visibility:hidden}body.smp-on #scAiDemo{
 .ai-row .lb b .tg{margin-left:8px;vertical-align:1px}.ai-row .lb{flex:1;min-width:0}.ai-row .lb b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ai-row .lb small{display:block;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ai-ic{flex:none;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-weight:700;font-size:14px;color:#fff;background:var(--dim)}
 .ai-ft{display:flex;gap:16px;align-items:center;padding:12px 22px 18px}
+.cp-st{flex:none;font-size:12px;color:var(--mute);min-width:44px;text-align:right}.cp-st.on{color:var(--brand)}.cp-st.on::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--brand);margin-right:6px;vertical-align:1px}.cp-st.bad{color:var(--danger)}
+.cp-q{flex:none;display:flex;align-items:center;gap:6px;margin-right:4px}.cp-q b{display:block;font-size:12px;line-height:1.2;font-variant-numeric:tabular-nums}.cp-q small{display:block;font-size:11px;color:var(--mute);line-height:1.2}
+.cp-sub{padding:8px 16px}.cp-sub .lb{display:flex;align-items:baseline;gap:8px}.cp-sub .lb b{font-weight:500;font-size:13px;display:inline;flex:none}.cp-sub .lb small{display:inline}.cp-br{flex:none;width:34px;height:14px;position:relative}.cp-br::after{content:'';position:absolute;left:16px;top:-6px;width:10px;height:12px;border-left:1.5px solid var(--line);border-bottom:1.5px solid var(--line);border-radius:0 0 0 5px}
+#scComp .ai-list{margin-top:8px}#scComp .ai-row .mini{flex:none;min-width:76px;justify-content:center}#scComp .ai-row>.cp-st:last-child,#scComp .ai-row>.cp-st:has(+[hidden]){margin-right:88px}.cp-miss{display:flex;flex-wrap:wrap;gap:6px 14px;padding:4px 16px 12px;font-size:12px;color:var(--mute)}.cp-miss code{color:var(--ink-2)}
+@media (max-width:900px){#scComp .cp-q:has(+.cp-q){display:none}}   /* 窄窗口一行只留一个额度圆环（周期长的那个），名字才放得下 */
 #kbBack:empty{display:none}   /* 空着也占一格间距，知识页标题比别页右缩 12px */
 .pj-tb td>.f-st{display:inline-block;margin-bottom:4px}
 .pj-tb td small{display:block;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -5140,13 +5145,13 @@ html[lang=en] #page-wx .wx-view.wx-both #wxToday::before{content:'Today in this 
 #page-tm #tmLibraryRows{display:flex;flex-direction:column}
 #page-tm .tm-lib-split{flex:1;min-height:0;gap:0}
 /* ══════════ 还原设计稿：原型里所有二级面板都是右侧抽屉（.sheet）；这些原来居中的弹窗改成同一种抽屉外壳 ══════════ */
-:is(#dlgMedia,#dlgFbMine,#dlgUpd,#dlgVer,#dlgRec,#dlgFuChk,#dlgKnCv,#dlgKnDup,#dlgKnCh,#dlgKnUp,#dlgMe,#dlgWxReg,#dlgFuReg,#dlgTkHow,#dlgPiInteraction,#dlgPjAi,#dlgPjCv,#dlgPjGrp,#dlgPjFound,#dlgPair,#dlgLogin,#dlgIn){margin:0 0 0 auto;height:100%;max-height:100%;width:min(640px,94vw);max-width:94vw;border-radius:0;border:0;border-left:1px solid var(--line);background:var(--surface-2);color:var(--ink);box-shadow:var(--shadow-float);transform:translateX(24px)}
-:is(#dlgMedia,#dlgFbMine,#dlgUpd,#dlgVer,#dlgRec,#dlgFuChk,#dlgKnCv,#dlgKnDup,#dlgKnCh,#dlgKnUp,#dlgMe,#dlgWxReg,#dlgFuReg,#dlgTkHow,#dlgPiInteraction,#dlgPjAi,#dlgPjCv,#dlgPjGrp,#dlgPjFound,#dlgPair,#dlgLogin,#dlgIn)[open]{display:flex;flex-direction:column;transform:none}
-:is(#dlgMedia,#dlgFbMine,#dlgUpd,#dlgVer,#dlgRec,#dlgFuChk,#dlgKnCv,#dlgKnDup,#dlgKnCh,#dlgKnUp,#dlgMe,#dlgWxReg,#dlgFuReg,#dlgTkHow,#dlgPiInteraction,#dlgPjAi,#dlgPjCv,#dlgPjGrp,#dlgPjFound,#dlgPair,#dlgLogin,#dlgIn)::backdrop{background:rgba(11,28,23,.42);backdrop-filter:blur(5px)}
-:is(#dlgMedia,#dlgFbMine,#dlgUpd,#dlgVer,#dlgRec,#dlgFuChk,#dlgKnCv,#dlgKnDup,#dlgKnCh,#dlgKnUp,#dlgMe,#dlgWxReg,#dlgFuReg,#dlgTkHow,#dlgPiInteraction,#dlgPjAi,#dlgPjCv,#dlgPjGrp,#dlgPjFound,#dlgPair,#dlgLogin,#dlgIn)>.dhd{flex:none;padding:18px 24px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--surface-2)}
-:is(#dlgMedia,#dlgFbMine,#dlgUpd,#dlgVer,#dlgRec,#dlgFuChk,#dlgKnCv,#dlgKnDup,#dlgKnCh,#dlgKnUp,#dlgMe,#dlgWxReg,#dlgFuReg,#dlgTkHow,#dlgPiInteraction,#dlgPjAi,#dlgPjCv,#dlgPjGrp,#dlgPjFound,#dlgPair,#dlgLogin,#dlgIn)>.dhd b{font-size:17px;font-weight:700}
-:is(#dlgMedia,#dlgFbMine,#dlgUpd,#dlgVer,#dlgRec,#dlgFuChk,#dlgKnCv,#dlgKnDup,#dlgKnCh,#dlgKnUp,#dlgMe,#dlgWxReg,#dlgFuReg,#dlgTkHow,#dlgPiInteraction,#dlgPjAi,#dlgPjCv,#dlgPjGrp,#dlgPjFound,#dlgPair,#dlgLogin,#dlgIn)>.dbd,:is(#dlgMedia,#dlgFbMine,#dlgUpd,#dlgVer,#dlgRec,#dlgFuChk,#dlgKnCv,#dlgKnDup,#dlgKnCh,#dlgKnUp,#dlgMe,#dlgWxReg,#dlgFuReg,#dlgTkHow,#dlgPiInteraction,#dlgPjAi,#dlgPjCv,#dlgPjGrp,#dlgPjFound,#dlgPair,#dlgLogin,#dlgIn)>.body,:is(#dlgMedia,#dlgFbMine,#dlgUpd,#dlgVer,#dlgRec,#dlgFuChk,#dlgKnCv,#dlgKnDup,#dlgKnCh,#dlgKnUp,#dlgMe,#dlgWxReg,#dlgFuReg,#dlgTkHow,#dlgPiInteraction,#dlgPjAi,#dlgPjCv,#dlgPjGrp,#dlgPjFound,#dlgPair,#dlgLogin,#dlgIn)>form{flex:1;min-height:0;max-height:none;overflow-y:auto;padding:22px 26px 34px;box-sizing:border-box}
-:is(#dlgMedia,#dlgFbMine,#dlgUpd,#dlgVer,#dlgRec,#dlgFuChk,#dlgKnCv,#dlgKnDup,#dlgKnCh,#dlgKnUp,#dlgMe,#dlgWxReg,#dlgFuReg,#dlgTkHow,#dlgPiInteraction,#dlgPjAi,#dlgPjCv,#dlgPjGrp,#dlgPjFound,#dlgPair,#dlgLogin,#dlgIn)>.dft{flex:none;padding:14px 24px;border-top:1px solid var(--line);background:var(--surface);display:flex;align-items:center;justify-content:flex-end;gap:10px}
+:is(#dlgMedia,#dlgFbMine,#dlgUpd,#dlgVer,#dlgRec,#dlgFuChk,#dlgKnCv,#dlgKnDup,#dlgKnCh,#dlgKnUp,#dlgMe,#dlgWxReg,#dlgFuReg,#dlgTkHow,#dlgPiInteraction,#dlgPjCv,#dlgPjGrp,#dlgPjFound,#dlgPair,#dlgLogin,#dlgIn){margin:0 0 0 auto;height:100%;max-height:100%;width:min(640px,94vw);max-width:94vw;border-radius:0;border:0;border-left:1px solid var(--line);background:var(--surface-2);color:var(--ink);box-shadow:var(--shadow-float);transform:translateX(24px)}
+:is(#dlgMedia,#dlgFbMine,#dlgUpd,#dlgVer,#dlgRec,#dlgFuChk,#dlgKnCv,#dlgKnDup,#dlgKnCh,#dlgKnUp,#dlgMe,#dlgWxReg,#dlgFuReg,#dlgTkHow,#dlgPiInteraction,#dlgPjCv,#dlgPjGrp,#dlgPjFound,#dlgPair,#dlgLogin,#dlgIn)[open]{display:flex;flex-direction:column;transform:none}
+:is(#dlgMedia,#dlgFbMine,#dlgUpd,#dlgVer,#dlgRec,#dlgFuChk,#dlgKnCv,#dlgKnDup,#dlgKnCh,#dlgKnUp,#dlgMe,#dlgWxReg,#dlgFuReg,#dlgTkHow,#dlgPiInteraction,#dlgPjCv,#dlgPjGrp,#dlgPjFound,#dlgPair,#dlgLogin,#dlgIn)::backdrop{background:rgba(11,28,23,.42);backdrop-filter:blur(5px)}
+:is(#dlgMedia,#dlgFbMine,#dlgUpd,#dlgVer,#dlgRec,#dlgFuChk,#dlgKnCv,#dlgKnDup,#dlgKnCh,#dlgKnUp,#dlgMe,#dlgWxReg,#dlgFuReg,#dlgTkHow,#dlgPiInteraction,#dlgPjCv,#dlgPjGrp,#dlgPjFound,#dlgPair,#dlgLogin,#dlgIn)>.dhd{flex:none;padding:18px 24px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--surface-2)}
+:is(#dlgMedia,#dlgFbMine,#dlgUpd,#dlgVer,#dlgRec,#dlgFuChk,#dlgKnCv,#dlgKnDup,#dlgKnCh,#dlgKnUp,#dlgMe,#dlgWxReg,#dlgFuReg,#dlgTkHow,#dlgPiInteraction,#dlgPjCv,#dlgPjGrp,#dlgPjFound,#dlgPair,#dlgLogin,#dlgIn)>.dhd b{font-size:17px;font-weight:700}
+:is(#dlgMedia,#dlgFbMine,#dlgUpd,#dlgVer,#dlgRec,#dlgFuChk,#dlgKnCv,#dlgKnDup,#dlgKnCh,#dlgKnUp,#dlgMe,#dlgWxReg,#dlgFuReg,#dlgTkHow,#dlgPiInteraction,#dlgPjCv,#dlgPjGrp,#dlgPjFound,#dlgPair,#dlgLogin,#dlgIn)>.dbd,:is(#dlgMedia,#dlgFbMine,#dlgUpd,#dlgVer,#dlgRec,#dlgFuChk,#dlgKnCv,#dlgKnDup,#dlgKnCh,#dlgKnUp,#dlgMe,#dlgWxReg,#dlgFuReg,#dlgTkHow,#dlgPiInteraction,#dlgPjCv,#dlgPjGrp,#dlgPjFound,#dlgPair,#dlgLogin,#dlgIn)>.body,:is(#dlgMedia,#dlgFbMine,#dlgUpd,#dlgVer,#dlgRec,#dlgFuChk,#dlgKnCv,#dlgKnDup,#dlgKnCh,#dlgKnUp,#dlgMe,#dlgWxReg,#dlgFuReg,#dlgTkHow,#dlgPiInteraction,#dlgPjCv,#dlgPjGrp,#dlgPjFound,#dlgPair,#dlgLogin,#dlgIn)>form{flex:1;min-height:0;max-height:none;overflow-y:auto;padding:22px 26px 34px;box-sizing:border-box}
+:is(#dlgMedia,#dlgFbMine,#dlgUpd,#dlgVer,#dlgRec,#dlgFuChk,#dlgKnCv,#dlgKnDup,#dlgKnCh,#dlgKnUp,#dlgMe,#dlgWxReg,#dlgFuReg,#dlgTkHow,#dlgPiInteraction,#dlgPjCv,#dlgPjGrp,#dlgPjFound,#dlgPair,#dlgLogin,#dlgIn)>.dft{flex:none;padding:14px 24px;border-top:1px solid var(--line);background:var(--surface);display:flex;align-items:center;justify-content:flex-end;gap:10px}
 /* ══════════ 还原设计稿：知识「事物」左右面板（原型 renderL2Topic · things）══════════ */
 #page-kb .kb-g>#kbList,#page-kb .kb-g>#tgList,#page-kb .kb-g>#tgMain{display:flex;flex-direction:column;overflow:hidden;padding:0;min-height:0}
 #page-kb #tgMain>.pane-scroll{padding-inline:22px}
@@ -5689,7 +5694,7 @@ dialog.drawer.tm-adm>.dhd.sub-hd{background:none;padding:0 0 12px;margin:0 0 14p
       <!-- 设置（方案 6.2 / 7.1）：分 5 组，每项一行——名字 · 现在是什么 · 改的按钮；复杂的在右侧抽屉里改 -->
       <div class="sc-g pane-split set-split">
         <nav class="pane-box sc-navbox"><div class="set-nav-scroll" id="scNav" aria-label="设置分组">
-          <a class="set-nav-btn act" data-g="scAcct" onclick="scGo('scAcct')"><span>账号与同步</span></a><a class="set-nav-btn" data-g="scLook" onclick="scGo('scLook')"><span>外观与皮肤</span></a><a class="set-nav-btn" data-g="scAi" onclick="scGo('scAi')"><span>AI 与用量</span></a><a class="set-nav-btn" data-g="scPhone" onclick="scGo('scPhone')" hidden><span>手机与设备</span></a><a class="set-nav-btn" data-g="scCap" onclick="scGo('scCap')"><span>采集与下载</span></a><a class="set-nav-btn" data-g="scOut" onclick="scGo('scOut')"><span>推送与导出</span></a><a class="set-nav-btn" data-g="scGen" onclick="scGo('scGen')"><span>语言与高级</span></a>
+          <a class="set-nav-btn act" data-g="scAcct" onclick="scGo('scAcct')"><span>账号与同步</span></a><a class="set-nav-btn" data-g="scLook" onclick="scGo('scLook')"><span>外观与皮肤</span></a><a class="set-nav-btn" data-g="scAi" onclick="scGo('scAi')"><span>AI 与用量</span></a><a class="set-nav-btn" data-g="scComp" onclick="scGo('scComp')"><span>组件</span></a><a class="set-nav-btn" data-g="scPhone" onclick="scGo('scPhone')" hidden><span>手机与设备</span></a><a class="set-nav-btn" data-g="scCap" onclick="scGo('scCap')"><span>采集与下载</span></a><a class="set-nav-btn" data-g="scOut" onclick="scGo('scOut')"><span>推送与导出</span></a><a class="set-nav-btn" data-g="scGen" onclick="scGo('scGen')"><span>语言与高级</span></a>
         </div><div class="pane-foot"><span id="scVer" translate="no">Nuttle</span></div></nav>
         <div class="sc-main pane-box">
           <!-- 账号（改成整块）：没登录在页里直接登录；登录了写邮箱 · 限时免费，⋯ 里退出、注销 -->
@@ -5716,6 +5721,18 @@ dialog.drawer.tm-adm>.dhd.sub-hd{background:none;padding:0 0 12px;margin:0 0 14p
             <div class="set-row" id="rowPhone"><span class="set-k">手机 <button type="button" class="qm" data-tip="在手机上给电脑上的 Claude Code 发消息、看回复、批准操作；端到端加密" data-tip-en="Message Claude Code on this computer from your phone, read replies, approve actions; end-to-end encrypted">?</button></span><span class="set-v" id="phSum"><span class="sub">读取中…</span></span>
               <button class="mini" onclick="phOpen()">管理</button></div>
           </div></div>
+          <!-- 组件：囤囤鼠用到的外部程序与模型都在这一页，一行一个写真名（Pi / Node / 各家 AI / yt-dlp / QuickJS / HEVC / 转写模型 / 浏览器扩展） -->
+          <div class="card sc-grp" id="scComp"><header><h2>组件</h2><button class="mini" onclick="cpLoad(true)">重新检查</button></header>
+            <div class="sk-hd">AI</div><div class="ai-list" id="cpAi"><div class="ai-row"><div class="lb"><small>读取中…</small></div></div></div><div id="agCustom" class="ag-form" style="margin:0 22px;padding-bottom:0" hidden></div>
+            <div class="sk-hd">下载与播放</div><div class="ai-list">
+              <div class="ai-row"><span class="ai-ic" style="background:#b3261e">Y</span><div class="lb"><b translate="no">yt-dlp</b><small class="mono" id="cpYt"></small></div><span class="cp-st" id="compState"></span><button class="mini" id="btnComp" onclick="compUpdate()">安装</button></div>
+              <div class="ai-row cp-sub"><span class="cp-br"></span><div class="lb"><b translate="no">QuickJS</b><small class="mono" id="cpQjs"></small></div><span class="cp-st" id="cpQjsSt"></span></div>
+              <div class="ai-row" id="cpHevc" hidden><span class="ai-ic" style="background:#5b6b7a">H</span><div class="lb"><b>HEVC 视频扩展</b><small class="mono" id="cpHevcV"></small></div><span class="cp-st" id="cpHevcSt"></span><button class="mini" id="cpHevcBtn" onclick="hevcAsk()" hidden>安装</button></div>
+            </div>
+            <div class="sk-hd">语音转写</div><div class="ai-list" id="cpAsr"></div>
+            <div class="sk-hd">采集</div><div class="ai-list" style="margin-bottom:20px">
+              <div class="ai-row"><span class="ai-ic" style="background:#4f8f99">E</span><div class="lb"><b>浏览器扩展</b><small class="mono" id="cpExtV"></small></div><span class="cp-st" id="cpExtSt"></span><button class="mini" onclick="scGo('scCap')">设置</button></div>
+            </div></div>
           <div class="card sc-grp" id="scCap"><header><h2>采集与下载</h2></header><div class="set-list">
             <div class="set-row" id="rowBrx"><span class="set-k">浏览器扩展</span><span class="set-v"><span id="extState"></span></span>
               <span class="acts" id="btnInstall"><button class="mini" onclick="installExt('chrome')">Chrome</button><button class="mini" onclick="installExt('edge')">Edge</button></span></div>
@@ -5728,9 +5745,6 @@ dialog.drawer.tm-adm>.dhd.sub-hd{background:none;padding:0 0 12px;margin:0 0 14p
             <!-- 拆镜头队列：切镜头、关键帧、转写、定类型按队列一条条做，同时几个由用户选 -->
             <div class="set-row" id="rowSq"><span class="set-k">拆镜头队列 <button type="button" class="qm" data-tip="按队列切镜头、取关键帧、转写台词；并发越多越占资源" data-tip-en="Queued: shots, keyframes and transcription; more at once uses more resources">?</button></span><span class="set-v" id="sqSum"><span class="sub">读取中…</span></span>
               <button class="mini" onclick="sqOpen()">管理</button></div>
-                      <div class="set-row"><span class="set-k">视频下载组件 <button type="button" class="qm" data-tip="首次用到时自动安装（约 55 MB）" data-tip-en="Installs on first use (about 55 MB)">?</button></span>
-              <span class="set-v" id="compState"></span>
-              <button class="mini" id="btnComp" onclick="compUpdate()">安装</button></div>
             <div class="set-row"><span class="set-k">采集来源</span><span class="set-v" id="scSrcSum">已连接的平台与可连接的平台</span><button class="mini" onclick="pfCur = null; tab('mk'); PLATS && renderMarket()">管理 ›</button></div>
           </div></div>
           <div class="card sc-grp" id="scOut"><header><h2>推送与导出</h2></header><div class="set-list">
@@ -5753,7 +5767,6 @@ dialog.drawer.tm-adm>.dhd.sub-hd{background:none;padding:0 0 12px;margin:0 0 14p
             <div class="set-row"><span class="set-k">自动下载更新</span>
               <span style="flex:1"></span>
               <span class="track sm on" id="updAuto" role="switch" aria-checked="true" tabindex="0" onclick="updAutoSet(!this.classList.contains('on'))" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();this.click()}"><span class="knob"></span></span></div>
-            <!-- 视频下载组件：yt-dlp + JS 运行环境，第一次下 YouTube / 粘贴链接时自动装；要更新的放一起 -->
             <div class="set-row"><span class="set-k">上手清单与演示</span><span class="set-v">按步骤走一遍，或看示例演示</span><button class="mini" onclick="gdForce=true;renderGuide();drOpen('drGuide')">打开</button></div>
             <div class="set-row" id="rowFb"><span class="set-k">我的反馈</span>
               <span style="flex:1"></span>
@@ -6254,7 +6267,6 @@ dialog.drawer.tm-adm>.dhd.sub-hd{background:none;padding:0 0 12px;margin:0 0 14p
   <div class="dhd"><b style="flex:1">手机</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drPhone')">✕</button></div>
   <div class="dbd dr-b" id="phBody"><span class="sub">读取中…</span></div>
 </dialog>
-<dialog id="dlgPjAi" aria-label="这台电脑上的 AI" style="width:520px"><div class="me-ch" style="padding:18px 22px 4px;align-items:center"><h3>这台电脑上的 AI</h3><span class="grow" style="flex:1"></span><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="dlgPjAi.close()">✕</button></div><p class="sub" style="margin:0 22px 14px">新会话可选的 AI</p><div id="pjAiB"></div></dialog>
 <dialog id="dlgPjCv" aria-label="群和会话" style="width:520px"><div class="me-ch" style="padding:18px 22px 4px;align-items:center"><h3 id="pjCvT"></h3><span class="grow" style="flex:1"></span><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="dlgPjCv.close()">✕</button></div><p class="sub" id="pjCvH" style="margin:0 22px 14px">点名字看聊天记录</p><div id="pjCvB"></div></dialog>
 <dialog id="dlgPjGrp" aria-label="绑定群聊" style="width:560px"><div class="me-ch" style="padding:18px 22px 8px"><h3 id="pjGrpH">绑定群聊</h3></div><p class="sub" style="margin:0 22px 10px">可多选，群和单聊都行</p><div style="padding:0 22px 10px"><input id="pjGrpQ" placeholder="搜群名或联系人" oninput="pjGrpList()" style="width:100%"></div><div id="pjGrpB" style="max-height:48vh;overflow-y:auto;border-top:1px solid var(--line)"></div><div style="display:flex;gap:8px;padding:12px 22px;border-top:1px solid var(--line);align-items:center"><span class="sub" id="pjGrpN"></span><span class="grow"></span><button class="mini" onclick="dlgPjGrp.close()">取消</button><button class="mini pri" id="pjGrpOk" onclick="pjGrpPick(this)" disabled>绑定</button></div></dialog>
 <dialog id="dlgPjFound" aria-label="发现的目录" style="width:620px"><div class="me-ch" style="padding:18px 22px 8px"><h3>这台电脑上，你用 AI 干过活的目录</h3></div><div id="pjFoundB"></div></dialog>
@@ -10277,8 +10289,11 @@ function compRender() {
     $('btnComp').hidden = true; return;
   }
   $('btnComp').hidden = false;
+  $('cpYt').textContent = r.installed ? r.ytdlp || '' : ''; $('cpQjs').textContent = r.installed ? `${String(r.quickjs || '').replace(/^v/, '')} · ${L(['yt-dlp 自带', 'bundled with yt-dlp'])}` : '';
+  $('cpQjsSt').className = 'cp-st' + (r.installed ? ' on' : ''); $('cpQjsSt').textContent = r.installed ? L(['就绪', 'Ready']) : L(['未安装', 'Not installed']);
+  $('compState').className = 'cp-st' + (r.installed && !r.busy ? ' on' : '');
   $('compState').innerHTML = esc(r.busy ? L(['正在安装 / 更新…', 'Installing / updating…'])
-    : r.installed ? L([`已安装 · 版本 ${r.ytdlp}`, `Installed · version ${r.ytdlp}`])
+    : r.installed ? L(['就绪', 'Ready'])
     : L(['未安装', 'Not installed'])) + (compErr ? L(['（未更新）', ' (not refreshed)']) + retry : '');
   $('btnComp').textContent = r.installed ? L(['检查更新', 'Check for updates']) : L(['安装', 'Install']);
   $('btnComp').disabled = !!r.busy;
@@ -11604,7 +11619,7 @@ function renderBots() {
       : btTab === 'tasks' ? `<button class="btn-ok" style="height:31px;padding:0 14px" onclick="tkNewSub()">${L(['＋ 新建定时任务', '+ New scheduled task'])}</button>`
       : btTab === 'mem' ? gp(L(['我的 AI 画像 ›', 'My AI profile ›']), "nwSubGo('me')") : '')
     + `<button class="ghost-pill" style="height:31px" id="bcEngineNotice" onclick="bcEngine()" hidden></button>`
-    + wkMore(`<button class="ghost" onclick="bcEngine()">${L(['Pi 执行组件', 'Pi runtime'])}</button><button class="ghost" onclick="bcClear()">${L(['删除全部记录', 'Delete all history'])}</button><button class="ghost" onclick="tab('in');$('cardDigest').hidden&&inPanel()">${L(['简报设置', 'Brief settings'])}</button>`));
+    + wkMore(`<button class="ghost" onclick="pjAiOpen()">${L(['组件', 'Components'])}</button><button class="ghost" onclick="bcClear()">${L(['删除全部记录', 'Delete all history'])}</button><button class="ghost" onclick="tab('in');$('cardDigest').hidden&&inPanel()">${L(['简报设置', 'Brief settings'])}</button>`));
   $('btAv').src = document.querySelector('.brand .mark')?.src || '';
   $('btChat').hidden = btTab !== 'chat'; $('btPane').hidden = btTab === 'chat';
   $('btStat').textContent = run ? L(['正在执行步骤…', 'Running steps…']) : btSched ? L([`${btSched.on} 项定时开启`, `${btSched.on} schedules on`]) : '';
@@ -16694,7 +16709,7 @@ async function agLoad() {
 // 项目会话的抽屉撤掉了（搬到「项目」页）：改完刷新正在看的项目页 / 会话页
 function agRender() {
   if (view === 'as') asLoad();
-  if (view === 'pj' || view === 'wk') { pjAi = null; loadPj().then(() => dlgPjAi.open && pjAiOpen()); if (view === 'wk') loadWk(); }
+  if (view === 'pj' || view === 'wk') { pjAi = null; loadPj().then(() => cpOn() && cpLoad()); if (view === 'wk') loadWk(); }
 }
 // 自定义 AI：任何支持 ACP 的命令
 function agCustomForm() {
@@ -16711,12 +16726,12 @@ async function agAddCustom(btn) {
   btn.disabled = true;
   const r = await postJ('/api/agent/custom', { name: $('agcName').value, command: $('agcCmd').value, args: $('agcArgs').value }).catch(e => { put($('agcErr'), esc(e.message)); return null; });
   btn.disabled = false;
-  if (r) { agRender(await agLoad()); if (dlgPjAi.open) pjAiOpen(true); }
+  if (r) { agRender(await agLoad()); if (cpOn()) cpLoad(true); }
 }
 async function agDelCustom(id, name, el) {
   if (await askPop(el, { title: L([`删除 ${name}？`, `Delete ${name}?`]), msg: L(['登记的项目里不再能选它；已有的会话记录留着', 'Projects can no longer use it; existing session history is kept']), input: false, danger: true, ok: L(['删除', 'Delete']) }) === null) return;
   await postJ('/api/agent/custom/remove', { id }).catch(e => toast(e.message));
-  agRender(await agLoad()); if (dlgPjAi.open) pjAiOpen(true);
+  agRender(await agLoad()); if (cpOn()) cpLoad(true);
 }
 async function asMode(id, mode) {
   document.querySelectorAll('#asMain details.more[open]').forEach(d => d.open = false);
@@ -17000,18 +17015,56 @@ async function pjNew(btn) {
   if (r.id) wkGo(r.id);
 }
 // 这台电脑上的 AI：装了的写版本，没装的收成一行，底下可加自定义；打开时查一遍
-async function pjAiOpen(recheck) {
-  if (!dlgPjAi.open) { dlgPjAi.showModal(); document.activeElement?.blur(); }
-  if (recheck || !pjAi) { put($('pjAiB'), `<p class="sub" style="padding:12px 22px">${L(['正在检查…', 'Checking…'])}</p>`); pjAi = await req('/api/agent/ai?recheck=1').catch(e => {toast(e.message);return null}); }
-  const r = pjAi || {};
-  // 一行一个：色块 + 名字 / 版本 + 状态；没装的收成底下一句（给的参考图）
-  const ic = a => `<span class="ai-ic" style="background:${{ claude: '#c96442', codex: '#10a37f', pi: 'var(--brand)' }[a.id] || 'var(--dim)'}">${esc((a.name || '?')[0].toUpperCase())}</span>`;
-  const piM = (r.missing || []).find(a => a.id === 'pi'), rest = (r.missing || []).filter(a => a.id !== 'pi');
-  const piRow = piM ? `<div class="ai-row">${ic(piM)}<div class="lb"><b translate="no">Pi<span class="tg">${L(['Bot 引擎', 'Bot engine'])}</span></b><small class="mono" translate="no">${esc(piM.version || '')}</small></div><button class="mini pri" onclick="${piM.installed ? "llmOpen('chat')" : 'bcEngine()'}">${piM.installed ? L(['配置模型', 'Configure models']) : L(['准备', 'Set up'])}</button></div>` : '';
-  put($('pjAiB'), ((r.installed || []).length || piM ? `<div class="ai-list">${piRow}${(r.installed || []).map(a => `<div class="ai-row">${ic(a)}<div class="lb"><b translate="no">${esc(a.name)}${a.id === 'pi' ? `<span class="tg">${L(['Bot 引擎', 'Bot engine'])}</span>` : ''}</b><small class="mono" translate="no">${esc(a.custom ? a.command || '' : a.version || '')}</small></div>${a.custom ? `<button class="mini" onclick="agDelCustom(${jsq(a.id)}, ${jsq(a.name)}, this)">${L(['删除', 'Delete'])}</button>` : `<span class="f-st ok">${L(['已装', 'Installed'])}</span>`}</div>`).join('')}</div>`
-      : `<p class="sub" style="margin:0 22px">${(pjAi?L(['暂无可用AI', 'No AI is ready']):L(['读取本机AI失败，请重新检查','Could not load agents. Check again.']))}</p>`)
-    + (rest.length ? `<p class="sub" style="margin:12px 22px 0;font-size:12px" translate="no">${L(['暂不可用：', 'Not ready: '])}${esc(rest.map(a => a.name+(a.reason?'（'+a.reason+'）':'')).join('、'))}</p>` : '')
-    + `<div class="ai-ft"><a class="f-go" style="min-width:0" onclick="agCustomForm()">${L(['手动添加（支持 ACP 的命令）', 'Add manually (ACP command)'])}</a><a class="f-go" style="min-width:0" onclick="pjAiOpen(true)">${L(['重新检查', 'Check again'])}</a></div><div id="agCustom" class="ag-form" style="padding:0 22px 16px" hidden></div>`);
+// 「这台电脑上的 AI」并进设置 →「组件」：各处的入口都跳到那一页
+function pjAiOpen(recheck) { tab('sc'); scGo('scComp', recheck); }
+const cpOn = () => $('page-sc')?.classList.contains('act') && $('scComp').classList.contains('cur');
+let cpEng = null, cpMissOpen = false, cpSeq = 0, cpT = 0;
+// 窄窗口下设置各组连着排，不点左侧导航也会滚到这一块：第一次露出来时读一次
+new IntersectionObserver(es => es.some(e => e.isIntersecting) && !cpSeq && cpLoad()).observe($('scComp'));
+const cpSt = (on, t) => `<span class="cp-st${on ? ' on' : ''}">${t}</span>`;
+// 一页读齐：本机 AI（每家 --version，慢）、Pi 的 Node、yt-dlp、转写模型、HEVC、各家额度；谁先回谁先画
+async function cpLoad(recheck) {
+  const seq = ++cpSeq, live = () => seq === cpSeq;
+  if (recheck || !pjAi) { if (recheck) put($('cpAi'), `<div class="ai-row"><div class="lb"><small>${L(['正在检查…', 'Checking…'])}</small></div></div>`); req('/api/agent/ai' + (recheck ? '?recheck=1' : '')).then(v => { if (live()) { pjAi = v; cpAiRender(); } }).catch(e => live() && put($('cpAi'), `<div class="ai-row"><div class="lb"><small>${L(['读取失败', 'Failed to load'])}：${esc(e.message)}</small></div><button class="mini" onclick="cpLoad(true)">${L(['重试', 'Retry'])}</button></div>`)); }
+  else cpAiRender();
+  req('/api/bot/engine').then(v => { if (live()) { cpEng = v; cpAiRender(); } }).catch(() => {});
+  req('/api/ai-usage').then(v => { if (live()) { useData = v; cpAiRender(); } }).catch(() => {});
+  compLoad(); cpAsrLoad(); cpExtRender();
+  req('/api/hevc').then(v => { if (!live() || !v.supported) return; $('cpHevc').hidden = false; $('cpHevcV').textContent = v.version || ''; $('cpHevcSt').className = 'cp-st' + (v.version ? ' on' : ''); $('cpHevcSt').textContent = v.version ? L(['就绪', 'Ready']) : L(['未安装', 'Not installed']); $('cpHevcBtn').hidden = !!v.version; }).catch(() => {});
+}
+function cpAiRender() {
+  const r = pjAi; if (!r || !$('cpAi')) return;
+  const ic = a => `<span class="ai-ic" style="background:${{ claude: '#c96442', codex: '#10a37f', pi: 'var(--brand)', antigravity: '#4f74b3' }[a.id] || 'var(--dim)'}">${esc((a.name || '?')[0].toUpperCase())}</span>`;
+  const ver = v => esc(String(v || '').replace(/^codex-cli /, '').replace(/ [(]Claude Code[)]$/, ''));
+  const ring = p => { const c = p >= 90 ? 'var(--danger)' : p >= 70 ? 'var(--viz2)' : 'var(--accent)', R = 11, C = 2 * Math.PI * R;
+    return `<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="${R}" fill="none" stroke="var(--line)" stroke-width="3"/><circle cx="14" cy="14" r="${R}" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round" stroke-dasharray="${(p / 100 * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 14 14)"/></svg>`; };
+  // 额度：一家最多画两个窗口（Gemini 那行只画它自己的，Claude / GPT 那一组在「用量」里）
+  const quota = id => ((useData?.agents || []).find(a => a.id === id)?.quota?.windows || []).filter(w => !/^Claude/.test(w.label)).slice(0, 2).map(w => `<span class="cp-q">${ring(w.pct)}<span><b>${Math.round(w.pct)}%</b><small>${esc(w.label)}</small></span></span>`).join('');
+  const hasUse = id => (useData?.agents || []).some(a => a.id === id);
+  const node = (cpEng?.components || []).find(c => c.id === 'node');
+  const pi = (r.installed || []).find(a => a.id === 'pi') || (r.missing || []).find(a => a.id === 'pi');
+  const piReady = (r.installed || []).some(a => a.id === 'pi');
+  const piRow = pi ? `<div class="ai-row">${ic(pi)}<div class="lb"><b translate="no">Pi<span class="tg">${L(['Bot 引擎', 'Bot engine'])}</span></b><small class="mono" translate="no">${esc(pi.version || cpEng?.version || '')}</small></div>${piReady ? cpSt(1, L(['就绪', 'Ready'])) + `<button class="mini" onclick="sdkOpen()">${L(['管理', 'Manage'])}</button>` : pi.installed ? cpSt(0, L(['未配置模型', 'No model'])) + `<button class="mini pri" onclick="llmOpen('chat')">${L(['配置模型', 'Configure'])}</button>` : cpSt(0, L(['未准备', 'Not set up'])) + `<button class="mini pri" onclick="bcEngine()">${L(['准备', 'Set up'])}</button>`}</div>`
+    + (node ? `<div class="ai-row cp-sub"><span class="cp-br"></span><div class="lb"><b translate="no">Node</b><small class="mono">${esc(node.version || '')} · ${L(['Pi 自带', 'bundled with Pi'])}</small></div>${cpSt(node.installed, node.installed ? L(['就绪', 'Ready']) : L(['未准备', 'Not set up']))}</div>` : '') : '';
+  const rows = (r.installed || []).filter(a => a.id !== 'pi').map(a => `<div class="ai-row">${ic(a)}<div class="lb"><b translate="no">${esc(a.id === 'antigravity' ? 'Gemini（agy）' : a.name)}</b><small class="mono" translate="no">${a.custom ? esc(a.command || '') : ver(a.version)}</small></div>${quota(a.id)}${cpSt(1, L(['就绪', 'Ready']))}${a.custom ? `<button class="mini" onclick="agDelCustom(${jsq(a.id)}, ${jsq(a.name)}, this)">${L(['删除', 'Delete'])}</button>` : hasUse(a.id) ? `<button class="mini" onclick="useOpen()">${L(['用量', 'Usage'])}</button>` : ''}</div>`).join('');
+  const miss = (r.missing || []).filter(a => a.id !== 'pi');
+  const missRow = miss.length ? `<div class="ai-row"><div class="lb"><small translate="no">${esc(miss.slice(0, 6).map(a => a.name).join('、'))}${miss.length > 6 ? L([` 等 ${miss.length} 家`, ` and ${miss.length - 6} more`]) : ''}</small></div>${cpSt(0, L(['未安装', 'Not installed']))}<button class="mini" aria-expanded="${cpMissOpen}" onclick="cpMissOpen=!cpMissOpen;cpAiRender()">${cpMissOpen ? L(['收起', 'Hide']) : L(['查看', 'View'])}</button></div>`
+    + (cpMissOpen ? `<div class="cp-miss" translate="no">${miss.map(a => `<span>${esc(a.name)} <code>${esc(a.cmd || '')}</code></span>`).join('')}</div>` : '') : '';
+  put($('cpAi'), piRow + rows + missRow + `<div class="ai-row"><div class="lb"><a class="f-go" role="button" tabindex="0" style="min-width:0" onclick="agCustomForm()" onkeydown="keyAct(event,this)">${L(['手动添加（支持 ACP 的命令）', 'Add manually (ACP command)'])}</a></div></div>`);
+}
+// 转写模型：这里只看装没装、下载；选哪个用在「配置模型 → 语音」
+async function cpAsrLoad() {
+  const v = await req('/api/asr/local').catch(() => null); clearTimeout(cpT);
+  if (!v || !$('cpAsr')) return;
+  put($('cpAsr'), v.models.map(m => { const pct = m.total ? Math.min(99, Math.floor(m.done * 100 / m.total)) : 0, tag = v.mode === 'local' && v.model === m.id ? L(['在用', 'In use']) : v.live_model === m.id ? L(['实时', 'Live']) : '';
+    return `<div class="ai-row"><span class="ai-ic" style="background:${m.ready ? '#8a6f9c' : 'var(--dim)'}">${esc(m.name[0])}</span><div class="lb"><b translate="no">${esc(m.name)}${tag && m.ready ? `<span class="tg">${tag}</span>` : ''}</b><small class="mono">${m.mb} MB${m.error ? ` · <span style="color:var(--danger)">${esc(m.error)}</span>` : ''}</small></div>${m.downloading ? cpSt(0, L([`下载中 ${pct}%`, `Downloading ${pct}%`])) : m.ready ? cpSt(1, L(['就绪', 'Ready'])) : cpSt(0, L(['未下载', 'Not downloaded'])) + `<button class="mini" onclick="asrDl('${m.id}',this).then(cpAsrLoad)">${L(['下载', 'Download'])}</button>`}</div>`; }).join(''));
+  if (v.models.some(m => m.downloading) && cpOn()) cpT = setTimeout(cpAsrLoad, 1000);
+}
+function cpExtRender() {
+  if (!state?.ext || !$('cpExtSt')) return;
+  const ago = state.ext.config_ago, alive = ago !== null && ago < EXT_ALIVE, old = alive && extOld(state.ext.version, state.ext.latest);
+  $('cpExtV').textContent = alive ? state.ext.version || '' : '';
+  $('cpExtSt').className = 'cp-st' + (alive && !old ? ' on' : ''); $('cpExtSt').textContent = !alive ? L(['未连接', 'Not connected']) : old ? L(['需要更新', 'Update needed']) : L(['已连接', 'Connected']);
 }
 // 绑定客户群（客户群没有，我怎么选？）：列本机微信的群，点一个 = 设成「参与」+ 挂到这个项目 + 整理一次（同微信聊天页「建看板」那条路）
 // 读取：分清「读取失败 / 真的没有会话 / 都已绑定 / 搜索无匹配」——读取失败只写原因 + 重试，不引导去打开一个没证明关着的功能；
@@ -21866,11 +21919,11 @@ document.querySelectorAll('dialog.drawer,dialog[data-guard]').forEach(d => {
 });
 // 设置的组目录：右边只显示选中的那一组（选了高级，右边就只显示高级；
 // 原来一页滚动、按滚动位置标亮，末尾几组太矮，点了也不亮）
-function scGo(id) {
+function scGo(id, recheck) {
   // 「开发者」并在「语言与高级」里（设计稿 7 组）：两块一起显示
   const adv = ['scGen', 'devTools'], both = adv.includes(id);
   if (both) devOpen();
-  if (id === 'scCap') compLoad();   // 视频下载组件一行在「采集与下载」
+  if (id === 'scComp') cpLoad(recheck);
   if (id === 'scLook') { themeSync(); skinApply(); }
   document.querySelectorAll('.sc-main>.sc-grp').forEach(g => g.classList.toggle('cur', g.id === id || (both && adv.includes(g.id))));
   document.querySelectorAll('#scNav a').forEach(a => a.classList.toggle('act', a.dataset.g === (id === 'devTools' ? 'scGen' : id)));

@@ -179,7 +179,7 @@ pub async fn ai_list(app:&Shared,recheck: bool) -> Value {
         *INSTALLED.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
     let inst = installed().await;
-    let mut missing: Vec<Value> = specs().into_iter().filter(|s| inst.get(&s.id).cloned().flatten().is_none()).map(|s| json!({ "id": s.id, "name": s.name })).collect();
+    let mut missing: Vec<Value> = specs().into_iter().filter(|s| inst.get(&s.id).cloned().flatten().is_none()).map(|s| json!({ "id": s.id, "name": s.name, "cmd": s.cmd })).collect();
     let mut agents=agents_list(&inst);let descriptor=pi::catalog(&app.db());
     if descriptor["ready"]==true{agents.insert(0,descriptor)}else{missing.insert(0,descriptor)}
     json!({ "installed": agents, "missing": missing })

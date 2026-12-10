@@ -69,6 +69,19 @@ pub async fn install(data: std::path::PathBuf) -> Result<(), String> {
     }
 }
 
+/// 设置「组件」页：装了给版本号，没装给 None
+#[cfg(windows)]
+pub fn installed() -> Option<String> {
+    let o = run("powershell", &["-NoProfile", "-NonInteractive", "-Command", "(Get-AppxPackage Microsoft.HEVCVideoExtension* | Select-Object -First 1).Version"]).ok()?;
+    let v = String::from_utf8_lossy(&o.stdout).trim().to_string();
+    (!v.is_empty()).then_some(v)
+}
+
+#[cfg(not(windows))]
+pub fn installed() -> Option<String> {
+    None
+}
+
 #[cfg(not(windows))]
 pub fn open_store() -> Result<(), String> {
     Err("仅 Windows 需要".into())
