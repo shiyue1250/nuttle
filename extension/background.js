@@ -831,9 +831,13 @@ async function takeGrabbed(cmdId) {
 async function doCmd(c) {
   const t0 = Date.now(); let out, err;
   botBusy++;
+  c.at = '页面操作';
   try { out = await doCmd1(c); } catch (e) { err = e; }
+  if (c.dead) return {};   // 已经按超时交回了（runCmd），botBusy 也在那边减过
+  c.at = '接收这一步引起的下载';
   if (!grabbed.length && c.action !== 'close' && c.action !== 'read') await sleep(400);   // 点完到下载真的开始有一点延迟
   const downloads = (await takeGrabbed(c.id)).concat(await botDownloads(t0, c.id).catch(() => []));
+  if (c.dead) return {};
   botBusy--; botUntil = Date.now() + 3000;
   if (!downloads.length) { if (err) throw err; return out; }
   // 直接打开一个文件网址：页面读不了，但下载已经开始——这不算失败
@@ -886,7 +890,14 @@ chrome.tabs.onCreated.addListener(async (t) => {
 });
 async function runCmd(c) {
   let out;
-  try { out = { ok: true, ...(await doCmd(c)) }; } catch (e) { out = { ok: false, error: String((e && e.message) || e).slice(0, 300) }; }
+  // 整条指令的总时限：里面有几处等浏览器的调用没有自己的时限，卡住时原来永远不交结果（实测 Dodo 验证页点开弹层后，
+  // 调用方只等到一句 timed out），还让 botBusy 一直不归零、用户自己的下载被当成 Bot 的接走。比调用方的 60 秒短，报得出原因
+  const limit = c.action === 'steps' ? 280 : 50;
+  try {
+    const r = await within(doCmd(c), limit * 1000, null);
+    if (!r) { c.dead = true; botBusy = Math.max(0, botBusy - 1); botUntil = Date.now() + 3000; throw new Error(`${limit} 秒没做完，卡在「${c.at}」：页面或浏览器没有响应。先 tabs / read 看标签页还在不在，不行就 handoff 交给用户`); }
+    out = { ok: true, ...r };
+  } catch (e) { out = { ok: false, error: String((e && e.message) || e).slice(0, 300) }; }
   fetch(`${BASE}/browser/result`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: c.id, ...out }) }).catch(() => {});
 }
 
