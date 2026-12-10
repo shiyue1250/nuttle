@@ -285,7 +285,8 @@ ready.then(flush);
 
 // ── Bot 用这个浏览器看网页、做操作 ──
 // 应用下发指令（打开 / 读 / 点 / 填 / 滚动 / 关），结果交回应用。页面里执行的只有下面写死的两个函数，不执行应用发来的代码；
-// 只动 Bot 自己打开的标签页（编号 → { at 最近一次用到的时间, ref 元素编号发到几了 }，记在 storage.session，SW 被回收也不丢），用户自己的标签页不碰
+// 只动 Bot 自己打开的标签页（编号 → { at 最近一次用到的时间, ref 元素编号发到几了 }，记在 storage.session，SW 被回收也不丢）；
+// 用户自己的标签页要 Bot 明说接管（take，记 taken）才动：接管来的不替用户关（close / 5 分钟没用到 = 交还），工具栏图标在那个标签页上挂「AI」
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // 所有指令共用同一份记录（同一个 Map 对象）：原来每条指令各读一份、改完整份写回，几条指令同时跑时后写的会把先写的覆盖掉——
 // 实测：标签页的「最近用到时间」被改回旧值，还在用的标签页被 5 分钟自动关闭误关
@@ -294,9 +295,11 @@ const botTabs = () => (botTabsP ||= chrome.storage.session.get('botTabs2').then(
 const saveBotTabs = (m) => chrome.storage.session.set({ botTabs2: Object.fromEntries(m) });
 const BOT_IDLE = 5 * 60 * 1000;
 // Bot 忘了关的标签页：5 分钟没再用到就关掉（它说「已关」不算数，这里兜底）
+// 不再用一个标签页：自己开的关掉；接管来的只交还（摘掉标记），页面留给用户
+const dropTab = (mine, id) => { const v = mine.get(id); mine.delete(id); return v?.taken ? chrome.action.setBadgeText({ tabId: id, text: '' }).catch(() => {}) : chrome.tabs.remove(id).catch(() => {}); };
 async function sweepBotTabs() {
   const mine = await botTabs(); let changed = false;
-  for (const [id, v] of mine) if (Date.now() - (typeof v === 'number' ? v : v.at) > BOT_IDLE) { mine.delete(id); changed = true; chrome.tabs.remove(id).catch(() => {}); }
+  for (const [id, v] of mine) if (Date.now() - (typeof v === 'number' ? v : v.at) > BOT_IDLE) { changed = true; dropTab(mine, id); }
   if (changed) await saveBotTabs(mine);
 }
 // 每个 frame 各跑一遍，结果带 frameId；页面正在跳转时个别 frame 会失败，整体不算失败
@@ -646,14 +649,20 @@ async function act(c, mine, cur, notes = []) {
     let id = mine.has(Number(c.tab ?? cur)) ? Number(c.tab ?? cur) : 0, before; const went = Date.now();
     if (id) { before = (await chrome.tabs.get(id).catch(() => ({}))).url; await chrome.tabs.update(id, { url: c.url, active: !!c.show }).catch(() => { id = 0; }); }
     if (!id) { before = undefined; id = (await chrome.tabs.create({ url: c.url, active: !!c.show })).id; }
-    mine.set(id, { at: Date.now(), ref: mine.get(id)?.ref || 0, by: mine.get(id)?.by ?? c.by }); await saveBotTabs(mine);
+    mine.set(id, { at: Date.now(), ref: mine.get(id)?.ref || 0, by: mine.get(id)?.by ?? c.by, taken: mine.get(id)?.taken }); await saveBotTabs(mine);
     for (let i = 0; i < 12; i++) { const t = await chrome.tabs.get(id); if (t.status === 'loading' || (t.url && t.url !== before)) break; await sleep(250); }   // 等它真的开始跳
     await pageReady(id, 25000, before, went); await within(inFrames(id, pageSettle, [2500], [0]).catch(() => {}), 3000);
     await armDialogs(id);
     return id;
   }
+  if (c.action === 'take') {
+    const id = Number(c.tab), t = await chrome.tabs.get(id).catch(() => null);
+    if (!t || !/^https?:/.test(t.url || '')) throw new Error('没有这个标签页，或者它不是网页：先用 tabs 看用户开着哪些');
+    if (!mine.has(id)) { mine.set(id, { at: Date.now(), ref: 0, by: c.by, taken: true }); await saveBotTabs(mine); chrome.action.setBadgeText({ tabId: id, text: 'AI' }).catch(() => {}); await armDialogs(id); }
+    return id;
+  }
   const tab = Number(c.tab ?? cur);
-  if (!mine.has(tab)) throw new Error('这个标签页不是 Bot 打开的，或者已经关了（5 分钟没用到会自动关）；要看就重新 open');
+  if (!mine.has(tab)) throw new Error('这个标签页不是 Bot 打开的，或者已经关了（5 分钟没用到会自动关）；要看就重新 open，用户自己开的页面先 take');
   mine.set(tab, { ...mine.get(tab), at: Date.now() }); await saveBotTabs(mine);
   const ops = ['click', 'type', 'key', 'upload'].includes(c.action);
   // 操作类指令把标签页切到它那个窗口的前面：后台标签页不渲染，点了页面不动、弹窗关不掉；只切标签页，不抢焦点、不占键鼠
@@ -833,10 +842,14 @@ async function doCmd(c) {
 async function doCmd1(c) {
   const mine = await botTabs();
   for (const [k, v] of mine) if (typeof v === 'number') mine.set(k, { at: v, ref: 0 });   // 0.5.25 及之前只存了时间
+  if (c.action === 'tabs') {
+    const all = await chrome.tabs.query({});
+    return { user_tabs: all.filter((t) => !mine.has(t.id) && /^https?:/.test(t.url || '')).slice(0, 60).map((t) => ({ tab: t.id, title: (t.title || '').slice(0, 80), url: t.url.slice(0, 200), active: t.active })), open_tabs: tabsOf(mine, c.by) };
+  }
   if (c.action === 'close') {
     const ids = c.tab == null ? tabsOf(mine, c.by) : [Number(c.tab)];   // 不给编号 = 自己开的全部关掉
     if (c.tab != null && !mine.has(ids[0])) throw new Error('这个标签页不是 Bot 打开的，或者已经关了');
-    for (const id of ids) { mine.delete(id); await chrome.tabs.remove(id).catch(() => {}); }
+    for (const id of ids) await dropTab(mine, id);
     await saveBotTabs(mine);
     return { closed: ids.length, open_tabs: tabsOf(mine, c.by) };
   }
@@ -854,7 +867,7 @@ async function doCmd1(c) {
   for (let i = 0; i < steps.length; i++) {
     const s = steps[i] || {};
     try {
-      if (s.action === 'close') { const id = Number(s.tab ?? tab); mine.delete(id); await saveBotTabs(mine); await chrome.tabs.remove(id).catch(() => {}); closed = true; tab = null; continue; }
+      if (s.action === 'close') { const id = Number(s.tab ?? tab); await dropTab(mine, id); await saveBotTabs(mine); closed = true; tab = null; continue; }
       tab = await act({ ...s, show: s.show ?? c.show, by: c.by, id: c.id }, mine, tab, notes);
     } catch (e) {
       const page = tab != null ? await snap(tab, mine, false, c.by).catch(() => ({})) : {};
