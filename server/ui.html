@@ -9722,6 +9722,11 @@ function docPic(el) {
   const all = [...el.closest('.th-doc').querySelectorAll('img.th-dimg')];
   picOpen(all.map(i => i.src), all.indexOf(el));
 }
+// 对话里发出去的图（Bot 与项目会话同一套）：点开看大图，同一条消息的图左右切换
+function bcPic(el) {
+  const all = [...el.parentNode.querySelectorAll('img')];
+  picOpen(all.map(i => i.src), all.indexOf(el));
+}
 // 文档目录：左栏按正文标题列出来（飞书左侧的目录也是由标题生成），点了跳到那一节，
 // 读到哪一节就标哪一节。正文里指向本文的链接（如开头「目录」那几行）也改成在这里跳：地址里的 #share-… 在飞书数据里对不上任何块
 // （实测像是从别的文档复制来的旧锚点），按文字对——去掉标点后全文相同，否则开头的章节号相同（「第三章」）且只有一个
@@ -11940,10 +11945,10 @@ function bcHtml() {
   const row = ({ m }) => {
     const g = m.msg;
     if (m.role === 'user') {
-      if (!Array.isArray(g.content)) return `<div class="bc-u" translate="no">${esc(g.content || '')}${m.local?.length ? `<div class="bc-imgs">${m.local.map(u => `<img src="${u}" alt="">`).join('')}</div>` : ''}</div>${bcErrorHtml(m)}`;
+      if (!Array.isArray(g.content)) return `<div class="bc-u" translate="no">${esc(g.content || '')}${m.local?.length ? `<div class="bc-imgs">${m.local.map(u => `<img src="${u}" alt="" onclick="bcPic(this)">`).join('')}</div>` : ''}</div>${bcErrorHtml(m)}`;
       const imgs = g.content.filter(x => x.type === 'image_url').map(x => (x.image_url?.url || '').replace(/^file:/, ''));
       return `<div class="bc-u" translate="no">${esc(g.content.filter(x => x.type === 'text').map(x => x.text).join('\n'))}
-        ${imgs.length ? `<div class="bc-imgs">${imgs.map(n => `<img src="/api/bot/file?n=${encodeURIComponent(n)}" alt="" loading="lazy" onclick="window.open(this.src)">`).join('')}</div>` : ''}</div>${bcErrorHtml(m)}`;
+        ${imgs.length ? `<div class="bc-imgs">${imgs.map(n => `<img src="/api/bot/file?n=${encodeURIComponent(n)}" alt="" loading="lazy" onclick="bcPic(this)">`).join('')}</div>` : ''}</div>${bcErrorHtml(m)}`;
     }
     // 装技能 / 打开技能：确认卡列出每一项、可取消勾选；关着的技能「启用并继续」
     if (m.pending?.name === 'nuttle__install_skills') return bm(skAskHtml(m.pending));
@@ -17286,7 +17291,7 @@ function asFeed(evs, live, bg) {
     if (['me', 'done', 'stopped', 'error'].includes(e.kind)) planEnd();
     if (e.kind === 'me') {
       const imgs = [], t = (e.text || '').split('\n').filter(l => { const m = l.trim().match(/^\[\[img:(.+)\]\]$/); if (m) imgs.push(m[1].split(/[\\/]/).pop()); return !m; }).join('\n').trim();
-      out.push(`<div class="bc-u" translate="no">${esc(t)}${imgs.length ? `<div class="bc-imgs">${imgs.map(f => `<img src="/api/agent/img?f=${encodeURIComponent(f)}" alt="" loading="lazy" onclick="window.open(this.src)">`).join('')}</div>` : ''}</div>${e.cid ? `<div class="bc-from"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/></svg>${L(['手机', 'Phone'])}</div>` : ''}`);
+      out.push(`<div class="bc-u" translate="no">${esc(t)}${imgs.length ? `<div class="bc-imgs">${imgs.map(f => `<img src="/api/agent/img?f=${encodeURIComponent(f)}" alt="" loading="lazy" onclick="bcPic(this)">`).join('')}</div>` : ''}</div>${e.cid ? `<div class="bc-from"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/></svg>${L(['手机', 'Phone'])}</div>` : ''}`);
     } else if (e.kind === 'text') { last = out.length; lastText = e.text || ''; out.push(bm(ans(lastText))); }
     else if (e.kind === 'error') out.push(`<div class="as-sys err">${esc(e.text || L(['出错了', 'Error']))}</div>`);
     else if (e.kind === 'stopped') out.push(`<div class="as-sys">${L(['已停', 'Stopped'])}</div>`);
