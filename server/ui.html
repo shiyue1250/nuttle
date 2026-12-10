@@ -11890,7 +11890,7 @@ function bcV6Head(lv, s) {
 }
 function bcMd(s) {
   const parts = [];
-  let buf = [], tbl = [], at = null;
+  let buf = [], tbl = [], at = null, fence = false;
   const flushTxt = () => { if (tbl.length) parts.push(bcTable(tbl)); if (buf.length) parts.push(mdLite(buf.join('\n'))); tbl = []; buf = []; };
   // 「@你」块：程序拼的「**@你 · N · 群名**」+「- 谁 · 几点 · 原话」，缩进的「- 你 … 回：」= 你回过（整行变淡、带你回的那句）
   const flushAt = () => {
@@ -11902,6 +11902,9 @@ function bcMd(s) {
   for (const line of String(s || '').split('\n')) {
     const t = line.trim();
     let m;
+    // 代码块里的行原样留给 mdLite（原来块里的「### 标题」「> 引用」「| 表格 |」会被当成正文，把一个代码块拆成几截，复制按钮只拿得到第一截）
+    if (/^```/.test(t)) { fence = !fence; flushAt(); if (tbl.length) { parts.push(bcTable(tbl)); tbl = []; } buf.push(line); continue; }
+    if (fence) { buf.push(line); continue; }
     if ((m = t.match(/^\*{0,2}@你 · (\d+)(?: · (.+?))?\*{0,2}$/))) { flush(); at = { n: m[1], where: m[2] || '', rows: [] }; continue; }
     if (at && /^-\s/.test(t)) {
       const x = t.replace(/^-\s+/, '');
