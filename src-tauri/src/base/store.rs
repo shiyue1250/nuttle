@@ -1591,13 +1591,19 @@ fn round2(x: f64) -> f64 {
     (x * 100.0).round() / 100.0
 }
 
-/// 点号路径取值：`spu.price.sellingPrice`。末尾可加 `/N` 做除法（分转元、佣金率还原）。
+/// 点号路径取值：`spu.price.sellingPrice`。末尾可加 `/N` 做除法（分转元、佣金率还原）；
+/// `/` 后面写另一个路径就是两个字段相除（`view_count/followers`），除数取不到或是 0 时为空。
 pub fn dig(obj: &Value, path: &str) -> Value {
     let (mut path, mut div) = (path, None);
     if let Some((p, d)) = path.rsplit_once('/') {
         if let Ok(x) = d.parse::<f64>() {
             path = p;
             div = Some(x);
+        } else if !p.is_empty() && !d.is_empty() {
+            return match (dig(obj, p).as_f64(), dig(obj, d).as_f64()) {
+                (Some(a), Some(b)) if b != 0.0 => json!(round2(a / b)),
+                _ => Value::Null,
+            };
         }
     }
     let mut cur = obj;
@@ -2912,6 +2918,11 @@ mod tests {
         cfg.insert("item_path".into(), json!(""));
         cfg.insert("fields".into(), json!(r#"{"id":"a.b.1.c","p":"p"}"#));
         assert_eq!(config_extract(&cfg, &v).len(), 1);
+        // 两个字段相除；除数是 0 或取不到时为空
+        let r = json!({"v": 300, "f": 7, "z": 0});
+        assert_eq!(dig(&r, "v/f"), json!(42.86));
+        assert!(dig(&r, "v/z").is_null() && dig(&r, "v/none").is_null());
+        assert_eq!(dig(&r, "v/100"), json!(3.0));
         assert_eq!(split_url("https://h.test/a/b?x=1#f"), ("h.test".into(), "/a/b".into()));
         assert_eq!(split_url("https://h.test?x"), ("h.test".into(), "/".into()));
         assert_eq!(split_url("junk"), ("".into(), "junk".into()));
