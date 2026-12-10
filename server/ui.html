@@ -17071,21 +17071,27 @@ async function cpLoad(recheck) {
   compLoad(); cpAsrLoad(); cpExtRender();
   req('/api/hevc').then(v => { if (!live() || !v.supported) return; $('cpHevc').hidden = false; $('cpHevcV').textContent = v.version || ''; $('cpHevcSt').className = 'cp-st' + (v.version ? ' on' : ''); $('cpHevcSt').textContent = v.version ? L(['就绪', 'Ready']) : L(['未安装', 'Not installed']); $('cpHevcBtn').hidden = !!v.version; }).catch(() => {});
 }
+// 一家 AI 的额度窗口：Antigravity 有两组（Gemini 自己的、Claude / GPT 的），other=true 取后一组；5 小时排在 7 天前，标签去掉组名
+const AGY_OTHER = 'Claude / GPT ';
+function aiQuota(id, other) {
+  return ((useData?.agents || []).find(a => a.id === id)?.quota?.windows || []).filter(w => w.label.startsWith(AGY_OTHER) === !!other)
+    .map(w => ({ ...w, label: w.label.replace(AGY_OTHER, '') })).sort((a, b) => b.label.includes('5') - a.label.includes('5')).slice(0, 2);
+}
 function cpAiRender() {
   const r = pjAi; if (!r || !$('cpAi')) return;
   const ic = a => `<span class="ai-ic" style="background:${{ claude: '#c96442', codex: '#10a37f', pi: 'var(--brand)', antigravity: '#4f74b3' }[a.id] || 'var(--dim)'}">${esc((a.name || '?')[0].toUpperCase())}</span>`;
   const ver = v => esc(String(v || '').replace(/^codex-cli /, '').replace(/ [(]Claude Code[)]$/, ''));
   const ring = p => { const c = p >= 90 ? 'var(--danger)' : p >= 70 ? 'var(--viz2)' : 'var(--accent)', R = 11, C = 2 * Math.PI * R;
     return `<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="${R}" fill="none" stroke="var(--line)" stroke-width="3"/><circle cx="14" cy="14" r="${R}" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round" stroke-dasharray="${(p / 100 * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 14 14)"/></svg>`; };
-  // 额度：一家最多画两个窗口（Gemini 那行只画它自己的，Claude / GPT 那一组在「用量」里）
-  const quota = id => ((useData?.agents || []).find(a => a.id === id)?.quota?.windows || []).filter(w => !/^Claude/.test(w.label)).slice(0, 2).map(w => `<span class="cp-q">${ring(w.pct)}<span><b>${Math.round(w.pct)}%</b><small>${esc(w.label)}</small></span></span>`).join('');
+  // 额度：一行两个窗口；Antigravity 的 Claude / GPT 那一组另起一条子行
+  const quota = (id, other) => aiQuota(id, other).map(w => `<span class="cp-q">${ring(w.pct)}<span><b>${Math.round(w.pct)}%</b><small>${esc(w.label)}</small></span></span>`).join('');
   const hasUse = id => (useData?.agents || []).some(a => a.id === id);
   const node = (cpEng?.components || []).find(c => c.id === 'node');
   const pi = (r.installed || []).find(a => a.id === 'pi') || (r.missing || []).find(a => a.id === 'pi');
   const piReady = (r.installed || []).some(a => a.id === 'pi');
   const piRow = pi ? `<div class="ai-row">${ic(pi)}<div class="lb"><b translate="no">Pi<span class="tg">${L(['Bot 引擎', 'Bot engine'])}</span></b><small class="mono" translate="no">${esc(pi.version || cpEng?.version || '')}</small></div>${piReady ? cpSt(1, L(['就绪', 'Ready'])) + `<button class="mini" onclick="sdkOpen()">${L(['管理', 'Manage'])}</button>` : pi.installed ? cpSt(0, L(['未配置模型', 'No model'])) + `<button class="mini pri" onclick="llmOpen('chat')">${L(['配置模型', 'Configure'])}</button>` : cpSt(0, L(['未准备', 'Not set up'])) + `<button class="mini pri" onclick="bcEngine()">${L(['准备', 'Set up'])}</button>`}</div>`
     + (node ? `<div class="ai-row cp-sub"><span class="cp-br"></span><div class="lb"><b translate="no">Node</b><small class="mono">${esc(node.version || '')} · ${L(['Pi 自带', 'bundled with Pi'])}</small></div>${cpSt(node.installed, node.installed ? L(['就绪', 'Ready']) : L(['未准备', 'Not set up']))}</div>` : '') : '';
-  const rows = (r.installed || []).filter(a => a.id !== 'pi').map(a => `<div class="ai-row">${ic(a)}<div class="lb"><b translate="no">${esc(a.id === 'antigravity' ? 'Gemini（agy）' : a.name)}</b><small class="mono" translate="no">${a.custom ? esc(a.command || '') : ver(a.version)}</small></div>${quota(a.id)}${cpSt(1, L(['就绪', 'Ready']))}${a.custom ? `<button class="mini" onclick="agDelCustom(${jsq(a.id)}, ${jsq(a.name)}, this)">${L(['删除', 'Delete'])}</button>` : hasUse(a.id) ? `<button class="mini" onclick="useOpen()">${L(['用量', 'Usage'])}</button>` : ''}</div>`).join('');
+  const rows = (r.installed || []).filter(a => a.id !== 'pi').map(a => `<div class="ai-row">${ic(a)}<div class="lb"><b translate="no">${esc(a.id === 'antigravity' ? 'Gemini（agy）' : a.name)}</b><small class="mono" translate="no">${a.custom ? esc(a.command || '') : ver(a.version)}</small></div>${quota(a.id)}${cpSt(1, L(['就绪', 'Ready']))}${a.custom ? `<button class="mini" onclick="agDelCustom(${jsq(a.id)}, ${jsq(a.name)}, this)">${L(['删除', 'Delete'])}</button>` : hasUse(a.id) ? `<button class="mini" onclick="useOpen()">${L(['用量', 'Usage'])}</button>` : ''}</div>${quota(a.id, 1) ? `<div class="ai-row cp-sub"><span class="cp-br"></span><div class="lb"><b translate="no">${L(['Claude / GPT 模型', 'Claude / GPT models'])}</b></div>${quota(a.id, 1)}<span aria-hidden="true" style="visibility:hidden;display:contents">${cpSt(1, L(['就绪', 'Ready']))}<button class="mini" tabindex="-1">${L(['用量', 'Usage'])}</button></span></div>` : ''}`).join('');
   const miss = (r.missing || []).filter(a => a.id !== 'pi');
   const missRow = miss.length ? `<div class="ai-row"><div class="lb"><small translate="no">${esc(miss.slice(0, 6).map(a => a.name).join('、'))}${miss.length > 6 ? L([` 等 ${miss.length} 家`, ` and ${miss.length - 6} more`]) : ''}</small></div>${cpSt(0, L(['未安装', 'Not installed']))}<button class="mini" aria-expanded="${cpMissOpen}" onclick="cpMissOpen=!cpMissOpen;cpAiRender()">${cpMissOpen ? L(['收起', 'Hide']) : L(['查看', 'View'])}</button></div>`
     + (cpMissOpen ? `<div class="cp-miss" translate="no">${miss.map(a => `<span>${esc(a.name)} <code>${esc(a.cmd || '')}</code></span>`).join('')}</div>` : '') : '';
@@ -17323,7 +17329,7 @@ function asRender() {
   if (s?.term) return put($('asMain'), head + `<div class="bc-feed" id="asFeed">${feed}</div><div class="as-in"><div class="row"><span>${L(['终端还开着，退出后回到这里接着聊', 'The terminal is still open; come back here when it exits'])}</span><span class="grow"></span><button class="mini pri" onclick="asTerm()">${L(['回到终端', 'Back to terminal'])}</button></div></div>`);
   feedPut($('asMain'), head + `<div class="bc-feed" id="asFeed" onscroll="feedFit(this)">${feed}</div>`
     + chatIn({ k: 'as', tx: 'asTx', file: 'asFile', accept: 'image/*', clip: `${L(['添加图片', 'Add images'])}`, ph: `${busy ? L(['追加一句', 'Add a note']) : (s?.agent || ses.agent) === 'pi' ? L(['问囤囤鼠', 'Ask Nuttle']) : L(['问 ', 'Ask ']) + esc(agName(s?.agent || ses.agent))}`, att: asAttHtml(),
-      tools: `${ses.hist?.ctx ? `<span class="bc-ctx" style="cursor:default" title="${L(['这个会话的上下文 · 项目会话今日共用', 'Context of this session · project sessions today'])}" translate="no">${bcWan(ses.hist.ctx)} · ${L(['今日', 'Today'])} ${bcWan(ses.hist.today)}</span>` : ''}${pick}${asMdl(s, s?.agent || ses.agent)}<span class="as-rt">${asQuota(s?.agent || ses.agent)}<details class="more bc-mdl"><summary title="${L(['这个目录里的会话都按这一档；正在跑的 Claude Code 当场切换', 'Applies to every session in this folder; a running Claude Code switches right away'])}">${esc(L(MODES[c.mode] || MODES.ask))} ▾</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">${Object.entries(MODES).map(([k, t]) => `<button class="ghost${k === (c.mode || 'ask') ? ' act' : ''}" onclick="asMode(${jsq(c.id)},'${k}')">${esc(L(t))}</button>`).join('')}</div></details></span>`,
+      tools: `${ses.hist?.ctx ? `<span class="bc-ctx" style="cursor:default" title="${L(['这个会话的上下文 · 项目会话今日共用', 'Context of this session · project sessions today'])}" translate="no">${bcWan(ses.hist.ctx)} · ${L(['今日', 'Today'])} ${bcWan(ses.hist.today)}</span>` : ''}${pick}${asMdl(s, s?.agent || ses.agent)}<span class="as-rt">${asQuota(s?.agent || ses.agent, s)}<details class="more bc-mdl"><summary title="${L(['这个目录里的会话都按这一档；正在跑的 Claude Code 当场切换', 'Applies to every session in this folder; a running Claude Code switches right away'])}">${esc(L(MODES[c.mode] || MODES.ask))} ▾</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">${Object.entries(MODES).map(([k, t]) => `<button class="ghost${k === (c.mode || 'ask') ? ' act' : ''}" onclick="asMode(${jsq(c.id)},'${k}')">${esc(L(t))}</button>`).join('')}</div></details></span>`,
       busy, send: 'asSend()', stop: `agStop(${jsq(s?.id)})` }), 'asTx', ses.sid || '');
   const dk = CHAT.as.dk();   // 换了会话：输入框换成那个会话没发出去的字
   if (asRender.dk !== dk) { asRender.dk = dk; $('asTx').value = localStorage[dk] || ''; } else if ($('asTx').value !== keep) $('asTx').value = keep;
@@ -17434,9 +17440,10 @@ function asThumbs() { put($('asAtt'), asAttHtml()); }
 const asRead = f => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
 async function asAddFiles(fs) { for (const f of fs) if (f.type.startsWith('image/') && ses.imgs.length < 6) ses.imgs.push(await asRead(f)); asThumbs(); }
 // 输入框底部的额度：这家 AI 有额度窗口才显示（「5 小时 5% · 7 天 70%」），数据与设置 → 组件同一份；5 分钟取一次
-function asQuota(agent) {
+function asQuota(agent, s) {
   if (!(Date.now() - (asQuota.at || 0) < 3e5)) { asQuota.at = Date.now(); req('/api/ai-usage').then(d => { useData = d; if ($('asTx')) asRender(); }).catch(() => {}); }
-  const ws = ((useData?.agents || []).find(a => a.id === agent)?.quota?.windows || []).filter(w => !/^Claude/.test(w.label)).slice(0, 2);
+  const o = ses.ag?.agents?.find(a => a.id === agent), cm = (s ? s.model : ses.model) ?? o?.defModel, mn = (o?.models || []).find(x => x.id === cm)?.name || cm || '';
+  const ws = aiQuota(agent, agent === 'antigravity' && /claude|gpt/i.test(mn));   // Antigravity 里选了 Claude / GPT 模型就看那一组
   return ws.length ? `<span class="as-q" translate="no">${ws.map(w => `<span>${esc(w.label)} <b class="${w.pct >= 90 ? 'd' : w.pct >= 70 ? 'w' : ''}">${Math.round(w.pct)}%</b></span>`).join('')}</span>` : '';
 }
 async function asSend() {
