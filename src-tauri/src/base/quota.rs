@@ -6,6 +6,8 @@
 //! - 约合费用：Anthropic 官方价目（platform.claude.com 价目页，读），美元；订阅不按这个扣费。
 //! - Codex 额度：app-server `account/rateLimits/read`（Windows 实测 Pro：只有周窗口 primary，`rateLimits` 与 `rateLimitsByLimitId.codex` 是同一份，按窗口去重）。
 //! - Codex token：`~/.codex/sessions/**/*.jsonl` 的 `token_count`（每轮 `last_token_usage`；input 含缓存读，要减掉；同一轮会重发，按累计总数去重）。
+//! - Gemini（Antigravity，命令 agy）额度：`agy usage --json`（1.5.27 实测：Gemini 一组、Claude / GPT 一组，各有周与 5 小时两个窗口，给的是剩余比例）。
+//! - Gemini（Antigravity）token：`~/.gemini/antigravity-cli/conversations/*.db`，每个会话一个 SQLite，见 agy_step。
 
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Seek};
@@ -197,7 +199,10 @@ fn tokens(scans: &Scans, root: &Path, t: i64, codex: bool) -> Value {
     let today = day_start(t);
     let week = day_start(today - 6 * 86400 + 3600);
     let g = scan(scans, root, week, codex);
-    let all: Vec<&Rec> = g.iter().flat_map(|m| m.values()).flat_map(|s| s.recs.iter()).filter(|r| r.at >= week).collect();
+    roll(g.iter().flat_map(|m| m.values()).flat_map(|s| s.recs.iter()).filter(|r| r.at >= week).collect(), today, week)
+}
+
+fn roll(all: Vec<&Rec>, today: i64, week: i64) -> Value {
     // 每天的起点按本地日历一天天往后找（跨夏令时也不错位）
     let mut starts = vec![week];
     while starts.len() < 7 {
@@ -235,6 +240,129 @@ pub fn claude_tokens(root: &Path, t: i64) -> Value {
 
 pub fn codex_tokens(root: &Path, t: i64) -> Value {
     tokens(&CODEX_SCANS, root, t, true)
+}
+
+/// 最小的 protobuf 读法：一层的 (字段号, 整数值, 字节段)；定长的跳过，读不动就停
+fn pb(mut b: &[u8]) -> Vec<(u64, u64, &[u8])> {
+    fn varint(b: &mut &[u8]) -> Option<u64> {
+        let mut v = 0u64;
+        for i in 0..10 {
+            let c = *b.get(i)?;
+            v |= ((c & 127) as u64) << (7 * i);
+            if c & 128 == 0 {
+                *b = &b[i + 1..];
+                return Some(v);
+            }
+        }
+        None
+    }
+    let mut out = vec![];
+    while !b.is_empty() {
+        let Some(k) = varint(&mut b) else { break };
+        match k & 7 {
+            0 => match varint(&mut b) {
+                Some(v) => out.push((k >> 3, v, &b[..0])),
+                None => break,
+            },
+            2 => match varint(&mut b).map(|n| n as usize) {
+                Some(n) if n <= b.len() => {
+                    out.push((k >> 3, 0, &b[..n]));
+                    b = &b[n..];
+                }
+                _ => break,
+            },
+            1 if b.len() >= 8 => b = &b[8..],
+            5 if b.len() >= 4 => b = &b[4..],
+            _ => break,
+        }
+    }
+    out
+}
+
+/// agy 会话库 steps.metadata 一条 → 一次模型调用的用量（agy 1.5.27 本机实测，和 gen_metadata 里逐条对得上）：
+/// 字段 1.1 = 这一步的时间（秒）；字段 9 = 用量：1 模型编号、2 没走缓存的输入、3 输出（含思考）、5 缓存读。没有字段 9 的是工具步，跳过。
+/// 库里只有模型编号，对不上价目，不算钱（unpriced）
+fn agy_step(md: &[u8]) -> Option<Rec> {
+    let top = pb(md);
+    let sub = |f: u64| top.iter().find(|x| x.0 == f && !x.2.is_empty()).map(|x| pb(x.2));
+    let (head, u) = (sub(1)?, sub(9)?);
+    let g = |v: &[(u64, u64, &[u8])], f: u64| v.iter().find(|x| x.0 == f).map(|x| x.1).unwrap_or(0);
+    let n = [g(&u, 2), 0, 0, g(&u, 5), g(&u, 3)];
+    let at = g(&head, 1) as i64;
+    (at > 0 && n.iter().sum::<u64>() > 0).then(|| Rec { at, model: format!("agy-{}", g(&u, 1)), n })
+}
+
+/// 近 7 天动过的会话库；按「库和它的 -wal 的改动时间 + 大小」记住上次读的，没变就不重读。读不开（正被写）用上次的
+fn agy_recs(root: &Path, week: i64) -> Vec<Rec> {
+    type Kept = HashMap<PathBuf, ((i64, u64, i64, u64), Vec<Rec>)>;
+    static AGY: Mutex<Option<Kept>> = Mutex::new(None);
+    let stat = |p: &Path| std::fs::metadata(p).ok().map(|m| (m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64).unwrap_or(0), m.len())).unwrap_or((0, 0));
+    let mut g = AGY.lock().unwrap_or_else(|e| e.into_inner());
+    let kept = g.get_or_insert_with(HashMap::new);
+    let mut live = HashSet::new();
+    for e in std::fs::read_dir(root).into_iter().flatten().flatten() {
+        let p = e.path();
+        if p.extension().is_none_or(|x| x != "db") {
+            continue;
+        }
+        let ((mt, len), (wmt, wlen)) = (stat(&p), stat(&p.with_extension("db-wal")));
+        if mt.max(wmt) < week {
+            continue;
+        }
+        live.insert(p.clone());
+        let key = (mt, len, wmt, wlen);
+        if kept.get(&p).is_some_and(|x| x.0 == key) {
+            continue;
+        }
+        let read = || -> rusqlite::Result<Vec<Rec>> {
+            let db = rusqlite::Connection::open_with_flags(&p, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+            let mut st = db.prepare("SELECT metadata FROM steps WHERE metadata IS NOT NULL")?;
+            let rows = st.query_map([], |r| r.get::<_, Vec<u8>>(0))?.flatten().filter_map(|b| agy_step(&b)).collect();
+            Ok(rows)
+        };
+        if let Ok(recs) = read() {
+            kept.insert(p, (key, recs));
+        }
+    }
+    kept.retain(|p, _| live.contains(p));
+    kept.values().flat_map(|x| x.1.iter().filter(|r| r.at >= week).cloned()).collect()
+}
+
+pub fn agy_tokens(root: &Path, t: i64) -> Value {
+    let today = day_start(t);
+    let week = day_start(today - 6 * 86400 + 3600);
+    let recs = agy_recs(root, week);
+    roll(recs.iter().collect(), today, week)
+}
+
+fn agy_root() -> PathBuf {
+    home().join(".gemini").join("antigravity-cli").join("conversations")
+}
+
+/// Gemini（Antigravity）额度：`agy usage --json`。给的是剩余比例，换成用到几成；Gemini 一组的窗口直接叫「7 天 / 5 小时」，另一组前面带「Claude / GPT」
+async fn agy_quota() -> Value {
+    let mut c = crate::agent::command("agy");
+    c.args(["usage", "--json"]).current_dir(std::env::temp_dir()).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).kill_on_drop(true);
+    let out = match tokio::time::timeout(std::time::Duration::from_secs(20), c.output()).await {
+        Ok(Ok(o)) => o,
+        _ => return json!({ "error": "Antigravity 没回额度" }),
+    };
+    let w = agy_windows(&serde_json::from_slice(&out.stdout).unwrap_or(Value::Null));
+    if w.is_empty() { json!({ "error": "Antigravity 没给额度（没装或没登录）" }) } else { json!({ "windows": w, "at": now() }) }
+}
+
+fn agy_windows(v: &Value) -> Vec<Value> {
+    let mut out = vec![];
+    for g in v["command"]["data"]["groups"].as_array().into_iter().flatten() {
+        let own = g["name"].as_str().is_some_and(|n| n.contains("Gemini"));
+        for b in g["buckets"].as_array().into_iter().flatten() {
+            let Some(left) = b["remaining_fraction"].as_f64() else { continue };
+            let win = match b["window"].as_str().unwrap_or("") { "weekly" => "7 天", "5h" => "5 小时", x => x };
+            let resets = b["reset_time"].as_str().and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()).map(|d| json!(d.timestamp())).unwrap_or(Value::Null);
+            out.push(json!({ "label": if own { win.to_string() } else { format!("Claude / GPT {win}") }, "pct": ((1.0 - left) * 100.0).round(), "resets": resets }));
+        }
+    }
+    out
 }
 
 fn home() -> PathBuf {
@@ -368,20 +496,18 @@ fn codex_windows(v: &Value) -> Vec<Value> {
 /// 手机要的一份；probe = 先单独读一次 Claude 额度
 pub async fn report(app: &Shared, probe: bool) -> Value {
     let probe_err = if probe { probe_claude(app).await.err() } else { None };
-    let (tokens, codex_tok) = tokio::task::spawn_blocking(|| (claude_tokens(&claude_root(), now()), codex_tokens(&codex_root(), now()))).await.unwrap_or((Value::Null, Value::Null));
-    // 读 Codex 额度要起一次 codex 进程（实测 3~5 秒）：5 分钟内用上次的，打开用量抽屉（probe）时才重读
+    let (tokens, codex_tok, agy_tok) = tokio::task::spawn_blocking(|| (claude_tokens(&claude_root(), now()), codex_tokens(&codex_root(), now()), agy_tokens(&agy_root(), now()))).await.unwrap_or((Value::Null, Value::Null, Value::Null));
+    // 读 Codex / Antigravity 额度各要起一次进程（Codex 实测 3~5 秒）：5 分钟内用上次的，打开用量抽屉（probe）时才重读
     static CODEX_Q: Mutex<Option<(Value, i64)>> = Mutex::new(None);
-    let kept = CODEX_Q.lock().unwrap_or_else(|p| p.into_inner()).clone().filter(|x| !probe && now() - x.1 < 300);
-    let codex = match kept {
-        Some((v, _)) => v,
-        None => {
-            let v = codex_quota().await;
-            *CODEX_Q.lock().unwrap_or_else(|p| p.into_inner()) = Some((v.clone(), now()));
-            v
-        }
-    };
+    static AGY_Q: Mutex<Option<(Value, i64)>> = Mutex::new(None);
+    let kept = |slot: &Mutex<Option<(Value, i64)>>| slot.lock().unwrap_or_else(|p| p.into_inner()).clone().filter(|x| !probe && now() - x.1 < 300).map(|x| x.0);
+    let keep = |slot: &Mutex<Option<(Value, i64)>>, v: &Value| *slot.lock().unwrap_or_else(|p| p.into_inner()) = Some((v.clone(), now()));
+    let (codex, agy) = tokio::join!(
+        async { match kept(&CODEX_Q) { Some(v) => v, None => { let v = codex_quota().await; keep(&CODEX_Q, &v); v } } },
+        async { match kept(&AGY_Q) { Some(v) => v, None => { let v = agy_quota().await; keep(&AGY_Q, &v); v } } },
+    );
     let cq = claude_quota(&app.db());
-    let mut agents = agent_list(&cq, &tokens, probe_err.as_deref(), &codex, &codex_tok);
+    let mut agents = agent_list(&cq, &tokens, probe_err.as_deref(), &codex, &codex_tok, &agy, &agy_tok);
     // 囤囤鼠自己调模型（Bot、数据处理都算「囤囤鼠」一项）与业务统计
     let (own, biz) = {
         let db = app.db();
@@ -466,7 +592,7 @@ fn biz(db: &rusqlite::Connection, t: i64) -> Value {
 }
 
 /// 各家 AI 一项：{id, name, quota: {windows, at?} | {error} | null, tokens, error?}；这台电脑上没有记录也没额度的不列
-fn agent_list(cq: &Value, ctok: &Value, probe_err: Option<&str>, xq: &Value, xtok: &Value) -> Vec<Value> {
+fn agent_list(cq: &Value, ctok: &Value, probe_err: Option<&str>, xq: &Value, xtok: &Value, aq: &Value, atok: &Value) -> Vec<Value> {
     let used = |t: &Value| t["week"]["in"].as_u64().unwrap_or(0) + t["week"]["out"].as_u64().unwrap_or(0) + t["week"]["read"].as_u64().unwrap_or(0) > 0;
     let mut v = vec![];
     let cwin: Vec<Value> = [("five_hour", "5 小时"), ("seven_day", "7 天")]
@@ -481,6 +607,10 @@ fn agent_list(cq: &Value, ctok: &Value, probe_err: Option<&str>, xq: &Value, xto
     let not_installed = xq["error"].as_str().is_some_and(|e| e.contains("没装"));
     if used(xtok) || !not_installed {
         v.push(json!({ "id": "codex", "name": "Codex", "quota": xq, "tokens": xtok }));
+    }
+    // 有记录或读得到额度才列（没装的电脑上两样都没有）
+    if used(atok) || aq["windows"].is_array() {
+        v.push(json!({ "id": "antigravity", "name": "Gemini（Antigravity）", "quota": if aq["windows"].is_array() { aq.clone() } else { Value::Null }, "tokens": atok }));
     }
     v
 }
@@ -569,11 +699,11 @@ mod tests {
         assert_eq!(total, v["week"]["cost"].as_f64().unwrap(), "柱子加起来 = 近 7 天");
         assert_eq!(v["week"]["out"], 1_500_000, "30 天前的不算");
         let none = json!({ "week": { "in": 0, "out": 0, "read": 0 } });
-        let list = agent_list(&json!({ "five_hour": { "pct": 18.0, "resets": 1 }, "at": 5 }), &v, None, &json!({ "error": "这台电脑上没装 Codex" }), &none);
+        let list = agent_list(&json!({ "five_hour": { "pct": 18.0, "resets": 1 }, "at": 5 }), &v, None, &json!({ "error": "这台电脑上没装 Codex" }), &none, &Value::Null, &none);
         assert_eq!(list.len(), 1, "没装 Codex、也没记录：不列");
         assert_eq!(list[0]["quota"]["windows"][0]["label"], "5 小时");
-        let list = agent_list(&Value::Null, &none, None, &json!({ "windows": [{ "label": "7 天", "pct": 57.0 }] }), &none);
-        assert_eq!(list.iter().map(|a| a["id"].as_str().unwrap()).collect::<Vec<_>>(), ["codex"], "Claude 没记录也没额度：不列");
+        let list = agent_list(&Value::Null, &none, None, &json!({ "windows": [{ "label": "7 天", "pct": 57.0 }] }), &none, &json!({ "windows": [{ "label": "5 小时", "pct": 10.0 }] }), &none);
+        assert_eq!(list.iter().map(|a| a["id"].as_str().unwrap()).collect::<Vec<_>>(), ["codex", "antigravity"], "Claude 没记录也没额度：不列");
     }
 
     #[test]
@@ -594,6 +724,26 @@ mod tests {
         let p = json!({ "usedPercent": 55, "windowDurationMins": 10080, "resetsAt": 1794379033 });
         let w = codex_windows(&json!({ "rateLimits": { "primary": p, "secondary": null }, "rateLimitsByLimitId": { "codex": { "primary": p } }, "rateLimitResetCredits": { "availableCount": 2 } }));
         assert_eq!(w, vec![json!({ "label": "7 天", "pct": 55.0, "resets": 1794379033 })]);
+    }
+
+    /// Antigravity：steps.metadata 里的时间与用量；额度从剩余比例换成用到几成
+    #[test]
+    fn agy_step_and_windows() {
+        // 字段 1 { 1: 1796824795 }，字段 9 { 1: 1532, 2: 3483, 3: 11836, 5: 167288 }（本机实测的一步）
+        let var = |mut v: u64| { let mut o = vec![]; loop { let c = (v & 127) as u8; v >>= 7; if v == 0 { o.push(c); break } o.push(c | 128) } o };
+        let msg = |fs: &[(u64, u64)]| fs.iter().flat_map(|(f, v)| [var(f << 3), var(*v)].concat()).collect::<Vec<u8>>();
+        let wrap = |f: u64, b: Vec<u8>| [var(f << 3 | 2), var(b.len() as u64), b].concat();
+        let md = [wrap(1, msg(&[(1, 1796824795)])), wrap(3, b"x".to_vec()), wrap(9, msg(&[(1, 1532), (2, 3483), (3, 11836), (5, 167288)]))].concat();
+        let r = agy_step(&md).unwrap();
+        assert_eq!((r.at, r.n, r.model.as_str()), (1796824795, [3483, 0, 0, 167288, 11836], "agy-1532"));
+        assert!(agy_step(&wrap(1, msg(&[(1, 1796824795)]))).is_none(), "工具步没有用量");
+        assert!(agy_step(&[0xff, 0xff]).is_none(), "读不动不崩");
+        let w = agy_windows(&json!({ "command": { "data": { "groups": [
+            { "name": "Gemini Models", "buckets": [{ "window": "weekly", "remaining_fraction": 0.638, "reset_time": "2026-12-13T04:23:26Z" }, { "window": "5h", "remaining_fraction": 0.9048 }] },
+            { "name": "Claude and GPT models", "buckets": [{ "window": "weekly", "remaining_fraction": 1 }] } ] } } }));
+        assert_eq!(w[0], json!({ "label": "7 天", "pct": 36.0, "resets": 1797135806 }));
+        assert_eq!(w[1]["pct"], 10.0);
+        assert_eq!(w[2]["label"], "Claude / GPT 7 天");
     }
 
     /// Codex：输入减掉缓存读；重发的同一轮只算一次；模型取前面的 turn_context
