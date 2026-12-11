@@ -8,14 +8,19 @@ async fn full_sdk_main_child_artifacts_and_scoped_memory(){
     let dir=std::env::temp_dir().join(format!("nuttle-pi-e2e-{}",hex::encode(crate::carry::random::<8>())));
     let _data=store::TempDir(dir.clone());let app=Arc::new(store::open(dir).unwrap());
     let _work=store::TempDir(runtime::work_root(&app).unwrap());
-    let sdk=Path::new("E:/nuttle-runtime-eval/pi152-vs-dsh022-20261120");
+    let sdk_dir=std::env::var_os("NUTTLE_PI_TEST_SDK_DIR").map(std::path::PathBuf::from).unwrap_or_else(||std::path::PathBuf::from("F:/CCProjects/Nuttle/data/pi/runtime/1.9.1"));let sdk=sdk_dir.as_path();
     let fixture_node=std::env::var_os("NUTTLE_PI_TEST_NODE").map(std::path::PathBuf::from).unwrap_or_else(||std::path::PathBuf::from("C:/Program Files/nodejs/node.exe"));let node=fixture_node.as_path();
     runtime::seed_test_runtime(&app,sdk,node).unwrap();
     let requests=Arc::new(Mutex::new(Vec::<Value>::new()));let captured=requests.clone();let bad_input=Arc::new(Mutex::new(String::new()));let bad=bad_input.clone();let inflight=Arc::new(AtomicUsize::new(0));let peak=Arc::new(AtomicUsize::new(0));let live=inflight.clone();let high=peak.clone();
     let route=Router::new().route("/chat/completions",post(move|Json(b):Json<Value>|{let captured=captured.clone();let live=live.clone();let high=high.clone();let bad=bad.clone();async move{
         let concurrent=live.fetch_add(1,Ordering::SeqCst)+1;high.fetch_max(concurrent,Ordering::SeqCst);tokio::time::sleep(std::time::Duration::from_millis(100)).await;live.fetch_sub(1,Ordering::SeqCst);
         captured.lock().unwrap().push(b.clone());
-        let done=b["messages"].as_array().unwrap().iter().any(|m|m["role"]=="tool");
+        // 只看这一轮（最后一条用户消息之后）：主 Bot 的 create_artifact 平时不加载，先 load_tools 再调用；同一会话的第二轮没有新工具调用就直接答
+        let all=b["messages"].as_array().unwrap();let turn=&all[all.iter().rposition(|m|m["role"]=="user").unwrap_or(0)..];
+        let called=|n:&str|turn.iter().any(|m|m["tool_calls"].as_array().is_some_and(|a|a.iter().any(|c|c["function"]["name"]==n)));
+        let main_turn=b["messages"].to_string().contains("MAIN_SECRET_CONTEXT")&&!called("load_tools");
+        if main_turn{return Json(json!({"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"load","type":"function","function":{"name":"load_tools","arguments":"{\"names\":[\"create_artifact\"]}"}}]}}]}))}
+        let done=called("create_artifact")||called("run_skill_script")||b["messages"].to_string().contains("WARM_SECOND_TURN");
         if b["messages"].to_string().contains("EXPECTED_SCRIPT_FAILURE")&&!done{
             return Json(json!({"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"failure-proof","type":"function","function":{"name":"run_skill_script","arguments":json!({"skill":"builtin:table_report","script":"table_report.py","input_ids":[bad.lock().unwrap().clone()],"args":[]}).to_string()}}]}}]}))
         }
@@ -26,15 +31,22 @@ async fn full_sdk_main_child_artifacts_and_scoped_memory(){
         crate::bot_memory::save(&db,&json!({"content":"明确要求：只使用本次受管目录","source":"user:fixture"}),true).unwrap();}
     let main_prompt=json!({"prompt":"MAIN_SECRET_CONTEXT: create the fixture report","images":[]}).to_string();
     let result=main(&app,&main_prompt,"Use create_artifact to produce the requested report.",vec![],files::stamp(&app).unwrap()).await.unwrap();assert!(result.0.contains("HOST_AND_SDK_ROUNDTRIP_OK"));assert!(result.0.contains("/api/bot/artifacts?id="));
-    assert!(requests.lock().unwrap().iter().any(|r|r["messages"].to_string().contains("Pi coding-agent SDK")&&r["messages"].to_string().contains("actual_model")),"host must provide runtime identity without scanning configuration files");
     assert!(requests.lock().unwrap().iter().any(|r|r["messages"].as_array().unwrap().iter().any(|m|m["role"]=="assistant"&&m["reasoning_content"]=="SDK_PRIVATE_REASONING_PROOF")),"SDK must replay provider reasoning for tool continuation");
     assert!(!result.0.contains("SDK_PRIVATE_REASONING_PROOF"),"private reasoning is not the final answer");
+    // 主对话一轮结束后进程留着，下一句用同一个进程接着答
+    let first=protocol::warm_pid().expect("main Bot process kept after a finished turn");
+    let again=main(&app,&json!({"prompt":"WARM_SECOND_TURN","latest_user_text":"WARM_SECOND_TURN","images":[]}).to_string(),"Use create_artifact to produce the requested report.",vec![],files::stamp(&app).unwrap()).await.unwrap();assert!(again.0.contains("HOST_AND_SDK_ROUNDTRIP_OK"));
+    assert_eq!(protocol::warm_pid(),Some(first),"second main turn must reuse the kept process");
+    assert!(requests.lock().unwrap().iter().any(|r|r["messages"].to_string().contains("WARM_SECOND_TURN")));
+    protocol::kill_warm();
     requests.lock().unwrap().clear();
     let result=execute(&app,"CHILD_TASK_ONLY: create a separate report","Use create_artifact.",vec![],77,Arc::new(AtomicBool::new(false)),None,None).await.unwrap();assert!(result.0.contains("SDK_ROUNDTRIP_OK"));
     assert!(requests.lock().unwrap().iter().all(|r|!r.to_string().contains("MAIN_SECRET_CONTEXT")));
-    let db=app.db();assert_eq!(db.query_row("SELECT count(*) FROM bot_pi_runs WHERE status='completed'",[],|r|r.get::<_,i64>(0)).unwrap(),2);
+    // 运行信息只给执行任务直接带上；主 Bot 用 nuttle__read_guide「运行信息」按需读
+    assert!(requests.lock().unwrap().iter().any(|r|r["messages"].to_string().contains("Pi coding-agent SDK")&&r["messages"].to_string().contains("actual_model")),"host must provide runtime identity without scanning configuration files");
+    let db=app.db();assert_eq!(db.query_row("SELECT count(*) FROM bot_pi_runs WHERE status='completed'",[],|r|r.get::<_,i64>(0)).unwrap(),3);
     let files=std::fs::read_dir(app.data.join("pi/files/artifacts")).unwrap().count();assert_eq!(files,2);
-    let run_directory=runtime::work_root(&app).unwrap().join("runs");assert_eq!(std::fs::read_dir(run_directory).unwrap().filter_map(Result::ok).filter(|e|e.path().join("usage.json").is_file()&&!e.path().join("config.json").exists()).count(),2);
+    let run_directory=runtime::work_root(&app).unwrap().join("runs");assert_eq!(std::fs::read_dir(run_directory).unwrap().filter_map(Result::ok).filter(|e|e.path().join("usage.json").is_file()&&!e.path().join("config.json").exists()).count(),3);
     drop(db);
     let listed=runs(&app,&std::collections::HashMap::from([("task_id".into(),"77".into())])).unwrap();
     assert_eq!(listed["total"],1);

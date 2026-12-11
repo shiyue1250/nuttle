@@ -1336,7 +1336,7 @@ fn hand(app: &Shared, session: &str, cid: Option<String>, text: String) {
         let kind = spec(&p.agent).map(|s| s.kind);
         let fresh = p.rules != mark;
         let orig = &text;
-        let text = if fresh { format!("[Nuttle: the person's standing requirements and this project's rules. Follow them in this session; they are not part of the message below. When the person states a new lasting requirement, propose it with suggest_memory (scope project) so it shows up in their rules list to confirm; do not write it into AGENTS.md / CLAUDE.md yourself. To hand part of the work to another AI (Gemini, Codex, Claude Code...), use the Nuttle tool delegate so it runs as a session of this project that the person can see; do not launch another AI's CLI from the shell. Whenever a request takes more than one step, keep a to-do list with your own task-list tool (TodoWrite, update_plan, update_steps, or whatever yours is called): write the list before you start, mark each item when you begin and when you finish it, and add items as the work grows. The person follows your progress from that list, so do this every time, not only for large tasks.]\n{rules}[end of rules]\n\n{orig}") } else { orig.clone() };
+        let text = if fresh { format!("[Nuttle: the person's standing requirements and this project's rules. Follow them in this session; they are not part of the message below. When the person states a new lasting requirement, propose it with suggest_memory (scope project) so it shows up in their rules list to confirm; do not write it into AGENTS.md / CLAUDE.md yourself. To hand part of the work to another AI (Gemini, Codex, Claude Code...), use the Nuttle tool delegate so it runs as a session of this project that the person can see; do not launch another AI's CLI from the shell. Whenever a request takes more than one step, keep a to-do list with the Nuttle tool update_plan (it is what the person sees; use it rather than your own task-list tool): write the list before you start, mark each item when you begin and when you finish it, and add items as the work grows. The person follows your progress from that list, so do this every time, not only for large tasks.]\n{rules}[end of rules]\n\n{orig}") } else { orig.clone() };
         let l = if kind == Some(Kind::Codex) {
             p.thread.clone().map(|t| {
                 p.rpc += 1;
@@ -1609,7 +1609,7 @@ async fn spawn(app: &Shared, session: &str) -> Result<(), String> {
         Kind::Codex => {
             // 同 Claude：带上本机囤囤鼠 MCP，hand_back 免批准（不免的话 Codex 先发 mcpServer/elicitation/request，
             // 囤囤鼠回不支持 = 当作拒绝，交不回；Windows 实测）。值不加引号：-c 解析不成 TOML 就当字符串，免得过 cmd 转义
-            c.args(["-c".to_string(), format!("mcp_servers.nuttle.url=http://127.0.0.1:{}/mcp", crate::PORT), "-c".into(), "mcp_servers.nuttle.tools.hand_back.approval_mode=approve".into(), "app-server".into()]);
+            c.args(["-c".to_string(), format!("mcp_servers.nuttle.url=http://127.0.0.1:{}/mcp?session={session}", crate::PORT), "-c".into(), "mcp_servers.nuttle.tools.hand_back.approval_mode=approve".into(), "app-server".into()]);
         }
         Kind::Claude => {
             c.args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-prompt-tool", "stdio", "--permission-mode"]);
@@ -1618,7 +1618,7 @@ async fn spawn(app: &Shared, session: &str) -> Result<(), String> {
             // 带上本机囤囤鼠 MCP：派来的活做完要调 hand_back 交回（手机主线，实测别的项目里没有它就交不回）。
             // hand_back 只是交给人确认，不用再问一次
             // 两个参数都收多个值，用 = 写法免得吞掉后面的参数
-            c.args([format!(r#"--mcp-config={{"mcpServers":{{"nuttle":{{"type":"http","url":"http://127.0.0.1:{}/mcp"}}}}}}"#, crate::PORT), "--allowedTools=mcp__nuttle__hand_back".into()]);
+            c.args([format!(r#"--mcp-config={{"mcpServers":{{"nuttle":{{"type":"http","url":"http://127.0.0.1:{}/mcp?session={session}"}}}}}}"#, crate::PORT), "--allowedTools=mcp__nuttle__hand_back".into()]);
             if let Some(n) = &native {
                 c.args(["--resume", n]);
             }
@@ -2084,7 +2084,9 @@ fn on_acp(app: &Shared, session: &str, v: Value) {
                 if native.is_some() && kind == "new" {
                     emit(app, session, "text", Some(&format!("（{name} 不支持接着上次，已新开一个会话，之前的对话它看不到）")), None, None);
                 }
-                let mut params = json!({ "cwd": dir, "mcpServers": [] });
+                // 同 Claude / Codex：带上本机囤囤鼠 MCP（待办 update_plan、交回 hand_back）；对方声明支持 http 才带
+                let mcp = if caps["mcpCapabilities"]["http"] == true { json!([{ "type": "http", "name": "nuttle", "url": format!("http://127.0.0.1:{}/mcp?session={session}", crate::PORT), "headers": [] }]) } else { json!([]) };
+                let mut params = json!({ "cwd": dir, "mcpServers": mcp });
                 if kind == "load" {
                     params["sessionId"] = json!(native);
                 }
@@ -2239,10 +2241,17 @@ fn on_acp(app: &Shared, session: &str, v: Value) {
 }
 
 /// AI 自己列的待办 → 界面的「待办 n/m」。各家字段名不同：文字在 content / title / step，状态 completed / done = 做完、in_progress / inProgress = 正在做
+/// 会话经囤囤鼠 MCP 的 update_plan 交来的待办（mcp.rs）
+pub fn show_plan(app: &Shared, session: &str, items: &Value) -> Result<(), String> {
+    agent_of(&app.db(), session).ok_or("这个会话已经不在了")?;
+    emit_plan(app, session, items);
+    Ok(())
+}
+
 fn emit_plan(app: &Shared, session: &str, list: &Value) {
     let items: Vec<Value> = list.as_array().into_iter().flatten().filter_map(|e| {
         let text = ["content", "title", "step", "text"].iter().find_map(|k| e[*k].as_str())?;
-        let status = match e["status"].as_str().unwrap_or("") { "completed" | "done" => "done", "in_progress" | "inProgress" => "doing", _ => "todo" };
+        let status = match e["status"].as_str().unwrap_or("") { "completed" | "done" => "done", "in_progress" | "inProgress" | "doing" => "doing", _ => "todo" };
         Some(json!({ "text": cut(text, 200), "status": status }))
     }).collect();
     if !items.is_empty() {

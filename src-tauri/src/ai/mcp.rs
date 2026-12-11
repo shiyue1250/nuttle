@@ -54,7 +54,7 @@ const PROPOSE_TOOLS: &[&str] = &["hand_back"];
 /// browser 同理：它操作这台电脑上用户登录着的 Chrome，只给本机的 agent
 /// external_service 同理：它带着用户接进囤囤鼠的那些服务的身份令牌去调，只给本机的 agent
 /// get_memory / suggest_memory 同理：用户私有的长期记忆，只给本机的 agent
-const LOCAL_TOOLS: &[&str] = &["download_covers", "download_media", "download_resource", "export_all", "export_mapping", "list_downloads", "dispatch_items", "browser", "external_service", "get_memory", "suggest_memory", "get_skill", "delegate"];
+const LOCAL_TOOLS: &[&str] = &["update_plan", "download_covers", "download_media", "download_resource", "export_all", "export_mapping", "list_downloads", "dispatch_items", "browser", "external_service", "get_memory", "suggest_memory", "get_skill", "delegate"];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Kind {
@@ -992,6 +992,26 @@ pub struct GetImage {
 }
 
 #[derive(Deserialize, JsonSchema)]
+pub struct PlanItem {
+    /// One short line
+    pub text: String,
+    /// pending / doing / done
+    pub status: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct UpdatePlan {
+    /// The whole list every time, in order (up to 20)
+    pub items: Vec<PlanItem>,
+}
+
+/// 项目会话连进来的 /mcp?session=<编号>（agent.rs 启动时带上）：待办画到哪个对话框
+fn plan_session(ctx: &RequestContext<RoleServer>) -> Option<String> {
+    let q = ctx.extensions.get::<axum::http::request::Parts>()?.uri.query()?.to_string();
+    q.split('&').find_map(|kv| kv.strip_prefix("session=")).filter(|s| !s.is_empty()).map(String::from)
+}
+
+#[derive(Deserialize, JsonSchema)]
 pub struct HandBack {
     /// The work item's id (from get_work_project)
     pub item: i64,
@@ -1218,6 +1238,13 @@ impl McpServer {
         let who = self.who();
         let b = json!({ "id": p.id, "project_id": p.project_id, "title": p.title, "status": p.status, "note": p.note, "blocker": p.blocker });
         ok(crate::work::agent_item(&self.app.db(), &b, &who).unwrap_or_else(|e| json!({ "error": e })))
+    }
+
+    #[tool(description = "Your to-do list for this session, shown to the person in Nuttle above the reply box. Before a task with more than one step, send every step (status pending, the one you are starting doing); each time you start or finish a step, or the plan changes, send the whole list again with the current statuses.")]
+    fn update_plan(&self, Parameters(p): Parameters<UpdatePlan>, ctx: RequestContext<RoleServer>) -> T {
+        let Some(session) = plan_session(&ctx) else { return ok(json!({ "error": "only for sessions Nuttle started" })) };
+        let items: Vec<Value> = p.items.iter().take(20).map(|i| json!({ "text": i.text, "status": i.status })).collect();
+        ok(match crate::agent::show_plan(&self.app, &session, &json!(items)) { Ok(()) => json!({ "ok": true }), Err(e) => json!({ "error": e }) })
     }
 
     #[tool(description = "Hand back the result of a work item (a request, to-do or blocker from get_work_project) for the person to confirm: what you did, links (commit, pull request, preview), the document's full text when the deliverable is a document or report, and optionally a short reply they can send the customer. Nothing changes until the person confirms it in Nuttle on the computer the item lives on; then the item becomes delivered (a to-do done, a blocker resolved) with your summary and links in its history. Handing back the same item again replaces your earlier draft. For an item in a team project (one assigned to the person, in waiting_on_me), also pass its team_project; after the person confirms, the result goes to the team and the item becomes delivered there. Check the outcome with get_approval(approval_id).")]
@@ -2398,6 +2425,8 @@ impl ServerHandler for McpServer {
     async fn list_tools(&self, _request: Option<PaginatedRequestParams>, _context: RequestContext<RoleServer>) -> Result<ListToolsResult, McpError> {
         let (full, hide) = self.cloud_flags();
         let pieces = self.pieces_only();
+        // 待办只给囤囤鼠起的项目会话：别的调用方（终端里的 AI、云端、别的电脑）画不到任何对话框
+        let in_session = self.caller == Caller::Local && plan_session(&_context).is_some();
         // 设备互访：本机的 AI、名册里还有别的电脑时，工具多一个 device 参数、多一个 list_devices；别处来的不能再转去第三台
         let others = self.caller == Caller::Local && {
             let db = self.app.db();
@@ -2408,7 +2437,7 @@ impl ServerHandler for McpServer {
             .tool_router
             .list_all()
             .into_iter()
-            .filter(|t| (allowed(self.caller, kind(&t.name), full) || (pieces && t.name == "write_piece")) && !(hide && WECHAT_TOOLS.contains(&t.name.as_ref())) && (t.name != "list_devices" || others))
+            .filter(|t| (allowed(self.caller, kind(&t.name), full) || (pieces && t.name == "write_piece")) && !(hide && WECHAT_TOOLS.contains(&t.name.as_ref())) && (t.name != "list_devices" || others) && (t.name != "update_plan" || in_session))
             .map(|mut t| {
                 let k = kind(&t.name);
                 if others && k != Kind::Local && t.name != "list_devices" {

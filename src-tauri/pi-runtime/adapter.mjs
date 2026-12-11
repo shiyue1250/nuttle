@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {resolve,relative,dirname,isAbsolute} from 'node:path';
 import {createInterface} from 'node:readline';
-import {createAgentSession,AgentSessionRuntime,ModelRuntime,DefaultResourceLoader,DefaultPackageManager,SessionManager,SettingsManager,createReadTool,createWriteTool,createEditTool,createGrepTool,createFindTool,createLsTool,createBashTool,createPowerShellTool,createCodemodeExtension,createToolSearchExtension,createMcpExtension} from '@earendil-works/pi-coding-agent';
+import {createAgentSession,AgentSessionRuntime,ModelRuntime,DefaultResourceLoader,DefaultPackageManager,SessionManager,SettingsManager,createReadTool,createWriteTool,createEditTool,createGrepTool,createFindTool,createLsTool,createBashTool,createPowerShellTool,createCodemodeExtension,createToolSearchExtension,createMcpExtension,loadProjectContextFiles} from '@earendil-works/pi-coding-agent';
 const c=JSON.parse(readFileSync(process.argv[2],'utf8'));
 // Rust canonical paths use the Win32 namespace prefix; SDK path walkers require a normal drive/UNC cwd.
 if(process.platform==='win32')for(const key of ['cwd','sessionDir','sessionFile','runDir','agentDir','homeDir'])if(typeof c[key]==='string'&&c[key].startsWith('\\\\?\\'))c[key]=c[key].startsWith('\\\\?\\UNC\\')?'\\\\'+c[key].slice(8):c[key].slice(4);
@@ -234,11 +234,23 @@ async function control(action,a={},request={}){
  }
 }
 let authAbort=null;
+// Bot 主对话的进程空闲时留着接下一轮（宿主 protocol.rs）：每轮的网关地址、令牌、运行目录、系统提示随这一轮换掉，其余配置相同才会复用
+async function nextTurn(t){
+ for(const k of ['url','modelToken','toolToken','runDir'])if(typeof t[k]==='string')c[k]=t[k];
+ for(const k of [t.modelToken,t.toolToken])if(k)secrets.add(k);
+ runtime.registerProvider('nuttle',{baseUrl:c.url+'/v1',apiKey:c.modelToken});
+ if(session.model?.provider==='nuttle'){const m=runtime.getModel('nuttle','nuttle-model');if(m)session.agent.state.model=m;}
+ // AGENTS.md 是 Bot 自己的笔记，上一轮可能刚改过：照新起进程时那样重读
+ if(!loader.noContextFiles)loader.agentsFiles=loader.agentsFilesOverride({agentsFiles:loadProjectContextFiles({cwd:c.cwd,agentDir})}).agentsFiles;
+ if(typeof t.system==='string'){loader.systemPromptSource=t.system;loader.systemPrompt=t.system;}
+ session.setActiveToolsByName(session.getActiveToolNames());
+ c.compactFirst=!!t.compactFirst;activeCompacted=false;
+}
 const rl=createInterface({input:process.stdin});
 rl.on('line',async line=>{let v;try{v=JSON.parse(line);
  if(v.op==='control'){const data=await control(v.action,v.arguments||{},v);emit({type:'control_result',id:v.id,ok:true,data});}
  else if(v.op==='prompt'){
-  if(running)throw Error('A turn is already active');let text=v.text,images=c.projectSession?(c.images||[]):[];if(c.main){const context=JSON.parse(text);text=context.prompt;images=context.images||[];const direct=context.latest_user_text?.trim(),name=direct?.split(/\s/,1)[0]?.slice(1);if(direct?.startsWith('/')&&(session.extensionRunner.getRegisteredCommands().some(c=>c.name===name)||session.promptTemplates.some(p=>p.name===name)||name?.startsWith('skill:')))text=direct;}
+  if(running)throw Error('A turn is already active');if(v.turn)await nextTurn(v.turn);let text=v.text,images=c.projectSession?(c.images||[]):[];if(c.main){const context=JSON.parse(text);text=context.prompt;images=context.images||[];const direct=context.latest_user_text?.trim(),name=direct?.split(/\s/,1)[0]?.slice(1);if(direct?.startsWith('/')&&(session.extensionRunner.getRegisteredCommands().some(c=>c.name===name)||session.promptTemplates.some(p=>p.name===name)||name?.startsWith('skill:')))text=direct;}
   turnLast=null;guard={steps:[],fail:0,miss:0,calls:0,planned:false,rep:0,last:'',errRep:0,lastErr:'',args:new Map(),stop:null,zh:/[一-鿿]/.test(text)};if(c.compactFirst&&!activeCompacted){activeCompacted=true;try{await session.compact()}catch{}}running=session.prompt(text,{images});try{await running;}finally{running=null}
   if(c.main)try{writeFileSync(activeFile,JSON.stringify(session.getActiveToolNames().slice(-40)))}catch{}
   const did=guardDid();if(guard.stop){const report=guardReport();guard=null;emit({type:'done',text:report,steps:did});return;}guard=null;

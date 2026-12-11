@@ -14,6 +14,7 @@ pub mod execution;
 pub mod native_approval;
 mod node_toolchain;
 pub use runtime::{status,select};
+pub use protocol::kill_warm;
 #[cfg(test)] mod tests;
 use std::{path::Path,sync::{Arc,atomic::{AtomicBool,Ordering}}};
 use serde_json::{json,Value};

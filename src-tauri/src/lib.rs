@@ -448,6 +448,7 @@ pub(crate) fn quit_app(app: &tauri::AppHandle) {
         // 直接 exit 走不到 RunEvent::Exit：项目会话起的 Claude Code / Codex 在这里关掉，不然留成孤儿进程
         agent::shutdown(&state);
     }
+    bot_chat::pi::kill_warm();
     demo::cleanup_on_quit();
     std::process::exit(0);
 }

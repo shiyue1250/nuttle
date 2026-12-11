@@ -841,6 +841,7 @@ pub(super) async fn api_window(State(app): State<Shared>, Json(b): Json<Value>) 
             crate::proxy::restore_if_ours(&app.db());
             // 同托盘「退出」：项目会话的子进程一并关掉
             crate::agent::shutdown(&app);
+            crate::bot_chat::pi::kill_warm();
             // 演示中经接口退出也要删演示数据（Windows 实测：原来只有托盘「退出」走 quit_app 会删，这里漏了，退出 50 秒后 demo/run 还在）
             crate::demo::cleanup_on_quit();
             std::process::exit(0);
