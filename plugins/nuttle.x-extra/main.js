@@ -81,14 +81,20 @@ function int(v) {
 }
 
 // 找出全部帖子对象（__typename 为 Tweet）；可见性包装（TweetWithVisibilityResults）里的 tweet 也会被走到
-function collect(o, out, depth) {
+// ads: rest_id -> true for promoted posts. The marker sits on an outer layer (promotedMetadata next to
+// tweet_results, or an entryId starting with "promoted-"), so it is carried down to the tweets inside.
+function collect(o, out, depth, ads, ad) {
   if (!o || typeof o !== "object" || depth > 80) return;
   if (Array.isArray(o)) {
-    for (var i = 0; i < o.length; i++) collect(o[i], out, depth + 1);
+    for (var i = 0; i < o.length; i++) collect(o[i], out, depth + 1, ads, ad);
     return;
   }
-  if (o.__typename === "Tweet" && o.legacy && o.rest_id) out.push(o);
-  for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) collect(o[k], out, depth + 1);
+  ad = ad || !!o.promotedMetadata || !!o.promoted_metadata || /^promoted-/.test(o.entryId || o.entry_id || "");
+  if (o.__typename === "Tweet" && o.legacy && o.rest_id) {
+    out.push(o);
+    if (ad) ads[o.rest_id] = true;
+  }
+  for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) collect(o[k], out, depth + 1, ads, ad);
 }
 
 function flat(t) {
@@ -142,7 +148,8 @@ function onObservation(observation, api) {
   var data;
   try { data = JSON.parse(res.body); } catch (e) { return { decision: "continue" }; }
   var found = [], seen = {}, posts = [], replies = [];
-  collect(data, found, 0);
+  var ads = {};
+  collect(data, found, 0, ads, false);
   for (var i = 0; i < found.length; i++) {
     var t = found[i];
     if (seen[t.rest_id]) continue;
@@ -150,6 +157,7 @@ function onObservation(observation, api) {
     // 转发只是外壳：原帖作为它自己的 Tweet 已经被收进来了
     if (t.legacy.retweeted_status_result) continue;
     var f = flat(t);
+    f.promoted = !!ads[t.rest_id];
     (f.post_id ? replies : posts).push(f);
   }
   var records = [];

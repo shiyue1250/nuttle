@@ -1,7 +1,8 @@
 // X 页面上的帖子标记（ISOLATED world，只在顶层页面）：作者名下面一行——粉丝数、「破圈 N×」、「高收藏」和「选题」按钮。
 // 数字不从页面拿：X 经本机代理采集，帖子进库后向囤囤鼠要（刷到 → 进库有一点延迟，没要到的隔一会儿再要，最多 4 次）。
 // 「选题」= 囤囤鼠里的收藏（唯一的标记）：点了之后在「刚记下」的收藏里，AI 按收藏取。
-// 门槛照 XPand 的口径：破圈 = 粉丝 1～5 万、浏览 ≥ 1 万、浏览 ÷ 粉丝 ≥ 10；高收藏 = 点赞 ≥ 20、收藏 ≥ 20、收藏 ÷ 点赞 ≥ 50%。
+// 门槛照 XPand 的口径：破圈 = 粉丝不超过 5 万（没有下限，几个粉丝的小号也算）、浏览 ≥ 1 万、浏览 ÷ 粉丝 ≥ 10；
+// 高收藏 = 点赞 ≥ 20、收藏 ≥ 20、收藏 ÷ 点赞 ≥ 50%。推广帖（广告）的浏览是买来的，两个标记都不给。
 // ponytail: 帖子靠 article[data-testid=tweet] 和时间链接里的 /status/<id> 认，X 改结构后只是不出标记，不影响采集
 (() => {
   if (window.__nuttleX) return;   // 静态注册与补注入可能落到同一页面
@@ -35,13 +36,13 @@
     if (row.dataset.id === id && row.dataset.fav === String(d.fav)) return;
     row.dataset.id = id; row.dataset.fav = String(d.fav);
     const x = d.view_count / d.followers;
-    const hot = d.followers <= 50000 && d.view_count >= 10000 && x >= 10;
-    const sav = d.like_count >= 20 && d.bookmark_count >= 20 && d.bookmark_count / d.like_count >= 0.5;
+    const hot = !d.promoted && d.followers <= 50000 && d.view_count >= 10000 && x >= 10;
+    const sav = !d.promoted && d.like_count >= 20 && d.bookmark_count >= 20 && d.bookmark_count / d.like_count >= 0.5;
     row.textContent = '';
     const add = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; row.appendChild(e); return e; };
     add('span', '', num(d.followers) + T.fans);
-    if (hot) add('b', 'hot', T.hot + Math.round(x).toLocaleString() + '×');
-    if (sav) add('b', 'sav', T.sav);
+    if (hot) add('b', 'hot', T.hot + Math.round(x).toLocaleString() + '×').title = `${d.view_count.toLocaleString()} ÷ ${d.followers.toLocaleString()}`;
+    if (sav) add('b', 'sav', T.sav).title = `${d.bookmark_count.toLocaleString()} ÷ ${d.like_count.toLocaleString()} = ${Math.round(d.bookmark_count / d.like_count * 100)}%`;
     const btn = add('button', d.fav ? 'on' : '', d.fav ? T.picked : T.pick);
     btn.type = 'button';
     btn.onclick = async (ev) => {
@@ -66,7 +67,8 @@
     if (!want.length) return;
     for (const id of want) tries.set(id, (tries.get(id) || 0) + 1);
     const r = await ask({ action: 'X_LOOKUP', ids: want.slice(0, 100) });
-    for (const [id, v] of Object.entries((r && r.items) || {})) data.set(id, v);
+    // 只收半小时内采到的：以前刷到过的帖子，库里先是旧数字，等这次的进库了才算数（同 XPand：过期的数字不显示）
+    for (const [id, v] of Object.entries((r && r.items) || {})) if (!(Date.now() / 1000 - v.seen >= 1800)) data.set(id, v);   // 旧版应用不给 seen：照收
     for (const a of document.querySelectorAll('article[data-testid="tweet"]')) { const id = idOf(a); if (data.has(id)) paint(a, id); }
     if (want.some((id) => !data.has(id))) later(1500);   // 还没进库的：等一下再要
   }

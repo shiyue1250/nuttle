@@ -531,14 +531,14 @@ pub(crate) fn open_path(p: &Path, select: bool) -> std::io::Result<()> {
 // 收藏（控制台侧，只有人点；标签只留收藏）
 // ---------------------------------------------------------------------------
 
-/// 一批条目的数字字段 + 是否收藏：扩展在平台页面上给帖子挂标记用（X 页面的「破圈」「选题」）。只给数字，不给正文
+/// 一批条目的数字字段 + 是否收藏：扩展在平台页面上给帖子挂标记用（X 页面的「破圈」「选题」）。只给数字和是 / 否，不给正文
 pub(super) async fn api_entity_lookup(State(app): State<Shared>, Json(body): Json<Value>) -> R {
     blocking(move || {
         let s = |k: &str| body[k].as_str().unwrap_or("").to_string();
         let ids: Vec<&str> = body["ids"].as_array().map(|a| a.iter().filter_map(Value::as_str).take(100).collect()).unwrap_or_default();
         let got = rows(
             &app.reader().map_err(ie)?,
-            "SELECT e.id, e.data, EXISTS(SELECT 1 FROM entity_tags t WHERE t.platform=e.platform AND t.kind=e.kind AND t.id=e.id AND t.tag='收藏') AS fav \
+            "SELECT e.id, e.data, e.last_seen AS seen, EXISTS(SELECT 1 FROM entity_tags t WHERE t.platform=e.platform AND t.kind=e.kind AND t.id=e.id AND t.tag='收藏') AS fav \
              FROM entities e WHERE e.platform=?1 AND e.kind=?2 AND e.id IN (SELECT value FROM json_each(?3))",
             params![s("platform"), s("kind"), json!(ids).to_string()],
         )
@@ -546,8 +546,9 @@ pub(super) async fn api_entity_lookup(State(app): State<Shared>, Json(body): Jso
         let mut out = Obj::new();
         for r in got {
             let mut v: Obj = r["data"].as_str().and_then(|d| serde_json::from_str::<Obj>(d).ok()).unwrap_or_default();
-            v.retain(|_, x| x.is_number());
+            v.retain(|_, x| x.is_number() || x.is_boolean());
             v.insert("fav".into(), json!(r["fav"] == 1));
+            v.insert("seen".into(), r["seen"].clone());   // 这些数字是什么时候采到的
             out.insert(r["id"].as_str().unwrap_or("").to_string(), Value::Object(v));
         }
         Ok(j(json!({ "items": out })))
