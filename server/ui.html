@@ -17156,9 +17156,9 @@ async function cpLoad(recheck) {
 // 一家 AI 的额度窗口：Antigravity 有两组（Gemini 自己的、Claude / GPT 的），other=true 取后一组；5 小时排在 7 天前，标签去掉组名
 const AGY_OTHER = 'Claude / GPT ';
 // 额度圆环（设置 →「组件」与会话输入框底部共用）：用掉多少，≥ 70% 橙、≥ 90% 红
-function aiRing(p, size) {
+function aiRing(p, size, mid) {
   const c = p >= 90 ? 'var(--danger)' : p >= 70 ? 'var(--viz2)' : 'var(--accent)', sw = size >= 24 ? 3 : 2.5, R = (size - sw) / 2 - .5, C = 2 * Math.PI * R, m = size / 2;
-  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${m}" cy="${m}" r="${R}" fill="none" stroke="var(--line)" stroke-width="${sw}"/><circle cx="${m}" cy="${m}" r="${R}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${(p / 100 * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 ${m} ${m})"/></svg>`;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${m}" cy="${m}" r="${R}" fill="none" stroke="var(--line)" stroke-width="${sw}"/><circle cx="${m}" cy="${m}" r="${R}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${(p / 100 * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 ${m} ${m})"/>${mid ? `<text x="${m}" y="${m}" text-anchor="middle" dominant-baseline="central" font-size="${p >= 99.5 ? 9 : 10.5}" font-weight="700" fill="var(--ink)">${Math.round(p)}</text>` : ''}</svg>`;
 }
 // 什么时候重置：今天的只写钟点，别的日子带星期
 function aiReset(ts) {
@@ -17542,7 +17542,7 @@ function asQuota(agent, s) {
   if (!(Date.now() - (asQuota.at || 0) < 3e5)) { asQuota.at = Date.now(); req('/api/ai-usage').then(d => { useData = d; if ($('asTx')) asRender(); }).catch(() => {}); }
   const o = ses.ag?.agents?.find(a => a.id === agent), cm = (s ? s.model : ses.model) ?? o?.defModel, mn = (o?.models || []).find(x => x.id === cm)?.name || cm || '';
   const ws = aiQuota(agent, agent === 'antigravity' && /claude|gpt/i.test(mn));   // Antigravity 里选了 Claude / GPT 模型就看那一组
-  return ws.length ? `<span class="as-q" translate="no">${ws.map(w => `<span class="q">${aiRing(w.pct, 22)}<span><span><b>${Math.round(w.pct)}%</b> ${esc(w.label)}</span>${w.resets ? `<small>${aiReset(w.resets)} ${L(['重置', 'reset'])}</small>` : ''}</span></span>`).join('')}</span>` : '';
+  return ws.length ? `<span class="as-q" translate="no">${ws.map(w => `<span class="q" title="${L(['已用', 'Used'])} ${Math.round(w.pct)}%">${aiRing(w.pct, 30, 1)}<span><span>${esc(w.label)}</span>${w.resets ? `<small>${aiReset(w.resets)} ${L(['重置', 'reset'])}</small>` : ''}</span></span>`).join('')}</span>` : '';
 }
 async function asSend() {
   const tx = $('asTx'), text = tx.value.trim();
