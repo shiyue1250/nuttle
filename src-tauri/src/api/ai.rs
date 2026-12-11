@@ -512,6 +512,12 @@ pub(super) async fn api_agent_stop(State(app): State<Shared>, Json(b): Json<Valu
     }).await
 }
 
+pub(super) async fn api_agent_now(State(app): State<Shared>, Json(b): Json<Value>) -> R {
+    blocking(move || {
+        crate::agent::send_now(&app, b["session"].as_str().unwrap_or("")).map(|_| j(json!({ "ok": true }))).map_err(|(_, e)| err(StatusCode::CONFLICT, e))
+    }).await
+}
+
 pub(super) async fn api_agent_handoff(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     blocking(move || {
         crate::agent::handoff(&app, b["session"].as_str().unwrap_or("")).map(j).map_err(agent_err)

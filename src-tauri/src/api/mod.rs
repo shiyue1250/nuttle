@@ -377,6 +377,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/agent/session", get(api_agent_session))
         .route("/api/agent/decide", post(api_agent_decide))
         .route("/api/agent/stop", post(api_agent_stop))
+        .route("/api/agent/now", post(api_agent_now))
         .route("/api/agent/handoff", post(api_agent_handoff))
         .route("/api/agent/remove", post(api_agent_remove))
         .route("/api/agent/rename", post(api_agent_rename))

@@ -17460,9 +17460,16 @@ function asItemsFresh(pid, key) {
   if (asItemsFresh.k === pid + ':' + key) return; asItemsFresh.k = pid + ':' + key;
   fetch('/api/work/project?id=' + pid).then(x => x.json()).then(x => { if (x && !x.error) { bdPg[pid] = x; if (view === 'as') asRailRender(); } }).catch(() => {});
 }
+// 立即发送：打断正在做的这一轮，排着的话马上交进去
+async function asNow(b) {
+  b.disabled = true;
+  await postJ('/api/agent/now', { session: ses.sid }).catch(e => { toast(e.message); b.disabled = false; });
+}
 function asFeed(evs, live, bg) {
   const out = [], bm = inner => `<div class="bt-bm"><span class="bt-av">${L(['囤', 'N'])}</span><div class="bt-bd">${inner}</div></div>`, ans = t => `<div class="bc-a" translate="no">${bcMd(t)}</div>`;
   let tools = [], stream = '', plan = null, last = -1, lastText = '';
+  // 还排着的那一句（最后一条排队提示，之后没有新的一轮开始）：旁边给「立即发送」
+  const qAt = live ? evs.findLastIndex(e => e.kind === 'queued') : -1, qOn = qAt >= 0 && !evs.slice(qAt).some(e => ['done', 'stopped', 'error', 'unqueued'].includes(e.kind));
   // 一轮结束：待办收成一行「待办 n/m」，挂在这一轮最后那段回复的顶部
   const planEnd = () => {
     if (plan?.length) { const d = `<details class="bc-pland"><summary>${L(['待办', 'To-dos'])} ${plan.filter(p => p.status === 'done').length}/${plan.length}</summary>${bcPlanHtml(plan)}</details>`; if (last >= 0) out[last] = bm(d + ans(lastText)); else out.push(bm(d)); }
@@ -17498,7 +17505,7 @@ function asFeed(evs, live, bg) {
       const t = e.tool || {}, hm = x => new Date(x * 1000).toTimeString().slice(0, 5), mins = Math.max(1, Math.round(((t.end || e.at) - (t.start || e.at)) / 60)), fs = (t.files || []).map(f => f.split(/[\\/]/).pop());
       out.push(`<details class="as-term"><summary><b>${L(['终端', 'Terminal'])}</b>${hm(t.start || e.at)}–${hm(t.end || e.at)} ${L([`在终端里做了 ${mins} 分钟`, `${mins} min in the terminal`])}${fs.length ? L([`：改了 ${fs.join('、')}`, `: changed ${fs.join(', ')}`]) : ''} <span class="f-go">${L(['展开 ›', 'Expand ›'])}</span></summary><pre translate="no">${esc(e.text || '')}</pre></details>`);
     }
-    else if (e.kind === 'queued') out.push(`<div class="as-sys">${L(['排着，前一句做完就接着', 'Queued'])}</div>`);
+    else if (e.kind === 'queued') out.push(`<div class="as-sys">${L(['排着，前一句做完就接着', 'Queued'])}${qOn && e === evs[qAt] ? `<button class="sec-link" onclick="asNow(this)">${L(['立即发送', 'Send now'])}</button>` : ''}</div>`);
   }
   flush();
   // 还在做：待办展开在「正在囤…」下面，已出的字跟着（同 Bot）；不在做了就按一轮结束收起

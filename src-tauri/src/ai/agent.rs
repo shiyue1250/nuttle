@@ -1419,6 +1419,31 @@ fn hand_next(app: &Shared, session: &str) -> bool {
     }
 }
 
+/// 立即发送：打断正在做的这一轮，把排着的话马上交进去。Claude / Codex 忙时本来就能插话，排着的多是 ACP 那几家
+/// （协议里没有「往进行中的一轮里加话」，只有取消），或者 AI 那一轮迟迟不结束
+pub fn send_now(app: &Shared, session: &str) -> Result<(), Fail> {
+    let q: Vec<_> = procs(|m| m.get_mut(session).map(|p| p.queue.drain(..).collect::<Vec<_>>())).unwrap_or_default();
+    if q.is_empty() {
+        return Err(("no_queue", "没有排着的话".into()));
+    }
+    let r = stop(app, session);   // stop 会清空排队并逐句回 unqueued，所以先取出来、停完放回去
+    procs(|m| if let Some(p) = m.get_mut(session) { p.queue.extend(q); });
+    r?;
+    let (app, s) = (app.clone(), session.to_string());
+    tokio::spawn(async move {
+        // 等它确认这一轮停了再交，免得两轮叠在一起；8 秒没确认按它挂住了处理，照交
+        for _ in 0..40 {
+            if !procs(|m| m.get(&s).is_some_and(|p| p.stopping)) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        }
+        procs(|m| if let Some(p) = m.get_mut(&s) { p.stopping = false; });
+        hand_next(&app, &s);
+    });
+    Ok(())
+}
+
 pub fn stop(app: &Shared, session: &str) -> Result<(), Fail> {
     let Some((agent, ..)) = agent_of(&app.db(), session) else { return Err(("no_session", "这个会话已经不在了".into())) };
     if agent=="pi"{pi::cancel(app,session);emit(app,session,"stopped",None,None,None);set_st(app,session,"stopped");return Ok(())}
@@ -2174,6 +2199,10 @@ fn on_acp(app: &Shared, session: &str, v: Value) {
                 let e = p.msg.get_or_insert_with(|| (mid.clone(), String::new()));
                 e.1.push_str(t);
             });
+            // 边出边显示：原来攒到这一轮结束才给，AI 写完话但那一轮迟迟不收尾时，回复一直看不到（用户要点停止才出来）
+            if !t.is_empty() {
+                emit(app, session, "delta", Some(t), None, None);
+            }
         }
         // 标准写法的待办；Gemini（agy）不发这个，它的待办是一个叫 update_steps 的工具调用（2026-12-11 实测），下面单独认
         Some("plan") => emit_plan(app, session, &u["entries"]),
