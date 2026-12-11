@@ -2073,6 +2073,14 @@ fn upsert_entities(db: &Connection, hit: &Hit, seen: Option<i64>) -> rusqlite::R
                 }
             }
         }
+        // 上一次的浏览数（X 帖子标记的「近 N/小时」= 两次之差 ÷ 间隔）：上次采到已过 5 分钟才换成上次那一笔，
+        // 不满 5 分钟保留更早的那笔（上面合并时已带过来），免得间隔太短算不出。点赞等数字不进版本，只能这样留一笔
+        if let Some((o, old_seen)) = &before {
+            if let (Some(v), true) = (o.get("view_count").filter(|v| v.is_number()), now - old_seen >= 300) {
+                payload.insert("prev_view_count".into(), v.clone());
+                payload.insert("prev_seen".into(), json!(old_seen));
+            }
+        }
         let pid = id_str(rid);
         // 平台封面链接带签名、几天就过期（小红书尤甚）：实时采到就预取一份到本地（imgcache），同插件资源；重跑历史时链接多半已失效，不取
         if seen.is_none() {
@@ -2715,6 +2723,32 @@ mod tests {
         assert_eq!(ids(entities_since(&db, "", "", 0, 2).unwrap()), vec!["a", "b"], "从旧到新，受 limit 限制");
         assert_eq!(ids(entities_since(&db, "", "", 200, 10).unwrap()), vec!["c"], "游标之后的才给");
         assert_eq!(ids(entities_since(&db, "reddit", "post", 0, 10).unwrap()), vec!["a", "c"]);
+    }
+
+    #[test]
+    fn prev_view_count_kept_for_recent_velocity() {
+        let db = Connection::open_in_memory().unwrap();
+        init_schema(&db).unwrap();
+        let put = |views: i64, at: i64| {
+            let mut h = Hit::none();
+            (h.platform, h.entity, h.source) = ("x".into(), "post".into(), "t".into());
+            h.items = vec![json!({ "id": "p1", "title": "t", "view_count": views }).as_object().unwrap().clone()];
+            upsert_entities(&db, &h, Some(at)).unwrap();
+        };
+        let got = || {
+            let d: Value = serde_json::from_str(&db.query_row("SELECT data FROM entities WHERE id='p1'", [], |r| r.get::<_, String>(0)).unwrap()).unwrap();
+            (d["prev_view_count"].as_i64(), d["prev_seen"].as_i64())
+        };
+        put(100, 1000);
+        assert_eq!(got(), (None, None), "第一次采到没有上一笔");
+        put(150, 1100);
+        assert_eq!(got(), (None, None), "隔不到 5 分钟不记");
+        put(900, 1400);
+        assert_eq!(got(), (Some(150), Some(1100)), "隔满 5 分钟：上一次那笔");
+        put(950, 1500);
+        assert_eq!(got(), (Some(150), Some(1100)), "又隔不到 5 分钟：留着原来那笔");
+        put(800, 900);
+        assert_eq!(got(), (Some(150), Some(1100)), "重跑历史不动它");
     }
 
     #[test]

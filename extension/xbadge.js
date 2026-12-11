@@ -1,7 +1,7 @@
 // X 页面上的帖子标记（ISOLATED world，只在顶层页面）：作者名下面一行——粉丝数、「破圈 N×」、「高收藏」和「选题」按钮。
 // 数字不从页面拿：X 经本机代理采集，帖子进库后向囤囤鼠要（刷到 → 进库有一点延迟，没要到的隔一会儿再要，最多 4 次）。
 // 流速（浏览 / 小时）≥ 1,000 蓝色、≥ 1 万橙色。引用卡片里的作者也标一行。
-// 流速默认是发布以来的平均；同一条帖子隔 5 分钟以上又采到一次，就改显示这两次之间的「近 N/小时」（现在还涨不涨）。
+// 流速默认是发布以来的平均；库里有上一次采到的浏览数（隔 5 分钟以上，应用存进 prev_view_count / prev_seen），就改显示这两次之间的「近 N/小时」（现在还涨不涨），刷新、隔天都算得出。
 // 浏览不到 100 的不显示流速（样本太少，算出来没意义）；不按发帖时间卡——串门要看的正是刚发就起量的帖子。发帖不满 6 分钟的按 6 分钟算。
 // 「可串门」= 发帖 3 小时内、回复不超过 12 条、不是广告（X 运营手册给串门定的标准）。
 // 「选题」= 囤囤鼠里的收藏（唯一的标记）：点了之后在「刚记下」的收藏里，AI 按收藏取。
@@ -25,7 +25,7 @@
   (document.head || document.documentElement).appendChild(css);
 
   const data = new Map(), tries = new Map();   // 帖子编号 → 数字；→ 已经要过几次
-  const first = new Map(), asked = new Map();   // 第一次采到时的 { 浏览, 时间 }；上次去要是什么时候（旧数字隔一分钟再要一次）
+  const asked = new Map();   // 上次去要是什么时候（旧数字隔一分钟再要一次）
   const sec = () => Date.now() / 1000;
   const ask = (msg) => new Promise((r) => { try { chrome.runtime.sendMessage(msg, (v) => r(chrome.runtime.lastError ? null : v)); } catch { r(null); } });   // 扩展重载后旧页面里发不出去
   const idOf = (a) => { const m = /\/status\/(\d+)/.exec(a.querySelector('a[href*="/status/"] time')?.closest('a')?.getAttribute('href') || ''); return m ? m[1] : ''; };
@@ -99,10 +99,7 @@
     // 只收半小时内采到的：以前刷到过的帖子，库里先是旧数字，等这次的进库了才算数（同 XPand：过期的数字不显示）
     for (const [id, v] of Object.entries((r && r.items) || {})) {
       if (sec() - v.seen >= 1800) continue;   // 旧版应用不给 seen：照收
-      const f = first.get(id);
-      if (!f) first.set(id, { v: v.view_count, t: v.seen });
-      else if (v.seen - f.t >= 300 && v.view_count >= f.v) v.recent = (v.view_count - f.v) / ((v.seen - f.t) / 3600);
-      else if (data.get(id)?.recent >= 0) v.recent = data.get(id).recent;
+      if (v.prev_seen && v.seen - v.prev_seen >= 300 && v.view_count >= v.prev_view_count) v.recent = (v.view_count - v.prev_view_count) / ((v.seen - v.prev_seen) / 3600);
       data.set(id, v);
     }
     draw();
