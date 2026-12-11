@@ -31,7 +31,7 @@ fn texts(a:&Shared,id:&str)->String{hist(&a.db(),id,None,100).unwrap()["events"]
 async fn project_pi_full_sdk_persistence_isolation_permissions_model_and_stop(){
     use axum::{routing::post,Json,Router};
     let(_temp,a)=app();let _work_cleanup=store::TempDir(sdk::runtime::work_root(&a).unwrap());
-    let source=std::env::var_os("NUTTLE_PI_TEST_SDK").map(PathBuf::from).unwrap_or_else(||PathBuf::from("F:/CCProjects/Nuttle/data/pi/runtime/1.5.2"));
+    let source=std::env::var_os("NUTTLE_PI_TEST_SDK").map(PathBuf::from).unwrap_or_else(||PathBuf::from("F:/CCProjects/Nuttle/data/pi/runtime/1.9.1"));
     let node=PathBuf::from(std::env::var_os("NUTTLE_PI_TEST_NODE").expect("Set pinned NUTTLE_PI_TEST_NODE"));sdk::runtime::seed_test_runtime(&a,&source,&node).unwrap();
     let requests=Arc::new(Mutex::new(Vec::<Value>::new()));let release=Arc::new(AtomicBool::new(false));let captured=requests.clone();let wait=release.clone();
     let router=Router::new().route("/chat/completions",post(move|Json(b):Json<Value>|{let captured=captured.clone();let wait=wait.clone();async move{

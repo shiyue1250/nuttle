@@ -36,7 +36,7 @@ if(c.packageAction){
   if(resolved.installFailures?.length)throw Error(resolved.installFailures.map(e=>e.message).join('; '));
   const installed=manager.getInstalledPath(source,'user');
   let meta={};if(installed&&existsSync(resolve(installed,'package.json')))meta=JSON.parse(readFileSync(resolve(installed,'package.json'),'utf8'));
-  const manifest={name:meta.name||c.source,description:meta.description||'',version:meta.version||'local',sdk:'1.5.2',root,source:c.source,installedSource:source,hashes:[],compatibility:'Headless extensions/tools/events/commands, skills and prompt templates. Terminal UI and themes do not change Nuttle UI.'};
+  const manifest={name:meta.name||c.source,description:meta.description||'',version:meta.version||'local',sdk:'1.9.1',root,source:c.source,installedSource:source,hashes:[],compatibility:'Headless extensions/tools/events/commands, skills and prompt templates. Terminal UI and themes do not change Nuttle UI.'};
   if(source.startsWith('npm:'))manifest.url='https://www.npmjs.com/package/'+meta.name;
   else if(/^https?:\/\//.test(meta.homepage||''))manifest.url=meta.homepage;
   if(source.startsWith('git:'))manifest.gitRevision=execFileSync('git',['rev-parse','HEAD'],{cwd:installed,encoding:'utf8',windowsHide:true,timeout:10000}).trim();
@@ -145,7 +145,7 @@ async function factory({sessionManager,sessionStartEvent}){
 const sessionDir=resolve(c.sessionDir||resolve(c.runDir,'sessions'));mkdirSync(sessionDir,{recursive:true});
 const sessionPath=p=>{const canonical=real(p);if(dirname(canonical)!==real(sessionDir)||!canonical.endsWith('.jsonl'))throw Error('Session path is outside this conversation');return canonical;};
 const activeFile=resolve(sessionDir,'active.json');
-const initial=await factory({sessionManager:c.sessionFile?SessionManager.open(sessionPath(c.sessionFile)):SessionManager.create(c.cwd,sessionDir)});
+const initial=await factory({sessionManager:c.sessionFile?SessionManager.open(sessionPath(c.sessionFile),sessionDir):SessionManager.create(c.cwd,sessionDir)});
 sessionRuntime=new AgentSessionRuntime(initial.session,initial.services,factory);
 async function bind(current){
  session=current;for(const [k,v]of Object.entries(hc.flags||{})){if(typeof v!=='boolean'&&typeof v!=='string')throw Error('Invalid extension flag');session.extensionRunner.setFlagValue(k,v)}

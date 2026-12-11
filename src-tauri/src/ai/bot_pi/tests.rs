@@ -3,7 +3,7 @@ use std::sync::{Mutex,atomic::AtomicUsize};
 use axum::{Router,routing::post,Json};
 
 #[tokio::test]
-#[ignore="Explicit full locked SDK integration; requires the independently installed Pi1.5.2/Node22 fixture"]
+#[ignore="Explicit full locked SDK integration; requires the independently installed Pi1.9.1/Node22 fixture"]
 async fn full_sdk_main_child_artifacts_and_scoped_memory(){
     let dir=std::env::temp_dir().join(format!("nuttle-pi-e2e-{}",hex::encode(crate::carry::random::<8>())));
     let _data=store::TempDir(dir.clone());let app=Arc::new(store::open(dir).unwrap());

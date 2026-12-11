@@ -2,7 +2,7 @@
 use std::{path::{Path,PathBuf},sync::{Mutex,OnceLock},collections::HashMap};
 use serde_json::{json,Value};
 use crate::store::Shared;
-pub const VERSION:&str="1.5.2";
+pub const VERSION:&str="1.9.1";
 static INSTALL:tokio::sync::Mutex<()>=tokio::sync::Mutex::const_new(());
 static VERIFIED:OnceLock<Mutex<HashMap<PathBuf,String>>>=OnceLock::new();
 fn verified()->&'static Mutex<HashMap<PathBuf,String>>{VERIFIED.get_or_init(Default::default)}

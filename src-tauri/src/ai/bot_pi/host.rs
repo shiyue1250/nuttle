@@ -118,7 +118,7 @@ pub async fn completion(app:&Shared,cfg:&crate::llm::Cfg,system:&str,prompt:&str
   let other=Stamp{namespace:"other".into(),epoch:s.epoch};assert!(settings(&a,&other).is_err());assert!(save(&a,&s,&json!({"revision":1,"config":{"historyMaintenance":"false"}})).is_err());
  }
  #[test]fn runtime_identity_uses_actual_model_without_private_credentials(){
-  let facts=runtime_facts(&crate::llm::Cfg{base_url:"https://api.deepseek.com".into(),model:"actual-user-model".into(),model_fast:String::new(),key:"must-not-appear-secret".into()});assert!(facts.contains("Pi coding-agent SDK"));assert!(facts.contains("1.5.2"));assert!(facts.contains("actual-user-model"));assert!(facts.contains("Node.js"));assert!(!facts.contains("must-not-appear-secret"));assert!(!facts.contains("api.deepseek.com"));assert!(facts.contains("不保证常驻"));
+  let facts=runtime_facts(&crate::llm::Cfg{base_url:"https://api.deepseek.com".into(),model:"actual-user-model".into(),model_fast:String::new(),key:"must-not-appear-secret".into()});assert!(facts.contains("Pi coding-agent SDK"));assert!(facts.contains("1.9.1"));assert!(facts.contains("actual-user-model"));assert!(facts.contains("Node.js"));assert!(!facts.contains("must-not-appear-secret"));assert!(!facts.contains("api.deepseek.com"));assert!(facts.contains("不保证常驻"));
  }
  #[tokio::test]async fn live_controls_interactions_and_late_identity_are_fenced(){
   let(_tmp,a)=app();let s=super::super::files::stamp(&a).unwrap();let h=Arc::new(super::super::bridge::Host::new(a.clone(),crate::llm::Cfg{base_url:"http://localhost".into(),model:"fixture".into(),model_fast:String::new(),key:String::new()},s.clone(),Arc::new(AtomicBool::new(false)),0,vec![]));

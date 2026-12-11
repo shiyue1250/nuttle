@@ -1,12 +1,12 @@
 # Pi package integration regression
 
-Run from the repository root using the managed Node 22.23.2 after preparing Pi 1.5.2:
+Run from the repository root using the managed Node 22.23.2 after preparing Pi 1.9.1:
 
 ```text
 <managed-node> src-tauri/pi-runtime/tests/packages.cjs
 ```
 
-The default SDK entry is `data/pi/runtime/1.5.2/node_modules/@earendil-works/pi-coding-agent/dist/index.js`. Override it with `NUTTLE_PI_TEST_SDK`; `NUTTLE_PI_TEST_PYTHON` selects Python, and `NUTTLE_PI_TEST_OUTPUT` selects a private evidence directory (default: a new OS temporary directory).
+The default SDK entry is `data/pi/runtime/1.9.1/node_modules/@earendil-works/pi-coding-agent/dist/index.js`. Override it with `NUTTLE_PI_TEST_SDK`; `NUTTLE_PI_TEST_PYTHON` selects Python, and `NUTTLE_PI_TEST_OUTPUT` selects a private evidence directory (default: a new OS temporary directory).
 
 The test uses the actual production adapter and the actual SDK. Only module resolution is rewritten in its temporary copy to select the explicit SDK fixture. It creates its own local and npm tarball packages, a loopback npm registry, model endpoint and approval host. It never installs community code, calls a paid model, modifies the application's live package configuration, or writes into a user project. The result JSON records the adapter SHA and every check, including failures.
 

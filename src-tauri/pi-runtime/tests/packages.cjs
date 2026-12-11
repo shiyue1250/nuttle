@@ -1,7 +1,7 @@
 // Run from repository root with the managed Node. Uses synthetic packages and loopback services only.
 const fs=require('fs'),path=require('path'),http=require('http'),crypto=require('crypto'),assert=require('assert'),{spawn,execFileSync}=require('child_process'),{pathToFileURL}=require('url');
 const out=process.env.NUTTLE_PI_TEST_OUTPUT||fs.mkdtempSync(path.join(require('os').tmpdir(),'nuttle-pi-package-tests-')),root=path.resolve(out,'sdk-fixtures-'+Date.now()),node=process.execPath;fs.mkdirSync(out,{recursive:true});
-fs.mkdirSync(root,{recursive:true});const sdk=path.resolve(process.env.NUTTLE_PI_TEST_SDK||'data/pi/runtime/1.5.2/node_modules/@earendil-works/pi-coding-agent/dist/index.js');
+fs.mkdirSync(root,{recursive:true});const sdk=path.resolve(process.env.NUTTLE_PI_TEST_SDK||'data/pi/runtime/1.9.1/node_modules/@earendil-works/pi-coding-agent/dist/index.js');
 const raw=fs.readFileSync('src-tauri/pi-runtime/adapter.mjs','utf8'),adapter=path.join(root,'adapter.mjs');
 fs.writeFileSync(adapter,raw.replace("'@earendil-works/pi-coding-agent'",JSON.stringify(pathToFileURL(sdk).href)));
 const checks=[],transcripts=[];const ok=(name,v)=>{checks.push({name,passed:!!v});assert(v,name)};
