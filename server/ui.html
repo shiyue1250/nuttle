@@ -2884,7 +2884,7 @@ div.bc-t::before,.bc-t>summary::before{content:'';width:6px;height:6px;border-ra
 .bc-tbl .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .bc-tbl td:first-child{min-width:12em}
 .bc-tbl td:not(.num){min-width:8em}
-.bc-media{display:block;max-width:100%;border-radius:var(--r-sm);margin:4px 0}img.bc-media{height:180px;width:auto;object-fit:contain;cursor:zoom-in}video.bc-media{height:240px;background:#000}audio.bc-media{width:320px}.bc-tbl img.bc-media{height:120px}
+.bc-media{display:block;max-width:100%;border-radius:var(--r-sm);margin:4px 0}img.bc-media{height:180px;width:auto;object-fit:contain;cursor:zoom-in}video.bc-media{height:240px;background:#000}video.bc-media.big{height:min(72vh,720px)}.bc-vid{position:relative;display:inline-block;max-width:100%}.bc-vx{position:absolute;top:10px;right:6px;width:28px;height:28px;border:0;border-radius:8px;background:rgba(0,0,0,.55);color:#fff;font-size:15px;line-height:1;cursor:pointer}.bc-vx:hover{background:rgba(0,0,0,.8)}audio.bc-media{width:320px}.bc-tbl img.bc-media{height:120px}
 .bc-a li.l2{margin-left:20px;list-style-type:circle}
 /* 任务卡（Bot 调度）：一行 = 时间 · 类型 + 标题 + 摘要 · 右侧状态 / token / 操作；失败红、等你决定用强调色 */
 /* 用量抽屉：合计大字 + 7 天柱子按家分段 + 各家一行 + 订阅额度圆环 */
@@ -11994,9 +11994,11 @@ function bcMedia(p, t) {
   if (!/^([A-Za-z]:[\\/]|\/)/.test(p)) return '';
   const k = Object.keys(BC_MEDIA).find(k => BC_MEDIA[k].test(p)); if (!k) return '';
   const a = `class="bc-media" src="/api/agent/media?p=${encodeURIComponent(p.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&amp;/g, '&'))}" title="${p}" data-t="${t}" onerror="bcMediaErr(this)"`;
-  return k === 'img' ? `<img ${a} alt="${t}" loading="lazy" onclick="bcPic(this)">` : k === 'video' ? `<video ${a} controls preload="metadata"></video>` : `<audio ${a} controls preload="none"></audio>`;
+  return k === 'img' ? `<img ${a} alt="${t}" loading="lazy" onclick="bcPic(this)">` : k === 'video' ? `<span class="bc-vid"><video ${a} controls preload="metadata"></video><button type="button" class="bc-vx" onclick="bcVid(this)" title="${L(['放大', 'Enlarge'])}" aria-label="${L(['放大', 'Enlarge'])}">⤢</button></span>` : `<audio ${a} controls preload="none"></audio>`;
 }
-function bcMediaErr(el) { const s = document.createElement('span'); s.className = 'bc-file'; s.title = el.title; s.textContent = el.dataset.t; el.replaceWith(s); }
+function bcMediaErr(el) { const s = document.createElement('span'); s.className = 'bc-file'; s.title = el.title; s.textContent = el.dataset.t; (el.closest('.bc-vid') || el).replaceWith(s); }
+// 视频放大看：全屏播放；环境不给全屏时就地放大（再点一次收回）
+function bcVid(b) { const v = b.previousElementSibling; (v.requestFullscreen ? v.requestFullscreen() : Promise.reject()).catch(() => v.classList.toggle('big')); }
 // 盯着的来源（订阅，任务 target = sub:编号）每次交回一条（bot_chat::reply_text 的写法）：收成一行，点开原位看全文。
 // 做好了：第一行结论 + 末行「标题 · 类型 #编号」；没做成：「**「标题」没做成**（任务 #编号）：原因」——原因里的技术报错不上这一行
 function btAuto(text) {
