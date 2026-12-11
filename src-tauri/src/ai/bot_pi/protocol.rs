@@ -16,7 +16,8 @@ static WARM_GEN:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0
 /// 每轮都会变的配置（网关地址、令牌、运行目录、系统提示、要不要先压缩、会话文件）不算；其余（身份、模型、工具、插件、Pi 设置、登录凭据）有一项变了就重起
 fn warm_key(h:&Host,config:&Value)->String{
     let mut k=config.clone();if let Some(m)=k.as_object_mut(){for f in ["url","modelToken","toolToken","runDir","system","compactFirst","sessionFile"]{m.remove(f);}}
-    let auth=config["agentDir"].as_str().and_then(|d|std::fs::metadata(Path::new(d).join("auth.json")).ok()).map(|m|format!("{:?}{}",m.modified().ok(),m.len())).unwrap_or_default();
+    // Key 在 auth.json、自定义服务商（含它的 Key）在 models.json：任一改过就换新进程
+    let auth=config["agentDir"].as_str().map(|d|["auth.json","models.json"].iter().filter_map(|f|std::fs::metadata(Path::new(d).join(f)).ok()).map(|m|format!("{:?}{}",m.modified().ok(),m.len())).collect::<String>()).unwrap_or_default();
     super::files::digest(format!("{}|{}|{auth}|{k}",h.stamp.namespace,h.stamp.epoch).as_bytes())
 }
 /// 退出囤囤鼠时结束留着的 Pi 进程（std::process::exit 不会替它收尾，Mac / Linux 上会留成孤儿）
@@ -86,7 +87,7 @@ async fn run_inner(node:&Path,adapter:&Path,config:&Path,h:Arc<Host>,initial:Val
     Proc{child,input,rx,reader_task,stderr_task,root:root.to_path_buf(),#[cfg(windows)]_job:job,key:key.clone(),session:None}
     }};
     // 接着用留下的进程：这一轮的网关地址、令牌、运行目录、系统提示随消息一起换过去（adapter.mjs nextTurn）
-    let initial=if reused{let mut v=initial;v["turn"]=json!({"url":settings["url"],"modelToken":settings["modelToken"],"toolToken":settings["toolToken"],"runDir":settings["runDir"],"system":settings["system"],"compactFirst":settings["compactFirst"]});v}else{initial};
+    let initial=if reused{let mut v=initial;v["turn"]=json!({"url":settings["url"],"modelToken":settings["modelToken"],"toolToken":settings["toolToken"],"runDir":settings["runDir"],"system":settings["system"],"compactFirst":settings["compactFirst"],"providers":settings["providers"]});v}else{initial};
     p.input.write_all(format!("{initial}\n").as_bytes()).await.map_err(|e|e.to_string())?;
     let mut start=tokio::time::Instant::now();let mut events=0;let mut sent_cancel=false;let mut ready=reused;
     let result=loop{

@@ -19,30 +19,9 @@ pub(super) const TOOLS: &[(&str, &str, &str)] = &[
      r#"{"type":"object","properties":{"url":{"type":"string","maxLength":8192}},"required":["url"]}"#),
 ];
 
-fn deepseek(base: &str) -> bool {
-    reqwest::Url::parse(base).is_ok_and(|u| u.scheme() == "https" && u.host_str() == Some("api.deepseek.com")
-        && u.username().is_empty() && u.password().is_none() && u.port_or_known_default() == Some(443))
-}
-
-// 凭据读取通过llm的既有接口；不复刻Keyring名称，不修改团队版llm.rs。
-fn select_config(db: &Connection, mut get: impl FnMut(&str) -> Option<crate::llm::Cfg>) -> Option<crate::llm::Cfg> {
-    let base = store::setting(db, "llm_base_url", "");
-    let extra: Value = serde_json::from_str(&store::setting(db, "llm_more", "[]")).unwrap_or(Value::Null);
-    let mut ids = vec![];
-    if deepseek(&base) { ids.push(String::new()); }
-    for m in extra.as_array().into_iter().flatten() {
-        if deepseek(m["base_url"].as_str().unwrap_or("")) {
-            if let Some(id) = m["id"].as_str().filter(|id| !id.is_empty()) { ids.push(id.to_string()); }
-        }
-    }
-    ids.into_iter().find_map(|id| get(&id).filter(|c| deepseek(&c.base_url) && !c.key.is_empty()))
-}
-
-fn config(db: &Connection) -> Option<crate::llm::Cfg> {
-    select_config(db, |id| crate::llm::cfg_of(db, id).ok())
-}
-
-pub(super) fn available(db: &Connection) -> bool { config(db).is_some() }
+// 联网搜索 / 读网页走 DeepSeek 的工具接口，用 Pi 里存的 DeepSeek Key（2026-12-11 起 Key 都在 Pi）
+fn key(app: &Shared) -> Option<String> { crate::bot_chat::pi::host::api_key(app, "deepseek") }
+pub(super) fn available(app: &Shared) -> bool { key(app).is_some() }
 
 #[derive(Debug)]
 struct Failure { message: String, status: Option<u16> }
@@ -317,11 +296,11 @@ fn archive(db: &mut Connection, page: &Value) -> rusqlite::Result<()> {
 pub(super) async fn tool(app: &Shared, name: &str, args: &Value) -> String {
     let result = async {
         let body = payload(name, args)?;
-        let cfg = config(&app.db()).ok_or_else(|| Failure::local("尚未配置有效的DeepSeek Key，请在设置的模型配置中补充；Bot可继续使用当前对话模型"))?;
+        let key = key(app).ok_or_else(|| Failure::local("尚未配置有效的DeepSeek Key，请在设置的模型配置中补充；Bot可继续使用当前对话模型"))?;
         let client = reqwest::Client::builder().timeout(Duration::from_secs(60)).connect_timeout(Duration::from_secs(15))
             .redirect(reqwest::redirect::Policy::none()).build().map_err(|_| Failure::local("无法创建联网连接"))?;
         let endpoint = format!("{API}/{}", if name == "web_search" { "search" } else { "fetch" });
-        let v = match request(&client, &endpoint, &cfg.key, &body, &[0, 3, 10]).await {
+        let v = match request(&client, &endpoint, &key, &body, &[0, 3, 10]).await {
             Ok(v) => v,
             Err(primary) if name == "web_fetch" && primary.status == Some(404) && text_url(body["url"].as_str().unwrap_or("")) => {
                 direct_text(body["url"].as_str().unwrap_or("")).await.map_err(|fallback| Failure {
@@ -355,25 +334,6 @@ mod tests {
             NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
         let clean = store::TempDir(d.clone());
         (clean, Arc::new(store::open(d).unwrap()))
-    }
-
-    #[test]
-    fn config_selects_only_official_host_with_key() {
-        let db = Connection::open_in_memory().unwrap();
-        db.execute_batch("CREATE TABLE settings(k TEXT PRIMARY KEY,v TEXT)").unwrap();
-        store::set_setting(&db, "llm_base_url", "https://api.deepseek.com.attacker.test").unwrap();
-        store::set_setting(&db, "llm_more", r#"[{"id":"bad","base_url":"https://api.deepseek.com@evil.test"},{"id":"no-key","base_url":"https://api.deepseek.com"},{"id":"good","base_url":"https://api.deepseek.com/v1"}]"#).unwrap();
-        let mut read = vec![];
-        let c = select_config(&db, |id| {
-            read.push(id.to_string());
-            Some(crate::llm::Cfg { base_url: "https://api.deepseek.com".into(), model: "x".into(), model_fast: "x".into(),
-                key: if id == "no-key" { "" } else { "dummy" }.into() })
-        }).unwrap();
-        assert_eq!(c.key, "dummy");
-        assert_eq!(read, ["no-key", "good"]);
-        store::set_setting(&db, "llm_more", "[]").unwrap();
-        assert!(select_config(&db, |_| panic!("非官方主机不应读取凭据")).is_none());
-        for u in ["http://api.deepseek.com", "https://api.deepseek.com:444", "https://user@api.deepseek.com"] { assert!(!deepseek(u)); }
     }
 
     #[test]
@@ -477,7 +437,7 @@ mod tests {
     #[tokio::test]
     async fn missing_key_rejects_without_writing_anything() {
         let (_clean,app)=app();
-        assert!(!available(&app.db()));
+        assert!(!available(&app));
         let v:Value=serde_json::from_str(&tool(&app,"web_fetch",&json!({"url":"https://example.com"})).await).unwrap();
         assert!(v["error"].as_str().unwrap().contains("DeepSeek Key"));
         assert_eq!(app.db().query_row("SELECT COUNT(*) FROM raw",[],|r|r.get::<_,i64>(0)).unwrap(),0);
@@ -510,15 +470,13 @@ mod tests {
 
     /// 显式运行：只读真实模型配置，HTTP请求与存档写独立临时库，不动用户对话。
     #[tokio::test]
-    #[ignore = "requires NUTTLE_WEB75_DB read-only config and real paid API"]
+    #[ignore = "requires NUTTLE_WEB75_DEEPSEEK_KEY and real paid API"]
     async fn real_search_fetch_and_markdown() {
-        let path=std::env::var("NUTTLE_WEB75_DB").expect("需要真实数据库路径");
-        let db=Connection::open_with_flags(path,rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
-        let (_clean,app)=app();
-        for key in ["llm_base_url","llm_model","llm_more"] {
-            store::set_setting(&app.db(),key,&store::setting(&db,key,"")).unwrap();
-        }
-        assert!(available(&app.db()),"真实配置未找到DeepSeek Key");
+        let k=std::env::var("NUTTLE_WEB75_DEEPSEEK_KEY").expect("需要 DeepSeek Key");
+        let (_clean,app)=app();let _work=store::TempDir(crate::bot_chat::pi::runtime::work_root(&app).unwrap());
+        let dir=crate::bot_chat::pi::host::profile(&app,&crate::bot_chat::pi::files::stamp(&app).unwrap()).unwrap();
+        std::fs::write(dir.join("auth.json"),json!({"deepseek":{"type":"api_key","key":k}}).to_string()).unwrap();
+        assert!(available(&app),"Pi 里没有 DeepSeek Key");
         let search:Value=serde_json::from_str(&tool(&app,"web_search",&json!({"query":"DeepSeek Search Fetch 官方文档","count":3})).await).unwrap();
         assert!(search["error"].is_null(),"{search}");assert!(!search["results"].as_array().unwrap().is_empty());
         assert_eq!(app.db().query_row("SELECT COUNT(*) FROM raw",[],|r|r.get::<_,i64>(0)).unwrap(),0,"摘要不能入库");

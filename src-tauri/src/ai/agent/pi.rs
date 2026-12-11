@@ -18,7 +18,6 @@ pub fn visible(db:&Connection,session:&str)->bool{
 }
 pub fn catalog(db:&Connection)->Value{
     let view=crate::llm::more_view(db);let mut models:Vec<Value>=view["items"].as_array().into_iter().flatten().map(|m|json!({"id":m["id"],"name":m["model"].as_str().filter(|s|!s.is_empty()).unwrap_or("默认模型（未配置）"),"available":m["available"],"efforts":m["reasoning_levels"],"defaultEffort":m["reasoning_effort"]})).collect();
-    if let Some(m)=sdk::host::native_model(db){models.insert(0,json!({"id":format!("pi-native:{}/{}",m["provider"].as_str().unwrap_or(""),m["id"].as_str().unwrap_or("")),"name":m["id"],"available":true,"efforts":["auto"],"defaultEffort":"auto"}));}
     let native=sdk::host::native_model(db);let configured=native.is_some()||models.iter().any(|m|m["available"]==true);
     let installed=db.path().and_then(|p|std::path::Path::new(p).parent()).is_some_and(sdk::runtime::installed_at);
     let cfg=crate::llm::bot_cfg(db);let def=view["bot"].as_str().unwrap_or("");
@@ -27,9 +26,8 @@ pub fn catalog(db:&Connection)->Value{
 }
 pub fn add_catalog(db:&Connection,agents:&mut Vec<Value>){let v=catalog(db);if v["ready"]==true{agents.insert(0,v);}}
 pub fn pick(db:&Connection,model:Option<&str>,effort:Option<&str>)->Result<(crate::llm::Cfg,String),String>{
-    if let Some(m)=sdk::host::native_model(db){let native_id=format!("pi-native:{}/{}",m["provider"].as_str().unwrap_or(""),m["id"].as_str().unwrap_or(""));if model.is_none()||model==Some(native_id.as_str()){return Ok((sdk::host::model_config(db)?,effort.unwrap_or("auto").into()))}}
     let view=crate::llm::more_view(db);let id=model.unwrap_or_else(||view["bot"].as_str().unwrap_or(""));
-    if !view["items"].as_array().into_iter().flatten().any(|m|m["id"]==id&&m["available"]==true){return Err("这个模型未配置或已移除，请重新选择".into())}
+    if !id.is_empty()&&!view["items"].as_array().into_iter().flatten().any(|m|m["id"]==id&&m["available"]==true){return Err("这个模型未配置或已移除，请重新选择".into())}
     let cfg=crate::llm::cfg_of(db,id)?;let reasoning=effort.filter(|s|!s.is_empty()).map(str::to_owned).unwrap_or_else(||crate::llm::bot_reasoning(db,&cfg.base_url,&cfg.model));
     if reasoning!="auto"&&!crate::llm::bot_reasoning_levels(db,&cfg.base_url,&cfg.model).iter().any(|l|l==&reasoning){return Err("该模型不支持此思考强度".into())}Ok((cfg,reasoning))
 }

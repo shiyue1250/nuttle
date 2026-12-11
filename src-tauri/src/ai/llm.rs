@@ -86,7 +86,9 @@ pub fn deepseek_cost(base: &str, model: &str, miss: i64, hit: i64, out: i64, at:
 
 /// 地址认得是哪家就写名字（DeepSeek、通义千问…），认不得写主机名
 pub fn record_native_usage(provider:&str,model:&str,u:&Value,tag:&str){
-    let n=|key:&str|u[key].as_i64().unwrap_or(0).max(0);let day=chrono::Local::now().format("%Y-%m-%d").to_string();let mut g=USAGE.lock().unwrap_or_else(|e|e.into_inner());let e=g.get_or_insert_with(Default::default).entry((day,format!("Pi/{provider}"),model.into(),tag.into())).or_insert(([0;4],0.0));e.0[0]+=n("input");e.0[1]+=n("output");e.0[2]+=n("cacheRead");e.0[3]+=1;drop(g);crate::tasks::add_tokens(n("input")+n("output")+n("cacheRead")+n("cacheWrite"));
+    let n=|key:&str|u[key].as_i64().unwrap_or(0).max(0);let day=chrono::Local::now().format("%Y-%m-%d").to_string();let mut g=USAGE.lock().unwrap_or_else(|e|e.into_inner());let e=g.get_or_insert_with(Default::default).entry((day,format!("Pi/{provider}"),model.into(),tag.into())).or_insert(([0;4],0.0));e.0[0]+=n("input");e.0[1]+=n("output");e.0[2]+=n("cacheRead");e.0[3]+=1;
+    // Pi 的 deepseek 就是官方接口：照官方价记费用（以前直连时也记）
+    if provider=="deepseek"{e.1+=deepseek_cost("https://api.deepseek.com",model,n("input"),n("cacheRead"),n("output"),chrono::Utc::now());}drop(g);crate::tasks::add_tokens(n("input")+n("output")+n("cacheRead")+n("cacheWrite"));
 }
 pub fn provider_name(base: &str) -> String {
     if let Some(p) = PRESETS.iter().find(|p| base.trim_end_matches('/').starts_with(p.3.trim_end_matches('/'))) {
@@ -150,16 +152,19 @@ fn is_local(url: &str) -> bool {
 }
 
 /// GET /api/llm：Key 只回是否已存与末 4 位
+/// 对话模型是 Pi 的默认模型（2026-12-11 起）：base_url = pi-native://<服务商>，Key 在 Pi 里，这里只说配没配
 pub fn view(db: &Connection) -> Value {
-    let base = store::setting(db, "llm_base_url", "");
-    let k = key();
+    let c = config(db).ok();
+    let base = c.as_ref().map(|c| c.base_url.clone()).unwrap_or_default();
     json!({
         "base_url": base,
-        "model": store::setting(db, "llm_model", ""),
-        "model_fast": store::setting(db, "llm_model_fast", ""),
-        "has_key": k.is_some(),
+        "model": c.as_ref().map(|c| c.model.clone()).unwrap_or_default(),
+        "model_fast": c.as_ref().map(|c| c.model_fast.clone()).unwrap_or_default(),
+        "has_key": c.is_some(),
         "managed": enterprise_cfg(db).map(|c| c.model),
-        "key_tail": k.map(|k| k.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect::<String>()).unwrap_or_default(),
+        "key_tail": "",
+        // 给人看的去向：服务商名（同意发送的提示里用，不写 pi-native://）
+        "to": c.as_ref().and_then(|c| { let p = c.base_url.strip_prefix("pi-native://")?; pi_models(db).into_iter().find(|m| m["provider"] == p).and_then(|m| m["providerName"].as_str().map(String::from)).or(Some(p.to_string())) }).or_else(|| enterprise_cfg(db).map(|_| "企业模型".to_string())),
         "consented": !base.is_empty() && store::setting(db, "llm_consent", "") == base,
         "asr_base_url": store::setting(db, "asr_base_url", ""),
         "asr_model": store::setting(db, "asr_model", ""),
@@ -223,23 +228,56 @@ fn more_key(id: &str) -> String {
 
 fn bot_id(db: &Connection) -> String {
     let id = store::setting(db, "bot_model", "");
-    if more_list(db).iter().any(|m| m["id"] == id.as_str()) { id } else { String::new() }
+    if pi_find(db, &id).is_some() { id } else { String::new() }
 }
 
-/// 设置与 Bot 用的列表：默认的排第一（id 为空）
-pub fn more_view(db: &Connection) -> Value {
-    let mut items = vec![json!({ "id": "", "base_url": store::setting(db, "llm_base_url", ""), "model": store::setting(db, "llm_model", ""), "has_key": key().is_some(), "default": true })];
-    items.extend(more_list(db).into_iter().map(|m| {
-        let has = key_of(&more_key(m["id"].as_str().unwrap_or(""))).is_some();
-        json!({ "id": m["id"], "base_url": m["base_url"], "model": m["model"], "has_key": has, "default": false })
-    }));
-    for item in &mut items {
-        let id=item["id"].as_str().unwrap_or("");
-        item["available"]=json!(cfg_of(db,id).is_ok());
-        let base=item["base_url"].as_str().unwrap_or("");let model=item["model"].as_str().unwrap_or("");
-        let levels=bot_reasoning_levels(db,base,model);let effort=bot_reasoning(db,base,model);
-        item["reasoning_levels"]=json!(levels);item["reasoning_effort"]=json!(effort);
+// —— 对话模型只有 Pi 这一份（用户 2026-12-11 定）——
+// 编号 pi-native:<服务商>/<模型>；列表是上一次读 Pi 模型目录时记下的（配置模型打开、改 Key / 服务商、迁移后都会重读，bot_pi/model.rs），按身份分开
+fn pi_cache_key(db: &Connection) -> String { format!("pi_models:{}", crate::enterprise::namespace::active(db).map(|v| v.0).unwrap_or_default()) }
+/// Pi 里已接好的模型：[{provider,id,name,reasoning,image}]
+pub fn pi_models(db: &Connection) -> Vec<Value> {
+    serde_json::from_str::<Value>(&store::setting(db, &pi_cache_key(db), "[]")).ok().and_then(|v| v.as_array().cloned()).unwrap_or_default()
+}
+pub fn set_pi_models(db: &Connection, models: &Value) { let _ = store::set_setting(db, &pi_cache_key(db), &models.to_string()); }
+/// 测试用：当前身份在 Pi 里接好这些模型 [(服务商, 模型, 有思考)]，第一个设为默认
+#[cfg(test)]
+pub fn test_pi_models(db: &Connection, models: &[(&str, &str, bool)]) {
+    set_pi_models(db, &Value::Array(models.iter().map(|(p, id, r)| json!({ "provider": p, "id": id, "name": id, "reasoning": r, "image": false })).collect()));
+    let ns = crate::enterprise::namespace::active(db).unwrap().0;
+    let (p, id, _) = models[0];
+    db.execute("INSERT INTO bot_pi_host VALUES(?1,1,?2,0) ON CONFLICT(namespace) DO UPDATE SET config=excluded.config", rusqlite::params![ns, json!({ "nativeModel": { "provider": p, "id": id } }).to_string()]).unwrap();
+}
+pub fn pi_id(provider: &str, id: &str) -> String { format!("pi-native:{provider}/{id}") }
+/// 编号对应的那个模型（不在 Pi 已接好的列表里 = None）
+fn pi_find(db: &Connection, id: &str) -> Option<Value> {
+    let (p, m) = id.strip_prefix("pi-native:")?.split_once('/')?;
+    pi_models(db).into_iter().find(|x| x["provider"] == p && x["id"] == m)
+}
+fn pi_cfg(provider: &str, id: &str) -> Cfg { Cfg { base_url: format!("pi-native://{provider}"), model: id.into(), model_fast: id.into(), key: String::new() } }
+/// 交给 Pi 的模型选择与临时服务商：(nativeModel, providers)。企业模型临时注册成 enterprise 服务商（钥匙在企业服务器，这里只带成员凭证）
+pub fn pi_target(cfg: &Cfg, effort: &str) -> (Value, Value) {
+    let level = match effort { "off" | "minimal" | "low" | "medium" | "high" => Some(effort), "xhigh" | "max" => Some("high"), _ => None };
+    if is_enterprise(cfg) {
+        return (json!({ "provider": "enterprise", "id": cfg.model }), json!({ "enterprise": { "api": "openai-completions", "baseUrl": cfg.base_url, "apiKey": cfg.key,
+            "models": [{ "id": cfg.model, "name": cfg.model, "input": ["text", "image"], "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 }, "contextWindow": 128000, "maxTokens": 16384 }] } }));
     }
+    let mut m = json!({ "provider": cfg.base_url.trim_start_matches("pi-native://"), "id": cfg.model });
+    if let Some(l) = level { m["thinkingLevel"] = json!(l); }
+    (m, json!({}))
+}
+
+/// Bot 与项目会话选模型用的列表：Pi 里已接好的，默认的排第一
+pub fn more_view(db: &Connection) -> Value {
+    let def = crate::bot_chat::pi::host::native_model(db);
+    let is_def = |m: &Value| def.as_ref().is_some_and(|d| d["provider"] == m["provider"] && d["id"] == m["id"]);
+    let mut list = pi_models(db);
+    list.sort_by_key(|m| !is_def(m));
+    let items: Vec<Value> = list.iter().map(|m| {
+        let (p, id) = (m["provider"].as_str().unwrap_or(""), m["id"].as_str().unwrap_or(""));
+        let base = format!("pi-native://{p}");
+        json!({ "id": pi_id(p, id), "provider": p, "provider_name": m["providerName"], "base_url": base, "model": id, "name": m["name"], "has_key": true, "default": is_def(m), "available": true,
+            "reasoning_levels": bot_reasoning_levels(db, &base, id), "reasoning_effort": bot_reasoning(db, &base, id) })
+    }).collect();
     json!({ "items": items, "bot": bot_id(db) })
 }
 
@@ -264,6 +302,8 @@ pub fn catalog_entry(db:&Connection,base:&str,model:&str)->Option<Value>{
 }
 /// 能选的思考档位；空 = 这个模型没有档位可选（用服务商默认）
 pub fn bot_reasoning_levels(db:&Connection,base:&str,model:&str)->Vec<String>{
+    // Pi 的模型：支持思考的给 Pi 的通用档位（Pi 按模型自己换成各家参数）
+    if let Some(p)=base.strip_prefix("pi-native://"){return if pi_find(db,&pi_id(p,model)).is_some_and(|m|m["reasoning"]==true){["auto","off","low","medium","high"].map(String::from).to_vec()}else{vec![]}}
     if deepseek_official(base,model){return ["auto","off","low","high","max"].map(String::from).to_vec()}
     let Some(entry)=catalog_entry(db,base,model) else{return vec![]};
     // 与 pi-ai getSupportedThinkingLevels 同一条规则：映射成 null 的不支持；xhigh / max 要明确登记才算
@@ -272,11 +312,9 @@ pub fn bot_reasoning_levels(db:&Connection,base:&str,model:&str)->Vec<String>{
 }
 /// 交给 Pi 的思考配置：选了具体档位、且不是囤囤鼠自己加参数的模型时才有
 pub fn pi_thinking(db:&Connection,cfg:&Cfg,effort:&str)->Value{
-    if effort=="auto"||deepseek_official(&cfg.base_url,&cfg.model){return Value::Null}
+    if effort=="auto"||deepseek_official(&cfg.base_url,&cfg.model)||cfg.base_url.starts_with("pi-native://"){return Value::Null}
     match catalog_entry(db,&cfg.base_url,&cfg.model){Some(e)=>json!({"level":effort,"thinkingLevelMap":e["thinkingLevelMap"],"compat":e["compat"]}),None=>Value::Null}
 }
-/// Pi 按模型目录生成的思考参数，原样转给模型服务
-const THINKING_KEYS:&[&str]=&["thinking","reasoning_effort","enable_thinking","reasoning","chat_template_kwargs"];
 fn bot_reasoning_key(base:&str,model:&str)->String{
     use sha2::{Digest,Sha256};hex::encode(Sha256::digest(format!("{}\n{model}",base.trim_end_matches('/')).as_bytes()))
 }
@@ -287,7 +325,7 @@ pub fn bot_reasoning(db:&Connection,base:&str,model:&str)->String{
 }
 pub fn set_bot_options(db:&Connection,b:&Value)->Result<(),String>{
     let current=bot_id(db);let id=match b.get("id"){None=>current.as_str(),Some(v)=>v.as_str().ok_or("模型编号必须是字符串")?};
-    if !id.is_empty()&&!more_list(db).iter().any(|m|m["id"]==id){return Err("这个模型不在了".into())}
+    if !id.is_empty()&&pi_find(db,id).is_none(){return Err("这个模型不在了".into())}
     let cfg=cfg_of(db,id)?;
     let effort=match b.get("effort"){None=>None,Some(v)=>{let v=v.as_str().ok_or("思考强度必须是字符串")?;if !bot_reasoning_levels(db,&cfg.base_url,&cfg.model).iter().any(|l|l==v){return Err("这个模型不支持所选思考强度".into())}Some(v)}};
     let tx=db.unchecked_transaction().map_err(|e|e.to_string())?;
@@ -300,74 +338,89 @@ pub fn set_bot_options(db:&Connection,b:&Value)->Result<(),String>{
     tx.commit().map_err(|e|e.to_string())
 }
 
-/// 新加或改一个（带 id 就是改）；Key 不填就留原来的。返回 id
-pub fn more_save(db: &Connection, b: &Value) -> Result<String, (bool, String)> {
-    let base = b["base_url"].as_str().unwrap_or("").trim().trim_end_matches('/').to_string();
-    let model = b["model"].as_str().unwrap_or("").trim().to_string();
-    if !(base.starts_with("https://") || base.starts_with("http://")) {
-        return Err((true, "地址要以 http:// 或 https:// 开头，如 https://api.deepseek.com".into()));
+/// 以前在囤囤鼠里配的地址认得是 Pi 内置的哪一家；认不得的（通义千问、智谱、硅基流动、Ollama、其他）按自定义服务商写进 Pi 的 models.json
+fn pi_builtin(base: &str) -> Option<&'static str> {
+    let host = reqwest::Url::parse(base).ok()?.host_str()?.to_owned();
+    [("api.deepseek.com", "deepseek"), ("api.openai.com", "openai"), ("api.moonshot.cn", "moonshotai-cn"), ("openrouter.ai", "openrouter"),
+     ("api.anthropic.com", "anthropic"), ("generativelanguage.googleapis.com", "google")].iter().find(|(h, _)| *h == host).map(|(_, p)| *p)
+}
+fn pi_custom(base: &str) -> (String, String) {
+    match PRESETS.iter().find(|p| p.3.trim_end_matches('/') == base.trim_end_matches('/')) {
+        Some(p) => (p.0.to_string(), p.1.to_string()),
+        None => {
+            let host = reqwest::Url::parse(base).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_else(|| "custom".into());
+            (format!("custom-{}", host.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).take(30).collect::<String>()), host)
+        }
     }
-    if model.is_empty() {
-        return Err((true, "未填写模型".into()));
-    }
-    let mut list = more_list(db);
-    let id = b["id"].as_str().filter(|id| list.iter().any(|m| m["id"] == *id)).map(String::from).unwrap_or_else(|| format!("m{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis())));
-    if let Some(k) = b["api_key"].as_str().map(str::trim).filter(|k| !k.is_empty()) {
-        set_key_of(&more_key(&id), k).map_err(|e| (false, format!("Key 存进系统凭据管理器失败：{e}")))?;
-    }
-    if key_of(&more_key(&id)).is_none() && !is_local(&base) {
-        return Err((true, "未填写 Key".into()));
-    }
-    let e = json!({ "id": id, "base_url": base, "model": model });
-    match list.iter_mut().find(|m| m["id"] == id.as_str()) {
-        Some(m) => *m = e,
-        None => list.push(e),
-    }
-    store::set_setting(db, MORE, &Value::Array(list).to_string()).map_err(|e| (false, e.to_string()))?;
-    Ok(id)
 }
 
-pub fn more_del(db: &Connection, id: &str) -> Result<(), String> {
-    let list: Vec<Value> = more_list(db).into_iter().filter(|m| m["id"] != id).collect();
-    store::set_setting(db, MORE, &Value::Array(list).to_string()).map_err(|e| e.to_string())?;
-    set_key_of(&more_key(id), "")
-}
-
-/// 设为默认：和现在的默认对调（地址、模型、Key 一起换）；快速模型属于原来那家，清空。Bot 仍用切换前用的那个
-pub fn more_default(db: &Connection, id: &str) -> Result<(), String> {
-    let mut list = more_list(db);
-    let i = list.iter().position(|m| m["id"] == id).ok_or("这个模型不在了")?;
-    let e = list[i].clone();
-    let (old_base, old_model, old_key) = (store::setting(db, "llm_base_url", ""), store::setting(db, "llm_model", ""), key().unwrap_or_default());
-    let new_key = key_of(&more_key(id)).unwrap_or_default();
-    set_key(&new_key)?;
-    set_key_of(&more_key(id), &old_key)?;
-    let base = e["base_url"].as_str().unwrap_or("");
-    for (k, v) in [("llm_base_url", base), ("llm_model", e["model"].as_str().unwrap_or("")), ("llm_model_fast", ""), ("llm_consent", base)] {
-        store::set_setting(db, k, v).map_err(|e| e.to_string())?;
+/// 一次性（用户 2026-12-11 定：对话模型只有 Pi 一份）：以前在囤囤鼠里配的对话模型（默认 + 更多）搬进当前个人身份的 Pi，
+/// 原来的默认成为 Pi 的默认模型。系统凭据里的旧 Key 不删，出了问题还找得回。企业身份下先不搬，等回到个人身份
+pub async fn migrate_to_pi(app: &crate::store::Shared) {
+    let items: Vec<(String, String, String, bool)> = {
+        let db = app.db();
+        if store::setting(&db, "llm_pi_migrated", "") == "1" || crate::tasks::enterprise_ns(&db).is_some() { return }
+        let mut v = vec![];
+        let (base, model) = (store::setting(&db, "llm_base_url", ""), store::setting(&db, "llm_model", ""));
+        if !base.is_empty() && !model.is_empty() { v.push((base, model, key().unwrap_or_default(), true)); }
+        for m in more_list(&db) {
+            let (b, md) = (m["base_url"].as_str().unwrap_or("").to_string(), m["model"].as_str().unwrap_or("").to_string());
+            if !b.is_empty() && !md.is_empty() { v.push((b, md, key_of(&more_key(m["id"].as_str().unwrap_or(""))).unwrap_or_default(), false)); }
+        }
+        v
+    };
+    let mut ok = true;
+    let mut default = None;
+    let mut custom: std::collections::BTreeMap<String, (String, String, String, Vec<String>)> = Default::default();
+    for (base, model, key, is_default) in &items {
+        let provider = match pi_builtin(base) {
+            Some(p) => {
+                if !key.is_empty() {
+                    if let Err(e) = crate::bot_chat::pi::model::call(app, "set_key", json!({ "provider": p, "key": key }), json!({})).await {
+                        eprintln!("[llm] 模型搬进 Pi 失败（{p}）：{e}");
+                        ok = false;
+                    }
+                }
+                p.to_string()
+            }
+            None => {
+                let (id, name) = pi_custom(base);
+                let e = custom.entry(id.clone()).or_insert((name, base.clone(), key.clone(), vec![]));
+                if !e.3.contains(model) { e.3.push(model.clone()); }
+                id
+            }
+        };
+        if *is_default { default = Some((provider, model.clone(), base.clone())); }
     }
-    list[i] = json!({ "id": id, "base_url": old_base, "model": old_model });
-    store::set_setting(db, MORE, &Value::Array(list).to_string()).map_err(|e| e.to_string())?;
-    let bot = bot_id(db);
-    store::set_setting(db, "bot_model", if bot.is_empty() { id } else if bot == id { "" } else { &bot }).map_err(|e| e.to_string())
+    for (id, (name, base, key, models)) in custom {
+        if let Err(e) = crate::bot_chat::pi::model::call(app, "custom_save", json!({ "id": id, "name": name, "baseUrl": base, "apiKey": key, "models": models }), json!({})).await {
+            eprintln!("[llm] 模型搬进 Pi 失败（{id}）：{e}");
+            ok = false;
+        }
+    }
+    if let Some((provider, model, base)) = default {
+        if crate::bot_chat::pi::host::native_model(&app.db()).is_none() {
+            if let Err(e) = crate::bot_chat::pi::host::set_native_model(app, &provider, &model) { eprintln!("[llm] Pi 默认模型没设上：{e}"); ok = false; }
+        }
+        // 同意过发给原来那家，换成 Pi 的同一家后不再问一遍
+        let db = app.db();
+        if store::setting(&db, "llm_consent", "") == base { let _ = store::set_setting(&db, "llm_consent", &format!("pi-native://{provider}")); }
+    }
+    if ok { let _ = store::set_setting(&app.db(), "llm_pi_migrated", "1"); }
 }
 
 /// 指定的那个（空或不在了 = 默认）
 pub fn cfg_of(db: &Connection, id: &str) -> Result<Cfg, String> {
-    let Some(m) = more_list(db).into_iter().find(|m| !id.is_empty() && m["id"] == id) else { return config(db) };
-    let (base_url, model) = (m["base_url"].as_str().unwrap_or("").to_string(), m["model"].as_str().unwrap_or("").to_string());
-    let key = key_of(&more_key(id)).unwrap_or_default();
-    if key.is_empty() && !is_local(&base_url) {
-        return Err("这个模型没有 Key，在「设置 → 模型 → 对话」中补上".into());
+    match pi_find(db, id) {
+        Some(m) => Ok(pi_cfg(m["provider"].as_str().unwrap_or(""), m["id"].as_str().unwrap_or(""))),
+        None => config(db),
     }
-    Ok(Cfg { base_url, model_fast: model.clone(), model, key })
 }
 
+/// Bot 用的：企业身份下用企业统一配置的模型，否则 Bot 自己选的（没选 = 默认）
 pub fn bot_cfg(db: &Connection) -> Result<Cfg, String> {
-    let own = cfg_of(db, &bot_id(db));
-    // 企业身份下 Bot 用企业统一配置的模型；员工自己接的本机模型照旧用自己的
-    if own.as_ref().is_ok_and(|c| is_local(&c.base_url)) { return own }
-    enterprise_cfg(db).map(Ok).unwrap_or(own)
+    if let Some(c) = enterprise_cfg(db) { return Ok(c) }
+    cfg_of(db, &bot_id(db))
 }
 
 /// 企业统一配置的对话模型：(身份, 企业服务地址, 成员凭证, 模型名)。钥匙只在企业服务器上，这里只有成员自己的登录凭证
@@ -394,16 +447,15 @@ pub async fn refresh_enterprise(app: &crate::store::Shared) {
 }
 
 
-/// 跑任务 / 测试连接前取完整配置
+/// 跑任务 / 测试连接前取完整配置：企业下发的模型优先，否则是 Pi 里设为默认的模型（设置 → AI 与用量 → 配置模型）
 pub fn config(db: &Connection) -> Result<Cfg, String> {
-    let base_url = store::setting(db, "llm_base_url", "");
-    let model = store::setting(db, "llm_model", "");
-    let key = key().unwrap_or_default();
-    if base_url.is_empty() || model.is_empty() || (key.is_empty() && !is_local(&base_url)) {
-        return Err("尚未配置模型。在「设置 → 模型」中填写地址、Key 与主模型".into());
-    }
-    let fast = store::setting(db, "llm_model_fast", "");
-    Ok(Cfg { model_fast: if fast.is_empty() { model.clone() } else { fast }, base_url, model, key })
+    if let Some(c) = enterprise_cfg(db) { return Ok(c) }
+    // ponytail: 单测不起 Pi 进程，写了旧设置 llm_base_url 就直连假模型；正式编译里对话模型只有 Pi
+    #[cfg(test)]
+    { let b = store::setting(db, "llm_base_url", ""); if !b.is_empty() { return Ok(Cfg { model: store::setting(db, "llm_model", ""), model_fast: store::setting(db, "llm_model_fast", ""), base_url: b, key: String::new() }) } }
+    let m = crate::bot_chat::pi::host::native_model(db).ok_or("尚未配置模型。在「设置 → AI 与用量 → 配置模型」中添加")?;
+    let (provider, id) = (m["provider"].as_str().unwrap_or(""), m["id"].as_str().unwrap_or(""));
+    Ok(Cfg { base_url: format!("pi-native://{provider}"), model: id.into(), model_fast: id.into(), key: String::new() })
 }
 
 pub fn consented(db: &Connection, cfg: &Cfg) -> bool {
@@ -422,89 +474,53 @@ pub async fn chat(cfg: &Cfg, model: &str, system: &str, user: &str) -> Result<St
 
 /// 同上，user 可以是 OpenAI 格式的多段内容（文字 + image_url），给看图模型用
 pub async fn chat_content(cfg: &Cfg, model: &str, system: &str, user: Value) -> Result<String, String> {
+    if cfg.base_url.starts_with("pi-native://") || is_enterprise(cfg) { return pi_chat(cfg, model, system, user).await }
     let body = json!({ "model": model, "temperature": 0.2, "messages": [
         { "role": "system", "content": system }, { "role": "user", "content": user } ] });
     let m = complete(cfg, &body).await?;
     m["content"].as_str().map(str::to_string).ok_or_else(|| "模型服务的回复中没有正文".to_string())
 }
 
-fn apply_bot_reasoning(body:&mut Value,effort:&str)->Result<(),String>{
-    match effort{
-        "auto"=>{},
-        "off"=>{body["thinking"]=json!({"type":"disabled"});},
-        "low"|"high"|"max"=>{body["thinking"]=json!({"type":"enabled"});body["reasoning_effort"]=json!(effort);},
-        _=>return Err("未知思考强度".into()),
-    }Ok(())
-}
-
-/// Pi owns model retries. This transport performs exactly one upstream request.
-pub(crate) struct PiChatStream{response:reqwest::Response,body:Value}
-pub(crate) async fn open_pi_chat_stream(cfg:&Cfg,messages:&[Value],tools:&[Value],effort:&str,from_pi:&Value)->Result<PiChatStream,(u16,String)>{
-    // 企业模型凭的是企业登录，不看囤囤鼠账号
-    if crate::tasks::cancelled(){return Err((400,"已取消".into()))}
-    let mut body=json!({"model":cfg.model,"temperature":0.3,"messages":messages,"stream":true,"stream_options":{"include_usage":true}});
-    if !tools.is_empty(){body["tools"]=json!(tools)}
-    if deepseek_official(&cfg.base_url,&cfg.model){apply_bot_reasoning(&mut body,effort).map_err(|e|(400,e))?;}
-    else if effort!="auto"{for k in THINKING_KEYS{if let Some(v)=from_pi.get(*k){body[*k]=v.clone();}}}
-    let client=model_client(cfg).map_err(|e|(502,e))?;let mut request=client.post(format!("{}/chat/completions",cfg.base_url)).json(&body);
-    if !cfg.key.is_empty(){request=request.bearer_auth(&cfg.key)}
-    let response=request.send().await.map_err(|e|(502,format!("无法连接模型服务：{e}")))?;
-    if !response.status().is_success(){let status=response.status().as_u16();let text=response.text().await.map_err(|e|(502,format!("模型错误回复读取失败：{e}")))?;return Err((status,format!("模型服务返回 {status}：{}",cut(&text))))}
-    Ok(PiChatStream{response,body})
-}
-
-#[derive(Default)]struct PiSseDecoder{pending:Vec<u8>,data:String}
-impl PiSseDecoder{
-    fn feed(&mut self,bytes:&[u8])->Result<Vec<String>,String>{
-        self.pending.extend_from_slice(bytes);let mut frames=Vec::new();
-        while let Some(end)=self.pending.iter().position(|b|*b==b'\n'){
-            let line=self.pending.drain(..=end).collect::<Vec<_>>();let line=std::str::from_utf8(&line[..end]).map_err(|_|"模型流包含无效UTF-8")?.trim_end_matches('\r');
-            if line.is_empty(){if !self.data.is_empty(){frames.push(std::mem::take(&mut self.data).trim_end_matches('\n').to_owned())}}
-            else if let Some(data)=line.strip_prefix("data:"){self.data.push_str(data.strip_prefix(' ').unwrap_or(data));self.data.push('\n');}
-            if self.data.len()>2*1024*1024{return Err("模型单个流事件超过限制".into())}
+/// 经 Pi 调一次（bot_pi/model.rs）。OpenAI 格式的多段内容换成 Pi 的：图片只认 data: 地址（各处都先读成 data:）。
+/// 企业模型临时注册成 Pi 的服务商：钥匙在企业服务器，这里只带成员凭证
+async fn pi_chat(cfg: &Cfg, model: &str, system: &str, user: Value) -> Result<String, String> {
+    let app = crate::bot_chat::pi::model::app().ok_or("囤囤鼠还没准备好")?;
+    let user = match user {
+        Value::Array(parts) => json!(parts.iter().filter_map(|p| match p["type"].as_str() {
+            Some("text") => Some(json!({ "type": "text", "text": p["text"] })),
+            Some("image_url") => {
+                let (mime, data) = p["image_url"]["url"].as_str()?.strip_prefix("data:")?.split_once(";base64,")?;
+                Some(json!({ "type": "image", "mimeType": mime, "data": data }))
+            }
+            _ => None,
+        }).collect::<Vec<_>>()),
+        Value::String(t) => json!(t),
+        v => json!(v.to_string()),
+    };
+    let (target, providers) = pi_target(&Cfg { model: model.to_string(), ..cfg.clone() }, "auto");
+    let provider = target["provider"].as_str().unwrap_or("").to_string();
+    let args = json!({ "provider": provider, "id": model, "system": system, "user": user });
+    let mut last = String::new();
+    // 同直连时：连不上 / 429 / 5xx 隔 3 秒、10 秒再试；Key 不对、模型没有这类不重试
+    for wait in [0u64, 3, 10] {
+        if wait > 0 { tokio::time::sleep(Duration::from_secs(wait)).await; }
+        if crate::tasks::cancelled() { return Err("已取消".into()) }
+        match crate::bot_chat::pi::model::call(app, "complete", args.clone(), providers.clone()).await {
+            Ok(v) => {
+                let _ = USAGE_SINK.try_with(|sink| sink.lock().unwrap_or_else(|e| e.into_inner()).push(json!({ "prompt_tokens": v["usage"]["input"], "completion_tokens": v["usage"]["output"] })));
+                record_native_usage(&provider, model, &v["usage"], TAG.try_with(|t| *t).unwrap_or("数据处理"));
+                return v["text"].as_str().filter(|t| !t.is_empty()).map(str::to_string).ok_or_else(|| "模型服务的回复中没有正文".to_string());
+            }
+            Err(e) => {
+                if ["401", "403", "Model not available", "No API key", "not configured"].iter().any(|k| e.contains(k)) { return Err(e) }
+                last = e;
+            }
         }
-        if self.pending.len()>2*1024*1024{return Err("模型流行超过限制".into())}Ok(frames)
     }
-}
-async fn forward_pi_frame(data:&str,tx:&tokio::sync::mpsc::Sender<String>,terminal:&mut bool,usage:&mut Value)->Result<bool,String>{
-    if data=="[DONE]"{if !*terminal{return Err("模型流在确认完成前结束，未确认本轮成功".into())}tx.send("data: [DONE]\n\n".into()).await.map_err(|_|"模型流接收端已关闭")?;return Ok(true)}
-    let frame:Value=serde_json::from_str(data).map_err(|_|"模型流事件不是有效JSON")?;
-    if !frame["error"].is_null(){return Err(format!("模型流返回错误：{}",frame["error"]["message"].as_str().unwrap_or("上游错误")))}
-    if frame["usage"].is_object(){*usage=frame["usage"].clone()}
-    if frame["choices"].as_array().is_some_and(|cs|cs.iter().any(|c|c["finish_reason"].is_string())){*terminal=true}
-    tx.send(format!("data: {frame}\n\n")).await.map_err(|_|"模型流接收端已关闭")?;Ok(false)
-}
-impl PiChatStream{
-    pub(crate) async fn forward(mut self,cfg:&Cfg,tx:&tokio::sync::mpsc::Sender<String>)->Result<(),String>{
-        let mut usage=Value::Null;
-        let result=async{
-            let json_only=self.response.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v|v.to_str().ok()).is_some_and(|v|v.contains("application/json"));
-            if json_only{
-                let text=self.response.text().await.map_err(|e|format!("模型回复读取失败：{e}"))?;let v:Value=serde_json::from_str(&text).map_err(|_|"模型回复不是有效JSON")?;
-                let mut delta=v["choices"][0]["message"].clone();if !delta.is_object(){return Err("模型回复没有正文或工具调用".into())}
-                let tools=delta["tool_calls"].as_array().is_some_and(|t|!t.is_empty());if let Some(cs)=delta["tool_calls"].as_array_mut(){for(i,c)in cs.iter_mut().enumerate(){if !c.is_object(){return Err("模型返回了无效工具调用".into())}c["index"]=json!(i)}}
-                usage=v["usage"].clone();let base=json!({"id":"nuttle-json-compat","object":"chat.completion.chunk","model":cfg.model,"choices":[{"index":0,"delta":delta,"finish_reason":null}]});
-                tx.send(format!("data: {base}\n\n")).await.map_err(|_|"模型流接收端已关闭")?;
-                let end=json!({"id":"nuttle-json-compat","object":"chat.completion.chunk","model":cfg.model,"choices":[{"index":0,"delta":{},"finish_reason":if tools{"tool_calls"}else{"stop"}}],"usage":usage});
-                tx.send(format!("data: {end}\n\ndata: [DONE]\n\n")).await.map_err(|_|"模型流接收端已关闭")?;return Ok(())
-            }
-            let mut decoder=PiSseDecoder::default();let mut terminal=false;
-            while let Some(chunk)=tokio::select!{r=self.response.chunk()=>r.map_err(|e|format!("模型流读取中断：{e}"))?,_=tx.closed()=>return Err("模型流接收端已关闭".into())}{
-                for frame in decoder.feed(&chunk)?{if forward_pi_frame(&frame,tx,&mut terminal,&mut usage).await?{return Ok(())}}
-            }
-            for frame in decoder.feed(b"\n\n")?{if forward_pi_frame(&frame,tx,&mut terminal,&mut usage).await?{return Ok(())}}
-            if !terminal{return Err("模型流意外中断，未确认本轮完成".into())}
-            tx.send("data: [DONE]\n\n".into()).await.map_err(|_|"模型流接收端已关闭")?;Ok(())
-        }.await;
-        if usage.is_object(){record_usage(cfg,&self.body,&json!({"usage":usage}));}result
-    }
+    Err(last)
 }
 
 /// 模型聊天客户端：回环请求直连，其它地址沿用代理。
-#[cfg(test)]
-#[path="llm_pi_stream_tests.rs"]
-mod pi_stream_tests;
-
 fn model_client(cfg:&Cfg)->Result<reqwest::Client,String>{
     let mut builder=reqwest::Client::builder().timeout(Duration::from_secs(300));
     let loopback=reqwest::Url::parse(&cfg.base_url).ok().and_then(|u|u.host_str().map(str::to_owned)).is_some_and(|host|host.eq_ignore_ascii_case("localhost")||host.trim_matches(['[',']']).parse::<std::net::IpAddr>().is_ok_and(|ip|ip.is_loopback()));
@@ -660,36 +676,6 @@ pub async fn transcribe(c: &Asr, wav: &[u8]) -> Result<(String, Vec<(f64, f64, S
     Ok((v["text"].as_str().unwrap_or("").trim().to_string(), segs))
 }
 
-/// 已存的 Key（读系统凭据管理器，阻塞活：在阻塞线程里调）；没有是空串
-pub fn saved_key() -> String {
-    key().unwrap_or_default()
-}
-
-/// 这家服务有哪些模型（设置里「选模型」）：OpenAI 兼容的 GET {地址}/models，只回 id、排好序。
-/// OpenAI 风格是 `data:[{id}]`，也认 `models:[{id|name}]`；拿不到列表时界面照样能手填
-pub async fn models(base: &str, key: &str) -> Result<Vec<String>, String> {
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(15)).build().map_err(|e| e.to_string())?;
-    let mut req = client.get(format!("{}/models", base.trim().trim_end_matches('/')));
-    if !key.is_empty() {
-        req = req.bearer_auth(key);
-    }
-    let res = req.send().await.map_err(|e| format!("连接失败：{e}"))?;
-    let status = res.status();
-    let text = res.text().await.map_err(|e| format!("回复读取不完整：{e}"))?;
-    if !status.is_success() {
-        return Err(format!("服务返回 {}：{}", status.as_u16(), cut(&text)));
-    }
-    let v: Value = serde_json::from_str(&text).map_err(|_| format!("回的不是模型列表：{}", cut(&text)))?;
-    let mut ids: Vec<String> = v["data"]
-        .as_array()
-        .or(v["models"].as_array())
-        .map(|a| a.iter().filter_map(|m| m["id"].as_str().or(m["name"].as_str()).map(str::to_string)).collect())
-        .unwrap_or_default();
-    ids.sort();
-    ids.dedup();
-    Ok(ids)
-}
-
 /// 测试连接：发一句「只回 ok」
 pub async fn test(cfg: &Cfg) -> Result<Value, String> {
     let t = Instant::now();
@@ -709,13 +695,6 @@ fn cut(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    // 只给本模块测试用的辅助（从正式代码挪进来）
-    pub fn set_bot(db: &Connection, id: &str) -> Result<(), String> {
-        if !id.is_empty() && !more_list(db).iter().any(|m| m["id"] == id) {
-            return Err("这个模型不在了".into());
-        }
-        store::set_setting(db, "bot_model", id).map_err(|e| e.to_string())
-    }
     #[test]
     fn realtime_asr_inherits_or_overrides_without_changing_normal_audio(){
         let dir=std::env::temp_dir().join(format!("nuttle-asr-scopes-{}",std::process::id()));let _rm=crate::store::TempDir(dir.clone());
@@ -741,22 +720,19 @@ mod tests {
         let _rm = crate::store::TempDir(dir.clone());
         let app = store::open(dir).unwrap();
         let db = app.db();
-        store::set_setting(&db, "llm_base_url", "http://localhost:1/v1").unwrap();
-        store::set_setting(&db, "llm_model", "默认模型").unwrap();
-        assert!(more_save(&db, &json!({ "base_url": "ftp://x", "model": "m" })).is_err());
-        let id = more_save(&db, &json!({ "base_url": "http://127.0.0.1:11434/v1/", "model": "qwen3:8b" })).unwrap();
-        assert_eq!(more_save(&db, &json!({ "id": id, "base_url": "http://127.0.0.1:11434/v1", "model": "qwen3:14b" })).unwrap(), id, "带 id 是改");
+        assert!(config(&db).is_err(), "Pi 里没接模型 = 没配");
+        test_pi_models(&db, &[("deepseek", "deepseek-flash", true), ("fixture", "other", false)]);
         let v = more_view(&db);
         assert_eq!(v["items"].as_array().unwrap().len(), 2);
-        assert_eq!((v["items"][0]["default"].as_bool(), v["items"][1]["model"].as_str()), (Some(true), Some("qwen3:14b")));
-        assert_eq!(bot_cfg(&db).unwrap().model, "默认模型", "没选过就是默认");
-        assert!(set_bot(&db, "没有这个").is_err());
-        set_bot(&db, &id).unwrap();
+        assert_eq!((v["items"][0]["default"].as_bool(), v["items"][1]["model"].as_str()), (Some(true), Some("other")));
+        assert_eq!(bot_cfg(&db).unwrap().model, "deepseek-flash", "没选过就是默认");
+        assert!(set_bot_options(&db, &json!({ "id": "pi-native:x/没有这个" })).is_err());
+        set_bot_options(&db, &json!({ "id": pi_id("fixture", "other") })).unwrap();
         let c = bot_cfg(&db).unwrap();
-        assert_eq!((c.base_url.as_str(), c.model.as_str()), ("http://127.0.0.1:11434/v1", "qwen3:14b"));
-        assert_eq!(config(&db).unwrap().model, "默认模型", "其他功能仍用默认");
-        more_del(&db, &id).unwrap();
-        assert_eq!(bot_cfg(&db).unwrap().model, "默认模型", "删了退回默认");
+        assert_eq!((c.base_url.as_str(), c.model.as_str()), ("pi-native://fixture", "other"));
+        assert_eq!(config(&db).unwrap().model, "deepseek-flash", "其他功能仍用默认");
+        test_pi_models(&db, &[("deepseek", "deepseek-flash", true)]);
+        assert_eq!(bot_cfg(&db).unwrap().model, "deepseek-flash", "移除了退回默认");
     }
 
     /// 200 却是空正文（忙时空行占着连接、读到超时）重试，不让整个任务停在半路
@@ -777,24 +753,6 @@ mod tests {
         let cfg = Cfg { base_url: format!("http://localhost:{port}/v1"), model: "m".into(), model_fast: "m".into(), key: String::new() };
         assert_eq!(chat(&cfg, "m", "s", "u").await.unwrap(), "ok");
         assert_eq!(n.load(Ordering::SeqCst), 2);
-    }
-
-    /// 模型列表按 OpenAI 的 data:[{id}] 读，去重排序；带上 Key；拿不到时把服务的状态码报出来
-    #[tokio::test]
-    async fn lists_models_and_reports_errors() {
-        use axum::{http::HeaderMap, routing::get, Router};
-        let stub = Router::new()
-            .route("/v1/models", get(|h: HeaderMap| async move {
-                let ok = h.get("authorization").and_then(|v| v.to_str().ok()) == Some("Bearer k1");
-                if ok { (axum::http::StatusCode::OK, json!({ "data": [{ "id": "b" }, { "id": "a" }, { "id": "a" }] }).to_string()) } else { (axum::http::StatusCode::UNAUTHORIZED, "bad key".to_string()) }
-            }));
-        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = l.local_addr().unwrap().port();
-        tokio::spawn(async move { axum::serve(l, stub).await.unwrap() });
-        let base = format!("http://localhost:{port}/v1/");
-        assert_eq!(models(&base, "k1").await.unwrap(), vec!["a", "b"]);
-        let e = models(&base, "wrong").await.unwrap_err();
-        assert!(e.contains("401") && e.contains("bad key"), "{e}");
     }
 
     #[test]
@@ -827,8 +785,7 @@ mod tests {
         let base="https://api.deepseek.com";let model="deepseek-flash";
         let map=json!({bot_reasoning_key(base,model):"high"});store::set_setting(&db,"bot_reasoning",&map.to_string()).unwrap();
         assert_eq!(bot_reasoning(&db,base,model),"high");assert_eq!(bot_reasoning(&db,base,"deepseek-v4-pro"),"auto");
-        store::set_setting(&db,"llm_base_url","http://127.0.0.1:1/v1").unwrap();store::set_setting(&db,"llm_model","fixture").unwrap();
-        let id=more_save(&db,&json!({"base_url":"http://127.0.0.1:2/v1","model":"other"})).unwrap();
+        test_pi_models(&db,&[("fixture","fixture",false),("fixture","other",false)]);let id=pi_id("fixture","other");
         assert!(set_bot_options(&db,&json!({"id":id,"effort":"max"})).is_err());assert_eq!(bot_id(&db),"","invalid effort must not partially change the model");
         set_bot_options(&db,&json!({"id":id})).unwrap();assert_eq!(bot_id(&db),id);
         assert!(set_bot_options(&db,&json!({"id":42})).is_err());

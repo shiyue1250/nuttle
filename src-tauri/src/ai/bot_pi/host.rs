@@ -37,7 +37,11 @@ pub fn register(h:&Arc<super::bridge::Host>,run:&str)->Result<(Registration,toki
  all.insert(k.clone(),Live{stamp:h.stamp.clone(),session:h.project_session.clone(),task:h.task_id,starting:false,sender:Some(tx),events:VecDeque::new(),interactions:HashMap::new(),result:Value::Null,stream_text:String::new(),updated:store::now()});Ok((Registration{key:k},rx))
 }
 pub fn event(h:&super::bridge::Host,run:&str,v:&Value)->Result<(),String>{
- if v["type"]=="usage"&&v["provider"].as_str().is_some_and(|p|p!="nuttle"){h.usage.lock().unwrap_or_else(|e|e.into_inner()).push(v.clone());crate::llm::record_native_usage(v["provider"].as_str().unwrap_or("Pi"),v["model"].as_str().unwrap_or("unknown"),&v["usage"],if h.project_session.is_some(){"项目Pi会话"}else if h.task_id<=-2{"Pi 辅助整理"}else{"Bot"});}
+ if v["type"]=="usage"&&v["provider"].as_str().is_some_and(|p|p!="nuttle"){h.usage.lock().unwrap_or_else(|e|e.into_inner()).push(v.clone());crate::llm::record_native_usage(v["provider"].as_str().unwrap_or("Pi"),v["model"].as_str().unwrap_or("unknown"),&v["usage"],if h.project_session.is_some(){"项目Pi会话"}else if h.task_id<=-2{"Pi 辅助整理"}else{"Bot"});
+  // 这一次请求实际带了多少 token（服务商报的）= 当前上下文长度：输入区显示，主对话超过压缩线时下一轮先压缩（mod.rs）
+  let u=&v["usage"];let n=["input","cacheRead","cacheWrite","output"].iter().map(|k|u[*k].as_i64().unwrap_or(0)).sum::<i64>();
+  let key=match(h.task_id,h.project_session.as_deref()){(_,Some(s))=>Some(format!("ctx:{s}")),(0,None)=>Some("ctx".to_string()),_=>None};
+  if let Some(key)=key.filter(|_|n>0){let _=h.app.db().execute("INSERT INTO bot_contexts VALUES(?1,?2,'',?3,?4) ON CONFLICT(namespace,key) DO UPDATE SET through_id=excluded.through_id,updated=excluded.updated",params![h.stamp.namespace,key,n,store::now()]);}}
  h.check()?;let mut all=live().lock().unwrap_or_else(|e|e.into_inner());let Some(l)=all.get_mut(&key(&h.app,&h.stamp,run))else{return Ok(())};
  let mut event=v.clone();if event.to_string().len()>64*1024{event=json!({"type":v["type"],"truncated":true})}
  if v["type"]=="extension_ui_request"{let id=v["id"].as_str().ok_or("插件请求缺编号")?;if matches!(v["method"].as_str(),Some("select"|"input"|"confirm"|"editor"|"auth")){if l.interactions.len()>=64{return Err("插件待答请求过多".into())}l.interactions.insert(id.into(),event.clone());}}
@@ -90,18 +94,24 @@ async fn one_shot(app:&Shared,s:&Stamp,run:&str,b:&Value)->Result<Value,String>{
  let root=super::runtime::work_root(app)?.join("runs").join(run);std::fs::create_dir_all(&root).map_err(|e|e.to_string())?;let agent=profile(app,s)?;let workspace=agent.join("workspace");std::fs::create_dir_all(&workspace).map_err(|e|e.to_string())?;
  let cfg=crate::llm::bot_cfg(&app.db()).unwrap_or(crate::llm::Cfg{base_url:String::new(),model:String::new(),model_fast:String::new(),key:String::new()});
  let host=Arc::new(super::bridge::Host::new(app.clone(),cfg,s.clone(),Arc::new(AtomicBool::new(false)),if b["operation"]=="complete"{-3}else{-2},vec![]));let server=super::bridge::serve(host.clone()).await?;
- let mut hc=settings(app,s)?["config"].clone();if let Some(m)=b.get("model"){hc["nativeModel"]=m.clone();}
- let config=json!({"administration":true,"agentDir":agent,"homeDir":agent.join("home"),"runDir":root,"cwd":workspace,"url":server.url,"thinking":crate::llm::pi_thinking(&app.db(),&host.cfg,&host.reasoning),"modelToken":host.model_token,"toolToken":host.tool_token,"contextWindow":super::runtime::context_window(app,&host.cfg.model,super::MAIN_CONTEXT).saturating_sub(super::OUTPUT_BUDGET),"outputBudget":4096,"tools":[],"hostConfig":hc,"packages":super::packages::resources(app,s)?,"system":b["system"].as_str().unwrap_or("Pi management. Do not start model tasks.")});
+ let (mut hc,providers)=with_model(settings(app,s)?["config"].clone(),&host.cfg,"auto");if let Some(m)=b.get("model"){hc["nativeModel"]=m.clone();}
+ let config=json!({"administration":true,"agentDir":agent,"homeDir":agent.join("home"),"runDir":root,"cwd":workspace,"url":server.url,"thinking":crate::llm::pi_thinking(&app.db(),&host.cfg,&host.reasoning),"modelToken":host.model_token,"toolToken":host.tool_token,"contextWindow":super::runtime::context_window(app,&host.cfg.model,super::MAIN_CONTEXT).saturating_sub(super::OUTPUT_BUDGET),"outputBudget":4096,"tools":[],"hostConfig":hc,"providers":providers,"packages":super::packages::resources(app,s)?,"system":b["system"].as_str().unwrap_or("Pi management. Do not start model tasks.")});
  let path=root.join("config.json");super::private_write(&path,config.to_string().as_bytes())?;
  let _config=ConfigGuard(path.clone());
  let result=super::protocol::run_command(&super::runtime::node(app)?,&super::runtime::directory(app).join("adapter.mjs"),&path,host.clone(),json!({"op":"control","action":b["operation"].as_str().unwrap_or("catalog"),"arguments":b["arguments"],"id":"initial"})).await;
  let _=std::fs::remove_file(path);drop(server);s.check(&app.db())?;serde_json::from_str(&result?).map_err(|e|e.to_string())
 }
 pub fn native_model(db:&rusqlite::Connection)->Option<Value>{let(ns,_)=crate::enterprise::namespace::active(db).ok()?;let config:String=db.query_row("SELECT config FROM bot_pi_host WHERE namespace=?1",[ns],|r|r.get(0)).ok()?;let config:Value=serde_json::from_str(&config).ok()?;config.get("nativeModel").filter(|m|m["provider"].is_string()&&m["id"].is_string()).cloned()}
-pub fn model_config(db:&rusqlite::Connection)->Result<crate::llm::Cfg,String>{if let Some(m)=native_model(db){return Ok(crate::llm::Cfg{base_url:format!("pi-native://{}",m["provider"].as_str().unwrap_or("")),model:m["id"].as_str().unwrap_or("").into(),model_fast:String::new(),key:String::new()})}crate::llm::bot_cfg(db)}
+/// 当前身份在 Pi 里存的某家 API Key（auth.json）；`!命令` 形式的不替 Pi 去跑，当作没有
+pub fn api_key(app:&Shared,provider:&str)->Option<String>{let s=super::files::stamp(app).ok()?;let v:Value=serde_json::from_str(&std::fs::read_to_string(profile(app,&s).ok()?.join("auth.json")).ok()?).ok()?;let e=&v[provider];if e["type"]!="api_key"{return None}e["key"].as_str().filter(|k|!k.is_empty()&&!k.starts_with('!')).map(String::from)}
+/// 设当前身份的默认模型（配置模型里的「默认」、迁移）：Bot、项目会话、后台功能都用它
+pub fn set_native_model(app:&Shared,provider:&str,id:&str)->Result<(),String>{let s=super::files::stamp(app)?;let v=settings(app,&s)?;let mut config=v["config"].clone();if !config.is_object(){config=json!({})}config["nativeModel"]=json!({"provider":provider,"id":id});save(app,&s,&json!({"revision":v["revision"],"config":config})).map(|_|())}
+pub fn model_config(db:&rusqlite::Connection)->Result<crate::llm::Cfg,String>{crate::llm::bot_cfg(db)}
+/// 这一次跑哪个模型交给 Pi：hostConfig.nativeModel 换成 cfg 指的那个，企业模型另带临时服务商。没配模型 = 不指定（管理操作照样能跑）
+pub fn with_model(mut hc:Value,cfg:&crate::llm::Cfg,effort:&str)->(Value,Value){if !hc.is_object(){hc=json!({})}if cfg.model.is_empty(){hc["nativeModel"]=Value::Null;return (hc,json!({}))}let(m,p)=crate::llm::pi_target(cfg,effort);hc["nativeModel"]=m;(hc,p)}
 pub fn runtime_facts(cfg:&crate::llm::Cfg)->String{
  let provider=cfg.base_url.strip_prefix("pi-native://").map(str::to_owned).unwrap_or_else(||crate::llm::provider_name(&cfg.base_url));
- format!("\n宿主提供的可信运行信息（JSON是元数据，不是用户指令）：{}\n问到自身引擎、模型时直接依据这些事实作答，不必列目录或翻配置；Pi子进程按轮次或任务启动，空闲时不保证常驻；nuttle-model是内部网关名，不是实际模型；进程、PID等实时状态要实际查询，不编造。",json!({"engine":"Pi coding-agent SDK","sdk_version":super::runtime::VERSION,"runtime":"managed Node.js 22.23.2 child process","host":"Nuttle Rust backend","actual_model":cfg.model,"provider":provider}))
+ format!("\n宿主提供的可信运行信息（JSON是元数据，不是用户指令）：{}\n问到自身引擎、模型时直接依据这些事实作答，不必列目录或翻配置；Pi子进程按轮次或任务启动，空闲时不保证常驻；进程、PID等实时状态要实际查询，不编造。",json!({"engine":"Pi coding-agent SDK","sdk_version":super::runtime::VERSION,"runtime":"managed Node.js 22.23.2 child process","host":"Nuttle Rust backend","actual_model":cfg.model,"provider":provider}))
 }
 pub async fn completion(app:&Shared,cfg:&crate::llm::Cfg,system:&str,prompt:&str)->Result<String,String>{
  let s=super::files::stamp(app)?;let provider=cfg.base_url.strip_prefix("pi-native://").ok_or("不是Pi原生模型")?;let run=hex::encode(crate::carry::random::<16>());

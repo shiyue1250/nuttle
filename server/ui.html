@@ -701,6 +701,7 @@ dialog.drawer .dr-grp>:is(.ml-row,.pol-r,.set-row):first-child{border-top:0;padd
 .dr-kv{display:flex;flex-direction:column;gap:6px}
 .dr-acts{display:flex;gap:var(--sp-2);flex-wrap:wrap}
 .dr-note{margin:0;font-size:var(--fs-sm)}
+.pi-mods{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 12px}.pi-grp{display:flex;flex-direction:column;gap:8px}
 .dr-note:empty{display:none}
 .dr-note.bad{color:var(--danger)}
 .llm-prov{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-2)}
@@ -904,7 +905,6 @@ dialog.pop-ask[open]{display:flex;flex-direction:column;gap:var(--sp-2)}
 dialog.drawer :is(.dr-b,.md-p,.dr-grp)>.seg{align-self:flex-start}
 .llm-g>span.sub:has(+textarea){align-self:start;padding-top:9px}
 .llm-g>span.sub:has(+.ps-checks){align-self:start;padding-top:2px}
-#llmEdit>span.sub:has(+.llm-prov:empty){display:none}
 dialog.drawer .dr-grp>.set-row>.set-k{flex:none;white-space:nowrap}
 /* 抽屉里的 .lgf（企业服务的连接 / 统一身份表单）照设置页 .llm-g：标签在左、控件在右、常规高度（设置页第二批）；登录页的 .lgf 不变 */
 dialog.drawer .lgf{grid-template-columns:auto minmax(0,1fr);gap:var(--sp-2) var(--sp-3);align-items:center;max-width:620px}
@@ -5646,7 +5646,8 @@ dialog.drawer.tm-adm>.dhd.sub-hd{background:none;padding:0 0 12px;margin:0 0 14p
     <!-- AI 会话：左边这个项目的会话，右边对话；聊天 | 终端 -->
     <section class="page" id="page-as">
       <div class="sub-hd"><div class="sub-hd-l" style="min-width:0;flex:1;flex-wrap:nowrap"><button class="back-btn" id="asBack" onclick="asBack()">‹ 项目</button>
-          <details class="more as-sw"><summary aria-label="切换会话"><h2 class="sub-title" id="asTitle" translate="no">AI 会话</h2><span id="asSwSt"></span><i aria-hidden="true">▾</i></summary><div class="more-pop as-side" id="asList" onclick="if(event.target.closest('.as-row,button'))this.parentNode.open=false"></div></details></div>
+          <details class="more as-sw"><summary aria-label="切换会话"><h2 class="sub-title" id="asTitle" translate="no">AI 会话</h2><span id="asSwSt"></span><i aria-hidden="true">▾</i></summary><div class="more-pop as-side" id="asList" onclick="if(event.target.closest('.as-row,button'))this.parentNode.open=false"></div></details>
+</div>
         <div class="sub-hd-r"><span class="seg-pill" id="asMode"></span><span id="asR" style="display:inline-flex;gap:8px;align-items:center"></span></div></div>
       <div class="chat-layout" id="asLay"><div class="chat-main-col"><div class="chat-hd v12-hd"><span class="chat-hd-status" id="asStat"></span></div><div class="as-main bt-box" id="asMain"></div></div>
         <aside class="task-rail" id="asRail" aria-label="项目待办"></aside></div>
@@ -6179,16 +6180,10 @@ dialog.drawer.tm-adm>.dhd.sub-hd{background:none;padding:0 0 12px;margin:0 0 14p
   <!-- 地址默认填好；不分「高级」；快速模型可不填；Key 不写凭据说明；下拉要像样 -->
   <div class="dbd dr-b">
     <span class="seg" id="mdSeg" style="align-self:flex-start"><button data-t="chat" onclick="mdTab('chat')">对话</button><button data-t="asr" onclick="mdTab('asr')">语音转写</button><button data-t="img" onclick="mdTab('img')">生成图片</button><button data-t="vid" onclick="mdTab('vid')">生成视频</button></span>
+    <!-- 对话模型只有 Pi 一份（用户 2026-12-11 定）：已接好的在上，「＋ 添加模型」分账号登录 / API Key -->
     <div id="mdChat" class="md-p">
-      <div class="ml-list" id="llmMore"></div>
-      <div id="llmEdit"><span class="sub">服务商</span><div class="llm-prov" id="llmProv"></div>
-      <div class="llm-g">
-        <span class="sub">地址</span><input id="llmBase" placeholder="https://api.example.com/v1" class="mono-in" oninput="drDirty('drLlm');llmProvMark();llmModelsSoon()">
-        <span class="sub">Key</span><input id="llmKey" type="password" autocomplete="off" oninput="drDirty('drLlm');llmModelsSoon()">
-        <span class="sub">模型</span><div class="cb"><input id="llmModel" autocomplete="off" oninput="drDirty('drLlm');cbShow(this);llmAutoModel='';$('llmModelsNote').textContent=''" onfocus="cbShow(this)" onblur="cbHide(this)"><button type="button" class="cb-ar" tabindex="-1" onmousedown="event.preventDefault();cbToggle('llmModel')" aria-label="展开模型列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button><div class="cb-pop" hidden></div></div>
-        <span class="sub" id="llmFastL">快速模型</span><div class="cb"><input id="llmFast" autocomplete="off" placeholder="选填，默认同上" oninput="drDirty('drLlm');cbShow(this)" onfocus="cbShow(this)" onblur="cbHide(this)"><button type="button" class="cb-ar" tabindex="-1" onmousedown="event.preventDefault();cbToggle('llmFast')" aria-label="展开模型列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button><div class="cb-pop" hidden></div></div>
-      </div>
-      <p class="sub" id="llmModelsNote" style="margin:0"></p></div>
+      <div class="ml-list" id="piList"></div>
+      <div id="piEdit"></div>
     </div>
     <div id="mdAsr" class="md-p" hidden>
       <span class="sub" id="asrDefaultLabel">普通语音 · 回放、录音、视频</span>
@@ -6810,7 +6805,7 @@ window.fetch = (u, o) => {
   // 开关、星标当帧已经翻过去了，不再标进行中
   const el = clickEl && !clickEl.matches('.fav, .track, .cap-pill') ? clickEl : null;
   if (el) { el.setAttribute('aria-busy', 'true'); busyEls.add(el); }
-  if (!o?.method || o.method === 'GET' || String(u).endsWith('/api/llm/models')) {
+  if (!o?.method || o.method === 'GET') {
     if (!el) return fetch0(u, o);
     return fetch0(u, o).finally(() => setTimeout(() => writes || (el.removeAttribute('aria-busy'), busyEls.delete(el)), 50));
   }
@@ -12113,17 +12108,14 @@ function bcHtml() {
 // Bot model and reasoning share one compact picker. Configuration remains in Settings.
 let bcModelBusy=false;
 const bcEffortName=v=>({auto:L(['默认','Default']),off:L(['关闭思考','Thinking off']),minimal:L(['最低','Minimal']),low:L(['低','Low']),medium:L(['中','Medium']),high:L(['高','High']),xhigh:L(['很高','Very high']),max:L(['最高','Max'])})[v]||v;
-function bcModelAvailable(m){return m.available??!!(m.model&&m.base_url&&(m.has_key||/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(m.base_url)));}
+function bcModelAvailable(m){return !!m.available;}
 function bcModelMenu(){
- if(sdkData?.config?.nativeModel){const m=sdkData.config.nativeModel,levels=sdkCatalog?.currentModel?.provider===m.provider&&sdkCatalog?.currentModel?.id===m.id?sdkCatalog.thinkingLevels||[]:[];return `<details class="more bc-mdl bc-model-picker"><summary translate="no">${esc(m.id)} ▾</summary><div class="more-pop">${levels.map(level=>`<button class="ghost" onclick="sdkNative(${jsq(m.provider)},${jsq(m.id)},${jsq(level)})">${esc(bcEffortName(level))}${m.thinkingLevel===level?' ✓':''}</button>`).join('')}<button class="ghost" onclick="sdkOpen();sdkTab='connections';sdkRender()">${L(['选择模型','Choose model'])}</button><button class="ghost" onclick="sdkNative('','')">${L(['囤囤鼠配置的模型','Configured Nuttle model'])}</button></div></details>`;}
  if(bcLlm?.managed)return `<span class="bc-mdl bc-model-picker" translate="no">${esc(bcLlm.managed)}</span>`;
  const items=bcMore?.items||[],current=items.find(m=>m.id===bcMore.bot)||items[0],levels=current?.reasoning_levels||[],effort=current?.reasoning_effort||'auto';
- const presets=(bcLlm?.presets||[]).filter(p=>!items.some(m=>m.model&&m.base_url?.replace(/\/(?:v1\/?)?$/,'')===p.base_url.replace(/\/(?:v1\/?)?$/,'')));
- const unavailable=presets.map(p=>`<button type="button" class="ghost" disabled><span translate="no">${esc(L([p.name,p.name_en]))}</span><span class="grow"></span><small class="sub">${L(['未配置','Not configured'])}</small></button>`).join('');
  // 两级：先选模型；有思考强度的模型点进去再选强度（同一个弹层内换面，不平铺）
  const models=items.map((m,i)=>{const on=m.id===bcMore.bot,lv=m.reasoning_levels||[],ok=!bcModelBusy&&bcModelAvailable(m);return `<button type="button" class="ghost${on?' act':''}" onclick="${lv.length?`event.stopPropagation();bcModelStep(this,${i})`:`bcModelPick(${i})`}" ${ok?'':'disabled'}><span translate="no">${esc(m.model||L(['默认模型','Default model']))}</span><span class="grow"></span>${!bcModelAvailable(m)?`<small class="sub">${L(['未配置','Not configured'])}</small>`:`${on&&lv.length?`<small class="sub">${esc(bcEffortName(m.reasoning_effort||'auto'))}</small>`:''}${on?'✓':''}${lv.length?' ›':''}`}</button>`;}).join('');
  const steps=items.map((m,i)=>{const lv=m.reasoning_levels||[];if(!lv.length)return '';const cur=m.id===bcMore.bot?m.reasoning_effort||'auto':null;return `<div data-step="${i}" hidden><button type="button" class="ghost" onclick="event.stopPropagation();bcModelStep(this,'m')">‹ <span translate="no">${esc(m.model)}</span></button><small class="sub">${L(['思考强度','Thinking effort'])}</small>${lv.map(v=>`<button type="button" class="ghost${v===cur?' act':''}" onclick="bcModelPick(${i},'${v}')">${esc(bcEffortName(v))}<span class="grow"></span>${v===cur?'✓':''}</button>`).join('')}</div>`;}).join('');
- return `<details class="more bc-mdl bc-model-picker" ontoggle="if(this.open)bcModelStep(this,'m');else bcModelRefreshPicker()"><summary title="${L(['模型与思考强度','Model and thinking effort'])}" translate="no">${esc(current?.model||L(['选择模型','Choose model']))}${levels.length?' · '+esc(bcEffortName(effort)):''} ▾</summary><div class="more-pop" onclick="if(event.target.closest('button:not(:disabled)'))this.parentNode.open=false"><div data-step="m">${models}<button type="button" class="ghost" onclick="llmOpen('chat')">${L(['配置模型…','Configure models…'])}</button>${unavailable}</div>${steps}</div></details>`;
+ return `<details class="more bc-mdl bc-model-picker" ontoggle="if(this.open)bcModelStep(this,'m');else bcModelRefreshPicker()"><summary title="${L(['模型与思考强度','Model and thinking effort'])}" translate="no">${esc(current?.model||L(['选择模型','Choose model']))}${levels.length?' · '+esc(bcEffortName(effort)):''} ▾</summary><div class="more-pop" onclick="if(event.target.closest('button:not(:disabled)'))this.parentNode.open=false"><div data-step="m">${models}<button type="button" class="ghost" onclick="llmOpen('chat')">${L(['配置模型…','Configure models…'])}</button></div>${steps}</div></details>`;
 }
 function bcModelStep(el,s){const d=el.closest('.bc-model-picker');d.querySelectorAll('[data-step]').forEach(p=>p.hidden=p.dataset.step!==String(s));menuPlace(d);} // 换面后高度变了，按触发点重新定位
 // 展开着不换（没操作菜单自己关上——Pi 状态轮询每轮都在这里整块重画）；关上时再补一次
@@ -12275,7 +12267,7 @@ async function bcDecide(ok, btn) {
   if (r.error) toast(r.error);
 }
 let bcEngineBusy=false,bcEngineCurrent=null,bcEngineTimer=null,bcEngineSeq=0;
-let sdkData=null,sdkTab='runs',sdkTarget='',sdkBusy=false,sdkError='',sdkResult=null,sdkCatalog=null,sdkQuestion=null,sdkGeneration=0,sdkSeen=new Set(),sdkDraft=null,sdkPendingJob=null,sdkPollSeq=0,sdkResources=[];
+let sdkData=null,sdkTab='runs',sdkTarget='',sdkBusy=false,sdkError='',sdkResult=null,sdkQuestion=null,sdkGeneration=0,sdkSeen=new Set(),sdkDraft=null,sdkPendingJob=null,sdkPollSeq=0,sdkResources=[];
 const sdkScope=()=>({namespace:sdkData.namespace,epoch:sdkData.epoch});
 async function sdkPoll(){const g=teamPageGeneration,local=sdkGeneration,seq=++sdkPollSeq;try{const v=await req('/api/bot/pi?size=20');if(g!==teamPageGeneration||local!==sdkGeneration||seq!==sdkPollSeq)return;sdkData=v;if($('bcAp'))put($('bcAp'),bcApHtml());
  for(const run of v.list||[])for(const e of run.events||[]){if(e.type!=='extension_ui_request'||sdkSeen.has(run.run_id+':'+e.id))continue;sdkSeen.add(run.run_id+':'+e.id);if(sdkSeen.size>2000)sdkSeen.delete(sdkSeen.values().next().value);if(e.method==='notify')toast(e.message);if(e.method==='auth_event'&&run.active&&sdkAuthUrl(e))openUrl(sdkAuthUrl(e));if(e.method==='set_editor_text'){const input=run.session===ses?.sid?$('asTx'):run.task_id===0&&view==='bot'?$('bcIn'):null;if(input){input.value=e.text||'';input.dispatchEvent(new Event('input'));}}if(e.method==='setTitle'&&run.active&&((sdkTarget&&run.session===sdkTarget)||(!sdkTarget&&run.task_id===0)))$('sdkHeading').textContent=e.title||'Pi';}
@@ -12283,26 +12275,23 @@ async function sdkPoll(){const g=teamPageGeneration,local=sdkGeneration,seq=++sd
  if(!sdkQuestion){const run=(v.list||[]).find(r=>r.active&&r.interactions?.length);if(run)sdkShowQuestion(run.run_id,run.interactions[0],(run.events||[]).filter(e=>e.method==='auth_event'&&sdkAuthUrl(e)).pop()?.event);}
  const mainRun=(v.list||[]).find(r=>r.active&&r.task_id===0);const feed=$('bcFeed'),stuck=feed&&feed._end!==false;if($('bcSteps'))put($('bcSteps'),bcStepsHtml());if(mainRun?.stream_text&&view==='bot'){const target=$('bcFeed')?.querySelector('.bc-wait');if(target)target.textContent=mainRun.stream_text;}
  if(stuck)bcScroll();   // 待办和步骤变长时跟到底；用户自己往上翻了就不动
- if(sdkPendingJob){const pending=sdkPendingJob;try{const detail=await req('/api/bot/pi?run_id='+encodeURIComponent(pending.id));if(g!==teamPageGeneration||local!==sdkGeneration||seq!==sdkPollSeq)return;const run=detail.item;if(!run.active&&run.result){sdkPendingJob=null;if(run.result.ok){sdkResult=run.result.data;if(sdkResult?.providers)sdkCatalog=sdkResult;if(sdkResult?.artifact?.id)bcArtifactOpen(sdkResult.artifact.id);if(['login','logout'].includes(pending.operation))queueMicrotask(()=>sdkCall('catalog'));}else sdkError=run.result.error||L(['Pi操作未完成','Pi operation failed']);}}catch(e){if(g===teamPageGeneration)sdkError=e.message;}}
+ if(sdkPendingJob){const pending=sdkPendingJob;try{const detail=await req('/api/bot/pi?run_id='+encodeURIComponent(pending.id));if(g!==teamPageGeneration||local!==sdkGeneration||seq!==sdkPollSeq)return;const run=detail.item;if(!run.active&&run.result){sdkPendingJob=null;if(run.result.ok){sdkResult=run.result.data;if(sdkResult?.artifact?.id)bcArtifactOpen(sdkResult.artifact.id);if(['login','logout'].includes(pending.operation))queueMicrotask(()=>sdkCall('catalog'));}else sdkError=run.result.error||L(['Pi操作未完成','Pi operation failed']);}}catch(e){if(g===teamPageGeneration)sdkError=e.message;}}
  if($('drPiHost').open&&!sdkDraft&&!$('sdkBody').contains(document.activeElement))sdkRender();bcModelRefreshPicker();
  }catch(e){if($('drPiHost').open&&g===teamPageGeneration){sdkError=e.message;if(!sdkDraft)sdkRender()}}}
 async function sdkOpen(session=''){sdkTarget=session;if(session)sdkTab='runs';sdkError='';sdkDraft=null;drOpen('drPiHost');await sdkPoll();sdkRender();void sdkLoadResources();}
-function sdkReset(){++sdkGeneration;++sdkPollSeq;sdkData=sdkCatalog=sdkResult=sdkQuestion=sdkDraft=sdkPendingJob=null;sdkBusy=false;sdkTarget='';sdkError='';sdkResources=[];sdkSeen.clear();for(const id of ['drPiHost','dlgPiInteraction'])if($(id)?.open)$(id).close();if($('sdkBody'))put($('sdkBody'),'');if($('sdkQuestion'))put($('sdkQuestion'),'');}
+function sdkReset(){++sdkGeneration;++sdkPollSeq;sdkData=sdkResult=sdkQuestion=sdkDraft=sdkPendingJob=null;sdkBusy=false;sdkTarget='';sdkError='';sdkResources=[];sdkSeen.clear();for(const id of ['drPiHost','dlgPiInteraction'])if($(id)?.open)$(id).close();if($('sdkBody'))put($('sdkBody'),'');if($('sdkQuestion'))put($('sdkQuestion'),'');}
 // 登录链接由 Pi 以 auth_event 发出：首次出现时自动在浏览器打开（上面），这里在弹窗里再给一个链接，免得被弹窗挡在「运行与会话」里
 const sdkAuthUrl=e=>(e.event||e).url||(e.event||e).verificationUri||'';
 function sdkShowQuestion(run_id,q,auth){sdkQuestion={...q,run_id};const title=esc(q.title||L(['Pi 插件','Pi plugin']));const authUrl=auth&&sdkAuthUrl(auth);put($('sdkQuestion'),`<h3>${title}</h3>${q.message?`<p>${esc(q.message)}</p>`:''}${authUrl?`<p>${auth.userCode?`<b translate="no">${esc(auth.userCode)}</b> `:''}${extLink(authUrl,L(['在浏览器中打开登录页 ↗','Open the sign-in page in the browser ↗']))}</p>`:''}${q.method==='select'?`<nt-select id="sdkAnswerValue">${(q.options||[]).map((v,i)=>`<option value="${esc(v)}">${esc(q.labels?.[i]||v)}</option>`).join('')}</nt-select>`:q.method==='confirm'?'':q.method==='editor'?`<textarea id="sdkAnswerValue" rows="8">${esc(q.prefill||'')}</textarea>`:`<input id="sdkAnswerValue" type="${q.secret?'password':'text'}" placeholder="${esc(q.placeholder||'')}" autocomplete="off">`}<p class="sub" id="sdkAnswerError"></p><div class="actions"><button type="button" class="mini" onclick="sdkAnswer(true)">${L(['取消','Cancel'])}</button><button type="submit" class="mini pri">${L(['确定','Confirm'])}</button></div>`);$('dlgPiInteraction').showModal();$('sdkAnswerValue')?.focus();}
 $('dlgPiInteraction').addEventListener('cancel',e=>{e.preventDefault();void sdkAnswer(true)});
 async function sdkAnswer(cancelled){if(!sdkQuestion||!sdkData)return;const q=sdkQuestion,g=sdkGeneration;const form=$('sdkQuestion');form.querySelectorAll('button').forEach(e=>e.disabled=true);try{await postJ('/api/bot/pi/interaction',{...sdkScope(),action:'answer',run_id:q.run_id,request_id:q.id,arguments:{cancelled,confirmed:!cancelled,value:$('sdkAnswerValue')?.value}});if(g!==sdkGeneration||sdkQuestion?.id!==q.id)return;sdkQuestion=null;$('dlgPiInteraction').close();put(form,'');await sdkPoll();}catch(e){if(g===sdkGeneration&&sdkQuestion?.id===q.id){const el=$('sdkAnswerError');if(el)el.textContent=e.message;form.querySelectorAll('button').forEach(e=>e.disabled=false);}}}
-async function sdkCall(operation,args={},run=''){if(!sdkData||(sdkBusy&&!['abort','abort_compaction','cancel_login','abort_retry'].includes(operation)))return;if(sdkPendingJob&&!run&&!['abort','abort_compaction','cancel_login','abort_retry'].includes(operation)){sdkError=L(['当前管理操作正在进行，请查看下方进度','A management operation is still running. See its progress below.']);sdkRender();return;}sdkBusy=true;sdkError='';const g=sdkGeneration;try{const liveRun=run||(sdkData.list||[]).find(r=>r.active&&(sdkTarget?r.session===sdkTarget:r.task_id===0))?.run_id;const action=liveRun?'control':sdkTarget?'project':'start';const value=await postJ('/api/bot/pi',{...sdkScope(),action,run_id:liveRun,session_id:sdkTarget,operation,arguments:args});if(g!==sdkGeneration)return;sdkResult=value;if(value?.run_id)sdkPendingJob={id:value.run_id,operation};if(value?.providers)sdkCatalog=value;if(value?.artifact?.id)bcArtifactOpen(value.artifact.id);await sdkPoll();}catch(e){if(g===sdkGeneration)sdkError=e.message;}finally{if(g===sdkGeneration){sdkBusy=false;sdkRender();}}}
+async function sdkCall(operation,args={},run=''){if(!sdkData||(sdkBusy&&!['abort','abort_compaction','cancel_login','abort_retry'].includes(operation)))return;if(sdkPendingJob&&!run&&!['abort','abort_compaction','cancel_login','abort_retry'].includes(operation)){sdkError=L(['当前管理操作正在进行，请查看下方进度','A management operation is still running. See its progress below.']);sdkRender();return;}sdkBusy=true;sdkError='';const g=sdkGeneration;try{const liveRun=run||(sdkData.list||[]).find(r=>r.active&&(sdkTarget?r.session===sdkTarget:r.task_id===0))?.run_id;const action=liveRun?'control':sdkTarget?'project':'start';const value=await postJ('/api/bot/pi',{...sdkScope(),action,run_id:liveRun,session_id:sdkTarget,operation,arguments:args});if(g!==sdkGeneration)return;sdkResult=value;if(value?.run_id)sdkPendingJob={id:value.run_id,operation};if(value?.artifact?.id)bcArtifactOpen(value.artifact.id);await sdkPoll();}catch(e){if(g===sdkGeneration)sdkError=e.message;}finally{if(g===sdkGeneration){sdkBusy=false;sdkRender();}}}
 async function sdkSave(){if(!sdkData||sdkBusy)return;const g=sdkGeneration;sdkBusy=true;try{const config=JSON.parse($('sdkConfig').value);sdkDraft=$('sdkConfig').value;const value=await postJ('/api/bot/pi',{...sdkScope(),action:'save',revision:sdkData.revision,config});if(g!==sdkGeneration)return;sdkData=value;sdkDraft=null;sdkError='';await sdkPoll();toast(L(['已保存，下次运行生效','Saved for the next run']));}catch(e){if(g===sdkGeneration)sdkError=e.message;}finally{if(g===sdkGeneration){sdkBusy=false;sdkRender()}}}
-async function sdkNative(provider,id,thinkingLevel){if(!sdkData)return;const g=sdkGeneration;try{const config={...sdkData.config,nativeModel:provider?{provider,id,...(thinkingLevel?{thinkingLevel}:{})}:null};await postJ('/api/bot/pi',{...sdkScope(),action:'save',revision:sdkData.revision,config});if(g!==sdkGeneration)return;await sdkPoll();bcModelRefreshPicker();if(provider){const prior=sdkTarget;sdkTarget='';await sdkCall('catalog');sdkTarget=prior;}}catch(e){toast(e.message)}}
-function sdkRender(){if(!$('drPiHost').open)return;const tabs=[['runs','运行与会话'],['connections','模型与登录'],['config','设置与连接']];let body=`<div class="seg">${tabs.map(([k,n])=>`<button class="${sdkTab===k?'act':''}" onclick="sdkTab='${k}';sdkRender()">${n}</button>`).join('')}</div>${sdkError?`<p class="err">${esc(sdkError)}</p>`:''}`;
+function sdkRender(){if(!$('drPiHost').open)return;const tabs=[['runs','运行与会话'],['config','设置与连接']];let body=`<div class="seg">${tabs.map(([k,n])=>`<button class="${sdkTab===k?'act':''}" onclick="sdkTab='${k}';sdkRender()">${n}</button>`).join('')}</div>${sdkError?`<p class="err">${esc(sdkError)}</p>`:''}`;
  body+=sdkAuthLinks();
  if(!sdkData)return put($('sdkBody'),body+`<p class="sub">${L(['读取中…','Loading…'])}</p>`);
  if(sdkTab==='config')body+=sdkResourceHtml()+`<label class="sk-row"><input type="checkbox" ${sdkData.config?.historyMaintenance!==false?'checked':''} onchange="sdkSetting('historyMaintenance',this.checked)">${L(['启动后整理历史摘要，在任务栏查看或取消','Summarize history after startup; view or cancel in tasks'])}</label><label class="sk-row"><input type="checkbox" ${sdkData.config?.settings?.compaction?.enabled!==false?'checked':''} onchange="sdkSetting('compaction',this.checked)">${L(['自动压缩当前执行上下文','Automatically compact the active execution context'])}</label><label class="sk-row"><input type="checkbox" ${sdkData.config?.settings?.retry?.enabled!==false?'checked':''} onchange="sdkSetting('retry',this.checked)">${L(['模型临时错误时重试','Retry transient model errors'])}</label>`;
  if(sdkTab==='config')body+=`<details ${sdkDraft!=null?'open':''}><summary>${L(['高级：直接编辑配置文本','Advanced: edit the configuration text'])}</summary><p class="sub">${L(['按当前身份保存', 'Saved for the current identity'])}</p><textarea id="sdkConfig" rows="18" spellcheck="false" oninput="sdkDraft=this.value">${esc(sdkDraft??JSON.stringify(sdkData.config||{},null,2))}</textarea><p><button class="mini pri" onclick="sdkSave()" ${sdkBusy?'disabled':''}>${L(['保存','Save'])}</button></p></details>`;
- else if(sdkTab==='connections'){body+=`<p><button class="mini" onclick="sdkTarget='';sdkCall('catalog')" ${sdkBusy?'disabled':''}>${L(['读取模型与登录状态','Load models and sign-in status'])}</button><button class="mini" onclick="sdkTarget='';sdkCall('refresh_models')" ${sdkPendingJob||sdkBusy?'disabled':''}>${L(['刷新模型','Refresh models'])}</button><button class="mini" onclick="sdkNative('','')">${L(['使用囤囤鼠配置的模型','Use configured Nuttle model'])}</button></p>`;
-  if(sdkCatalog){body+=(sdkCatalog.providers||[]).map(p=>`<div class="sk-row"><b>${esc(p.name||p.id)}</b><div>${p.apiKey?`<button class="mini" onclick="sdkCall('login',{provider:${jsq(p.id)},type:'api_key'})" ${sdkPendingJob?'disabled':''}>API Key</button>`:''}${p.oauth?`<button class="mini" onclick="sdkCall('login',{provider:${jsq(p.id)},type:'oauth'})" ${sdkPendingJob?'disabled':''}>${L(['登录','Sign in'])}</button>`:''}<button class="mini" onclick="sdkCall('logout',{provider:${jsq(p.id)}})">${L(['退出','Sign out'])}</button></div></div>`).join('');body+=`<label>${L(['原生模型','Native model'])}<nt-select onchange="const m=sdkCatalog.models[this.value];m&&sdkNative(m.provider,m.id)"><option value="">${L(['选择模型','Choose model'])}</option>${(sdkCatalog.models||[]).map((m,i)=>`<option value="${i}" ${!m.configured?'disabled':''}>${esc(m.provider+' / '+m.name)}${m.configured?'':' · '+L(['未登录','Not configured'])}</option>`).join('')}</nt-select></label>`;}}
  else {body+=`<p class="sub">${sdkTarget?L(['当前项目会话','Current project conversation']):L(['Bot与后台运行','Bot and background runs'])}</p><div class="actions">${['state','commands','tools','stats','tree'].map(op=>`<button class="mini" onclick="sdkCall('${op}')" ${sdkBusy?'disabled':''}>${({state:'状态',commands:'命令与技能',tools:'工具',stats:'用量',tree:'历史与分支'})[op]}</button>`).join('')}</div>`;
   if(sdkTarget)body+=`<div class="actions">${[['compact','压缩上下文'],['reload','重新加载'],['export','导出会话']].map(([op,t])=>`<button class="mini" onclick="sdkCall('${op}',${op==='export'?"{format:'html'}":'{}'})" ${sdkBusy?'disabled':''}>${t}</button>`).join('')}</div>`;
   body+=(sdkData.list||[]).map(run=>`<details class="sk-row"><summary>${sdkKind(run)} · ${new Date((run.updated||0)*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} · ${run.active?L(['运行中','Running']):L(['已结束','Ended'])}</summary>${run.active?`<input id="sdkText-${run.run_id}" placeholder="${L(['追加要求','Additional instructions'])}"><div class="actions">${[['steer','立即追加'],['follow_up','下一轮处理'],['abort','停止'],['clear_queue','清空排队'],['cancel_login','取消登录'],['abort_compaction','取消压缩']].map(([op,t])=>`<button class="mini" onclick="sdkCall('${op}',{text:$('sdkText-${run.run_id}').value},'${run.run_id}')">${t}</button>`).join('')}<button class="mini" onclick="sdkCall('state',{},'${run.run_id}')">${L(['状态','State'])}</button></div>`:''}${(run.events||[]).filter(e=>e.type==='extension_ui_request'&&['auth_event','auth_link','setStatus','setWidget'].includes(e.method)).map(e=>{const v=e.event||e;const url=v.url||v.verificationUri;return `<p>${esc(v.message||v.instructions||v.userCode||v.statusText||v.widgetLines?.join('\n')||'')}${url?extLink(url,L(['继续登录 ↗','Continue sign-in ↗'])):''}</p>`}).join('')}${sdkFacts(run.result?.data||run.result)}${run.result?`<details><summary>${L(['原始数据','Raw data'])}</summary><pre class="bc-file-text">${esc(JSON.stringify(run.result,null,2))}</pre></details>`:''}</details>`).join('');
@@ -14537,7 +14526,7 @@ async function rpCopy(pid) {
 let fuLlmU = null;
 async function fuFollow() {
   const u = wkU;
-  if (!wk?.model_ready) { fuLlmU = u; return llmOpen(); }   // 没配模型：先带去配，配完接着走（llmSave 里接）
+  if (!wk?.model_ready) { fuLlmU = u; return llmOpen(); }   // 没配模型：先带去配，配完接着走（piSave 里接）
   const c = (wxChatData || []).find(x => x.username === u), name = (c?.name || $('wxHdTitle').textContent || '').trim();
   let r = await post('/api/work/convo', { platform: WK_P, chat_id: u, relation: 'participate', days: 30, name });
   if (r.error) return toast('✗ ' + r.error);
@@ -15268,7 +15257,7 @@ async function inUseModel(again, id = inCur) {
   try { c = await req('/api/llm'); } catch (e) { return toast(e.message); }
   const j = (inJob?.id === id && inJob) || ins?.jobs.find(x => x.id === id) || inSelJ, consent = !c.consented;
   if (consent || again) {
-    const msg = [consent ? L([`${j.contents} 条内容与 ${j.comments} 条评论将发送到 ${c.base_url}（${c.model}），按你的 Key 计费`, `${j.contents} posts and ${j.comments} comments go to ${c.base_url} (${c.model}), billed to your key`]) : '',
+    const msg = [consent ? L([`${j.contents} 条内容与 ${j.comments} 条评论将发送到 ${c.to || c.base_url}（${c.model}），按你的 Key 计费`, `${j.contents} posts and ${j.comments} comments go to ${c.to || c.base_url} (${c.model}), billed to your key`]) : '',
       again ? L(['完成后替换当前结论与报告', 'Replaces the current findings when done']) : ''].filter(Boolean).join('\n');
     const ok = await ask({ title: L(['用我的模型', 'Run on my model']), msg, input: false, ok: L(['开始', 'Start']) });
     if (ok === null) return;
@@ -16345,7 +16334,7 @@ async function kbModel(what, agent) {
     return null;
   }
   if (!c.base_url || !c.model) { toast(L(['先配置模型', 'Set up a model first'])); llmOpen(); return null; }
-  if (!c.consented && await ask({ title: L(['用我的模型', 'Use my model']), msg: L([`${what}将分批发到 ${c.base_url}（${c.model}），按你的 Key 计费`, `${what} goes in batches to ${c.base_url} (${c.model}), billed to your key`]), input: false, ok: L(['继续', 'Continue']) }) === null) return null;
+  if (!c.consented && await ask({ title: L(['用我的模型', 'Use my model']), msg: L([`${what}将分批发到 ${c.to || c.base_url}（${c.model}），按你的 Key 计费`, `${what} goes in batches to ${c.to || c.base_url} (${c.model}), billed to your key`]), input: false, ok: L(['继续', 'Continue']) }) === null) return null;
   return { consent: !c.consented };
 }
 async function kbExport(btn) {
@@ -18342,21 +18331,16 @@ async function flPickSave() {
 }
 // 设置 · 模型（方案 7.1）：设置页一行摘要；抽屉里三步——选服务商 → 填 Key → 选模型（从这家的模型列表里选，取不到就手填）。
 // 保存时顺手测一次连接：通了才关抽屉；没通，配置已存、抽屉留着把原因写出来
-let llmOk = false, llmModelsT = 0, llmModelsKey = '';
-// 地址按「去掉末尾 / 与 /v1、不分大小写」比（存的是 https://api.deepseek.com/v1，预设是不带 /v1 的）
-const llmBaseKey = u => (u || '').trim().replace(/\/+$/, '').replace(/\/v1$/i, '').toLowerCase();
-const llmPresetOf = u => llmCfg?.presets.find(p => llmBaseKey(p.base_url) === llmBaseKey(u));
 async function loadLlm() {
   useRow(); sgRow();
   try { llmCfg = await req('/api/llm'); } catch (e) { return put($('llmSum'), `<span class="sub">${esc(L(['无法读取模型配置：', "Couldn't load the model settings: "]) + e.message)}</span>`); }
-  const c = llmCfg, p = llmPresetOf(c.base_url), local = /^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(c.base_url);
+  const c = llmCfg;
   bcLlm=c;bcMore=await req('/api/llm/more').catch(()=>bcMore);bcModelRefreshPicker();
   // 企业身份下 Bot 用企业配的模型：这一行只显示，不给「管理」
   document.querySelectorAll('#rowLlm > button').forEach(b => b.hidden = !!c.managed);
   if (c.managed) return put($('llmSum'), `<span>${L(['企业配置', 'Set by company'])}</span><span class="sep">·</span><b class="mono" translate="no">${esc(c.managed)}</b>`);
-  put($('llmSum'), c.base_url && c.model
-    ? `<span translate="no">${esc(p ? L([p.name, p.name_en]) : hostOf(c.base_url))}</span><span class="sep">·</span><b class="mono" translate="no">${esc(c.model)}</b>${c.model_fast && c.model_fast !== c.model ? `<span class="sub" translate="no">${L(['快速：', 'fast: '])}${esc(c.model_fast)}</span>` : ''}${!c.has_key && !local ? `<span class="stt warn">${L(['缺 Key', 'No key'])}</span>` : llmOk ? `<span class="stt on">${L(['连接正常', 'Connected'])}</span>` : ''}`
-    : `<span class="sub">${L(['未配置', 'Not set up'])}</span>`);
+  const d = bcMore?.items?.find(m => m.default);
+  put($('llmSum'), d ? `<span translate="no">${esc(d.provider_name || d.provider)}</span><span class="sep">·</span><b class="mono" translate="no">${esc(d.model)}</b>` : `<span class="sub">${L(['未配置', 'Not set up'])}</span>`);
 }
 // 模型抽屉三个页签（三种接入，放「模型」这一行）：对话 = 原来的模型配置；生成视频 = 原「视频生成」；生成图片 = 新
 let mdCur = 'chat';
@@ -18368,21 +18352,14 @@ function mdTab(t) {
   $('mdSave').textContent = t === 'chat' ? L(['保存并测试', 'Save and test']) : L(['保存', 'Save']);
   llmEditVis();
 }
-// 对话页先看再改：已配好时只列模型，点一行（编辑）或「＋ 添加模型」才展开服务商与表单；没配好直接展开
-let llmEditing = false;
+// 对话页：模型与登录都在 Pi（/api/llm/pi）。piAdding = 展开「添加模型」；piForm = 正在填的那家（Key / 自定义地址）；piLogin = 正在浏览器里登录的那家
+let piCat = null, piForm = null, piAdding = false, piLogin = null, piOpen = '';
 function llmEditVis() {
   const chat = mdCur === 'chat';
-  $('llmEdit').hidden = !llmEditing;
-  $('mdSave').hidden = chat && !llmEditing;
-  $('llmEditX').hidden = !(chat && llmEditing && llmCfg?.has_key && llmCfg?.model);
+  $('mdSave').hidden = chat && !piForm;
+  $('llmEditX').hidden = !(chat && (piForm || piAdding));
 }
-function llmEditSet(on) {
-  llmEditing = on;
-  // 取消编辑 = 退回已存的版本并重算改动（79A：原来只是把表单藏起来，改动和标记都还在）
-  if (!on) { llmPick(llmSel === 'new' ? '' : llmSel, false, true); return; }
-  llmEditVis();
-  if (on && $('llmBase').value && ($('llmKey').value || llmCfg?.has_key)) llmModels();
-}
+function llmEditSet() { piForm = null; piAdding = false; piRender(); }
 // 语音转写（sherpa-onnx）：本机 = 选模型、第一次用时下载；在线服务 = 原来的地址 / Key / 模型
 let asrL = null, asrT = 0;
 const ASR_NOTE = { sensevoice: ['推荐', 'Recommended · tags laughter and applause'], qwen3: ['更准，较慢', 'More accurate, slower'], xasr: ['实时出字，带标点', 'Text as it listens, with punctuation'] };
@@ -18443,8 +18420,7 @@ const mdSave = async btn => {
   btn.setAttribute('aria-busy', 'true');
   try {
     if (mdCur === 'asr') return await asrSaveAll();
-    if (mdCur === 'chat' && llmSel) return await llmMoreSave();
-    return await (mdCur === 'chat' ? llmSave(btn) : mdCur === 'img' ? imgSave(btn) : genSave(btn));
+    return await (mdCur === 'chat' ? piSave(btn) : mdCur === 'img' ? imgSave(btn) : genSave(btn));
   } finally { btn.removeAttribute('aria-busy'); }
 };
 // 语音页：常用语与转写设置是两次请求（不是一次原子保存），分别看结果（79A：原来常用语失败了也关抽屉、提示「已保存」）；
@@ -18464,23 +18440,6 @@ async function asrSaveAll() {
   note('bad', [vErr ? L([`常用语没保存：${vErr}`, `Vocabulary not saved: ${vErr}`]) : L(['常用语已保存', 'Vocabulary saved']),
     cErr ? L([`转写设置没保存：${cErr}`, `Transcription settings not saved: ${cErr}`]) : L(['转写设置已保存', 'Transcription settings saved'])].join(L(['；', '; '])));
 }
-// 自绘下拉：选项来自服务商的模型列表（llmModelOpts），按输入过滤；鼠标按下即选中（不等失焦）
-let llmModelOpts = [];
-function cbShow(inp) {
-  const pop = inp.parentNode.querySelector('.cb-pop'), q = inp.value.trim().toLowerCase();
-  const list = llmModelOpts.filter(m => !q || m.toLowerCase().includes(q) || m === inp.value);
-  if (!list.length || (list.length === 1 && list[0] === inp.value && document.activeElement !== inp)) return cbHide(inp);
-  put(pop, list.slice(0, 50).map(m => `<button type="button" class="${m === inp.value ? 'on' : ''}" onmousedown="event.preventDefault();cbPick('${inp.id}',${esc(JSON.stringify(m))})" translate="no">${esc(m)}</button>`).join(''));
-  pop.hidden = false;
-}
-function cbHide(inp) { inp.parentNode.querySelector('.cb-pop').hidden = true; }
-function cbToggle(id) {
-  const inp = $(id), pop = inp.parentNode.querySelector('.cb-pop');
-  if (!pop.hidden) return cbHide(inp);
-  inp.focus();
-  const v = inp.value; inp.value = ''; cbShow(inp); inp.value = v;
-}
-function cbPick(id, m) { const inp = $(id); inp.value = m; drDirty('drLlm'); cbHide(inp); }
 // 设置行第二行：生成图片 / 生成视频 现在是什么
 function mdMoreRender() {
   const im = imgCfg?.model ? esc(imgCfg.model) : L(['未配置', 'not set up']), vd = genCfg?.model ? esc(genCfg.model) : L(['未配置', 'not set up']);
@@ -18502,7 +18461,7 @@ async function imgSave(btn) {
 }
 // 模型抽屉按页签分开记「已存的样子」：改没改按字段和快照比；切模型只看对话页，存成功只更新存上的那部分，
 // 别的页签的草稿不跟着丢。drDirtySet 仍是关抽屉的保护，由 mdDirtySync 按快照重算
-const MD_F = { chat: ['llmBase', 'llmKey', 'llmModel', 'llmFast'], asr: ['asrBase', 'asrKey', 'asrModel', 'asrVocab'], img: ['imgBase', 'imgKey', 'imgModel'], gen: ['genBase', 'genModel', 'genPrice', 'genKey'] };
+const MD_F = { asr: ['asrBase', 'asrKey', 'asrModel', 'asrVocab'], img: ['imgBase', 'imgKey', 'imgModel'], gen: ['genBase', 'genModel', 'genPrice', 'genKey'] };
 let mdSnap = {};
 const mdTake = (...ks) => ks.flatMap(k => MD_F[k] || [k]).forEach(k => { if ($(k)) mdSnap[k] = $(k).value; });
 const mdDiff = part => MD_F[part].some(k => $(k) && k in mdSnap && $(k).value !== mdSnap[k]);
@@ -18520,173 +18479,153 @@ async function llmOpen(tab = 'chat') {
   if (!llmCfg) await loadLlm();
   const c = llmCfg;
   if (!c) return toast(L(['无法读取模型配置', "Couldn't load the model settings"]));
-  $('llmBase').value = c.base_url; $('llmModel').value = c.model; $('llmFast').value = c.model_fast; $('llmKey').value = '';
   $('asrModel').value = c.asr_model || ''; $('asrBase').value = c.asr_base_url || ''; $('asrKey').value = ''; $('asrKey').placeholder = c.asr_has_key ? L(['已保存', 'Saved']) : L(['选填，默认同对话', 'Optional; same as chat']);
-  $('llmKey').placeholder = c.has_key ? L([`已保存 ····${c.key_tail}`, `Saved ····${c.key_tail}`]) : '';
   $('llmNote').className = 'dr-note'; $('llmNote').textContent = '';
-  llmModelOpts = []; $('llmModelsNote').textContent = ''; llmModelsKey = ''; llmAutoModel = '';
-  put($('llmProv'), [...c.presets.map(p => `<button type="button" data-u="${esc(p.base_url)}" onclick="llmProvPick(this)" translate="no">${esc(L([p.name, p.name_en]))}</button>`),
-    `<button type="button" data-u="" onclick="llmProvPick(this)">${L(['其他（OpenAI 兼容）', 'Other (OpenAI-compatible)'])}</button>`].join(''));
-  llmProvMark();
-  llmSel = ''; await llmMoreLoad();
-  llmEditing = !(c.has_key && c.model);
-  mdSnap = {}; mdTake('chat', 'asr', 'img', 'gen');   // 打开时的样子 = 已存（常用语异步读到后在 asrLoad 里补记）
+  piForm = null; piAdding = false; piOpen = '';
+  mdSnap = {}; mdTake('asr', 'img', 'gen');   // 打开时的样子 = 已存（常用语异步读到后在 asrLoad 里补记）
   drOpen('drLlm');
   llmEditVis();
-  if (llmEditing && c.base_url && c.has_key) llmModels();
+  piLoad();
 }
-// 更多对话模型：列表在上，点一行在下面的表单里改它；
-// 默认的给拆解、分析等用，其余的供 Bot 切换。llmSel：'' = 默认，'new' = 新加，其余是 id
-let llmSel = '', llmMore = null;
-const llmHost = u => { const p = llmPresetOf(u); return p ? L([p.name, p.name_en]) : (u.split('://')[1] || u).split('/')[0]; };
-async function llmMoreLoad() {
-  llmMore = await req('/api/llm/more').catch(() => null);
-  if (!llmMore) return;
-  bcMore=llmMore;bcModelRefreshPicker();
-  // 每个模型用了多少（同批）：从用量里按模型名取，今天 · 近 7 天
+// —— 对话模型：Pi 的模型与登录（用户 2026-12-11 定：囤囤鼠没有自己的模型网关，Bot、项目会话、后台功能都用这里接好的）——
+// 账号登录：Pi 内置的订阅登录，点了在浏览器里登；API Key：Pi 内置的几家 + 囤囤鼠给 Pi 加的自定义服务商（通义千问、智谱、硅基流动、Ollama、其他）
+const PI_LOGINS = [['anthropic', 'Claude'], ['openai', 'ChatGPT'], ['google-ai-ultra', 'Google AI Ultra'], ['github-copilot', 'GitHub Copilot'], ['kimi-coding', 'Kimi Code'], ['xai', 'Grok']];
+const PI_KEYS = [['deepseek', 'DeepSeek'], ['openai', 'OpenAI'], ['anthropic', 'Anthropic'], ['google', 'Google Gemini'], ['moonshotai-cn', 'Kimi（月之暗面）', 'Kimi (Moonshot)'], ['openrouter', 'OpenRouter']];
+async function piLoad() {
+  // 先画上次读到的（不用等 Pi 起来），再读最新的
+  if (!piCat) { piCat = await postJ('/api/llm/pi', { op: 'catalog_cached' }).catch(() => null); if (piCat) piRender(); else put($('piList'), `<p class="sub">${L(['读取中…', 'Loading…'])}</p>`); }
+  try { piCat = await postJ('/api/llm/pi', { op: 'catalog' }); } catch (e) { return put($('piList'), `<p class="dr-note bad">${esc(e.message)}</p>`); }
+  piRender();
+}
+const piName = id => (PI_KEYS.find(k => k[0] === id) || PI_LOGINS.find(k => k[0] === id))?.slice(1).map(String) || null;
+const piProvName = id => { const n = piName(id); if (n) return L([n[0], n[1] || n[0]]); const c = piCat?.presets?.find(p => p.id === id); return c ? L([c.name, c.name_en]) : piCat?.providers?.find(p => p.id === id)?.name || id; };
+function piRender() {
+  if (!piCat || !$('piList')) return;
+  const def = piCat.default, cred = Object.fromEntries((piCat.credentials || []).map(c => [c.providerId, c.type]));
   const um = Object.fromEntries((useData?.agents?.find(a => a.own)?.models || []).map(x => [x.name, x]));
-  const mu = m => { const x = um[m.model]; return x ? `<span class="sub" style="display:block">${L([`今天 ${useN(x.today)} · 近 7 天 ${useN(x.week)} token`, `Today ${useN(x.today)} · 7 days ${useN(x.week)} tokens`])}</span>` : ''; };
-  // 每行主体是原生按钮（原来是整行 div onclick，Tab 到不了）；菜单是它的兄弟，不嵌套按钮。重画后焦点回同一个模型
-  const fm = document.activeElement?.closest?.('#llmMore [data-mid]')?.dataset.mid;
-  put($('llmMore'), llmMore.items.filter(m => m.model).map(m => `<div class="ml-row pick${m.id === llmSel ? ' on' : ''}"><button type="button" class="ml-hit" data-mid="${esc(m.id)}" onclick="llmPick('${m.id}')"><span class="ml-main"><b translate="no">${esc(llmHost(m.base_url))}</b><span class="sub" translate="no">${esc(m.model)}</span>${mu(m)}</span>
-      ${m.id === llmSel && llmEditing ? '' : `<span class="f-go" style="font-size:var(--fs-xs)">${L(['编辑', 'Edit'])}</span>`}</button>${m.default ? `<span class="chip m">${L(['默认', 'Default'])}</span>` : `<details class="more" onclick="event.stopPropagation()"><summary aria-label="${L(['更多操作', 'More'])}">⋯</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false"><button class="ghost" onclick="llmMoreDefault('${m.id}')">${L(['设为默认', 'Make default'])}</button><button class="ghost danger-t" onclick="llmMoreDel('${m.id}')">${L(['删除', 'Delete'])}</button></div></details>`}</div>`).join('')
-    + `<div><button type="button" class="olink ml-add" data-mid="new" onclick="llmPick('new')">${L(['＋ 添加模型', '+ Add a model'])}</button></div>`);
-  if (fm != null) $('llmMore').querySelector(`[data-mid="${CSS.escape(fm)}"]`)?.focus();
-}
-// 切到另一个模型 / 添加（79A）：对话页有没存的改动先问「放弃修改？」，取消就什么都不动；重选正在看的同一条不重置；
-// force = 程序自己切（存完回到这条、删了、设了默认、取消编辑退回已存版本），不问
-let llmLastField = null;
-document.addEventListener('focusin', e => { if (e.target.matches?.('#llmEdit input')) llmLastField = e.target; });
-async function llmPick(id, edit = true, force = false) {
-  if (!force && id === llmSel) { if (edit && !llmEditing) { llmEditing = true; llmEditVis(); } return true; }
-  if (!force && mdDiff('chat') && await ask({ title: L(['放弃修改？', 'Discard changes?']), msg: L(['这个模型改过的地址、模型或 Key 还没保存', 'This model’s address, model or key isn’t saved']), input: false, ok: L(['放弃', 'Discard']), danger: true }) === null) { llmLastField?.focus(); return false; }   // 取消：焦点回刚才在改的框（80B）
-  llmSel = id; llmEditing = edit;
-  const m = id === 'new' ? { base_url: '', model: '' } : llmMore.items.find(x => x.id === id) || llmMore.items[0];
-  $('llmBase').value = m.base_url; $('llmModel').value = m.model; $('llmKey').value = '';
-  $('llmKey').placeholder = id === '' ? (llmCfg.has_key ? L([`已保存 ····${llmCfg.key_tail}`, `Saved ····${llmCfg.key_tail}`]) : '') : m.has_key ? L(['已保存', 'Saved']) : '';
-  $('llmFast').value = id === '' ? llmCfg.model_fast : '';
-  $('llmFastL').hidden = $('llmFast').parentNode.hidden = id !== '';
-  llmProvMark(); llmModelsKey = ''; llmModelsSoon();
-  llmMoreLoad();
+  // 一家一行：默认模型所在的那家排第一；点开一行列出这家的模型，点一个设为默认
+  const by = new Map();
+  for (const m of piCat.models || []) { if (!by.has(m.provider)) by.set(m.provider, []); by.get(m.provider).push(m); }
+  const provs = [...by.keys()].sort((a, b) => (b === def?.provider) - (a === def?.provider));
+  const rows = provs.map(p => {
+    const ms = by.get(p), isDef = p === def?.provider, dm = isDef ? def.id : '', u = um[dm];
+    const kind = cred[p] === 'oauth' ? L(['账号登录', 'Signed in']) : L(['API Key', 'API key']);
+    const sub = `${isDef ? `<span translate="no">${esc(dm)}</span> · ` : L([`${ms.length} 个模型 · `, `${ms.length} model(s) · `])}${kind}`;
+    const use = u ? `<span class="sub" style="display:block">${L([`今天 ${useN(u.today)} · 近 7 天 ${useN(u.week)} token`, `Today ${useN(u.today)} · 7 days ${useN(u.week)} tokens`])}</span>` : '';
+    const open = piOpen === p;
+    const mods = open ? `<div class="pi-mods">${ms.slice(0, 60).map(m => `<button type="button" class="mini${isDef && m.id === dm ? ' pri' : ''}" onclick="piDefault(${jsq(p)},${jsq(m.id)},this)" translate="no">${esc(m.id)}</button>`).join('')}${ms.length > 60 ? `<span class="sub">${L([`等 ${ms.length} 个`, `${ms.length} in all`])}</span>` : ''}</div>` : '';
+    return `<div class="ml-row pick${open ? ' on' : ''}"><button type="button" class="ml-hit" onclick="piOpen=piOpen===${jsq(p)}?'':${jsq(p)};piRender()"><span class="ml-main"><b translate="no">${esc(piProvName(p))}</b><span class="sub">${sub}</span>${use}</span><span class="f-go" style="font-size:var(--fs-xs)">${open ? L(['收起', 'Close']) : L(['选模型', 'Models'])}</span></button>${isDef ? `<span class="chip m">${L(['默认', 'Default'])}</span>` : ''}<details class="more" onclick="event.stopPropagation()"><summary aria-label="${L(['更多操作', 'More'])}">⋯</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false"><button type="button" class="ghost" onclick="piTest(${jsq(p)},${jsq(isDef ? dm : ms[0].id)},this)">${L(['测试连接', 'Test connection'])}</button><button type="button" class="ghost danger" onclick="piRemove(${jsq(p)})">${cred[p] === 'oauth' ? L(['退出登录', 'Sign out']) : L(['移除', 'Remove'])}</button></div></details></div>${mods}`;
+  });
+  const l = piLogin, a = l?.ask;
+  const askHtml = !a ? '' : a.kind === 'select' ? `<span class="sub" style="display:block;margin-top:8px">${esc(a.message || '')}</span><span style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px">${(a.options || []).map(o => `<button type="button" class="mini" onclick="piAnswer(${jsq(o.id)})">${esc(o.label || o.id)}</button>`).join('')}</span>`
+    : a.kind === 'manual_code' ? (l.manual ? `<span style="display:flex;gap:8px;margin-top:8px"><input id="piAsk" class="mono-in" placeholder="${esc(L(['粘贴那台电脑浏览器地址栏里的网址', 'Paste the URL from that browser’s address bar']))}" style="flex:1;min-width:0"><button type="button" class="mini" onclick="piAnswer()">${L(['确定', 'OK'])}</button></span>` : `<button type="button" class="sec-link" style="align-self:flex-start;width:fit-content;text-align:left;margin:2px 0 0 -8px;font-size:var(--fs-xs);font-weight:500;color:var(--mute)" onclick="piLogin.manual=true;piRender()">${L(['在别的电脑上登录', 'Sign in on another computer'])}</button>`)
+    : `<span class="sub" style="display:block;margin-top:8px">${esc(a.message || '')}</span><span style="display:flex;gap:8px;margin-top:4px"><input id="piAsk" type="${a.kind === 'secret' ? 'password' : 'text'}" placeholder="${esc(a.placeholder || '')}" style="flex:1"><button type="button" class="mini pri" onclick="piAnswer()">${L(['确定', 'OK'])}</button></span>`;
+  if (l) rows.push(`<div class="ml-row pick on"><span class="ml-main" style="flex:1;padding:12px"><b translate="no">${esc(l.name)}</b><span class="sub">${!l.url ? L(['正在打开登录页…', 'Opening the sign-in page…']) : l.code ? L([`在浏览器中输入 ${esc(l.code)} 完成登录`, `Enter ${esc(l.code)} in the browser to finish`]) : L(['在浏览器中完成登录', 'Finish signing in in the browser'])}</span>${askHtml}</span>${l.url ? `<button type="button" class="sec-link" style="flex:none" onclick="openUrl(${jsq(l.url)})">${L(['重新打开登录页 ↗', 'Reopen sign-in page ↗'])}</button>` : ''}<button type="button" class="mini" style="flex:none;margin-right:12px" onclick="piLoginCancel()">${L(['取消', 'Cancel'])}</button></div>`);
+  if (piCat.managed) rows.unshift(`<div class="ml-row"><span class="ml-main" style="padding:12px"><b>${L(['企业配置', 'Set by company'])}</b><span class="sub" translate="no">${esc(piCat.managed)}</span></span></div>`);
+  if (!rows.length) rows.push(`<p class="sub" style="margin:0">${L(['还没有接入模型', 'No model yet'])}</p>`);
+  if (!piAdding && !piForm) rows.push(`<div><button type="button" class="olink ml-add" onclick="piAdding=true;piRender()">${L(['＋ 添加模型', '+ Add a model'])}</button></div>`);
+  put($('piList'), rows.join(''));
+  put($('piEdit'), piForm ? piFormHtml() : piAdding ? piAddHtml() : '');
   llmEditVis();
-  if (edit && id !== 'new' && m.base_url) llmModels();
-  if (id === 'new') setTimeout(() => $('llmBase').focus(), 30);
-  mdTake('chat'); mdDirtySync();   // 表单现在是这条已存的样子
-  return true;
 }
-async function llmMoreDel(id) {
-  if (await askPop(null, { title: L(['删除该模型？', 'Delete this model?']), msg: L(['它的 Key 一并删除', 'Its key is deleted too']), input: false, danger: true, ok: L(['删除', 'Delete']) }) === null) return;   // 删凭据要确认（原来直接删）
-  await postJ('/api/llm/more/del', { id }).catch(e => toast(e.message));
-  if (llmSel === id) llmPick('', false, true); else llmMoreLoad();
+function piAddHtml() {
+  const has = new Set((piCat.providers || []).map(p => p.id));
+  const logins = PI_LOGINS.filter(([id]) => has.has(id)).map(([id, n]) => `<button type="button" onclick="piLoginStart(${jsq(id)},${jsq(n)})" translate="no">${esc(n)}</button>`);
+  const keys = PI_KEYS.filter(([id]) => has.has(id)).map(([id]) => `<button type="button" onclick="piForm={kind:'key',provider:${jsq(id)}};piAdding=false;piRender()" translate="no">${esc(piProvName(id))}</button>`);
+  const custom = (piCat.presets || []).filter(p => !['openai', 'deepseek', 'kimi', 'openrouter'].includes(p.id)).map(p => `<button type="button" onclick="piForm={kind:'custom',id:${jsq(p.id)},base:${jsq(p.base_url)}};piAdding=false;piRender()" translate="no">${esc(L([p.name, p.name_en]))}</button>`);
+  custom.push(`<button type="button" style="grid-column:span 2" onclick="piForm={kind:'custom',id:'',base:''};piAdding=false;piRender()">${L(['其他（OpenAI 兼容）', 'Other (OpenAI-compatible)'])}</button>`);
+  return `<div class="pi-grp"><span class="sub">${L(['账号登录', 'Sign in with an account'])}</span><div class="llm-prov">${logins.join('')}</div></div><div class="pi-grp"><span class="sub">API Key</span><div class="llm-prov">${[...keys, ...custom].join('')}</div></div>`;
 }
-async function llmMoreDefault(id) {
-  try { await postJ('/api/llm/more/default', { id }); } catch (e) { return toast(e.message); }
-  llmCfg = null; await loadLlm(); llmPick('', false, true);
-  toast(L(['已设为默认', 'Now the default']));
+function piFormHtml() {
+  const f = piForm, custom = f.kind === 'custom', name = custom ? (f.id ? piProvName(f.id) : L(['其他（OpenAI 兼容）', 'Other (OpenAI-compatible)'])) : piProvName(f.provider);
+  const saved = !custom && (piCat.credentials || []).some(c => c.providerId === f.provider);
+  return `<div class="pi-grp"><b translate="no">${esc(name)}</b><div class="llm-g">${custom ? `<span class="sub">${L(['地址', 'URL'])}</span><input id="piBase" class="mono-in" placeholder="https://api.example.com/v1" value="${esc(f.base || '')}" oninput="drDirty('drLlm')">` : ''}<span class="sub">Key</span><input id="piKey" type="password" autocomplete="off" placeholder="${saved ? L(['已保存，填写即替换', 'Saved; type to replace']) : ''}" oninput="drDirty('drLlm')">${custom ? `<span class="sub">${L(['模型', 'Model'])}</span><input id="piModel" class="mono-in" autocomplete="off" oninput="drDirty('drLlm')">` : ''}</div></div>`;
 }
-async function llmMoreSave() {
-  await llmAutoBeforeSave();
-  const note = (cls, t) => { $('llmNote').className = 'dr-note ' + cls; $('llmNote').textContent = t; };
-  const b = { base_url: $('llmBase').value.trim(), model: $('llmModel').value.trim() };
-  if (llmSel !== 'new') b.id = llmSel;
-  if ($('llmKey').value.trim()) b.api_key = $('llmKey').value.trim();
-  let id;
-  const was = llmSel, sent = mdVals('chat');   // 提交时编辑的是哪条、发出去的是哪些值（79B / 80A）
-  try { id = (await postJ('/api/llm/more', b)).id; } catch (e) { return note('bad', e.message); }
-  // 新加的存上了就绑定返回的编号：之后再点保存 / 测试是改这条，不会再建一条（79B）。期间用户切到了别的模型就不动那边的表单
-  const here = () => llmSel === was || llmSel === id;
-  if (here()) { llmSel = id; mdAck(sent); }   // 只把发出去的值记为已存；之后又改的仍算没存（80A）
+// 保存并测试：存进 Pi → 还没有默认模型就把这家的设为默认 → 测一次连接；通了才关抽屉
+async function piSave(btn) {
+  const f = piForm, note = (cls, t) => { $('llmNote').className = 'dr-note ' + cls; $('llmNote').textContent = t; };
+  const key = $('piKey')?.value.trim() || '';
+  let provider = f.provider, model = '';
+  try {
+    if (f.kind === 'key') {
+      if (!key) return note('bad', L(['未填写 Key', 'Enter a key']));
+      await postJ('/api/llm/pi', { op: 'set_key', args: { provider, key } });
+    } else {
+      const base = $('piBase').value.trim().replace(/\/+$/, ''); model = $('piModel').value.trim();
+      if (!/^https?:\/\//.test(base)) return note('bad', L(['地址要以 http:// 或 https:// 开头', 'The URL must start with http:// or https://']));
+      if (!model) return note('bad', L(['未填写模型', 'Enter a model']));
+      provider = f.id || 'custom-' + (base.split('://')[1] || '').split('/')[0].toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30);
+      await postJ('/api/llm/pi', { op: 'custom_save', args: { id: provider, name: f.id ? piProvName(f.id) : (base.split('://')[1] || '').split('/')[0], baseUrl: base, apiKey: key, models: [model] } });
+    }
+  } catch (e) { return note('bad', e.message); }
+  drDirtySet.delete('drLlm');
   note('', L(['已保存，正在测试连接…', 'Saved — testing the connection…']));
-  let ok, msg;
+  await piLoad();
+  const ms = (piCat.models || []).filter(m => m.provider === provider);
+  if (!ms.length) return note('bad', L(['已保存，但 Pi 没有列出这家的模型', 'Saved, but Pi lists no models for this provider']));
+  const pick = ms.find(m => m.id === model) || ms.find(m => m.id === piCat.default?.id) || ms[0];
+  if (!piCat.default) { await postJ('/api/llm/pi', { op: 'default', args: { provider, id: pick.id } }).catch(() => {}); await piLoad(); }
+  piForm = null; piRender();
   try {
-    const r = await postJ('/api/llm/more/test', { id });
-    [ok, msg] = [true, L([`已保存，连接正常（${r.model} · ${(r.ms / 1000).toFixed(1)} 秒）`, `Saved and connected (${r.model} · ${(r.ms / 1000).toFixed(1)} s)`])];
-  } catch (e) { if (e.needLogin) { await llmMoreLoad(); return llmNeedLogin(); } [ok, msg] = [false, L(['已保存，但连接失败：', 'Saved, but the connection failed: ']) + e.message]; }
-  await llmMoreLoad();
-  if (!here()) return toast(msg);   // 迟到的结果不覆盖、不切走正在编辑的另一个模型
-  if (mdDiff('chat')) return note(ok ? '' : 'bad', msg + MD_LATER());   // 提交后又改过：不重载表单，留着新输入
-  await llmPick(id, true, true);
-  note(ok ? '' : 'bad', msg);
+    const r = await postJ('/api/llm/pi', { op: 'test', args: { provider, id: pick.id } });
+    await loadLlm();
+    note('', L([`已保存，连接正常（${r.model} · ${(r.ms / 1000).toFixed(1)} 秒）`, `Saved and connected (${r.model} · ${(r.ms / 1000).toFixed(1)} s)`]));
+    if (fuLlmU && fuLlmU === wkU) { fuLlmU = null; wk.model_ready = true; drClose('drLlm'); fuFollow(); }   // 从「跟进这个群」来配模型的：配完接着走
+  } catch (e) { await loadLlm(); note('bad', L(['已保存，但连接失败：', 'Saved, but the connection failed: ']) + e.message); }
 }
-function llmProvPick(b) {
-  drDirty('drLlm');
-  if (llmAutoModel && $('llmModel').value.trim() === llmAutoModel) { $('llmModel').value = ''; llmAutoModel = ''; $('llmModelsNote').textContent = ''; }
-  if (b.dataset.u) $('llmBase').value = b.dataset.u;
-  else { $('llmBase').value = ''; setTimeout(() => $('llmBase').focus(), 30); }
-  llmProvMark(); llmModelsSoon();
+async function piDefault(provider, id, btn) {
+  btn.disabled = true;
+  try { await postJ('/api/llm/pi', { op: 'default', args: { provider, id } }); } catch (e) { btn.disabled = false; return toast(e.message); }
+  piCat.default = { provider, id }; piRender(); loadLlm();
 }
-function llmProvMark() {
-  const p = llmPresetOf($('llmBase').value), other = !p && !!$('llmBase').value.trim();
-  document.querySelectorAll('#llmProv button').forEach(b => b.classList.toggle('on', p ? b.dataset.u === p.base_url : other && !b.dataset.u));
+async function piTest(provider, id, btn) {
+  toast(L(['正在测试连接…', 'Testing the connection…']));
+  try { const r = await postJ('/api/llm/pi', { op: 'test', args: { provider, id } }); toast(L([`连接正常 · ${r.model} · ${(r.ms / 1000).toFixed(1)} 秒`, `Connected · ${r.model} · ${(r.ms / 1000).toFixed(1)} s`])); }
+  catch (e) { toast('✗ ' + e.message); }
 }
-function llmModelsSoon() { clearTimeout(llmModelsT); llmModelsT = setTimeout(llmModels, 600); }
-// 选了服务商、拉到模型列表时，主模型空着就按推荐自动填一个；快速模型不动
-const LLM_MODEL_PREF = {
-  'api.deepseek.com': ['deepseek-chat', 'deepseek-flash', 'deepseek-v3', 'deepseek-reasoner'],
-  'api.openai.com': ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-4.1'],
-  'dashscope.aliyuncs.com': ['qwen-plus', 'qwen-turbo', 'qwen-max'],
-  'api.moonshot.cn': ['kimi-k2', 'moonshot-v1-8k', 'moonshot-v1-32k'],
-  'open.bigmodel.cn': ['glm-4-plus', 'glm-4-flash', 'glm-4'],
-  'api.siliconflow.cn': ['deepseek-ai/DeepSeek-V3', 'Qwen/Qwen2.5-72B-Instruct'],
-  'openrouter.ai': ['deepseek/deepseek-chat', 'openai/gpt-4o-mini', 'anthropic/claude-sonnet-4'],
-};
-let llmAutoModel = '';
-function llmAutoPick() {
-  if (!llmModelOpts.length || $('llmModel').value.trim()) return;
-  const host = (() => { try { return new URL($('llmBase').value.trim()).host; } catch { return ''; } })();
-  const picked = (LLM_MODEL_PREF[host] || []).find(m => llmModelOpts.includes(m)) || llmModelOpts[0];
-  $('llmModel').value = picked; llmAutoModel = picked;
-  $('llmModelsNote').textContent = L(['已自动选择推荐模型，可在下拉列表中切换', 'Recommended model selected; change via the dropdown']);
+async function piRemove(provider) {
+  const custom = (piCat.providers || []).find(p => p.id === provider)?.custom, oauth = (piCat.credentials || []).some(c => c.providerId === provider && c.type === 'oauth');
+  const ok = await askPop(document.activeElement, { title: oauth ? L([`退出 ${piProvName(provider)}？`, `Sign out of ${piProvName(provider)}?`]) : L([`移除 ${piProvName(provider)}？`, `Remove ${piProvName(provider)}?`]), input: false, ok: oauth ? L(['退出登录', 'Sign out']) : L(['移除', 'Remove']), danger: true });
+  if (ok === null) return;
+  try { await postJ('/api/llm/pi', { op: custom ? 'custom_del' : 'logout', args: custom ? { id: provider } : { provider } }); } catch (e) { return toast(e.message); }
+  piLoad(); loadLlm();
 }
-// 贴完 Key 马上点保存、列表还没回来：先等它拉一次再存
-async function llmAutoBeforeSave() {
-  if ($('llmModel').value.trim() || !/^https?:\/\//.test($('llmBase').value.trim())) return;
-  clearTimeout(llmModelsT); await llmModels(); llmAutoPick();
+// 账号登录：Pi 起一个轻量进程跑 login（不建会话，几秒出登录网址），网址一出来就在浏览器里打开；
+// 要回答的（选登录方式、填验证码；浏览器在别的电脑上时粘贴回调地址）在这一行里答
+async function piLoginStart(provider, name) {
+  let r;
+  try { r = await postJ('/api/llm/pi', { op: 'login', args: { provider } }); } catch (e) { return toast(e.message); }
+  piLogin = { id: r.id, provider, name, url: '', code: '', ask: null };
+  piAdding = false; piRender(); piLoginPoll();
 }
-// 这家有哪些模型：本机转一道 GET {地址}/models（Key 放请求体，不进网址）；取不到也能手填
-async function llmModels() {
-  const base = $('llmBase').value.trim(), key = $('llmKey').value.trim(), want = base + '|' + key;
-  if (!/^https?:\/\//.test(base) || want === llmModelsKey) return;
-  llmModelsKey = want;
-  $('llmModelsNote').textContent = L(['正在获取模型列表…', "Fetching this provider's models…"]);
-  try {
-    const r = await postJ('/api/llm/models', { base_url: base, api_key: key });
-    if (llmModelsKey !== want) return;
-    llmModelOpts = r?.models || [];
-    $('llmModelsNote').textContent = llmModelOpts.length ? '' : L(['未获取到模型列表，可手动填写', 'No model list; type the name']);
-    llmAutoPick();
-  } catch (e) {
-    if (llmModelsKey !== want) return;
-    // 原始报错放悬停里，不直接铺英文
-    $('llmModelsNote').textContent = L(['无法读取模型列表，可直接手填模型名', "Couldn't load the model list; type the model name"]);
-    $('llmModelsNote').title = e.message.slice(0, 300);
-  }
+async function piLoginPoll() {
+  const l = piLogin;
+  if (!l) return;
+  let st;
+  try { st = await postJ('/api/llm/pi', { op: 'login_state', args: { id: l.id } }); } catch { return setTimeout(piLoginPoll, 2000); }
+  if (piLogin !== l) return;
+  let changed = false;
+  if (st.url && !l.url) { l.url = st.url; l.code = st.code || ''; openUrl(l.url); changed = true; }
+  const ask = st.ask && st.ask.id ? st.ask : null;
+  if ((ask?.id || '') !== (l.ask?.id || '')) { l.ask = ask; changed = true; }
+  if (!st.done) { if (changed) piRender(); return setTimeout(piLoginPoll, 1000); }
+  piLogin = null; piRender();
+  if (st.ok) toast(L([`已登录 ${l.name}`, `Signed in to ${l.name}`]));
+  else toast('✗ ' + (st.error || L(['登录没有完成', 'Sign-in did not finish'])));
+  await piLoad(); loadLlm();
 }
-async function llmSave() {
-  await llmAutoBeforeSave();
-  const b = { base_url: $('llmBase').value.trim(), model: $('llmModel').value.trim(), model_fast: $('llmFast').value.trim(), asr_model: $('asrModel').value.trim(), asr_base_url: $('asrBase').value.trim() };
-  if ($('llmKey').value.trim()) b.api_key = $('llmKey').value.trim();
-  if ($('asrKey').value.trim()) b.asr_api_key = $('asrKey').value.trim();
-  const note = (cls, t) => { $('llmNote').className = 'dr-note ' + cls; $('llmNote').textContent = t; };
-  const sent = mdVals('chat', 'asrBase', 'asrKey', 'asrModel');   // 发出去的就是这些字段此刻的值（80A）
-  try { await postJ('/api/llm', b); } catch (e) { return note('bad', e.message); }
-  mdAck(sent); llmOk = false;   // 只记发出去的值；常用语、别的页签草稿、提交后又改的照旧算没存
-  note('', L(['已保存，正在测试连接…', 'Saved — testing the connection…']));
-  try {
-    const r = await postJ('/api/llm/test');
-    llmOk = true; await loadLlm();
-    if (llmSel !== '' || drDirtySet.has('drLlm')) { note('', L([`已保存，连接正常（${r.model} · ${(r.ms / 1000).toFixed(1)} 秒）`, `Saved and connected (${r.model} · ${(r.ms / 1000).toFixed(1)} s)`]) + (drDirtySet.has('drLlm') ? MD_LATER() : '')); return; }   // 测试期间切走或又改了：不关抽屉（79B）
-    drClose('drLlm');
-    if (fuLlmU && fuLlmU === wkU) { fuLlmU = null; wk.model_ready = true; fuFollow(); }   // 从「跟进这个群」来配模型的：配完接着走
-    toast(L([`已保存，连接正常（${r.model} · ${(r.ms / 1000).toFixed(1)} 秒）`, `Saved and connected (${r.model} · ${(r.ms / 1000).toFixed(1)} s)`]));
-  } catch (e) { await loadLlm(); if (e.needLogin) return llmNeedLogin(); note('bad', L(['已保存，但连接失败：', 'Saved, but the connection failed: ']) + e.message); }
+async function piAnswer(pick) {
+  const l = piLogin; if (!l?.ask) return;
+  const value = pick ?? $('piAsk')?.value.trim() ?? '';
+  if (!value) return;
+  try { await postJ('/api/llm/pi', { op: 'login_answer', args: { id: l.id, ask: l.ask.id, value } }); l.ask = null; piRender(); }
+  catch (e) { toast(e.message); }
 }
-// 测连接时没登录、登录框又被关掉：已保存，就地给「立即登录」，不说成连接失败
-function llmNeedLogin() {
-  $('llmNote').className = 'dr-note';
-  put($('llmNote'), `${esc(L(['已保存，登录后可测试连接。', 'Saved. Sign in to test the connection.']))} <button type="button" class="olink" onclick="llmLoginRetry()">${L(['立即登录', 'Sign in'])}</button>`);
+async function piLoginCancel() {
+  if (!piLogin) return;
+  piLogin = null; piRender();
+  await postJ('/api/llm/pi', { op: 'login_cancel' }).catch(() => {});
 }
-async function llmLoginRetry() { if (await loginPop()) (llmSel ? llmMoreSave() : llmSave()); }
 async function inDel(id) {
   const ok = await askPop(document.activeElement, { title: L(['删除该分析？', 'Delete this analysis?']), msg: L(['采集的数据不受影响', 'Captured data is untouched']), input: false, ok: L(['删除', 'Delete']), danger: true });
   if (ok === null) return;

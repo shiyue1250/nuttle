@@ -2,6 +2,16 @@ use super::*;
 use std::sync::{Mutex,atomic::AtomicUsize};
 use axum::{Router,routing::post,Json};
 
+/// 假模型按 OpenAI 流式格式回（Pi 自己的 openai-completions 只认流式）：把一条 chat.completion 拆成增量 + 结束帧
+pub(crate) fn sse(v:Value)->axum::response::Response{
+    use axum::response::IntoResponse;
+    let mut d=v["choices"][0]["message"].clone();let tools=d["tool_calls"].as_array().is_some_and(|t|!t.is_empty());
+    if let Some(cs)=d["tool_calls"].as_array_mut(){for(i,c)in cs.iter_mut().enumerate(){c["index"]=json!(i)}}
+    let a=json!({"id":"f","object":"chat.completion.chunk","model":"fixture","choices":[{"index":0,"delta":d,"finish_reason":null}]});
+    let b=json!({"id":"f","object":"chat.completion.chunk","model":"fixture","choices":[{"index":0,"delta":{},"finish_reason":if tools{"tool_calls"}else{"stop"}}],"usage":v["usage"]});
+    ([("content-type","text/event-stream")],format!("data: {a}\n\ndata: {b}\n\ndata: [DONE]\n\n")).into_response()
+}
+
 #[tokio::test]
 #[ignore="Explicit full locked SDK integration; requires the independently installed Pi1.9.1/Node22 fixture"]
 async fn full_sdk_main_child_artifacts_and_scoped_memory(){
@@ -19,15 +29,18 @@ async fn full_sdk_main_child_artifacts_and_scoped_memory(){
         let all=b["messages"].as_array().unwrap();let turn=&all[all.iter().rposition(|m|m["role"]=="user").unwrap_or(0)..];
         let called=|n:&str|turn.iter().any(|m|m["tool_calls"].as_array().is_some_and(|a|a.iter().any(|c|c["function"]["name"]==n)));
         let main_turn=b["messages"].to_string().contains("MAIN_SECRET_CONTEXT")&&!called("load_tools");
-        if main_turn{return Json(json!({"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"load","type":"function","function":{"name":"load_tools","arguments":"{\"names\":[\"create_artifact\"]}"}}]}}]}))}
+        if main_turn{return sse(json!({"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"load","type":"function","function":{"name":"load_tools","arguments":"{\"names\":[\"create_artifact\"]}"}}]}}]}))}
         let done=called("create_artifact")||called("run_skill_script")||b["messages"].to_string().contains("WARM_SECOND_TURN");
         if b["messages"].to_string().contains("EXPECTED_SCRIPT_FAILURE")&&!done{
-            return Json(json!({"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"failure-proof","type":"function","function":{"name":"run_skill_script","arguments":json!({"skill":"builtin:table_report","script":"table_report.py","input_ids":[bad.lock().unwrap().clone()],"args":[]}).to_string()}}]}}]}))
+            return sse(json!({"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"failure-proof","type":"function","function":{"name":"run_skill_script","arguments":json!({"skill":"builtin:table_report","script":"table_report.py","input_ids":[bad.lock().unwrap().clone()],"args":[]}).to_string()}}]}}]}))
         }
-        Json(json!({"choices":[{"message":if done{json!({"role":"assistant","content":"HOST_AND_SDK_ROUNDTRIP_OK"})}else{json!({"role":"assistant","content":null,"reasoning_content":"SDK_PRIVATE_REASONING_PROOF","tool_calls":[{"id":"proof","type":"function","function":{"name":"create_artifact","arguments":"{\"name\":\"proof.txt\",\"text\":\"SDK_ARTIFACT_PROOF\"}"}}]})}}],"usage":{"prompt_tokens":12,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":4}}}))
+        sse(json!({"choices":[{"message":if done{json!({"role":"assistant","content":"HOST_AND_SDK_ROUNDTRIP_OK"})}else{json!({"role":"assistant","content":null,"reasoning_content":"SDK_PRIVATE_REASONING_PROOF","tool_calls":[{"id":"proof","type":"function","function":{"name":"create_artifact","arguments":"{\"name\":\"proof.txt\",\"text\":\"SDK_ARTIFACT_PROOF\"}"}}]})}}],"usage":{"prompt_tokens":12,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":4}}}))
     }}));
     let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();let address=listener.local_addr().unwrap();let server=tokio::spawn(async move{axum::serve(listener,route).await.unwrap()});
-    {let db=app.db();for(k,v)in[("llm_base_url",format!("http://{address}")),("llm_model","fixture".into()),("llm_model_fast","fixture".into()),("llm_consent",format!("http://{address}"))]{store::set_setting(&db,k,&v).unwrap();}
+    // 模型都在 Pi：假模型按自定义服务商写进这个身份的 models.json，设成默认（与「配置模型」里加一家一样）
+    std::fs::write(host::profile(&app,&files::stamp(&app).unwrap()).unwrap().join("models.json"),json!({"providers":{"fixture":{"name":"Fixture","baseUrl":format!("http://{address}"),"api":"openai-completions","apiKey":"fixture-key","compat":{"thinkingFormat":"deepseek","requiresReasoningContentOnAssistantMessages":true},"models":[{"id":"fixture","name":"fixture","reasoning":true,"input":["text","image"]}]}}}).to_string()).unwrap();
+    crate::llm::set_pi_models(&app.db(),&json!([{"provider":"fixture","id":"fixture","name":"fixture","reasoning":true,"image":true}]));host::set_native_model(&app,"fixture","fixture").unwrap();
+    {let db=app.db();store::set_setting(&db,"llm_consent","pi-native://fixture").unwrap();
         crate::bot_memory::save(&db,&json!({"content":"明确要求：只使用本次受管目录","source":"user:fixture"}),true).unwrap();}
     let main_prompt=json!({"prompt":"MAIN_SECRET_CONTEXT: create the fixture report","images":[]}).to_string();
     let result=main(&app,&main_prompt,"Use create_artifact to produce the requested report.",vec![],files::stamp(&app).unwrap()).await.unwrap();assert!(result.0.contains("HOST_AND_SDK_ROUNDTRIP_OK"));assert!(result.0.contains("/api/bot/artifacts?id="));

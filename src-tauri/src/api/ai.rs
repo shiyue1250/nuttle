@@ -18,31 +18,51 @@ pub(super) async fn api_llm_save(State(app): State<Shared>, Json(b): Json<Value>
     .await
 }
 
-// 更多对话模型：设置里加几个，Bot 可切换；默认的仍走 /api/llm
+// Bot 选模型的列表 = Pi 里已接好的模型（默认在前）
 pub(super) async fn api_llm_more(State(app): State<Shared>) -> R {
     blocking(move || Ok(j(crate::llm::more_view(&app.db())))).await
 }
 
-pub(super) async fn api_llm_more_save(State(app): State<Shared>, Json(b): Json<Value>) -> R {
-    blocking(move || {
-        let id = crate::llm::more_save(&app.db(), &b).map_err(|(user, e)| err(if user { StatusCode::BAD_REQUEST } else { StatusCode::INTERNAL_SERVER_ERROR }, e))?;
-        Ok(j(json!({ "id": id })))
-    })
-    .await
-}
-
-pub(super) async fn api_llm_more_del(State(app): State<Shared>, Json(b): Json<Value>) -> R {
-    blocking(move || crate::llm::more_del(&app.db(), b["id"].as_str().unwrap_or("")).map(|_| j(json!({ "ok": true }))).map_err(ie)).await
-}
-
-pub(super) async fn api_llm_more_default(State(app): State<Shared>, Json(b): Json<Value>) -> R {
-    blocking(move || crate::llm::more_default(&app.db(), b["id"].as_str().unwrap_or("")).map(|_| j(json!({ "ok": true }))).map_err(|e| err(StatusCode::BAD_REQUEST, e))).await
-}
-
-pub(super) async fn api_llm_more_test(State(app): State<Shared>, Json(b): Json<Value>) -> R {
-    let id = b["id"].as_str().unwrap_or("").to_string();
-    let cfg = store::with_db(&app, move |db| crate::llm::cfg_of(db, &id)).await.map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
-    crate::llm::test(&cfg).await.map(j).map_err(test_err)
+/// 设置 → AI 与用量 → 配置模型 → 对话：模型与登录都在 Pi（bot_pi/model.rs）。
+/// op = catalog（已接好的模型 + 可加的服务商）/ set_key / logout / custom_save / custom_del / default（设为默认）/ test（测试连接）
+pub(super) async fn api_llm_pi(State(app): State<Shared>, Json(b): Json<Value>) -> R {
+    let op = b["op"].as_str().unwrap_or("").to_string();
+    let args = b["args"].clone();
+    let bad = |e: String| err(StatusCode::BAD_REQUEST, e);
+    match op.as_str() {
+        "catalog" | "catalog_cached" | "set_key" | "logout" | "custom_save" | "custom_del" => {
+            let mut v = if op == "catalog_cached" {
+                let k = format!("pi_catalog:{}", crate::bot_chat::pi::files::stamp(&app).map(|s| s.namespace).unwrap_or_default());
+                serde_json::from_str(&store::setting(&app.db(), &k, "null")).unwrap_or(Value::Null)
+            } else {
+                crate::llm::refresh_enterprise(&app).await;
+                crate::bot_chat::pi::model::call(&app, &op, args, json!({})).await.map_err(bad)?
+            };
+            if v.is_null() { return Ok(j(Value::Null)) }
+            if op.starts_with("catalog") {
+                let db = app.db();
+                v["default"] = crate::bot_chat::pi::host::native_model(&db).unwrap_or(Value::Null);
+                v["managed"] = json!(crate::llm::enterprise_cfg(&db).map(|c| c.model));
+                v["presets"] = crate::llm::view(&db)["presets"].clone();
+            }
+            Ok(j(v))
+        }
+        "default" => {
+            let (p, id) = (args["provider"].as_str().unwrap_or("").to_string(), args["id"].as_str().unwrap_or("").to_string());
+            blocking(move || crate::bot_chat::pi::host::set_native_model(&app, &p, &id).map(|_| j(json!({ "ok": true }))).map_err(|e| err(StatusCode::BAD_REQUEST, e))).await
+        }
+        // 账号登录：轻量 Pi 进程，几秒出登录网址；界面轮询 login_state
+        "login" => crate::bot_chat::pi::model::login_start(&app, args["provider"].as_str().unwrap_or("")).await.map(|id| j(json!({ "id": id }))).map_err(bad),
+        "login_state" => Ok(j(crate::bot_chat::pi::model::login_state(args["id"].as_str().unwrap_or("")))),
+        "login_answer" => crate::bot_chat::pi::model::login_answer(args["id"].as_str().unwrap_or(""), args["ask"].as_str().unwrap_or(""), args["value"].as_str().unwrap_or("")).await.map(|_| j(json!({ "ok": true }))).map_err(bad),
+        "login_cancel" => { crate::bot_chat::pi::model::login_cancel(); Ok(j(json!({ "ok": true }))) }
+        "test" => {
+            let id = crate::llm::pi_id(args["provider"].as_str().unwrap_or(""), args["id"].as_str().unwrap_or(""));
+            let cfg = store::with_db(&app, move |db| crate::llm::cfg_of(db, &id)).await.map_err(bad)?;
+            crate::llm::test(&cfg).await.map(j).map_err(test_err)
+        }
+        _ => Err(bad("未知操作".into())),
+    }
 }
 
 pub(super) async fn api_bot_model(State(app): State<Shared>, Json(b): Json<Value>) -> R {
@@ -146,18 +166,6 @@ pub(super) async fn api_pi_host_set(State(app):State<Shared>,Json(b):Json<Value>
 pub(super) async fn api_llm_test(State(app): State<Shared>) -> R {
     let cfg = store::with_db(&app, |db| crate::llm::config(db)).await.map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
     crate::llm::test(&cfg).await.map(j).map_err(test_err)
-}
-
-/// 设置里「选模型」的列表：只读，用 POST 只为把 Key 放在请求体里、不进网址。
-/// Key 用这次填的，没填用已存的（读凭据管理器是阻塞活，放阻塞线程，规范 R1）
-pub(super) async fn api_llm_models(Json(b): Json<Value>) -> R {
-    let base = b["base_url"].as_str().unwrap_or("").trim().to_string();
-    if !(base.starts_with("https://") || base.starts_with("http://")) {
-        return Err(err(StatusCode::BAD_REQUEST, "地址要以 http:// 或 https:// 开头"));
-    }
-    let typed = b["api_key"].as_str().unwrap_or("").trim().to_string();
-    let key = if typed.is_empty() { tokio::task::spawn_blocking(crate::llm::saved_key).await.unwrap_or_default() } else { typed };
-    crate::llm::models(&base, &key).await.map(|m| j(json!({ "models": m }))).map_err(|e| err(StatusCode::BAD_GATEWAY, e))
 }
 
 // 本机文件夹

@@ -53,7 +53,49 @@ if(c.packageAction){
  }catch(e){await new Promise(done=>process.stdout.write(JSON.stringify({type:'error',message:String(e)})+'\n',done));process.exitCode=1;}
  process.exit(process.exitCode||0);
 }
-const agentDir=resolve(c.agentDir||resolve(c.runDir,'agent'));mkdirSync(agentDir,{recursive:true});mkdirSync(resolve(c.runDir,'sessions'),{recursive:true});
+const agentDir=resolve(c.agentDir||resolve(c.runDir,'agent'));mkdirSync(agentDir,{recursive:true});
+// 只调模型 / 管模型与登录（宿主 bot_pi/model.rs）：不建会话、不加载插件，做完一件就退。囤囤鼠所有大模型调用与「配置模型」都走这里
+if(c.modelOp){
+ const out=v=>new Promise(done=>process.stdout.write(JSON.stringify(v)+'\n',done));
+ try{
+  const runtime=await ModelRuntime.create({authPath:resolve(agentDir,'auth.json'),modelsPath:resolve(agentDir,'models.json'),modelsStorePath:resolve(agentDir,'models-cache.json'),refreshOnCreate:false,allowModelNetwork:false});
+  for(const [id,p] of Object.entries(c.providers||{}))runtime.registerProvider(id,p); // 企业下发的模型：钥匙在企业服务器，这里只有成员凭证
+  const a=c.args||{},file=resolve(agentDir,'models.json');
+  const readModels=()=>existsSync(file)?JSON.parse(readFileSync(file,'utf8')):{};
+  const writeModels=m=>{writeFileSync(file+'.tmp',JSON.stringify(m,null,1),{mode:0o600});renameSync(file+'.tmp',file);};
+  let data;
+  switch(c.modelOp){
+   case 'complete':{const m=runtime.getModel(a.provider,a.id);if(!m)throw Error('Model not available: '+a.provider+'/'+a.id);
+    const content=Array.isArray(a.user)?a.user:[{type:'text',text:String(a.user??'')}];
+    const r=await runtime.completeSimple(m,{systemPrompt:a.system||undefined,messages:[{role:'user',content,timestamp:Date.now()}]},{temperature:a.temperature??0.2});
+    if(r.stopReason==='error'||r.stopReason==='aborted')throw Error(r.errorMessage||'Model call failed');
+    data={text:r.content.filter(x=>x.type==='text').map(x=>x.text).join(''),usage:r.usage,provider:m.provider,model:m.id};break;}
+   case 'catalog':{const custom=readModels().providers||{};const ready=await runtime.getAvailable(); // 凭据异步解析，先取可用模型，下面的登录状态才准
+    data={providers:runtime.getProviders().filter(p=>!c.providers?.[p.id]).map(p=>({id:p.id,name:p.name,apiKey:!!p.auth?.apiKey?.login||!!custom[p.id],oauth:!!p.auth?.oauth?.login,custom:custom[p.id]?{baseUrl:custom[p.id].baseUrl}:undefined,auth:runtime.getProviderAuthStatus(p.id)})),
+     models:ready.filter(m=>!c.providers?.[m.provider]).map(m=>({provider:m.provider,providerName:custom[m.provider]?.name||runtime.getProvider(m.provider)?.name||m.provider,id:m.id,name:m.name,reasoning:!!m.reasoning,image:(m.input||[]).includes('image')})),
+     credentials:await runtime.listCredentials()};break;}
+   case 'set_key':{if(!a.provider||!a.key)throw Error('Provider and key required');await runtime.login(a.provider,'api_key',{prompt:async()=>String(a.key),notify(){}});await runtime.settleCredentialWrites();data={ok:true};break;}
+   case 'logout':{await runtime.logout(a.provider);await runtime.settleCredentialWrites();data={ok:true};break;}
+   case 'custom_save':{if(!/^[a-z0-9-]{1,40}$/.test(a.id||'')||!/^https?:\/\//.test(a.baseUrl||'')||!Array.isArray(a.models)||!a.models.length)throw Error('Provider id, address and model required');
+    const m=readModels();m.providers??={};m.providers[a.id]={name:a.name||a.id,baseUrl:a.baseUrl,api:'openai-completions',apiKey:a.apiKey||m.providers[a.id]?.apiKey||'none',models:a.models.map(id=>({id:String(id),name:String(id),input:['text','image']}))};writeModels(m);data={ok:true};break;}
+   case 'custom_del':{const m=readModels();if(m.providers)delete m.providers[a.id];writeModels(m);data={ok:true};break;}
+   // 账号登录：不建会话，约 3 秒出登录网址（完整会话要 15～40 秒）。网址、要人回答的问题逐行写出；回答 / 取消从标准输入读回
+   case 'login':{
+    const ac=new AbortController(),waits=new Map();let n=0;
+    const input=createInterface({input:process.stdin});
+    input.on('line',l=>{let v;try{v=JSON.parse(l)}catch{return}if(v.cancel){ac.abort();for(const w of waits.values())w.reject(Error('Authentication cancelled'));waits.clear();return}const w=waits.get(String(v.id));if(w){waits.delete(String(v.id));w.resolve(String(v.value??''));}});
+    input.on('close',()=>ac.abort());
+    await runtime.login(a.provider,'oauth',{signal:ac.signal,
+     prompt:p=>new Promise((res,rej)=>{const id=String(++n);waits.set(id,{resolve:res,reject:rej});out({type:'ask',id,kind:p.type,message:p.message,placeholder:p.placeholder,options:p.options?.map(o=>({id:o.id,label:o.label}))});}),
+     notify:e=>out({type:'auth',event:e})});
+    await runtime.settleCredentialWrites();input.close();data={ok:true};break;}
+   default:throw Error('Unknown model operation');
+  }
+  await out({type:'result',data});
+ }catch(e){await out({type:'error',message:String(e?.message||e)});process.exitCode=1;}
+ process.exit(process.exitCode||0);
+}
+mkdirSync(resolve(c.runDir,'sessions'),{recursive:true});
 const rpc=async(path,body,signal)=>{const r=await fetch(c.url+path,{method:'POST',headers:{authorization:'Bearer '+c.toolToken,'content-type':'application/json'},body:JSON.stringify(body),signal});const b=await r.json();if(!r.ok)throw Error(b.error?.message||'Host request rejected');return b;};
 const toolcall=async(name,args,signal)=>{const r=await rpc('/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}},signal);if(r.error)throw Error(r.error.message);if(r.result?.isError)throw Error(r.result.content?.map(x=>x.text||'').join('\n'));return {content:r.result?.content||[],details:{}};};
 const real=p=>{const path=process.platform==='win32'?realpathSync.native(p):realpathSync(p);return process.platform==='win32'&&path.startsWith('\\\\?\\')?(path.startsWith('\\\\?\\UNC\\')?'\\\\'+path.slice(8):path.slice(4)):path;};
@@ -96,7 +138,8 @@ for(const name of ['settings','mcp','models'])if(hc[name]&&JSON.stringify(hc[nam
 }
 writeFileSync(configMarker,JSON.stringify(hc),{mode:0o600});
 const runtime=await ModelRuntime.create({authPath:resolve(agentDir,'auth.json'),modelsPath:resolve(agentDir,'models.json'),modelsStorePath:resolve(agentDir,'models-cache.json'),refreshOnCreate:false,allowModelNetwork:false});
-runtime.registerProvider('nuttle',{api:'openai-completions',baseUrl:c.url+'/v1',apiKey:c.modelToken,models:[{id:'nuttle-model',name:'Configured model',reasoning:!!c.thinking,...(c.thinking?.thinkingLevelMap?{thinkingLevelMap:c.thinking.thinkingLevelMap}:{}),input:['text','image'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:c.contextWindow,maxTokens:c.outputBudget,compat:{...(c.thinking?.compat||{}),supportsDeveloperRole:false,maxTokensField:'max_tokens'}}]});
+// 模型都是 Pi 自己的（auth.json / models.json）；企业下发的模型按这一轮临时注册（宿主 llm::pi_target）
+for(const [id,p] of Object.entries(c.providers||{}))runtime.registerProvider(id,p);
 const settings=SettingsManager.create(c.cwd,agentDir,{projectTrusted:!!c.projectSession});
 if(!existsSync(resolve(agentDir,'settings.json')))settings.applyOverrides({compaction:{enabled:true,reserveTokens:7000,keepRecentTokens:c.contextWindow>100000?20000:2500},retry:{enabled:true,maxRetries:2,baseDelayMs:1000}});
 const packages=c.packages||{},extensionErrors=[],dialogs=new Map(),secrets=new Set([c.modelToken,c.toolToken].filter(Boolean));
@@ -132,7 +175,7 @@ async function factory({sessionManager,sessionStartEvent}){
  await loader.reload();const errors=[...loader.getExtensions().errors.map(e=>({path:e.path,error:String(e.error)})),...loader.getSkills().diagnostics.filter(d=>d.type==='error')];
  writeFileSync(resolve(c.runDir,'package-diagnostics.json'),JSON.stringify({packages:packages.packages||[],errors}));if(errors.length)throw Error('Pi package could not load: '+JSON.stringify(errors).slice(0,1000));
  const tools=loader.getExtensions().extensions.flatMap(e=>[...e.tools.keys()]);const names=new Set(custom.map(t=>t.name));for(const name of tools){if(names.has(name))throw Error('Pi package tool name conflict: '+name);names.add(name)}
- const selected=hc.nativeModel;const model=(selected&&runtime.getModel(selected.provider,selected.id))||runtime.getModel('nuttle','nuttle-model');
+ const selected=hc.nativeModel;const model=selected?runtime.getModel(selected.provider,selected.id):undefined;
  const result=await createAgentSession({cwd:c.cwd,agentDir,modelRuntime:runtime,model,thinkingLevel:selected?.thinkingLevel??c.thinking?.level,resourceLoader:loader,settingsManager:settings,sessionManager,sessionStartEvent,noTools:'builtin',customTools:custom});
  extNames=new Set(tools);
  // c.thinking: the configured model's entry in Pi's own catalog plus the level the user picked; Pi builds the wire parameters, the host forwards them
@@ -162,7 +205,7 @@ async function bind(current){
  await session.bindExtensions({mode:'rpc',uiContext:ui,shutdownHandler:async()=>{closing=true;await session.abort()},abortHandler:()=>void session.abort(),
   commandContextActions:{waitForIdle:()=>session.waitForIdle(),newSession:o=>sessionRuntime.newSession(o),fork:(id,o)=>sessionRuntime.fork(id,o),navigateTree:(id,o)=>session.navigateTree(id,o),switchSession:(p,o)=>sessionRuntime.switchSession(sessionPath(p),{...o,cwdOverride:c.cwd}),reload:()=>session.reload()},
   onError:e=>{extensionErrors.push({path:e.extensionPath,error:redact(e.error||e.message)});writeFileSync(resolve(c.runDir,'package-diagnostics.json'),JSON.stringify({errors:extensionErrors}))}});
- if(hc.nativeModel){const model=runtime.getModel(hc.nativeModel.provider,hc.nativeModel.id);if(!model)throw Error('Selected native Pi model is not available');await session.setModel(model);}
+ if(hc.nativeModel){const model=runtime.getModel(hc.nativeModel.provider,hc.nativeModel.id);if(!model)throw Error('Selected native Pi model is not available');await session.setModel(model);if(hc.nativeModel.thinkingLevel&&session.getAvailableThinkingLevels().includes(hc.nativeModel.thinkingLevel))session.setThinkingLevel(hc.nativeModel.thinkingLevel);}
  // 接着旧会话时，把此前各轮加载过的工具照样启用，不让模型每轮重新 load_tools
  if(c.main&&c.sessionFile&&!activeRestored){activeRestored=true;try{const names=JSON.parse(readFileSync(activeFile,'utf8')).filter(n=>custom.some(t=>t.name===n)||extNames.has(n));session.setActiveToolsByName([...new Set([...session.getActiveToolNames(),...names])]);}catch{}}
  emit({type:'ready',sessionFile:session.sessionFile});
@@ -238,8 +281,9 @@ let authAbort=null;
 async function nextTurn(t){
  for(const k of ['url','modelToken','toolToken','runDir'])if(typeof t[k]==='string')c[k]=t[k];
  for(const k of [t.modelToken,t.toolToken])if(k)secrets.add(k);
- runtime.registerProvider('nuttle',{baseUrl:c.url+'/v1',apiKey:c.modelToken});
- if(session.model?.provider==='nuttle'){const m=runtime.getModel('nuttle','nuttle-model');if(m)session.agent.state.model=m;}
+ for(const [id,p] of Object.entries(t.providers||{}))runtime.registerProvider(id,p);
+ // 重新注册后会话手里还是旧的模型对象（旧地址）：换成新注册的那份
+ {const m=session.model;if(m&&t.providers?.[m.provider]){const n=runtime.getModel(m.provider,m.id);if(n)await session.setModel(n);}}
  // AGENTS.md 是 Bot 自己的笔记，上一轮可能刚改过：照新起进程时那样重读
  if(!loader.noContextFiles)loader.agentsFiles=loader.agentsFilesOverride({agentsFiles:loadProjectContextFiles({cwd:c.cwd,agentDir})}).agentsFiles;
  if(typeof t.system==='string'){loader.systemPromptSource=t.system;loader.systemPrompt=t.system;}

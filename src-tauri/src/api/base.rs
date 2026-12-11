@@ -254,9 +254,9 @@ pub(super) fn state(app: &Shared, lite: bool) -> R {
         "iface_notes": rows(&db, "SELECT host, path, note FROM iface_notes", []).map_err(ie)?,
         // 引导：上手清单 / 页面导览 / 新功能提示的已读进度，存库里，重装应用不会重复弹
         "guide": serde_json::from_str::<Value>(&store::setting(&db, "guide", "{}")).unwrap_or_else(|_| json!({})),
-        // 上手清单之后的「用起来」：设了模型（只看设置，不读系统凭据）/ 有 AI 经 MCP 读过 / 配对过手机
+        // 上手清单之后的「用起来」：设了模型（Pi 默认模型或企业模型）/ 有 AI 经 MCP 读过 / 配对过手机
         "use": {
-            "llm": !store::setting(&db, "llm_base_url", "").is_empty() && !store::setting(&db, "llm_model", "").is_empty(),
+            "llm": crate::llm::config(&db).is_ok(),
             "mcp": db.query_row("SELECT EXISTS(SELECT 1 FROM mcp_calls)", [], |r| r.get::<_, bool>(0)).unwrap_or(false),
             "phone": db.query_row("SELECT EXISTS(SELECT 1 FROM phone_pairs)", [], |r| r.get::<_, bool>(0)).unwrap_or(false),
             // 上手清单第 4 步「向 Bot 提问并查看出处」：问过一次就算

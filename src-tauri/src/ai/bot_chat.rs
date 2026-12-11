@@ -386,7 +386,7 @@ async fn catalog(app: &Shared) -> Vec<Tool> {
         Err(e) => crate::elog!("[bot] 本机工具清单读取失败：{e}"),
     }
     // Bot 调度：派活、查状态、取消、建定时任务——囤囤鼠 Bot 自己的工具，不经 MCP（run_tool 里接住）
-    if bot_web::available(&app.db()) {
+    if bot_web::available(app) {
         v.extend(bot_web::TOOLS.iter().map(|(name, desc, schema)| Tool {
             server: SELF_ID.into(), server_name: "网上".into(), name: (*name).into(), desc: (*desc).into(),
             schema: serde_json::from_str(schema).unwrap_or_default(), read_only: true,

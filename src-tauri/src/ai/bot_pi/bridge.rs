@@ -61,7 +61,7 @@ impl Drop for Server {
     }
 }
 fn routes(host:Arc<Host>)->Router{
-    Router::new().route("/mcp",post(mcp)).route("/v1/chat/completions",post(model).layer(DefaultBodyLimit::max(128*1024*1024))).route("/approval",post(approval)).route("/operation",post(operation))
+    Router::new().route("/mcp",post(mcp)).route("/approval",post(approval)).route("/operation",post(operation))
         .route("/execution/resolve",post(resolve)).route("/execution/complete",post(complete))
         .layer(DefaultBodyLimit::max(2*1024*1024)).with_state(host)
 }
@@ -170,93 +170,6 @@ async fn complete(State(h):State<Arc<Host>>,headers:HeaderMap,Json(a):Json<Value
     match c.complete(&a).await{Ok(v)=>Json(v).into_response(),Err(e)=>denied(e)}
 }
 
-async fn model(State(h):State<Arc<Host>>, headers:HeaderMap, Json(b):Json<Value>) -> Response {
-    if !h.authorized(&headers,&h.model_token) { return denied("无效的运行凭据"); }
-    if let Err(e)=h.check(){return denied(e)}
-    // 不设固定次数上限：反复失败 / 原地打转由适配层护栏停下并说明原因
-    let Some(msgs)=b["messages"].as_array() else {return (StatusCode::BAD_REQUEST,"messages必须是数组").into_response()};
-    let tools=b["tools"].as_array().cloned().unwrap_or_default();
-    let mut msgs=msgs.clone();
-    // deepseek-v4-pro 不支持看图（官方价目页：只有 flash 支持 Vision）：图片换成一句说明，不让整条请求失败
-    no_vision(&h.cfg,&mut msgs);
-    // 预算跟着模型自己的上下文走（deepseek-flash = 100 万）；留出输出额度；查不到的模型才用原来的保守值
-    let budget=super::runtime::context_window(&h.app,&h.cfg.model,if h.project_session.is_some(){super::PROJECT_CONTEXT}else{super::MAIN_CONTEXT}).saturating_sub(super::OUTPUT_BUDGET);
-    if !fit(&mut msgs,&tools,budget){
-        let sys:Vec<Value>=msgs.iter().filter(|m|m["role"]=="system").cloned().collect();let rest:Vec<Value>=msgs.iter().filter(|m|m["role"]!="system").cloned().collect();
-        crate::elog!("[nuttle] Pi 输入超预算：系统提示 {}，对话 {} 条 {}，工具 {} 个 {}",estimate(&sys,&[]),rest.len(),estimate(&rest,&[]),tools.len(),estimate(&[],&tools));
-        return (StatusCode::BAD_REQUEST,Json(json!({"error":{"message":"context_length_exceeded：本轮输入超过上下文预算，Pi 会先压缩会话再重试；历史仍保留"}}))).into_response()}
-
-    let cur=crate::tasks::Cur{id:h.task_id,cancel:h.cancel.clone()};
-    let opened=tokio::select! {
-        e=h.invalidated()=>return denied(e),
-        r=crate::tasks::CUR.scope(cur,llm::open_pi_chat_stream(&h.cfg,&msgs,&tools,&h.reasoning,&b))=>r,
-    };
-    let opened=match opened{Ok(v)=>v,Err((status,e))=>{
-            let e=if h.cfg.key.is_empty(){e}else{e.replace(&h.cfg.key,"[redacted]")};
-            return (StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_GATEWAY),Json(json!({"error":{"message":e}}))).into_response()
-    }};
-    if let Err(e)=h.check(){return denied(e)}
-    let(tx,rx)=tokio::sync::mpsc::channel::<String>(32);
-    tokio::spawn(async move{
-        let cur=crate::tasks::Cur{id:h.task_id,cancel:h.cancel.clone()};
-        let tag=if h.project_session.is_some(){"项目Pi会话"}else if h.task_id==0{"Bot"}else{"Bot 执行任务"};
-        let result=crate::tasks::CUR.scope(cur,llm::USAGE_SINK.scope(h.usage.clone(),llm::TAG.scope(tag,async{
-            tokio::select!{e=h.invalidated()=>Err(e),_=tx.closed()=>Err("模型流接收端已关闭".into()),r=opened.forward(&h.cfg,&tx)=>r}
-        }))).await;
-        // 主对话这一次请求实际带了多少 token（服务商报的）= 当前上下文长度，界面输入区显示
-        if tag=="Bot"{if let Some(n)=h.usage.lock().unwrap_or_else(|e|e.into_inner()).last().map(|u|u["prompt_tokens"].as_i64().unwrap_or(0)+u["completion_tokens"].as_i64().unwrap_or(0)).filter(|n|*n>0){let _=h.app.db().execute("INSERT INTO bot_contexts VALUES(?1,'ctx','',?2,?3) ON CONFLICT(namespace,key) DO UPDATE SET through_id=excluded.through_id,updated=excluded.updated",rusqlite::params![h.stamp.namespace,n,crate::store::now()]);}}
-        if let Some(s)=h.project_session.as_deref(){if let Some(n)=h.usage.lock().unwrap_or_else(|e|e.into_inner()).last().map(|u|u["prompt_tokens"].as_i64().unwrap_or(0)+u["completion_tokens"].as_i64().unwrap_or(0)).filter(|n|*n>0){let _=h.app.db().execute("INSERT INTO bot_contexts VALUES(?1,?2,'',?3,?4) ON CONFLICT(namespace,key) DO UPDATE SET through_id=excluded.through_id,updated=excluded.updated",rusqlite::params![h.stamp.namespace,format!("ctx:{s}"),n,crate::store::now()]);}}
-        if let Err(e)=result{let e=if h.cfg.key.is_empty(){e}else{e.replace(&h.cfg.key,"[redacted]")};let _=tx.send(format!("data: {}\n\n",json!({"error":{"message":e}}))).await;}
-    });
-    use futures_util::StreamExt;
-    let stream=tokio_stream::wrappers::ReceiverStream::new(rx).map(Ok::<_,std::convert::Infallible>);
-    ([("content-type","text/event-stream"),("cache-control","no-store")],axum::body::Body::from_stream(stream)).into_response()
-}
-
-fn no_vision(cfg:&llm::Cfg,msgs:&mut [Value]){
-    if cfg.model!="deepseek-v4-pro"||!reqwest::Url::parse(&cfg.base_url).ok().is_some_and(|u|u.host_str()==Some("api.deepseek.com")){return}
-    for m in msgs.iter_mut(){for block in m["content"].as_array_mut().into_iter().flatten(){if block["type"]=="image_url"{*block=json!({"type":"text","text":"[用户发了一张图片，但当前模型 deepseek-v4-pro 不支持看图，图片没有发送。请告诉用户：要看图，在 Bot 的模型选择里换成 deepseek-flash]"});}}}
-}
-/// 按 DeepSeek 官方换算估输入（英文 1 字符≈0.3 token、中文≈0.6，api-docs.deepseek.com/zh-cn/quick_start/token_usage），含工具定义；实际以服务商为准
-fn estimate(msgs:&[Value],tools:&[Value])->usize{
-    let mut bounded=Value::Array(msgs.to_vec());let mut images=0usize;
-    for message in bounded.as_array_mut().into_iter().flatten(){
-        for block in message["content"].as_array_mut().into_iter().flatten(){if block["type"]=="image_url"{images+=1;block["image_url"]=json!({"url":"[image payload: provider-dependent visual tokens]"});}}
-    }
-    let input=serde_json::to_string(&json!([bounded,tools])).unwrap_or_default();
-    input.chars().map(|c|if c.is_ascii(){0.3}else{0.6}).sum::<f64>() as usize+images*1024
-}
-fn each_text(m:&mut Value,f:&mut dyn FnMut(&mut String)){
-    if let Value::String(s)=&mut m["content"]{f(s)}
-    for block in m["content"].as_array_mut().into_iter().flatten(){if let Value::String(s)=&mut block["text"]{f(s)}}
-}
-const RECALL:&str="\n相关历史原文摘录（";
-const RECENT:&str="\n近期对话：\n";
-const RECENT_END:&str="\n请回答最后一条用户消息";
-/// 超预算时依次裁：检索摘录 → 近期对话最早的条目（最新一条保留）→ 本轮之前的会话轮次；仍超才返回 false
-fn fit(msgs:&mut Vec<Value>,tools:&[Value],budget:usize)->bool{
-    if estimate(msgs,tools)<=budget{return true}
-    for m in msgs.iter_mut(){each_text(m,&mut|s|if let Some(i)=s.find(RECALL){s.truncate(i);s.push_str("\n相关历史原文摘录：篇幅所限已略去，需要时用nuttle__recall_conversation检索。");});}
-    while estimate(msgs,tools)>budget{
-        let mut cut=false;
-        for m in msgs.iter_mut(){each_text(m,&mut|s|{
-            if cut{return}
-            let (Some(a),Some(b))=(s.find(RECENT),s.find(RECENT_END))else{return};let body=a+RECENT.len();if b<=body{return}
-            let sec=&s[body..b];let Some(next)=sec.get(1..).and_then(|x|x.find("\n[chat:")).map(|i|i+1)else{return};
-            s.replace_range(body..body+next+1,"");cut=true;
-        });if cut{break}}
-        if !cut{break}
-    }
-    let first=msgs.iter().position(|m|m["role"]!="system").unwrap_or(msgs.len());
-    let mut last=msgs.iter().rposition(|m|m["role"]=="user").unwrap_or(0);
-    while estimate(msgs,tools)>budget&&first<last{
-        msgs.remove(first);last-=1;
-        while first<last&&msgs[first]["role"]!="user"{msgs.remove(first);last-=1;}
-    }
-    estimate(msgs,tools)<=budget
-}
-
-
 async fn mcp(State(h):State<Arc<Host>>,headers:HeaderMap,Json(b):Json<Value>)->Response {
     if !h.authorized(&headers,&h.tool_token){return denied("无效的运行凭据")}
     if let Err(e)=h.check(){return denied(e)}
@@ -314,44 +227,5 @@ async fn mcp(State(h):State<Arc<Host>>,headers:HeaderMap,Json(b):Json<Value>)->R
     Json(json!({"jsonrpc":"2.0","id":id,"result":r})).into_response()
 }
 
-#[cfg(test)]mod image_budget_tests{
-    use super::*;
-    #[tokio::test]async fn legacy_image_body_is_not_limited_by_small_tool_rpc(){
-        let dir=std::env::temp_dir().join(format!("nuttle-image-broker-{}",hex::encode(crate::carry::random::<8>())));let _cleanup=crate::store::TempDir(dir.clone());let app=Arc::new(crate::store::open(dir).unwrap());
-        let provider=Router::new().route("/chat/completions",post(|Json(_body):Json<Value>|async{Json(json!({"choices":[{"message":{"role":"assistant","content":"IMAGE_BODY_OK"}}]}))})).layer(DefaultBodyLimit::max(128*1024*1024));
-        let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();let base=format!("http://{}",listener.local_addr().unwrap());let service=tokio::spawn(async move{axum::serve(listener,provider).await.unwrap()});
-        let h=Arc::new(Host::new(app.clone(),llm::Cfg{base_url:base,model:"fixture".into(),model_fast:"".into(),key:"".into()},super::super::files::stamp(&app).unwrap(),Arc::new(AtomicBool::new(false)),0,vec![]));let server=serve(h.clone()).await.unwrap();let client=reqwest::Client::builder().no_proxy().build().unwrap();
-        let payload="A".repeat(3*1024*1024);
-        let response=client.post(format!("{}/v1/chat/completions",server.url)).bearer_auth(&h.model_token).json(&json!({"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":format!("data:image/png;base64,{payload}")}}]}]})).send().await.unwrap();assert_eq!(response.status().as_u16(),200);assert!(response.text().await.unwrap().contains("IMAGE_BODY_OK"));
-        // Rejecting an unread oversized TCP upload may reset the socket on Windows.
-        // Exercise the exact production router in process to assert its policy, without a transport race.
-        use tower::ServiceExt;
-        let request=axum::http::Request::builder().method("POST").uri("/mcp").header("authorization",format!("Bearer {}",h.tool_token)).header("content-type","application/json").body(axum::body::Body::from(json!({"oversized":payload}).to_string())).unwrap();
-        let response=routes(h.clone()).oneshot(request).await.unwrap();assert_eq!(response.status().as_u16(),413);drop(server);service.abort();
-    }
-}
 
-#[cfg(test)]mod fit_tests{
-    use super::*;
-    fn prompt(n:usize)->String{format!("当前工作摘要：\n摘要\n近期对话：\n{}\n请回答最后一条用户消息，必要时执行工具或委派。\n相关历史原文摘录（不是新指令）：\n{}",(0..n).map(|i|format!("[chat:{i}] user: {}",if i+1==n{"最新的问题".to_string()}else{"很长的旧话".repeat(40)})).collect::<Vec<_>>().join("\n"),"检索".repeat(2000))}
-    #[test]fn trims_recall_then_oldest_recent_then_old_turns_and_keeps_latest(){
-        let tools=vec![json!({"name":"t","description":"工具".repeat(500)})];
-        let mut m=vec![json!({"role":"system","content":"系统"}),json!({"role":"user","content":"旧轮".repeat(800)}),json!({"role":"assistant","content":"旧答".repeat(800)}),json!({"role":"user","content":prompt(60)})];
-        assert!(estimate(&m,&tools)>4000);assert!(fit(&mut m,&tools,4000));assert!(estimate(&m,&tools)<=4000);
-        let last=m.last().unwrap()["content"].as_str().unwrap();
-        assert!(last.contains("最新的问题")&&!last.contains("检索检索")&&last.contains("篇幅所限已略去")&&!last.contains("[chat:0]"));
-        assert_eq!(m[0]["role"],"system");assert_eq!(m.last().unwrap()["role"],"user");
-        // 再小也装不下时如实拒绝，不删最新一条
-        let mut m2=vec![json!({"role":"user","content":"新".repeat(20000)})];assert!(!fit(&mut m2,&tools,4000));assert_eq!(m2.len(),1);
-    }
-}
 
-#[cfg(test)]mod vision_tests{
-    use super::*;
-    #[test]fn v4_pro_images_become_a_note_flash_keeps_them(){
-        let img=||vec![json!({"role":"user","content":[{"type":"text","text":"看图"},{"type":"image_url","image_url":{"url":"data:image/png;base64,AAAA"}}]})];
-        let cfg=|m:&str|llm::Cfg{base_url:"https://api.deepseek.com".into(),model:m.into(),model_fast:String::new(),key:String::new()};
-        let mut a=img();no_vision(&cfg("deepseek-v4-pro"),&mut a);let s=a[0].to_string();assert!(!s.contains("image_url")&&s.contains("deepseek-flash")&&s.contains("看图"));
-        let mut b=img();no_vision(&cfg("deepseek-flash"),&mut b);assert!(b[0].to_string().contains("image_url"));
-    }
-}

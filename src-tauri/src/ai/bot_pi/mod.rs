@@ -10,12 +10,13 @@ pub mod project;
 pub mod packages;
 pub mod methods;
 pub mod host;
+pub mod model;
 pub mod execution;
 pub mod native_approval;
 mod node_toolchain;
 pub use runtime::{status,select};
 pub use protocol::kill_warm;
-#[cfg(test)] mod tests;
+#[cfg(test)] pub(crate) mod tests;
 use std::{path::Path,sync::{Arc,atomic::{AtomicBool,Ordering}}};
 use serde_json::{json,Value};
 use crate::{store::{self,Shared},enterprise::namespace::Stamp};
@@ -145,7 +146,8 @@ async fn execute(app:&Shared,prompt:&str,system:&str,mut tools:Vec<Value>,task:i
     let profile=host::profile(app,&stamp)?;
     // Pi checks its compaction line only while a run is going: when the last run of the main chat ended above the line, compact before this one starts
     let over=task==0&&{let db=app.db();db.query_row("SELECT through_id FROM bot_contexts WHERE namespace=?1 AND key='ctx'",[&stamp.namespace],|r|r.get::<_,i64>(0)).unwrap_or(0)>crate::bot_chat::compact_at(&db)};
-    let config=json!({"agentDir":profile,"homeDir":profile.join("home"),"hostConfig":host::settings(app,&stamp)?["config"],"url":server.url,"thinking":crate::llm::pi_thinking(&app.db(),&host.cfg,&host.reasoning),"modelToken":host.model_token,"toolToken":host.tool_token,"cwd":workspace,"runDir":dir,"sessionDir":session.as_ref().map(|s|&s.0),"sessionFile":session.as_ref().and_then(|s|s.1.as_ref()).map(|f|&f.0),"compactFirst":session.as_ref().and_then(|s|s.1.as_ref()).is_some_and(|f|f.1||over),"system":format!("{system}{method}"),"packages":packages::resources(app,&stamp)?,"tools":host.tools,"main":task==0,"contextWindow":runtime::context_window(app,&cfg.model,MAIN_CONTEXT).saturating_sub(OUTPUT_BUDGET).min(crate::bot_chat::compact_at(&app.db()) as usize+7000),"inputBudget":16000,"outputBudget":4096});
+    let (hc,providers)=host::with_model(host::settings(app,&stamp)?["config"].clone(),&cfg,&host.reasoning);
+    let config=json!({"agentDir":profile,"homeDir":profile.join("home"),"hostConfig":hc,"providers":providers,"url":server.url,"thinking":crate::llm::pi_thinking(&app.db(),&host.cfg,&host.reasoning),"modelToken":host.model_token,"toolToken":host.tool_token,"cwd":workspace,"runDir":dir,"sessionDir":session.as_ref().map(|s|&s.0),"sessionFile":session.as_ref().and_then(|s|s.1.as_ref()).map(|f|&f.0),"compactFirst":session.as_ref().and_then(|s|s.1.as_ref()).is_some_and(|f|f.1||over),"system":format!("{system}{method}"),"packages":packages::resources(app,&stamp)?,"tools":host.tools,"main":task==0,"contextWindow":runtime::context_window(app,&cfg.model,MAIN_CONTEXT).saturating_sub(OUTPUT_BUDGET).min(crate::bot_chat::compact_at(&app.db()) as usize+7000),"inputBudget":16000,"outputBudget":4096});
     let path=dir.join("config.json");private_write(&path,config.to_string().as_bytes())?;
     {let db=app.db();stamp.check(&db)?;db.execute("INSERT INTO bot_pi_runs VALUES(?1,?2,?3,?4,?5,?6,?7,'running','',?8,?8)",rusqlite::params![run,stamp.namespace,stamp.epoch,task,project.unwrap_or(""),session.as_ref().map(|s|s.0.clone()).unwrap_or_else(||dir.join("sessions")).to_string_lossy(),cfg.model,store::now()]).map_err(|e|e.to_string())?;}
     let _run_guard=RunGuard{app:app.clone(),run:run.clone(),config:path.clone()};

@@ -82,6 +82,12 @@ fn background(app: &store::Shared) {
             }
         });
     }
+    bot_chat::pi::model::init(&app);
+    // 对话模型只有 Pi 一份：旧配置搬进 Pi（只一次），再读一遍 Pi 已接好的模型给各处选模型用（Pi 还没装、也没有要搬的就不动）
+    { let a = app.clone(); tokio::spawn(async move {
+        llm::migrate_to_pi(&a).await;
+        if bot_chat::pi::runtime::installed_at(&a.data) { let _ = bot_chat::pi::model::call(&a, "catalog", serde_json::json!({}), serde_json::json!({})).await; }
+    }); }
     tokio::spawn(subs::run(app.clone()));
     tokio::spawn(agent::live_cleanup(app.clone()));
     // 上次没发出去的反馈，启动时补发；再取回已发反馈的处理状态与回复（只此一次，不轮询）
