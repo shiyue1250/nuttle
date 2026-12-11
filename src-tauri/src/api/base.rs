@@ -546,7 +546,7 @@ pub(super) async fn api_entity_lookup(State(app): State<Shared>, Json(body): Jso
         let mut out = Obj::new();
         for r in got {
             let mut v: Obj = r["data"].as_str().and_then(|d| serde_json::from_str::<Obj>(d).ok()).unwrap_or_default();
-            v.retain(|_, x| x.is_number() || x.is_boolean());
+            v.retain(|k, x| x.is_number() || x.is_boolean() || k == "quote_of");   // quote_of：引用了哪一条，扩展据此给引用卡片也标上
             v.insert("fav".into(), json!(r["fav"] == 1));
             v.insert("seen".into(), r["seen"].clone());   // 这些数字是什么时候采到的
             out.insert(r["id"].as_str().unwrap_or("").to_string(), Value::Object(v));
