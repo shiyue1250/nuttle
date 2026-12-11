@@ -1756,6 +1756,11 @@ fn on_claude(app: &Shared, session: &str, v: Value) {
                     }
                     Some("tool_use") => {
                         let name = c["name"].as_str().unwrap_or("").to_string();
+                        // 待办清单：显示成「待办 n/m」，不当成一条普通工具调用
+                        if name == "TodoWrite" {
+                            emit_plan(app, session, &c["input"]["todos"]);
+                            continue;
+                        }
                         let sum = claude_sum(&name, &c["input"]);
                         status(app, session, &format!("正在{sum}…"));
                         procs(|m| if let Some(p) = m.get_mut(session) { p.tools.insert(c["id"].as_str().unwrap_or("").to_string(), (name, sum)); });
@@ -1955,6 +1960,8 @@ fn on_codex(app: &Shared, session: &str, v: Value) {
                 _ => {}
             }
         }
+        // 未在真机核对事件名（按 Codex app-server 的公开协议写）：没有这个事件时只是不显示待办
+        "turn/plan/updated" => emit_plan(app, session, &p["plan"]),
         "turn/completed" => {
             if stopped_turn(session) {
                 return;
@@ -2168,6 +2175,14 @@ fn on_acp(app: &Shared, session: &str, v: Value) {
                 e.1.push_str(t);
             });
         }
+        // 标准写法的待办；Gemini（agy）不发这个，它的待办是一个叫 update_steps 的工具调用（2026-12-11 实测），下面单独认
+        Some("plan") => emit_plan(app, session, &u["entries"]),
+        Some("tool_call") | Some("tool_call_update") if u["rawInput"]["steps"].is_array() && u["name"] == "update_steps" => {
+            if u["sessionUpdate"] == "tool_call" {
+                acp_flush(app, session);
+                emit_plan(app, session, &u["rawInput"]["steps"]);
+            }
+        }
         Some("tool_call") | Some("tool_call_update") => {
             let tid = u["toolCallId"].as_str().unwrap_or("").to_string();
             let first = u["sessionUpdate"] == "tool_call";
@@ -2190,6 +2205,18 @@ fn on_acp(app: &Shared, session: &str, v: Value) {
             }
         }
         _ => {}
+    }
+}
+
+/// AI 自己列的待办 → 界面的「待办 n/m」。各家字段名不同：文字在 content / title / step，状态 completed / done = 做完、in_progress / inProgress = 正在做
+fn emit_plan(app: &Shared, session: &str, list: &Value) {
+    let items: Vec<Value> = list.as_array().into_iter().flatten().filter_map(|e| {
+        let text = ["content", "title", "step", "text"].iter().find_map(|k| e[*k].as_str())?;
+        let status = match e["status"].as_str().unwrap_or("") { "completed" | "done" => "done", "in_progress" | "inProgress" => "doing", _ => "todo" };
+        Some(json!({ "text": cut(text, 200), "status": status }))
+    }).collect();
+    if !items.is_empty() {
+        emit(app, session, "plan", None, Some(json!({ "items": items })), None);
     }
 }
 
