@@ -2,7 +2,7 @@
 // 数字不从页面拿：X 经本机代理采集，帖子进库后向囤囤鼠要（刷到 → 进库有一点延迟，没要到的隔一会儿再要，最多 4 次）。
 // 流速（浏览 / 小时）≥ 1,000 蓝色、≥ 1 万橙色。引用卡片里的作者也标一行。
 // 流速默认是发布以来的平均；同一条帖子隔 5 分钟以上又采到一次，就改显示这两次之间的「近 N/小时」（现在还涨不涨）。
-// 发帖不满 30 分钟或浏览不到 100 的不显示流速（刚发的帖子算出来是虚高的）。
+// 浏览不到 100 的不显示流速（样本太少，算出来没意义）；不按发帖时间卡——串门要看的正是刚发就起量的帖子。发帖不满 6 分钟的按 6 分钟算。
 // 「可串门」= 发帖 3 小时内、回复不超过 12 条、不是广告（X 运营手册给串门定的标准）。
 // 「选题」= 囤囤鼠里的收藏（唯一的标记）：点了之后在「刚记下」的收藏里，AI 按收藏取。
 // 门槛照 XPand 的口径：破圈 = 粉丝不超过 5 万（没有下限，几个粉丝的小号也算）、浏览 ≥ 1 万、浏览 ÷ 粉丝 ≥ 10；
@@ -67,7 +67,7 @@
     const hot = live && d.followers <= 50000 && d.view_count >= 10000 && x >= 10;
     const sav = live && d.like_count >= 20 && d.bookmark_count >= 20 && d.bookmark_count / d.like_count >= 0.5;
     // 流速 = 浏览 ÷ 发布到采到这个数时的小时数（最短按 6 分钟），发布以来的平均，不是最近一小时的增量
-    const hrs = (d.seen - d.create_time) / 3600, avg = live && d.seen && d.create_time && hrs >= 0.5 && d.view_count >= 100 ? d.view_count / hrs : 0;
+    const hrs = Math.max((d.seen - d.create_time) / 3600, 0.1), avg = live && d.seen && d.create_time && d.view_count >= 100 ? d.view_count / hrs : 0;
     const rate = d.recent >= 0 ? d.recent : avg;
     row.textContent = '';
     const add = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; row.appendChild(e); return e; };
