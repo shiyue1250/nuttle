@@ -1325,6 +1325,7 @@ fn hand(app: &Shared, session: &str, cid: Option<String>, text: String) {
     let mode = agent_of(&app.db(), session).map(|a| a.2).unwrap_or_default();
     let (sandbox, approval) = match mode.as_str() { "all" => ("dangerFullAccess", "never"), "edits" => ("workspaceWrite", "on-request"), _ => ("readOnly", "on-request") };
     // 规则随消息带过去：只写在接入说明里让它自己去读，它会漏读。每个进程带一次，规则改了再带一次
+    // 同一段里要求多步的活必须列待办并随做随更新（用户 2026-12-11：Gemini 干了十几步没列待办，界面上看不到进度）。这是对 AI 的要求，不是硬保证
     let dir = agent_of(&app.db(), session).map(|a| a.1).unwrap_or_default();
     let rules = crate::bot_memory::rules_for(&app.db(), &dir);
     let mark = { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); rules.hash(&mut h); h.finish() };
@@ -1335,7 +1336,7 @@ fn hand(app: &Shared, session: &str, cid: Option<String>, text: String) {
         let kind = spec(&p.agent).map(|s| s.kind);
         let fresh = p.rules != mark;
         let orig = &text;
-        let text = if fresh { format!("[Nuttle: the person's standing requirements and this project's rules. Follow them in this session; they are not part of the message below. When the person states a new lasting requirement, propose it with suggest_memory (scope project) so it shows up in their rules list to confirm; do not write it into AGENTS.md / CLAUDE.md yourself. To hand part of the work to another AI (Gemini, Codex, Claude Code...), use the Nuttle tool delegate so it runs as a session of this project that the person can see; do not launch another AI's CLI from the shell.]\n{rules}[end of rules]\n\n{orig}") } else { orig.clone() };
+        let text = if fresh { format!("[Nuttle: the person's standing requirements and this project's rules. Follow them in this session; they are not part of the message below. When the person states a new lasting requirement, propose it with suggest_memory (scope project) so it shows up in their rules list to confirm; do not write it into AGENTS.md / CLAUDE.md yourself. To hand part of the work to another AI (Gemini, Codex, Claude Code...), use the Nuttle tool delegate so it runs as a session of this project that the person can see; do not launch another AI's CLI from the shell. Whenever a request takes more than one step, keep a to-do list with your own task-list tool (TodoWrite, update_plan, update_steps, or whatever yours is called): write the list before you start, mark each item when you begin and when you finish it, and add items as the work grows. The person follows your progress from that list, so do this every time, not only for large tasks.]\n{rules}[end of rules]\n\n{orig}") } else { orig.clone() };
         let l = if kind == Some(Kind::Codex) {
             p.thread.clone().map(|t| {
                 p.rpc += 1;
