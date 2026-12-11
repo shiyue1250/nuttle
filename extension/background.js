@@ -31,6 +31,7 @@ async function pullConfig() {
       sweepBotTabs().catch(() => {});
       chrome.storage.local.set({ [CFG_KEY]: config }).catch(() => {});
       await syncScripts();
+      syncX().catch(() => {});
       await reloadIfOutdated(config.ext_latest);
     }
   } catch {
@@ -218,6 +219,31 @@ function sameSite(pageUrl, url) {
   const a = platformOf(pageUrl), b = platformOf(url);
   return !!a && !!b && (g[a] || a) === (g[b] || b);
 }
+
+// X 页面上的帖子标记（xbadge.js）。X 走本机代理采集、不注入采集脚本，所以单独注册这一个；X 平台开着才放
+const X_PAGES = ['*://x.com/*', '*://twitter.com/*'];
+let xOn = null;
+async function syncX() {
+  const on = !!config.on?.includes('x') && !config.paused;
+  if (on === xOn) return;
+  const had = await chrome.scripting.getRegisteredContentScripts({ ids: ['ld-x'] }).catch(() => []);
+  if (on && !had.length) {
+    await chrome.scripting.registerContentScripts([{ id: 'ld-x', js: ['xbadge.js'], matches: X_PAGES, runAt: 'document_idle', allFrames: false, world: 'ISOLATED', persistAcrossSessions: true }]);
+    for (const t of await chrome.tabs.query({ url: X_PAGES }).catch(() => [])) chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['xbadge.js'] }).catch(() => {});
+  }
+  if (!on && had.length) await chrome.scripting.unregisterContentScripts({ ids: ['ld-x'] });
+  xOn = on;
+}
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (msg?.action !== 'X_LOOKUP' && msg?.action !== 'X_PICK') return;
+  if (!/^https:\/\/(x|twitter)\.com\//.test(sender.url || sender.tab?.url || '')) return;
+  const call = (method, path, body) => fetch(BASE + path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  (msg.action === 'X_LOOKUP'
+    ? call('POST', '/api/entity/lookup', { platform: 'x', kind: 'post', ids: (msg.ids || []).map(String).slice(0, 100) })
+    : call(msg.on ? 'POST' : 'DELETE', '/api/entity/tag', { platform: 'x', kind: 'post', id: String(msg.id), tag: '收藏' })
+  ).then(reply);
+  return true;   // 异步回话
+});
 
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (msg?.action !== 'CAPTURE') return;

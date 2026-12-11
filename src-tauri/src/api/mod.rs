@@ -349,6 +349,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/capture", post(api_capture))
         .route("/api/recipe", get(api_recipe))
         .route("/api/entity/tag", post(api_entity_tag).delete(api_entity_tag))
+        .route("/api/entity/lookup", post(api_entity_lookup))
         .route("/api/raw", get(api_raw).delete(api_raw_delete))
         .route("/api/search", get(api_search))
         .route("/api/things", get(api_things))
