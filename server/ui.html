@@ -2813,7 +2813,8 @@ body:has(#page-pr.act) #subData .pr-hd{display:flex}
 .bc-a{align-self:flex-start;max-width:min(92%,760px);font-size:var(--fs-sm);line-height:1.75;overflow-wrap:anywhere}
 .bc-feed pre,.bc-feed .bc-a{position:relative}
 .bc-cp{position:absolute;top:6px;right:6px;display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 7px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--panel);color:var(--dim);font-size:var(--fs-xs);opacity:0;transition:opacity var(--t-fast);cursor:pointer;z-index:1}.bc-cp:hover{color:var(--fg)}
-.bc-u{position:relative}.bc-a>.bc-cp,.bc-u>.bc-cp{top:auto;bottom:-27px;right:0}
+/* 复制按钮在气泡右侧（原来在右下方，占一行高度、离气泡远）：你说的那句垂直居中，回复贴着底边 */
+.bc-u{position:relative}.bc-a>.bc-cp,.bc-u>.bc-cp{top:auto;right:auto;left:calc(100% + 2px);bottom:0;padding:0 5px}.bc-u>.bc-cp{bottom:50%;transform:translateY(50%);left:calc(100% + 1px);height:22px;padding:0 3px}
 .bc-feed pre:hover>.bc-cp,.bc-feed .bc-a:hover>.bc-cp,.bc-feed .bc-u:hover>.bc-cp,.bc-cp:focus-visible{opacity:1}
 .bc-a p,.bc-a ul,.bc-a ol{margin:0 0 10px}.bc-a ul,.bc-a ol{padding-left:22px}.bc-a>:last-child{margin-bottom:0}
 /* 行内代码与代码块（mdLite 出的，Bot 回复、直播总结、正文共用）：路径、命令从正文里分出来，不再和句子混成一片 */
