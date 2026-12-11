@@ -1689,6 +1689,7 @@ pub(super) const EXT_FILES: &[(&str, &[u8])] = &[
     ("float.js", include_bytes!("../../../extension/float.js")),
     ("xbadge.js", include_bytes!("../../../extension/xbadge.js")),
     ("icon16.png", include_bytes!("../../../extension/icon16.png")),
+    ("icon32.png", include_bytes!("../../../extension/icon32.png")),
     ("icon48.png", include_bytes!("../../../extension/icon48.png")),
     ("icon128.png", include_bytes!("../../../extension/icon128.png")),
 ];
