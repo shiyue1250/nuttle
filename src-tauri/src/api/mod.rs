@@ -410,6 +410,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/media/download", post(api_media_download))
         .route("/api/open", post(api_open))
         .route("/api/open-url", post(api_open_url))
+        .route("/api/url-frame", get(api_url_frame))
         // HEVC 视频扩展：商店装 / 商店装不上直接装官网托管的安装包（核对 SHA-256 与微软签名）
         .route("/api/hevc", get(|| async { blocking(|| Ok(j(json!({ "supported": cfg!(windows), "version": crate::hevc::installed() })))).await }))
         .route("/api/hevc/store", post(|| async { blocking(|| crate::hevc::open_store().map(|_| j(json!({ "ok": true }))).map_err(|e| err(StatusCode::BAD_GATEWAY, e))).await }))

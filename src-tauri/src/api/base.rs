@@ -1082,6 +1082,26 @@ pub(super) async fn api_open_url(Json(body): Json<Value>) -> R {
     Ok(j(json!({ "ok": true })))
 }
 
+/// 这个网页能不能嵌在应用里看（成品阅读区的网页预览）：取一次响应头，X-Frame-Options 或 CSP frame-ancestors 拦了就不行，
+/// 取不到也当不行（交给系统浏览器）。ponytail: 只看响应头，页面用脚本自己跳出框架的少数站点照样嵌，预览里有「在浏览器打开」兜底
+pub(super) async fn api_url_frame(Query(q): Q) -> R {
+    let url = q.get("u").map(String::as_str).unwrap_or("");
+    if !safe_url(url) {
+        return Err(err(StatusCode::BAD_REQUEST, "只能是 http(s) 链接"));
+    }
+    let frame = async {
+        let c = reqwest::Client::builder().timeout(std::time::Duration::from_secs(8)).build().ok()?;
+        let r = c.get(url).send().await.ok()?;
+        let h = |k: &str| r.headers().get_all(k).iter().filter_map(|v| v.to_str().ok()).collect::<Vec<_>>().join(";").to_ascii_lowercase();
+        let xfo = h("x-frame-options");
+        let fa = h("content-security-policy").split(';').map(str::trim).find(|d| d.starts_with("frame-ancestors")).map(String::from);
+        Some(r.status().is_success() && !xfo.contains("deny") && !xfo.contains("sameorigin") && fa.is_none_or(|d| d.contains('*') && !d.contains("'none'")))
+    }
+    .await
+    .unwrap_or(false);
+    Ok(j(json!({ "frame": frame })))
+}
+
 pub(super) async fn api_versions(State(app): State<Shared>, Query(q): Q) -> R {
     blocking(move || {
         let g = |k: &str| q.get(k).map(String::as_str).unwrap_or("");

@@ -2604,6 +2604,8 @@ html.demo #cardFollow,html.demo #cardTodo,html.demo #cardGuide,html.demo .cap-pi
 .main:has(#page-pc.act){height:100vh;display:flex;flex-direction:column;padding-bottom:20px}
 #page-pc.act{flex:1;min-height:0;display:flex;flex-direction:column}
 #page-pc.act>#pcView{flex:1;min-height:0;display:flex;flex-direction:column}
+/* 成品正文里点开的网页：盖在成品页上（不盖侧栏），有返回（2026-12-12 原来跳走整个窗口、没有返回） */
+#page-pc{position:relative}.pc-web{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;background:var(--bg)}.pc-web[hidden]{display:none}.pc-web-hd{flex:none;display:flex;align-items:center;gap:8px;padding-bottom:12px}.pc-web-u{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mute);font-size:13px}.pc-web iframe{flex:1;min-height:0;width:100%;border:1px solid var(--line);border-radius:10px;background:#fff}
 .pc{display:grid;grid-template-columns:clamp(240px,22vw,380px) minmax(0,1fr);gap:16px;flex:1;min-height:0}
 .pc-l,.pc-r{min-height:0;background:rgba(255,255,255,.035);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column}
 .pc-l{overflow-y:auto;padding:6px}
@@ -5607,7 +5609,7 @@ dialog.drawer.tm-adm>.dhd.sub-hd{background:none;padding:0 0 12px;margin:0 0 14p
     </section>
 
     <!-- 知识：分类 = 不变的需求；看过的内容、群里聊的编成一条条方案，新的取代旧的，每条都能回到原文 -->
-    <section class="page" id="page-pc"><div id="pcView"></div></section>
+    <section class="page" id="page-pc"><div id="pcView"></div><div id="pcWeb" class="pc-web" hidden></div></section>
 
     <section class="page" id="page-kb">
       <!-- 知识：一页、没有页签。顶上一个输入框，左「我会的」，右「我在跟的」；主题、事物、群分享、问答是点进去的子视图（左上「‹ 知识」回来） -->
@@ -6700,6 +6702,27 @@ const esc = s => (s ?? '').toString().replace(/[&<>"']/g,
 const jsq = v => esc(JSON.stringify(String(v ?? '')));
 // 外链一律交给系统浏览器（桌面窗口里 target=_blank 会开内嵌小窗）
 const openUrl = u => post('/api/open-url', { url: u });
+// 没接 openUrl 的外链（成品正文是后端生成的 HTML，里面是普通 <a href>）：成品正文里的能嵌就在成品页里打开，
+// 其他一律交给系统浏览器。主窗口本身不会被跳走（lib.rs on_navigation 兜底）
+document.addEventListener('click', e => {
+  if (e.defaultPrevented || e.button !== 0) return;
+  const a = e.target.closest('a[href]');
+  if (!a) return;
+  let u;
+  try { u = new URL(a.href); } catch { return; }
+  if (!/^https?:$/.test(u.protocol) || ['127.0.0.1', 'localhost'].includes(u.hostname)) return;
+  e.preventDefault();
+  if (a.closest('#pcPv')) pcWeb(u.href); else openUrl(u.href);
+});
+async function pcWeb(u) {
+  const r = await req('/api/url-frame?u=' + encodeURIComponent(u)).catch(() => null);
+  if (!r?.frame) { openUrl(u); toast(L(['这个网站不能在应用里打开，已在浏览器打开', 'This site can’t open inside the app; opened in your browser'])); return; }
+  const w = $('pcWeb');
+  w.innerHTML = `<div class="pc-web-hd"><button class="back-btn" onclick="pcWebClose()">${L(['‹ 返回成品', '‹ Back to piece'])}</button><span class="pc-web-u" translate="no" title="${esc(u)}">${esc(u)}</span><button class="ghost-pill" onclick="openUrl(${jsq(u)})">${L(['在浏览器打开', 'Open in browser'])}</button></div><iframe src="${esc(u)}" title="${esc(u)}" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>`;
+  w.hidden = false;
+}
+function pcWebClose() { const w = $('pcWeb'); if (w && !w.hidden) { w.hidden = true; w.innerHTML = ''; } }
+addEventListener('keydown', e => { if (e.key === 'Escape' && $('pcWeb') && !$('pcWeb').hidden) pcWebClose(); });
 const extLink = (u, text, cls = 'olink', title = '') => `<a href="${esc(u)}" class="${cls}" title="${esc(title || u)}" onclick="event.preventDefault();event.stopPropagation();openUrl(this.href)">${text}</a>`;
 // 连不上 / 回的不是 JSON 也回 {error}：调用处都按 r.error 处理，原来直接抛，没包 try 的地方成了未捕获异常（普查：记已读、在做自动更新）
 const post = (u, b) => fetch(u, { method:'POST',
@@ -21028,6 +21051,7 @@ const PC_DOC = new Set(['report', 'assess', 'case']);
 const PC_ST = { draft: ['草稿', 'Draft'], ready: ['待发', 'Ready'], published: ['已发', 'Published'] };
 let pc = { items: [], cur: null, mode: 'view', solo: false, dirty: false, dirtyT: false, fail: new Set(), sec: null, want: null, saving: null, shares: [], fold: new Set(), ver: null, railOff: localStorage.getItem('pcRailOff') === '1' };
 async function pcLoad(id) {
+  pcWebClose();
   let l;
   try { l = await req('/api/pieces'); } catch (e) { toast(L([`读取失败：${e.message}`, `Couldn’t load: ${e.message}`])); return; }
   pc.items = l.items.filter(x => x.kind !== 'assess' && x.kind !== 'case');   // 评估、案例在知识页
@@ -21626,7 +21650,7 @@ const pcG = { view: (() => { try { return localStorage.getItem('pcView') || 'car
 const pcPlat = x => { if (x.kind === 'xhs') return L(['小红书', 'RedNote']); let h = ''; try { h = new URL(x.url).host; } catch { } return !h ? '' : /xiaohongshu|xhslink/.test(h) ? L(['小红书', 'RedNote']) : /weixin/.test(h) ? L(['公众号', 'WeChat']) : /douyin/.test(h) ? L(['抖音', 'Douyin']) : h.replace(/^www\./, ''); };
 const pcPjName = id => (pj?.projects || fuData?.projects || []).find(p => p.id === id)?.name || '';
 const pcStCls = st => st === 'ready' ? 'pending' : st === 'published' ? 'pub' : 'draft';
-async function pcBack() { if (!await pcFlush(true)) return; pc.solo = false; pc.cur = null; pcRender(); pcLoad(); }
+async function pcBack() { pcWebClose(); if (!await pcFlush(true)) return; pc.solo = false; pc.cur = null; pcRender(); pcLoad(); }
 function pcGSet(k, v) { pcG[k] = v; pcG.page = 1; if (k === 'view') { try { localStorage.setItem('pcView', v); } catch { } } pcRender(); }
 function pcGList() {
   const q = pcG.q.trim().toLowerCase(), qid = q.replace(/^#/, '');

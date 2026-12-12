@@ -577,6 +577,19 @@ pub fn run() {
             // 拖拽交给页面：Tauri 默认接管拖放（只为收文件拖入事件），Windows 上 WebView2 的 HTML 拖拽因此全失效——
             // 看板卡片拖不动、会话里拖图片进不来。这里没用 Tauri 的拖放事件
             let win = win.disable_drag_drop_handler();
+            // 主窗口永远停在控制台：页面里没拦住的外链（成品正文里的普通 <a href>）会把整个窗口跳走，且没有返回的地方
+            // （2026-12-12 成品里点 Canva 链接，整个应用变成 Canva）。别的地址一律交给系统浏览器，主窗口不动；
+            // 只拦顶层导航，页面里 iframe 的导航不经过这里（成品阅读区的网页预览靠它）
+            let win = win.on_navigation(|u| {
+                let local = matches!(u.scheme(), "http" | "https") && matches!(u.host_str(), Some("127.0.0.1" | "localhost"));
+                if local || !matches!(u.scheme(), "http" | "https") {
+                    return true;
+                }
+                if crate::api::safe_url(u.as_str()) {
+                    let _ = crate::api::open_url(u.as_str());
+                }
+                false
+            });
             let win = win.title(service::name()).inner_size(1240.0, 880.0).min_inner_size(940.0, 620.0);
             // 不要系统标题栏：控制台侧栏已有标志和名称，重复且突兀。拖动区与三个窗口按钮由控制台自己画
             #[cfg(not(target_os = "macos"))]
