@@ -551,8 +551,19 @@ pub async fn run(app: Shared) {
     if installed().await.get("claude").cloned().flatten().is_some() {
         load_claude_opts().await;
     }
+    let mut minutes = 0u32;
     loop {
         tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        // 模型列表每小时重问一次：原来只在启动时问，应用开着时新出的模型（2026-12-12 GPT-6.3 Astra）选不到，要重启才有
+        minutes += 1;
+        if minutes % 60 == 0 {
+            if installed().await.get("codex").cloned().flatten().is_some() {
+                load_codex_opts().await;
+            }
+            if installed().await.get("claude").cloned().flatten().is_some() {
+                load_claude_opts().await;
+            }
+        }
         let idle: Vec<String> = procs(|m| m.iter().filter(|(_, p)| !p.busy && p.asks.is_empty() && p.bg.is_empty() && now() - p.last > IDLE).map(|(k, _)| k.clone()).collect());
         for s in idle {
             close(&app, &s);
