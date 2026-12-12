@@ -45,23 +45,27 @@ fn fix_text(s: &str) -> Option<String> {
     serde_json::to_string_pretty(&v).ok()
 }
 
-/// 扫一遍、该改的改掉
-fn fix_all() {
+/// 扫一遍、该改的改掉；返回改了几个
+fn fix_all() -> usize {
+    let mut n = 0;
     for f in config_files() {
         let Ok(s) = std::fs::read_to_string(&f) else { continue };
         let Some(new) = fix_text(&s) else { continue };
         match std::fs::write(&f, new) {
             Ok(()) => {
                 crate::slog!("[nuttle] 视频号：已把 {} 的 handleFinder 改成 false", f.display());
+                n += 1;
             }
             Err(e) => crate::elog!("[nuttle] 视频号：改 {} 失败：{e}", f.display()),
         }
     }
+    n
 }
 
 static LAST: AtomicI64 = AtomicI64::new(0);
 
-/// 检查一次（60 秒内重复调用直接返回）。只在后台改、只记日志，不弹提示；微信下次重开生效
+/// 检查一次（60 秒内重复调用直接返回）。改了就弹一条系统通知：微信只在启动时读这个文件，下次重开才生效
+/// （2026-12-12：微信重启时下发第 18 版配置、又打开了原生播放，囤囤鼠启动后才改回来，这一次重启里视频号采不到，用户不知道要再重开一次）
 pub fn check(app: &Shared) {
     let now = chrono::Utc::now().timestamp();
     if now - LAST.load(Relaxed) < 60 {
@@ -72,7 +76,11 @@ pub fn check(app: &Shared) {
     const HOST: &str = "channels.weixin.qq.com";
     let on = crate::store::enabled_hosts(&app.db()).map(|h| crate::store::platform_of(&h, HOST).is_some()).unwrap_or(false);
     if on || crate::plugins::wants_host(HOST) {
-        fix_all();
+        if fix_all() > 0 {
+            if let Err(e) = crate::win::notify("视频号采集需重启微信", "微信更新了视频号设置，已改回。完全退出微信再打开后，视频号可以照常采集。") {
+                crate::elog!("[nuttle] 视频号：重启微信的通知没弹出来：{e}");
+            }
+        }
     }
 }
 
