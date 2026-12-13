@@ -113,6 +113,18 @@ pub(super) async fn browser_input(Query(q): Q, Json(b): Json<Value>) -> R {
     Ok(j(match r { Ok(()) => json!({ "ok": true }), Err(e) => json!({ "error": e }) }))
 }
 
+/// upload 指令要传的文件，扩展按块来取（每块最多 16MB），凭据是正在执行的指令编号
+pub(super) async fn browser_part(Query(q): Q) -> Response {
+    use axum::response::IntoResponse;
+    let g = |k: &str| q.get(k).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+    let id = q.get("id").cloned().unwrap_or_default();
+    let (i, off, len) = (g("i") as usize, g("off"), g("len"));
+    match tokio::task::spawn_blocking(move || crate::browser::upload_part(&id, i, off, len)).await {
+        Ok(Some(b)) => ([(axum::http::header::CONTENT_TYPE, "application/octet-stream")], b).into_response(),
+        _ => (StatusCode::FORBIDDEN, "no such upload").into_response(),
+    }
+}
+
 /// Bot 在浏览器里引起的下载，Chrome 停在「另存为」上时由扩展取下来交到这里，存进囤囤鼠的下载目录。
 /// 凭据是一条正在执行的浏览器指令的编号（随机、用完即废），别的网页猜不到，不能借这个口子往磁盘上放文件
 pub(super) async fn browser_file(State(app): State<Shared>, Query(q): Q, body: axum::body::Bytes) -> R {

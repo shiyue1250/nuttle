@@ -35,7 +35,7 @@ fn mem_free_mb() -> Option<u64> {
 /// 要排队时回原因（给用户看）；不用排回 None
 fn full() -> Option<String> {
     if !procs(|m| m.values().any(|p| p.busy)) { return None; }
-    mem_free_mb().filter(|&mb| mb < MEM_FREE_MIN_MB).map(|mb| format!("电脑可用内存只剩 {mb}MB，另一个会话正在跑，先排着；那边做完或内存腾出来就接着。等不及可以点「立即发送」"))
+    mem_free_mb().filter(|&mb| mb < MEM_FREE_MIN_MB).map(|_| "内存紧张（不足 1G），排队等待，也可「立即发送」".to_string())
 }
 /// 手机一句的上限（手机协议里定的数，信封有大小限制）
 const TEXT_MAX: usize = 4000;
@@ -1234,7 +1234,7 @@ async fn deliver(app: &Shared, session: &str, cid: Option<String>, text: String)
     let busy = procs(|m| match m.get_mut(session) {
         Some(p) if p.busy || !p.asks.is_empty() => {
             p.queue.push_back((cid.clone(), text.clone()));
-            Some(if !p.asks.is_empty() { "上一步在等你批准，批完就接着" } else { "AI 还在做上一句，做完就接着；点「立即发送」会停下这一轮、马上发这句" })
+            Some(if !p.asks.is_empty() { "等你批准上一步，排队等待，也可「立即发送」" } else { "AI 还在做上一句，排队等待，也可「立即发送」" })
         }
         _ => None,
     });

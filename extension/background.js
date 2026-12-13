@@ -472,6 +472,14 @@ function pageSnap(full, start) {
   return { url: location.href, title: document.title, hidden: document.hidden, tree: lines.join('\n'), next: R.next, w: vw, h: vh };
 }
 // 点 / 填：先等元素可以操作（最多 3 秒），不行就说清楚是哪一种不行，不闷头点
+// upload 的一块文件放进页面（和 pageAct 同一个隔离环境，pageAct 再拼成文件）
+function pagePut(key, i, b64) {
+  const s = atob(b64), u = new Uint8Array(s.length);
+  for (let k = 0; k < s.length; k++) u[k] = s.charCodeAt(k);
+  const w = (globalThis.__nuttleUp ||= {});
+  ((w[key] ||= [])[i] ||= []).push(u);
+  return true;
+}
 async function pageAct(action, n, text, enter, files, append) {
   const e = n ? window.__nuttleRefs?.els.get(n)?.deref() : null;
   if (n && (!e || !e.isConnected)) return { error: `编号 ${n} 已经失效（页面变了或这块内容被换掉了）：先 read 取最新的页面，再用新编号` };
@@ -499,8 +507,10 @@ async function pageAct(action, n, text, enter, files, append) {
   if (!e) return { error: '要给 ref' };
   if (action === 'upload') {
     // 上传：不弹系统的选文件框——把文件直接放进这个上传区的 <input type=file>（从 ref 往上一层层找最近的）；页面没有这种输入框（只收粘贴 / 拖入）就按粘贴交过去
-    const dt = new DataTransfer();
-    for (const f of files || []) { const b = atob(f.b64), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); dt.items.add(new File([u], f.name, { type: f.type })); }
+    // 文件内容已由 pagePut 分块放进这个页面（不再整个塞进指令，原来每个文件限 20MB）；拼好后清掉
+    const dt = new DataTransfer(), up = globalThis.__nuttleUp || {};
+    for (const f of files || []) dt.items.add(new File(up[f.key]?.[f.i] || [], f.name, { type: f.type }));
+    for (const f of files || []) delete up[f.key];
     if (!dt.files.length) return { error: '没有收到文件' };
     let inp = e.matches?.('input[type=file]') ? e : null;
     for (let p = e; !inp && p && p !== document.documentElement; p = p.parentElement) inp = p.querySelector('input[type=file]');
@@ -726,7 +736,23 @@ async function act(c, mine, cur, notes = []) {
   const sig = () => within(inFrames(tab, pageSig, [], [0]).then((r) => r[0]?.result || '').catch(() => ''), 1500, '');
   const sig0 = c.action === 'click' || c.action === 'key' ? await sig() : '';
   if (!p) throw new Error('要给 ref（页面里 [ref=…] 的编号）');
-  const res = await within(inFrames(tab, pageAct, [c.action, p.n, String(c.text ?? ''), !!c.enter, c.files || null, !!c.append], [p.frame]).then((r) => r[0]?.result || {})
+  if (c.action === 'upload') {
+    // 文件按 8MB 一块从囤囤鼠取来、逐块放进页面（凭这条指令的编号取，只有它能取）
+    const CH = 8 * 1024 * 1024;
+    for (const [i, f] of (c.files || []).entries()) {
+      for (let off = 0; off < (f.size || 0); off += CH) {
+        c.at = `传第 ${i + 1} 个文件（${Math.round(off / 1048576)}/${Math.round(f.size / 1048576)}MB）`;
+        const r = await fetch(`${BASE}/browser/part?id=${c.id}&i=${i}&off=${off}&len=${CH}`).catch(() => null);
+        if (!r?.ok) throw new Error('取不到要上传的文件：囤囤鼠没有回应，或这条指令已经过时');
+        const u = new Uint8Array(await r.arrayBuffer());
+        let bin = '';
+        for (let k = 0; k < u.length; k += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(k, k + 0x8000));
+        const ok = await inFrames(tab, pagePut, [c.id, i, btoa(bin)], [p.frame]).then((x) => x[0]?.result).catch(() => false);
+        if (!ok) throw new Error('文件传不进这个页面（页面刷新了或 iframe 不在了）：先 read 取最新的页面再试');
+      }
+    }
+  }
+  const res = await within(inFrames(tab, pageAct, [c.action, p.n, String(c.text ?? ''), !!c.enter, c.files ? c.files.map((f, i) => ({ name: f.name, type: f.type, key: c.id, i })) : null, !!c.append], [p.frame]).then((r) => r[0]?.result || {})
     .catch(() => ({ error: '那个 iframe 已经不在了：先 read 取最新的页面' })), 8000, { error: '页面 8 秒没有响应（可能弹了系统对话框，或后台标签页被浏览器放慢了）：带 show=true 再试，还不行就 handoff 交给用户' });
   if (res.error) throw new Error(res.error);
   if (res.note) notes.push(res.note);
@@ -940,7 +966,7 @@ async function runCmd(c) {
   await inflight((a) => a.concat(c.id));
   // 整条指令的总时限：里面有几处等浏览器的调用没有自己的时限，卡住时原来永远不交结果（实测 Dodo 验证页点开弹层后，
   // 调用方只等到一句 timed out），还让 botBusy 一直不归零、用户自己的下载被当成 Bot 的接走。比调用方的 60 秒短，报得出原因
-  const limit = c.action === 'steps' ? 280 : 50;
+  const limit = c.action === 'steps' || c.action === 'upload' ? 280 : 50;
   try {
     const r = await within(doCmd(c), limit * 1000, null);
     if (!r) { c.dead = true; botBusy = Math.max(0, botBusy - 1); botUntil = Date.now() + 3000; throw new Error(`${limit} 秒没做完，卡在「${c.at}」：页面或浏览器没有响应。先 tabs / read 看标签页还在不在，不行就 handoff 交给用户`); }
