@@ -1,7 +1,7 @@
 //! 项目会话：囤囤鼠在后台替手机起 Claude Code / Codex。
 //! 不开终端界面，用两家官方的驱动接口（用 Claude Code 2.1.319、Codex 0.154.0 实测）：
 //! Claude `claude -p` 流式 JSON，批准经 `--permission-prompt-tool stdio` 回到这里；Codex `codex app-server`（JSON-RPC）。
-//! 一个会话一个进程，空闲 10 分钟关、下一句来了按那家的会话号接着起；同时跑几个看本机内存（`mem_tight`，到 80% 才排队），不设固定上限。
+//! 一个会话一个进程，空闲 10 分钟关、下一句来了按那家的会话号接着起；同时跑几个看本机内存（`full`：可用内存不到 1GB 才排队，排队提示写明原因、可「立即发送」），不设固定上限。
 //! 事件存本机，经 `phone_app` 加密发给配着的手机（要你批准 / 问问题 / 做完 / 出错这四种带通知）。
 
 use std::collections::{HashMap, VecDeque};
@@ -15,23 +15,27 @@ use crate::store::{now, Shared};
 
 const IDLE: i64 = 600;
 /// 同时跑几个项目 AI 不设固定上限（原来写死 3 个）：
-/// 至少让一个跑；本机内存已用到 80% 才让新起的排队，内存降下来或别的做完再起
-const MEM_BUSY_PCT: u32 = 80;
-fn mem_tight() -> bool {
+/// 至少让一个跑；本机可用内存不到 1GB 才让新起的排队，内存腾出来或别的做完再起。
+/// 原来按「内存占用 ≥80%」：16G 的笔记本平时就在 85% 上下（还剩 2G 多），只要有一个会话在跑，别的会话空闲 10 分钟后再发话就一直排着（2026-12-13 用户报）
+const MEM_FREE_MIN_MB: u64 = 1024;
+/// 可用物理内存（MB）；读不到 = None
+fn mem_free_mb() -> Option<u64> {
     #[cfg(windows)]
     {
         use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
         let mut m: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
         m.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
         if unsafe { GlobalMemoryStatusEx(&mut m) } != 0 {
-            return m.dwMemoryLoad >= MEM_BUSY_PCT;
+            return Some(m.ullAvailPhys / 1_048_576);
         }
     }
     // ponytail: macOS / Linux 先不看内存（系统自己调度），要限再读 vm_stat / meminfo
-    false
+    None
 }
-fn full() -> bool {
-    procs(|m| m.values().any(|p| p.busy)) && mem_tight()
+/// 要排队时回原因（给用户看）；不用排回 None
+fn full() -> Option<String> {
+    if !procs(|m| m.values().any(|p| p.busy)) { return None; }
+    mem_free_mb().filter(|&mb| mb < MEM_FREE_MIN_MB).map(|mb| format!("电脑可用内存只剩 {mb}MB，另一个会话正在跑，先排着；那边做完或内存腾出来就接着。等不及可以点「立即发送」"))
 }
 /// 手机一句的上限（手机协议里定的数，信封有大小限制）
 const TEXT_MAX: usize = 4000;
@@ -575,7 +579,7 @@ pub async fn run(app: Shared) {
 
 /// 有空位就起排着的会话。原来只有正常做完一轮（turn_done）才起，出错、叫停、意外退出后排着的可能永远不起
 fn wake_waiting(app: &Shared) {
-    if full() {
+    if full().is_some() {
         return;
     }
     let w = WAITING.lock().unwrap_or_else(|e| e.into_inner()).pop_front();
@@ -1226,23 +1230,24 @@ async fn deliver(app: &Shared, session: &str, cid: Option<String>, text: String)
     if interject(app, session, &cid, &text) {
         return;
     }
+    // 排着的原因写进提示里，用户看得到为什么排、点「立即发送」不再等
     let busy = procs(|m| match m.get_mut(session) {
         Some(p) if p.busy || !p.asks.is_empty() => {
             p.queue.push_back((cid.clone(), text.clone()));
-            true
+            Some(if !p.asks.is_empty() { "上一步在等你批准，批完就接着" } else { "AI 还在做上一句，做完就接着；点「立即发送」会停下这一轮、马上发这句" })
         }
-        _ => false,
+        _ => None,
     });
-    if busy {
-        emit(app, session, "queued", None, None, cid.as_deref());
+    if let Some(why) = busy {
+        emit(app, session, "queued", Some(why), None, cid.as_deref());
         return;
     }
     let running = procs(|m| m.contains_key(session));
     if !running {
-        if full() {
+        if let Some(why) = full() {
             // 内存吃紧：排着，有空位再起
             WAITING.lock().unwrap_or_else(|e| e.into_inner()).push_back((session.to_string(), cid.clone(), text));
-            emit(app, session, "queued", None, None, cid.as_deref());
+            emit(app, session, "queued", Some(&why), None, cid.as_deref());
             return;
         }
         if let Err(e) = spawn(app, session).await {
@@ -1434,6 +1439,29 @@ fn hand_next(app: &Shared, session: &str) -> bool {
 /// 立即发送：打断正在做的这一轮，把排着的话马上交进去。Claude / Codex 忙时本来就能插话，排着的多是 ACP 那几家
 /// （协议里没有「往进行中的一轮里加话」，只有取消），或者 AI 那一轮迟迟不结束
 pub fn send_now(app: &Shared, session: &str) -> Result<(), Fail> {
+    // 因为内存排着的（进程还没起）：不再看内存，直接起
+    let waiting: Vec<_> = {
+        let mut w = WAITING.lock().unwrap_or_else(|e| e.into_inner());
+        let (mine, rest): (Vec<_>, Vec<_>) = w.drain(..).partition(|(s, ..)| s == session);
+        w.extend(rest);
+        mine
+    };
+    if !waiting.is_empty() {
+        let (app, s) = (app.clone(), session.to_string());
+        tokio::spawn(async move {
+            if !procs(|m| m.contains_key(&s)) {
+                if let Err(e) = spawn(&app, &s).await {
+                    emit(&app, &s, "error", Some(&e), None, None);
+                    set_st(&app, &s, "error");
+                    return;
+                }
+            }
+            let mut it = waiting.into_iter();
+            if let Some((_, cid, text)) = it.next() { hand(&app, &s, cid, text); }
+            procs(|m| if let Some(p) = m.get_mut(&s) { p.queue.extend(it.map(|(_, c, t)| (c, t))); });
+        });
+        return Ok(());
+    }
     let q: Vec<_> = procs(|m| m.get_mut(session).map(|p| p.queue.drain(..).collect::<Vec<_>>())).unwrap_or_default();
     if q.is_empty() {
         return Err(("no_queue", "没有排着的话".into()));

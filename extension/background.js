@@ -209,7 +209,7 @@ const ready = chrome.storage.local.get([STORE_KEY, CFG_KEY]).then((o) => {
   if (o[CFG_KEY]) config = o[CFG_KEY];
   const saved = o[STORE_KEY] || [];
   if (saved.length) { persisted = true; queue = saved.concat(queue); trimQueue(); }
-}).catch(() => {}).then(adoptRegistered).then(pullConfig);
+}).catch(() => {}).then(adoptRegistered).then(reportLost).then(pullConfig);
 // 记录要和发来它的页面同属一个平台：原来不看来源，开着采集的页面里任何脚本都能 postMessage
 // 冒充别的平台的数据。不能直接比域名——页面常调别的域名的接口（小红书页面调 edith.xiaohongshu.com），
 // 所以按应用下发的「域名规则 → 平台」比；老版应用不下发 groups 就不比
@@ -914,8 +914,30 @@ chrome.tabs.onCreated.addListener(async (t) => {
   if (!mine.has(t.openerTabId)) return;
   if (!mine.has(t.id)) mine.set(t.id, { at: Date.now(), ref: 0, fresh: true, from: t.openerTabId, by: mine.get(t.openerTabId)?.by }); await saveBotTabs(mine);
 });
+// 正在做的指令编号记在 storage.session（SW 被回收也在）：SW 中途被回收时指令和结果一起没了，应用那边要干等 90 秒；
+// 重启后把留下的编号当失败马上交回（2026-12-13 两个项目里 24 次「迟迟没有交回结果」，连 tabs / close 都有）
+const INFLIGHT = 'inflight';
+// 读改写排成一串：几条指令同时开始 / 结束时各读一份再写回，后写的会把先写的盖掉（botTabs 吃过这个亏）
+let inflightP = Promise.resolve();
+const inflight = (fn) => (inflightP = inflightP.then(() => chrome.storage.session.get(INFLIGHT)).then((r) => chrome.storage.session.set({ [INFLIGHT]: fn(r[INFLIGHT] || []) })).catch(() => {}));
+// 结果交不回去应用就干等，所以失败了重试两次
+async function postResult(body) {
+  for (const ms of [0, 1000, 3000]) {
+    if (ms) await sleep(ms);
+    try { if ((await fetch(`${BASE}/browser/result`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).ok) return; } catch {}
+  }
+}
+async function reportLost() {
+  const r = await chrome.storage.session.get(INFLIGHT).catch(() => ({}));
+  const ids = r[INFLIGHT] || [];
+  if (!ids.length) return;
+  await inflight(() => []);
+  for (const id of ids) postResult({ id, ok: false, error: '做到一半浏览器扩展被 Chrome 回收重启了，这一步可能没做完：先 tabs / read 看现状再决定要不要重做' });
+}
+
 async function runCmd(c) {
   let out;
+  await inflight((a) => a.concat(c.id));
   // 整条指令的总时限：里面有几处等浏览器的调用没有自己的时限，卡住时原来永远不交结果（实测 Dodo 验证页点开弹层后，
   // 调用方只等到一句 timed out），还让 botBusy 一直不归零、用户自己的下载被当成 Bot 的接走。比调用方的 60 秒短，报得出原因
   const limit = c.action === 'steps' ? 280 : 50;
@@ -924,7 +946,8 @@ async function runCmd(c) {
     if (!r) { c.dead = true; botBusy = Math.max(0, botBusy - 1); botUntil = Date.now() + 3000; throw new Error(`${limit} 秒没做完，卡在「${c.at}」：页面或浏览器没有响应。先 tabs / read 看标签页还在不在，不行就 handoff 交给用户`); }
     out = { ok: true, ...r };
   } catch (e) { out = { ok: false, error: String((e && e.message) || e).slice(0, 300) }; }
-  fetch(`${BASE}/browser/result`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: c.id, ...out }) }).catch(() => {});
+  await postResult({ id: c.id, ...out });
+  inflight((a) => a.filter((x) => x !== c.id));
 }
 
 // 工具栏图标 / Alt+Shift+E：交给页面上的悬浮按钮（float.js）执行它当前显示的功能；

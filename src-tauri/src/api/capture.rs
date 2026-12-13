@@ -1701,7 +1701,7 @@ pub(super) fn ver_older(a: &str, b: &str) -> bool {
     n(a) < n(b)
 }
 
-pub(super) fn ext_latest() -> String {
+pub(crate) fn ext_latest() -> String {
     serde_json::from_slice::<Value>(EXT_FILES[0].1)
         .ok()
         .and_then(|m| m["version"].as_str().map(str::to_string))
