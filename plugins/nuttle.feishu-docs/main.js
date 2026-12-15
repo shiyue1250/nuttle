@@ -78,7 +78,13 @@ function slim(b) {
     var cap = d.image.caption ? text(d.image.caption) : "";
     if (cap) o.x = cap;
   }
+  // 附件另记文件 token、类型、大小：宿主按 token 把视频附件下到本机，图片附件用页面预览时缓存的图
   if (d.file && d.file.name) o.name = d.file.name;
+  if (d.type === "file" && d.file && d.file.token) {
+    o.file = d.file.token;
+    if (d.file.mimeType) o.mime = d.file.mimeType;
+    if (d.file.size) o.size = d.file.size;
+  }
   var u = d.iframe && d.iframe.component && d.iframe.component.url;
   if (u) { try { o.url = decodeURIComponent(u); } catch (e) { o.url = u; } }
   if (d.type === "table") {

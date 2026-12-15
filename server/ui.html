@@ -3301,6 +3301,7 @@ mark{background:color-mix(in srgb,var(--warn) 26%,transparent);color:inherit;bor
 .th-doc figure{margin:.8em 0}
 .th-doc figcaption{margin-top:4px;text-align:center;font-size:var(--fs-xs);color:var(--mute)}
 .th-doc .th-dimg{display:block;max-width:100%;height:auto;margin:6px auto;border-radius:8px;border:1px solid var(--line);cursor:zoom-in}
+.th-doc .th-dvid{display:block;max-width:100%;max-height:480px;margin:6px auto;border-radius:8px;background:#000}
 /* 文档里的链接是正文的一部分：动作色 + 下划线（不用 .olink 那种灰色小字） */
 .th-doc .th-dlink{color:var(--accent);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
 .th-doc :is(h3,h4,h5){scroll-margin-top:8px}
@@ -9772,11 +9773,13 @@ function richHtml(html) {
 // 飞书文档的全文（Markdown，由 src-tauri/src/feishu_docs.rs 还原）→ 详情右栏：只认它会写出的几种行，其余当段落
 // 一行里的图片与链接：![说明](地址) → 图（经本机图片缓存：浏览器显示过的飞书图片代理已存下，取不到就写「[图片]」）；
 // [文字](地址) → 外链（文档提及、超链接）；其余转义
+// 视频附件 [附件：名](/api/feishu/file?t=…)：直接播放；还没下好（404）就只显示名字
 function docInl(s) {
   let out = '', i = 0;
-  for (const m of s.matchAll(/(!?)\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g)) {
+  for (const m of s.matchAll(/(!?)\[([^\]]*)\]\((https?:\/\/[^)\s]+|\/api\/feishu\/file\?t=[\w-]+)\)/g)) {
     out += esc(s.slice(i, m.index));
-    out += m[1] ? `<img class="th-dimg" src="/api/img?u=${encodeURIComponent(m[3])}" alt="${esc(m[2])}" title="${esc(m[2])}" loading="lazy" onclick="docPic(this)" onerror="this.outerHTML='<span class=th-dmiss>[图片]</span>'">`
+    out += m[3].startsWith('/') ? `<video class="th-dvid" src="${m[3]}" controls preload="metadata" title="${esc(m[2])}" onerror="this.replaceWith(this.title)"></video>`
+      : m[1] ? `<img class="th-dimg" src="/api/img?u=${encodeURIComponent(m[3])}" alt="${esc(m[2])}" title="${esc(m[2])}" loading="lazy" onclick="docPic(this)" onerror="this.outerHTML='<span class=th-dmiss>[图片]</span>'">`
       : extLink(m[3], esc(m[2]), 'th-dlink');
     i = m.index + m[0].length;
   }

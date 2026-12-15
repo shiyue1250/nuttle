@@ -70,8 +70,137 @@ pub fn image_token<'a>(host: &str, path: &'a str) -> Option<&'a str> {
     (!tok.is_empty() && tok.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')).then_some(tok)
 }
 
-/// 一批交回的段 → 合并后的整篇文档，交给调用方（store::feishu_doc）按映射卡入库
+/// 飞书登录态：代理转发飞书请求时记下最近一次带会话的 Cookie。只在内存里（不落库、不同步、不交给插件），
+/// 只拿来下文档附件——附件不像图片会被页面自己下载，不点开就不经过代理
+static COOKIE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+pub fn remember_cookie(host: &str, headers: &Value) {
+    if !(host == "feishu.cn" || host.ends_with(".feishu.cn")) {
+        return;
+    }
+    if let Some(c) = headers["cookie"].as_array().into_iter().flatten().filter_map(Value::as_str).find(|c| c.contains("session")) {
+        *COOKIE.lock().unwrap_or_else(|p| p.into_inner()) = c.to_string();
+    }
+}
+
+/// 只下视频附件（单个超过 2 GB 不下）。图片附件不用下：页面预览时代理已按 token 存进图片缓存，全文里写成图片；压缩包、文档等只留文件名
+fn wanted_file(b: &Value) -> bool {
+    b["t"] == "file" && b["file"].as_str().is_some_and(ok_token) && b["mime"].as_str().unwrap_or("").starts_with("video/") && b["size"].as_u64().unwrap_or(0) <= 2 << 30
+}
+
+fn image_file(b: &Value) -> bool {
+    b["t"] == "file" && b["file"].as_str().is_some_and(ok_token) && b["mime"].as_str().unwrap_or("").starts_with("image/")
+}
+
+fn ok_token(t: &str) -> bool {
+    !t.is_empty() && t.len() <= 64 && t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// 附件存在 <数据目录>/media/feishu/<文件 token>.<原扩展名>
+fn file_dir(data: &std::path::Path) -> std::path::PathBuf {
+    data.join("media").join("feishu")
+}
+
+/// 已经下好的附件
+pub fn local_file(data: &std::path::Path, token: &str) -> Option<std::path::PathBuf> {
+    if !ok_token(token) {
+        return None;
+    }
+    std::fs::read_dir(file_dir(data)).ok()?.flatten().map(|e| e.path()).find(|p| p.file_stem().is_some_and(|s| s == token) && p.extension().is_some_and(|e| e != "part"))
+}
+
+/// 界面取视频附件 /api/feishu/file?t=<token>（支持 Range，能拖动）
+pub async fn serve(
+    axum::extract::State(app): axum::extract::State<crate::store::Shared>,
+    axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>,
+    req: axum::extract::Request,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    use tower::ServiceExt;
+    let Some(p) = local_file(&app.data, q.get("t").map(String::as_str).unwrap_or("")) else {
+        return (axum::http::StatusCode::NOT_FOUND, "还没下好").into_response();
+    };
+    match tower_http::services::ServeFile::new(p).oneshot(req).await {
+        Ok(r) => r.into_response(),
+        Err(e) => (axum::http::StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+/// 下视频附件：一次一个（视频很大），已有的、正在下的跳过。带记下的 Cookie
+async fn fetch_files(data: std::path::PathBuf, list: Vec<(String, String)>) {
+    static ONE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+    static BUSY: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    for (tok, name) in list {
+        {
+            let mut busy = BUSY.lock().unwrap_or_else(|p| p.into_inner());
+            if busy.contains(&tok) || local_file(&data, &tok).is_some() {
+                continue;
+            }
+            busy.push(tok.clone());
+        }
+        let _slot = ONE.acquire().await;
+        if let Err(e) = fetch_file(&data, &tok).await {
+            crate::elog!("[nuttle] 飞书文档附件「{name}」下载失败：{e}");
+        }
+        BUSY.lock().unwrap_or_else(|p| p.into_inner()).retain(|t| t != &tok);
+    }
+}
+
+async fn fetch_file(data: &std::path::Path, tok: &str) -> Result<(), String> {
+    use std::io::Write;
+    let cookie = COOKIE.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    if cookie.is_empty() {
+        return Err("还没记下飞书登录态".into());
+    }
+    let dir = file_dir(data);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let client = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(20))
+        .read_timeout(std::time::Duration::from_secs(60))
+        .build()
+        .map_err(|e| e.to_string())?;
+    // 不走「下载」接口 download/all：文档作者关掉下载时它回 403（实测）。走页面内嵌播放器用的转码视频，
+    // 有查看权限就能拿（实测不带 data_version 也行）；清晰度从高往低试
+    let mut last = String::new();
+    let mut got = None;
+    for q in ["1080p", "720p", "480p"] {
+        let url = format!("https://{IMG_HOST}/space/api/box/stream/download/video/{tok}/?quality={q}&mount_point=docx_file");
+        let resp = client.get(&url).header("Cookie", &cookie).header("User-Agent", "Mozilla/5.0").header("Referer", "https://www.feishu.cn/").send().await.map_err(|e| e.without_url().to_string())?;
+        let ct = resp.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+        // 没权限 / 登录过期 / 没有这档清晰度时回的是 JSON 或网页，不能当成文件存下
+        if resp.status().is_success() && ct.starts_with("video/") {
+            got = Some(resp);
+            break;
+        }
+        last = format!("飞书返回 {} {ct}", resp.status().as_u16());
+    }
+    let Some(mut resp) = got else { return Err(last) };
+    let part = dir.join(format!("{tok}.part"));
+    let mut f = std::fs::File::create(&part).map_err(|e| e.to_string())?;
+    while let Some(c) = resp.chunk().await.map_err(|e| format!("下载中断：{e}"))? {
+        f.write_all(&c).map_err(|e| e.to_string())?;
+    }
+    f.sync_all().map_err(|e| e.to_string())?;
+    // 转码后都是 mp4，不跟原文件名的扩展名（原片可能是 .mov）
+    std::fs::rename(&part, dir.join(format!("{tok}.mp4"))).map_err(|e| e.to_string())
+}
+
+/// 一批交回的段 → 合并后的整篇文档，交给调用方（store::feishu_doc）按映射卡入库。
+/// 段里有视频附件时，顺手在后台下下来（数据目录 = 库文件所在目录；不在异步运行时里就不下）
 pub fn assemble(db: &Connection, data: &Value) -> Vec<Value> {
+    let files: Vec<(String, String)> = data["chunks"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|c| c["blocks"].as_object())
+        .flat_map(|m| m.values())
+        .filter(|b| wanted_file(b))
+        .map(|b| (b["file"].as_str().unwrap_or("").to_string(), b["name"].as_str().unwrap_or("").to_string()))
+        .collect();
+    let root = db.path().and_then(|p| std::path::Path::new(p).parent().map(std::path::Path::to_path_buf));
+    if let (false, Some(root), Ok(h)) = (files.is_empty(), root, tokio::runtime::Handle::try_current()) {
+        h.spawn(fetch_files(root, files));
+    }
     data["chunks"].as_array().into_iter().flatten().filter_map(|c| merge(db, c)).collect()
 }
 
@@ -169,7 +298,13 @@ fn walk(blocks: &Map<String, Value>, id: &str, indent: usize, level: usize, out:
         }),
         // 没有文字的内嵌块：写个占位，不悄悄丢掉（字段名来自飞书块结构，暂无真实样本核对的类型只写类型名）
         "iframe" => out.push(b["url"].as_str().map_or("[嵌入内容]".into(), |u| format!("[嵌入内容]({u})"))),
-        "file" => out.push(b["name"].as_str().map_or("[附件]".into(), |n| format!("[附件：{n}]"))),
+        // 视频附件写成本机地址，界面里直接播放（下好之前地址给 404，界面退回文件名）；图片附件写成图片（页面预览时已存进图片缓存）
+        "file" => out.push(match (b["name"].as_str(), b["file"].as_str()) {
+            (Some(n), Some(tok)) if wanted_file(b) => format!("[附件：{n}](/api/feishu/file?t={tok})"),
+            (Some(n), Some(tok)) if image_file(b) => format!("![{n}]({})", image_url(tok)),
+            (Some(n), _) => format!("[附件：{n}]"),
+            _ => "[附件]".into(),
+        }),
         "sheet" => out.push("[电子表格]".into()),
         "bitable" => out.push("[多维表格]".into()),
         "board" | "whiteboard" | "diagram" => out.push("[画板]".into()),
@@ -236,6 +371,15 @@ mod tests {
         }));
         let img = image_url("Tok_1");
         assert_eq!(render(&b, "D").0, format!("![登录页]({img})\n[图片]\n[附件：教程.mp4]\n[电子表格]"));
+        // 带 token 的视频附件给本机地址；压缩包只留名字
+        let b = blocks(json!({
+            "D": { "t": "page", "c": ["v", "z", "h"] },
+            "v": { "t": "file", "name": "演示.mp4", "file": "Tok_v", "mime": "video/mp4", "size": 1000 },
+            "z": { "t": "file", "name": "包.zip", "file": "Tok_z", "mime": "application/zip", "size": 1000 },
+            "h": { "t": "file", "name": "a.heic", "file": "Tok_h", "mime": "image/heic", "size": 1000 }
+        }));
+        assert_eq!(render(&b, "D").0, format!("[附件：演示.mp4](/api/feishu/file?t=Tok_v)\n[附件：包.zip]\n![a.heic]({})", image_url("Tok_h")));
+        assert!(!wanted_file(&json!({ "t": "file", "file": "../x", "mime": "video/mp4" })), "token 不合规不下");
         assert_eq!(image_token("internal-api-drive-stream.feishu.cn", "/space/api/box/stream/download/preview/Tok_1"), Some("Tok_1"));
         assert_eq!(image_token("x.feishu.cn", "/space/api/box/stream/download/v2/cover/Tok_1/"), Some("Tok_1"));
         assert_eq!(image_token("evil.com", "/space/api/box/stream/download/preview/Tok_1"), None);

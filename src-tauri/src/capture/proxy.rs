@@ -444,6 +444,10 @@ impl HttpHandler for Capture {
         if host == "channels.weixin.qq.com" {
             crate::wx_finder::check(&self.app);
         }
+        // 飞书文档附件要登录态才下得到：记下 Cookie（只在内存里，见 feishu_docs::remember_cookie）
+        if host.ends_with("feishu.cn") && plugins::loaded().iter().any(|p| p.id == "nuttle.feishu-docs" && p.enabled) {
+            crate::feishu_docs::remember_cookie(&host, &self.headers);
+        }
         if crate::wecom_live::watches(&host, &path) && self.method == "POST" {
             let (parts, b) = req.into_parts();
             req = match read_capped(b, 64 * 1024).await {
