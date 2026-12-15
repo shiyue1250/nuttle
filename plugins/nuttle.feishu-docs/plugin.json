@@ -13,11 +13,11 @@
   "locales": {
     "zh-CN": {
       "name": "飞书云文档",
-      "description": "把在浏览器里打开的飞书文档整理出来：标题、链接、全文（标题、列表、表格、文档提及按原文顺序）、图片和附件（视频附件会下载到本机，能直接播放）。文档很长时，页面自己陆续加载的后几段也一起接上。"
+      "description": "把在浏览器里打开的飞书文档整理出来：标题、链接、全文（标题、列表、表格、文档提及按原文顺序）、图片和附件（视频附件点「下载」后存进下载目录，在文档里直接播放）。文档很长时，页面自己陆续加载的后几段也一起接上。"
     },
     "en": {
       "name": "Feishu docs",
-      "description": "Organizes the Feishu docs you open in the browser: title, link, full text (headings, lists, tables and doc mentions in their original order), images and attachments (video attachments are downloaded to this computer and play in place). For long docs, the later parts the page loads on its own are joined in."
+      "description": "Organizes the Feishu docs you open in the browser: title, link, full text (headings, lists, tables and doc mentions in their original order), images and attachments (click Download on a video attachment to save it to the download folder; it then plays in place). For long docs, the later parts the page loads on its own are joined in."
     }
   },
   "permissions": {

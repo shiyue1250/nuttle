@@ -78,7 +78,7 @@ function slim(b) {
     var cap = d.image.caption ? text(d.image.caption) : "";
     if (cap) o.x = cap;
   }
-  // 附件另记文件 token、类型、大小：宿主按 token 把视频附件下到本机，图片附件用页面预览时缓存的图
+  // 附件另记文件 token、类型、大小：用户点「下载」时宿主按 token 下视频附件，图片附件用页面预览时缓存的图
   if (d.file && d.file.name) o.name = d.file.name;
   if (d.type === "file" && d.file && d.file.token) {
     o.file = d.file.token;

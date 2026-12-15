@@ -83,7 +83,7 @@ pub fn remember_cookie(host: &str, headers: &Value) {
     }
 }
 
-/// 只下视频附件（单个超过 2 GB 不下）。图片附件不用下：页面预览时代理已按 token 存进图片缓存，全文里写成图片；压缩包、文档等只留文件名
+/// 能下载的只有视频附件（单个超过 2 GB 不给下）。图片附件不用下：页面预览时代理已按 token 存进图片缓存，全文里写成图片；压缩包、文档等只留文件名
 fn wanted_file(b: &Value) -> bool {
     b["t"] == "file" && b["file"].as_str().is_some_and(ok_token) && b["mime"].as_str().unwrap_or("").starts_with("video/") && b["size"].as_u64().unwrap_or(0) <= 2 << 30
 }
@@ -96,20 +96,33 @@ fn ok_token(t: &str) -> bool {
     !t.is_empty() && t.len() <= 64 && t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// 附件存在 <数据目录>/media/feishu/<文件 token>.<原扩展名>
-fn file_dir(data: &std::path::Path) -> std::path::PathBuf {
-    data.join("media").join("feishu")
+/// 下好的视频记在 <数据目录>/feishu-files.json：{文件 token: 本机路径}。视频只存一份——在用户的下载目录、用原文件名，
+/// 文档里播放的就是这一份（不另存缓存，免得同一个视频占两份空间）
+fn index_file(data: &std::path::Path) -> std::path::PathBuf {
+    data.join("feishu-files.json")
 }
 
-/// 已经下好的附件
+fn index(data: &std::path::Path) -> Map<String, Value> {
+    std::fs::read(index_file(data)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+fn record(data: &std::path::Path, tok: &str, path: &std::path::Path) -> Result<(), String> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let mut m = index(data);
+    m.insert(tok.to_string(), json!(path));
+    std::fs::write(index_file(data), serde_json::to_vec_pretty(&m).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+}
+
+/// 已经下好、文件还在的视频附件
 pub fn local_file(data: &std::path::Path, token: &str) -> Option<std::path::PathBuf> {
     if !ok_token(token) {
         return None;
     }
-    std::fs::read_dir(file_dir(data)).ok()?.flatten().map(|e| e.path()).find(|p| p.file_stem().is_some_and(|s| s == token) && p.extension().is_some_and(|e| e != "part"))
+    index(data).get(token)?.as_str().map(std::path::PathBuf::from).filter(|p| p.is_file())
 }
 
-/// 界面取视频附件 /api/feishu/file?t=<token>（支持 Range，能拖动）
+/// 界面取视频附件 /api/feishu/file?t=<token>（支持 Range，能拖动）；没下过给 404，界面只显示名字和「下载」
 pub async fn serve(
     axum::extract::State(app): axum::extract::State<crate::store::Shared>,
     axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>,
@@ -118,7 +131,7 @@ pub async fn serve(
     use axum::response::IntoResponse;
     use tower::ServiceExt;
     let Some(p) = local_file(&app.data, q.get("t").map(String::as_str).unwrap_or("")) else {
-        return (axum::http::StatusCode::NOT_FOUND, "还没下好").into_response();
+        return (axum::http::StatusCode::NOT_FOUND, "还没下载").into_response();
     };
     match tower_http::services::ServeFile::new(p).oneshot(req).await {
         Ok(r) => r.into_response(),
@@ -126,34 +139,56 @@ pub async fn serve(
     }
 }
 
-/// 下视频附件：一次一个（视频很大），已有的、正在下的跳过。带记下的 Cookie
-async fn fetch_files(data: std::path::PathBuf, list: Vec<(String, String)>) {
-    static ONE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+/// 视频下面的「下载」：打开文档时不自动下（视频大、盘会被撑满），点了才下。按原文件名（转码后都是 mp4）存进下载目录，
+/// 重名加编号，下完在资源管理器 / 访达里选中；已经下过的直接选中那一份。请求要等下完才返回（界面显示「下载中」）
+pub async fn save(axum::extract::State(app): axum::extract::State<crate::store::Shared>, axum::Json(b): axum::Json<Value>) -> axum::response::Response {
+    use axum::response::IntoResponse;
     static BUSY: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
-    for (tok, name) in list {
-        {
-            let mut busy = BUSY.lock().unwrap_or_else(|p| p.into_inner());
-            if busy.contains(&tok) || local_file(&data, &tok).is_some() {
-                continue;
-            }
-            busy.push(tok.clone());
+    let fail = |c: axum::http::StatusCode, m: String| (c, axum::Json(json!({ "error": m }))).into_response();
+    let tok = b["t"].as_str().unwrap_or("").to_string();
+    if !ok_token(&tok) {
+        return fail(axum::http::StatusCode::BAD_REQUEST, "不是飞书文档里的视频".into());
+    }
+    if let Some(p) = local_file(&app.data, &tok) {
+        crate::api::open_path(&p, true).ok();
+        return axum::Json(json!({ "ok": true, "path": p, "existed": true })).into_response();
+    }
+    {
+        let mut busy = BUSY.lock().unwrap_or_else(|p| p.into_inner());
+        if busy.contains(&tok) {
+            return fail(axum::http::StatusCode::CONFLICT, "正在下载这个视频".into());
         }
-        let _slot = ONE.acquire().await;
-        if let Err(e) = fetch_file(&data, &tok).await {
-            crate::elog!("[nuttle] 飞书文档附件「{name}」下载失败：{e}");
+        busy.push(tok.clone());
+    }
+    let raw = b["name"].as_str().unwrap_or("");
+    let stem: String = raw.rsplit_once('.').map_or(raw, |(s, _)| s).chars().filter(|c| !r#"/\:*?"<>|"#.contains(*c) && !c.is_control()).take(60).collect();
+    let stem = if stem.trim().is_empty() { "视频".to_string() } else { stem.trim().to_string() };
+    let a = app.clone();
+    let r = match tokio::task::spawn_blocking(move || crate::downloads::dir(&a.data, &a.db())).await {
+        Ok(dir) => fetch_file(&dir, &tok, &stem).await,
+        Err(e) => Err(e.to_string()),
+    };
+    BUSY.lock().unwrap_or_else(|p| p.into_inner()).retain(|t| t != &tok);
+    match r.and_then(|p| record(&app.data, &tok, &p).map(|_| p)) {
+        Ok(p) => {
+            crate::api::open_path(&p, true).ok();
+            axum::Json(json!({ "ok": true, "path": p })).into_response()
         }
-        BUSY.lock().unwrap_or_else(|p| p.into_inner()).retain(|t| t != &tok);
+        Err(e) => {
+            crate::elog!("[nuttle] 飞书文档视频「{raw}」下载失败：{e}");
+            fail(axum::http::StatusCode::BAD_GATEWAY, e)
+        }
     }
 }
 
-async fn fetch_file(data: &std::path::Path, tok: &str) -> Result<(), String> {
+/// 下一个视频附件到 dir/<原文件名>.mp4（先写 .part，下完再改名），返回存放路径。带记下的 Cookie
+async fn fetch_file(dir: &std::path::Path, tok: &str, stem: &str) -> Result<std::path::PathBuf, String> {
     use std::io::Write;
     let cookie = COOKIE.lock().unwrap_or_else(|p| p.into_inner()).clone();
     if cookie.is_empty() {
-        return Err("还没记下飞书登录态".into());
+        return Err("先在浏览器里打开一次这篇飞书文档，再点下载".into());
     }
-    let dir = file_dir(data);
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let client = reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(20))
         .read_timeout(std::time::Duration::from_secs(60))
@@ -175,32 +210,32 @@ async fn fetch_file(data: &std::path::Path, tok: &str) -> Result<(), String> {
         last = format!("飞书返回 {} {ct}", resp.status().as_u16());
     }
     let Some(mut resp) = got else { return Err(last) };
-    let part = dir.join(format!("{tok}.part"));
+    let part = dir.join(format!(".{tok}.part"));
     let mut f = std::fs::File::create(&part).map_err(|e| e.to_string())?;
-    while let Some(c) = resp.chunk().await.map_err(|e| format!("下载中断：{e}"))? {
-        f.write_all(&c).map_err(|e| e.to_string())?;
+    let done = async {
+        while let Some(c) = resp.chunk().await.map_err(|e| format!("下载中断：{e}"))? {
+            f.write_all(&c).map_err(|e| e.to_string())?;
+        }
+        f.sync_all().map_err(|e| e.to_string())
     }
-    f.sync_all().map_err(|e| e.to_string())?;
+    .await;
+    if let Err(e) = done {
+        std::fs::remove_file(&part).ok();
+        return Err(e);
+    }
     // 转码后都是 mp4，不跟原文件名的扩展名（原片可能是 .mov）
-    std::fs::rename(&part, dir.join(format!("{tok}.mp4"))).map_err(|e| e.to_string())
+    let mut p = dir.join(format!("{stem}.mp4"));
+    let mut i = 2;
+    while p.exists() {
+        p = dir.join(format!("{stem} ({i}).mp4"));
+        i += 1;
+    }
+    std::fs::rename(&part, &p).map_err(|e| e.to_string())?;
+    Ok(p)
 }
 
-/// 一批交回的段 → 合并后的整篇文档，交给调用方（store::feishu_doc）按映射卡入库。
-/// 段里有视频附件时，顺手在后台下下来（数据目录 = 库文件所在目录；不在异步运行时里就不下）
+/// 一批交回的段 → 合并后的整篇文档，交给调用方（store::feishu_doc）按映射卡入库
 pub fn assemble(db: &Connection, data: &Value) -> Vec<Value> {
-    let files: Vec<(String, String)> = data["chunks"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|c| c["blocks"].as_object())
-        .flat_map(|m| m.values())
-        .filter(|b| wanted_file(b))
-        .map(|b| (b["file"].as_str().unwrap_or("").to_string(), b["name"].as_str().unwrap_or("").to_string()))
-        .collect();
-    let root = db.path().and_then(|p| std::path::Path::new(p).parent().map(std::path::Path::to_path_buf));
-    if let (false, Some(root), Ok(h)) = (files.is_empty(), root, tokio::runtime::Handle::try_current()) {
-        h.spawn(fetch_files(root, files));
-    }
     data["chunks"].as_array().into_iter().flatten().filter_map(|c| merge(db, c)).collect()
 }
 
@@ -298,7 +333,7 @@ fn walk(blocks: &Map<String, Value>, id: &str, indent: usize, level: usize, out:
         }),
         // 没有文字的内嵌块：写个占位，不悄悄丢掉（字段名来自飞书块结构，暂无真实样本核对的类型只写类型名）
         "iframe" => out.push(b["url"].as_str().map_or("[嵌入内容]".into(), |u| format!("[嵌入内容]({u})"))),
-        // 视频附件写成本机地址，界面里直接播放（下好之前地址给 404，界面退回文件名）；图片附件写成图片（页面预览时已存进图片缓存）
+        // 视频附件写成本机地址：界面显示名字和「下载」，下过的直接播放（没下过地址给 404）；图片附件写成图片（页面预览时已存进图片缓存）
         "file" => out.push(match (b["name"].as_str(), b["file"].as_str()) {
             (Some(n), Some(tok)) if wanted_file(b) => format!("[附件：{n}](/api/feishu/file?t={tok})"),
             (Some(n), Some(tok)) if image_file(b) => format!("![{n}]({})", image_url(tok)),

@@ -332,6 +332,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/downloads/open", post(api_download_open))
         .route("/api/downloads/file", get(api_download_file))
         .route("/api/feishu/file", get(crate::feishu_docs::serve))
+        .route("/api/feishu/file/save", post(crate::feishu_docs::save))
         .route("/api/thread", get(api_thread))
         .route("/api/home", get(api_home))
         // 账号
