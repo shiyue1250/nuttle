@@ -162,7 +162,8 @@ pub async fn installed() -> HashMap<String, Option<String>> {
     static CHECK:tokio::sync::Mutex<()>=tokio::sync::Mutex::const_new(());
     static CHECKED:std::sync::atomic::AtomicI64=std::sync::atomic::AtomicI64::new(0);
     let _check=CHECK.lock().await;
-    if now()-CHECKED.load(std::sync::atomic::Ordering::Acquire)>60{*INSTALLED.lock().unwrap_or_else(|e|e.into_inner())=None;CHECKED.store(now(),std::sync::atomic::Ordering::Release);}
+    // 半小时才重查：原来 60 秒，界面每次刷新都把十几家 `--version` 全跑一遍（实测 30 分钟起 268 个 cmd）；刚装的点「重新检查」立刻能看到
+    if now()-CHECKED.load(std::sync::atomic::Ordering::Acquire)>1800{*INSTALLED.lock().unwrap_or_else(|e|e.into_inner())=None;CHECKED.store(now(),std::sync::atomic::Ordering::Release);}
     let known = INSTALLED.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default();
     let todo: Vec<Spec> = specs().into_iter().filter(|s| !known.contains_key(&s.id)).collect();
     if todo.is_empty() {
