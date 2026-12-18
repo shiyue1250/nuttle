@@ -633,6 +633,39 @@ pub async fn install_from(app: &Shared, source: &str, cat: &str, desc: &str, en:
         "skillhub_reported": match &reported { Some(Ok(())) => json!(true), Some(Err(e)) => json!({ "failed": e }), None => Value::Null } }))
 }
 
+/// 共用密钥放这里：一个服务一个文件 `<名字>.key`，里面只有一行密钥原文。不放进技能目录：重装技能会清空那里，
+/// 两个技能用同一把也不用放两份
+pub fn secrets_dir(data: &Path) -> PathBuf {
+    data.join("secrets")
+}
+
+/// 已有哪些密钥（只回名字，不回内容）
+pub fn secret_names(data: &Path) -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(secrets_dir(data)).into_iter().flatten().flatten()
+        .filter_map(|e| e.file_name().to_str()?.strip_suffix(".key").map(String::from)).collect();
+    v.sort();
+    v
+}
+
+fn secret_name_ok(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 41 && name.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+}
+
+/// 人在界面里填的密钥落盘；名字只许小写字母、数字、- _（它直接当文件名）
+pub fn secret_save(data: &Path, name: &str, value: &str) -> Result<(), String> {
+    let value = value.trim();
+    if !secret_name_ok(name) {
+        return Err("密钥名字只能用小写字母、数字、- 和 _".into());
+    }
+    if value.is_empty() || value.len() > 8192 || value.contains(['\n', '\r']) {
+        return Err("密钥应是一行非空文字".into());
+    }
+    let d = secrets_dir(data);
+    std::fs::create_dir_all(&d).map_err(ie)?;
+    std::fs::write(d.join(format!("{name}.key")), value).map_err(ie)
+}
+
 /// 从包号或 SkillHub 详情页网址里取 skl_…；别的来源回 None
 fn skl_id(s: &str) -> Option<String> {
     if !(s.starts_with("skl_") || s.contains("scys.com/skillhub/")) {
@@ -704,7 +737,7 @@ pub fn for_agent(db: &Connection, data: &Path, name: &str) -> Value {
     if name.trim().is_empty() {
         let items: Vec<Value> = all(db).iter().filter(|(id, v)| !id.starts_with("builtin:") && v["on"] != false)
             .map(|(id, v)| json!({ "name": v["name"], "cmd": v["cmd"], "category": v["cat"], "does": v["desc"], "dir": at(id) })).collect();
-        return json!({ "skills": items });
+        return json!({ "skills": items, "secrets_dir": secrets_dir(data).to_string_lossy(), "secrets": secret_names(data) });
     }
     let Some((id, v)) = lookup(db, name).filter(|(id, _)| !id.starts_with("builtin:")) else {
         return json!({ "error": "no skill with that name is installed in Nuttle; call with no name to list the installed ones" });
@@ -717,7 +750,7 @@ pub fn for_agent(db: &Connection, data: &Path, name: &str) -> Value {
         return json!({ "error": "the skill's files are missing; ask the person to reinstall it in Nuttle" });
     };
     bump(db, &id);
-    json!({ "name": v["name"], "dir": at(&id), "main": main, "text": md })
+    json!({ "name": v["name"], "dir": at(&id), "main": main, "text": md, "secrets_dir": secrets_dir(data).to_string_lossy(), "secrets": secret_names(data) })
 }
 
 /// 系统提示里那几行：启用的技能，一行一个
@@ -1185,7 +1218,18 @@ mod zip_tests {
         let installed=all(&app.db());let v=installed.values().find(|v|v["src"]["kind"]=="public-zip").unwrap();assert_eq!(v["src"],item["zip_source"]);assert!(v["on"].as_bool().unwrap());assert!(!app.data.join("harness").exists());
         println!("public ZIP download + preview + isolated install PASS; candidates={}, archive_sha256={}",items.len(),v["src"]["archive_sha256"]);
     }
-}
+
+    #[test]
+    fn secret_names_are_safe_file_names() {
+        for ok in ["glasser", "citereplay", "data-for_seo2"] { assert!(secret_name_ok(ok), "{ok}"); }
+        for bad in ["", "../x", "a/b", "a\\b", "A", "a.b", "-a", "a b"] { assert!(!secret_name_ok(bad), "{bad}"); }
+        let d = std::env::temp_dir().join(format!("nuttle-secret-test-{}", rand_u32()));
+        assert!(secret_save(&d, "x", "a\nb").is_err() && secret_save(&d, "../x", "k").is_err());
+        secret_save(&d, "demo", "  k1  ").unwrap();
+        assert_eq!(std::fs::read_to_string(secrets_dir(&d).join("demo.key")).unwrap(), "k1");
+        assert_eq!(secret_names(&d), vec!["demo"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn skl_id_from_id_or_page_link() {

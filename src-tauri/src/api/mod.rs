@@ -230,6 +230,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/bot/skills/source", get(api_bot_skills_source))
         .route("/api/bot/skills/set", post(api_bot_skills_set))
         .route("/api/bot/skills/save", post(api_bot_skills_save))
+        .route("/api/secrets", get(api_secrets).post(api_secret_save))
         .route("/api/bot/skills/remove", post(api_bot_skills_remove))
         .route("/api/bot/skills/update", post(api_bot_skills_update))
         .route("/api/bot/skills/stage", post(api_bot_skills_stage).layer(axum::extract::DefaultBodyLimit::max(16 * 1024 * 1024)))

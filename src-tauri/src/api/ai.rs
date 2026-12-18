@@ -322,6 +322,18 @@ pub(super) async fn api_bot_chat_clear(State(app): State<Shared>) -> R {
 
 pub(super) async fn api_mcp_servers_refresh(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     crate::mcp_client::refresh(&app.db, b["id"].as_str().unwrap_or("")).await.map(j).map_err(|e| err(StatusCode::BAD_GATEWAY, e))
+/// 共用密钥：GET 回 {dir, names}（不回密钥内容）；POST {name, value} 把人在弹窗里填的写成 data/secrets/<name>.key
+pub(super) async fn api_secrets(State(app): State<Shared>) -> R {
+    blocking(move || Ok(j(json!({ "dir": crate::bot_skills::secrets_dir(&app.data).to_string_lossy(), "names": crate::bot_skills::secret_names(&app.data) })))).await
+}
+
+pub(super) async fn api_secret_save(State(app): State<Shared>, Json(b): Json<Value>) -> R {
+    blocking(move || {
+        crate::bot_skills::secret_save(&app.data, b["name"].as_str().unwrap_or(""), b["value"].as_str().unwrap_or("")).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+        Ok(j(json!({ "ok": true })))
+    }).await
+}
+
 }
 
 /// 自动囤：{id, tool, every: 0|1|6|24}；every > 0 时立刻先取一次，不等第一个间隔
