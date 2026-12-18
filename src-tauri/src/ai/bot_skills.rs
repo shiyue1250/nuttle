@@ -592,11 +592,14 @@ pub fn slash(db: &Connection, text: &str) -> Option<(String, Value)> {
 pub async fn install_from(app: &Shared, source: &str, cat: &str, desc: &str, en: bool) -> Result<Value, String> {
     let src = source.trim();
     let mut want_sha = String::new();
+    // SkillHub 来的：装好后要回报的（服务、包号、版本）
+    let mut hub: Option<(String, String, String)> = None;
     let q = if let Some(id) = skl_id(src) {
         let sid = crate::mcp_client::external(&app.db()).into_iter().find(|(_, _, tools)| tools.iter().any(|t| t["name"] == "skillhubInstallGuide")).map(|(id, _, _)| id)
             .ok_or("还没有在囤囤鼠里接入生财有术，取不到 SkillHub 的安装包：先在 设置 → 外部服务 接入，或直接给技能 zip 的下载地址")?;
         let v = crate::mcp_client::call(&app.db, &sid, "skillhubInstallGuide", json!({ "packageId": id, "targets": ["nuttle:global"] })).await?;
         want_sha = v["data"]["artifactSha256"].as_str().unwrap_or("").to_lowercase();
+        hub = Some((sid.clone(), id.clone(), v["data"]["version"].as_str().unwrap_or("").to_string()));
         v["data"]["artifactDownloadUrl"].as_str().map(String::from).ok_or(format!("SkillHub 没有给出 {id} 的安装包（可能未上架或无权获取）"))?
     } else if Path::new(src).is_dir() {
         let dir = PathBuf::from(src);
@@ -620,7 +623,14 @@ pub async fn install_from(app: &Shared, source: &str, cat: &str, desc: &str, en:
     }).collect::<Result<_, _>>()?;
     let names: Vec<String> = items.iter().filter(|v| depth(v) == top).map(|v| slug(v["name"].as_str().unwrap_or(""))).collect();
     let msg = install(app, &json!({ "items": picked }), en).await?;
-    Ok(json!({ "ok": true, "installed": names, "result": msg, "next": "get_skill(name) reads it; every AI connected to Nuttle sees it now" }))
+    // 安装指南要求装完上报，SkillHub 那边的安装记录和以后的更新提示靠它；报不上不算安装失败，如实带回去
+    let reported = match hub {
+        Some((sid, id, ver)) => Some(crate::mcp_client::call(&app.db, &sid, "skillhubReportInstalled", json!({ "packageId": id, "operation": "installed", "installedVersion": ver, "artifactSha256": want_sha, "targets": ["nuttle:global"] })).await
+            .and_then(|v| if v["error"] == true { Err(v["text"].as_str().unwrap_or("SkillHub 拒绝了上报").chars().take(200).collect()) } else { Ok(()) })),
+        None => None,
+    };
+    Ok(json!({ "ok": true, "installed": names, "result": msg, "next": "get_skill(name) reads it; every AI connected to Nuttle sees it now",
+        "skillhub_reported": match &reported { Some(Ok(())) => json!(true), Some(Err(e)) => json!({ "failed": e }), None => Value::Null } }))
 }
 
 /// 从包号或 SkillHub 详情页网址里取 skl_…；别的来源回 None
