@@ -587,6 +587,52 @@ pub fn slash(db: &Connection, text: &str) -> Option<(String, Value)> {
     let t = text.trim_start().strip_prefix('/')?;
     let cmd: String = t.chars().take_while(|c| !c.is_whitespace() && *c != '：' && *c != ':').collect();
     if cmd.is_empty() {
+/// 外部 agent 经 MCP 一步装进囤囤鼠（装在这里各家 AI 都能用）。source：生财 SkillHub 的包号或详情页网址（skl_…，
+/// 下载链接经用户接进来的生财服务取）、技能 zip 下载地址、GitHub 仓库、本机带 SKILL.md 的文件夹
+pub async fn install_from(app: &Shared, source: &str, cat: &str, desc: &str, en: bool) -> Result<Value, String> {
+    let src = source.trim();
+    let mut want_sha = String::new();
+    let q = if let Some(id) = skl_id(src) {
+        let sid = crate::mcp_client::external(&app.db()).into_iter().find(|(_, _, tools)| tools.iter().any(|t| t["name"] == "skillhubInstallGuide")).map(|(id, _, _)| id)
+            .ok_or("还没有在囤囤鼠里接入生财有术，取不到 SkillHub 的安装包：先在 设置 → 外部服务 接入，或直接给技能 zip 的下载地址")?;
+        let v = crate::mcp_client::call(&app.db, &sid, "skillhubInstallGuide", json!({ "packageId": id, "targets": ["nuttle:global"] })).await?;
+        want_sha = v["data"]["artifactSha256"].as_str().unwrap_or("").to_lowercase();
+        v["data"]["artifactDownloadUrl"].as_str().map(String::from).ok_or(format!("SkillHub 没有给出 {id} 的安装包（可能未上架或无权获取）"))?
+    } else if Path::new(src).is_dir() {
+        let dir = PathBuf::from(src);
+        let staged = tokio::task::spawn_blocking(move || stage_dir(&dir)).await.map_err(ie)??;
+        staged["token"].as_str().ok_or("技能暂存失败")?.to_string()
+    } else {
+        src.to_string()
+    };
+    let have = all(&app.db());
+    let found = find(have, &q).await?;
+    let items = found["items"].as_array().cloned().unwrap_or_default();
+    // 一个包里常带子技能：只装最外层的那个（子技能随它一起落盘）
+    let depth = |v: &Value| v["path"].as_str().unwrap_or("").matches('/').count();
+    let top = items.iter().map(depth).min().ok_or("里面没有找到 SKILL.md")?;
+    let picked: Vec<Value> = items.iter().filter(|v| depth(v) == top).map(|v| {
+        let got = v["zip_source"]["archive_sha256"].as_str().unwrap_or("").to_lowercase();
+        if want_sha.len() == 64 && got.len() == 64 && got != want_sha {
+            return Err("下载到的安装包与 SkillHub 给出的校验值不一致，没有安装".to_string());
+        }
+        Ok(json!({ "repo": v["repo"], "path": v["path"], "cat": cat, "desc": desc }))
+    }).collect::<Result<_, _>>()?;
+    let names: Vec<String> = items.iter().filter(|v| depth(v) == top).map(|v| slug(v["name"].as_str().unwrap_or(""))).collect();
+    let msg = install(app, &json!({ "items": picked }), en).await?;
+    Ok(json!({ "ok": true, "installed": names, "result": msg, "next": "get_skill(name) reads it; every AI connected to Nuttle sees it now" }))
+}
+
+/// 从包号或 SkillHub 详情页网址里取 skl_…；别的来源回 None
+fn skl_id(s: &str) -> Option<String> {
+    if !(s.starts_with("skl_") || s.contains("scys.com/skillhub/")) {
+        return None;
+    }
+    let i = s.find("skl_")?;
+    let id: String = s[i..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').collect();
+    (id.len() > 4).then_some(id)
+}
+
         return None;
     }
     lookup(db, &cmd)
@@ -1130,3 +1176,11 @@ mod zip_tests {
         println!("public ZIP download + preview + isolated install PASS; candidates={}, archive_sha256={}",items.len(),v["src"]["archive_sha256"]);
     }
 }
+
+    #[test]
+    fn skl_id_from_id_or_page_link() {
+        assert_eq!(skl_id("skl_keyword-to-page").as_deref(), Some("skl_keyword-to-page"));
+        assert_eq!(skl_id("https://scys.com/skillhub/skills/skl_keyword-to-page?from=x").as_deref(), Some("skl_keyword-to-page"));
+        assert_eq!(skl_id("https://example.com/a/skl_x.zip"), None);
+        assert_eq!(skl_id("owner/repo"), None);
+    }

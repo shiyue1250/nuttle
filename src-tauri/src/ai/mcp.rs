@@ -54,7 +54,7 @@ const PROPOSE_TOOLS: &[&str] = &["hand_back"];
 /// browser 同理：它操作这台电脑上用户登录着的 Chrome，只给本机的 agent
 /// external_service 同理：它带着用户接进囤囤鼠的那些服务的身份令牌去调，只给本机的 agent
 /// get_memory / suggest_memory 同理：用户私有的长期记忆，只给本机的 agent
-const LOCAL_TOOLS: &[&str] = &["update_plan", "download_covers", "download_media", "download_resource", "export_all", "export_mapping", "list_downloads", "dispatch_items", "browser", "external_service", "get_memory", "suggest_memory", "get_skill", "delegate"];
+const LOCAL_TOOLS: &[&str] = &["update_plan", "download_covers", "download_media", "download_resource", "export_all", "export_mapping", "list_downloads", "dispatch_items", "browser", "external_service", "get_memory", "suggest_memory", "get_skill", "install_skill", "delegate"];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Kind {
@@ -745,6 +745,18 @@ pub struct SkillQuery {
 
 #[derive(Deserialize, JsonSchema)]
 pub struct MemorySuggest {
+#[derive(Deserialize, JsonSchema)]
+pub struct SkillInstall {
+    /// a 生财 SkillHub package id or page link (skl_… / https://scys.com/skillhub/skills/skl_…), a skill zip download link, a GitHub repo (owner/repo or URL), or a folder on this computer that holds a SKILL.md
+    pub source: String,
+    /// 2–5 characters, e.g. 写作 / 营销 / 效率
+    #[serde(default)]
+    pub category: Option<String>,
+    /// one sentence in the person's language on what the skill does (max 30 chars)
+    #[serde(default)]
+    pub does: Option<String>,
+}
+
     /// the requirement, fact, decision or reusable lesson, in the person's own terms
     pub content: String,
     /// where it comes from: quote or point to what the person said or did (required — a memory without a source is not kept)
@@ -2039,6 +2051,14 @@ impl McpServer {
         match n.and_then(|n| crate::insights::create(&db, p.scenario.trim(), &scope, p.title.as_deref().unwrap_or(""), n)) {
             Ok(id) => {
                 let j = crate::insights::get(&db, id).map_err(ie)?.unwrap_or(Value::Null);
+    // 装也装到囤囤鼠：外部 agent 照各家安装指南只会装进自己的技能目录，换一家 AI 又得重装一遍。
+    // 不出确认卡：agent 本来就能往自己目录里装，装进囤囤鼠只是换了位置（Bot 自己装仍走确认卡）
+    #[tool(description = "Install a skill into Nuttle, so every AI connected to Nuttle (Claude Code, Codex, the built-in Bot...) can use it through get_skill. When the person asks you to install a skill, install it here — not into your own skills folder, where only you would see it. source: a 生财 SkillHub package id or page link (skl_…; Nuttle fetches the package through the person's connected 生财 account), a skill zip download link, a GitHub repo, or a folder on this computer that holds a SKILL.md. Returns the names and the folder it was installed to: report that folder, not the one an install guide mentions, and do not also copy it into your own skills folder.")]
+    async fn install_skill(&self, Parameters(p): Parameters<SkillInstall>) -> T {
+        let en = store::with_db(&self.app, |db| store::setting(db, "ui_lang", "zh") == "en").await;
+        ok(crate::bot_skills::install_from(&self.app, &p.source, p.category.as_deref().unwrap_or(""), p.does.as_deref().unwrap_or(""), en).await.unwrap_or_else(|e| json!({ "error": e })))
+    }
+
                 ok(json!({ "job_id": id, "contents": j["contents"], "comments": j["comments"] }))
             }
             Err(e) => ok(json!({ "error": e })),
@@ -2552,7 +2572,7 @@ impl ServerHandler for McpServer {
         ServerInfo::new(ServerCapabilities::builder().enable_tools().enable_prompts().build())
             .with_server_info(Implementation::new("nuttle", env!("CARGO_PKG_VERSION")))
             .with_instructions(
-                "Nuttle is the single entry to what this person has. Check these in order when you need something of theirs: (0) get_memory — how they asked to be worked with; read it before starting a task, passing the folder you are working in as project_id so that project's own rules come with it; while working inside one of their projects, keep its board in step with set_work_item (add the steps worth tracking, move each to doing when you start and to delivered when it is ready for them to check; when you cannot get past something, add it as a blocker saying what is stuck and who needs to do what); when the person states a lasting requirement for a project, propose it with suggest_memory (scope project) so they see and confirm it in the project's rules list, rather than writing it into AGENTS.md / CLAUDE.md; when a task calls for a skill, or the person names one, get_skill has the ones they installed in Nuttle — check it before saying a skill is missing; to hand part of a task to another AI, use delegate (it runs as a visible session of the same project) instead of launching that AI's CLI from the shell; (1) external_service — the other services they connected to Nuttle with their own sign-in (e.g. 生财有术 / scys): call it with no arguments first to see what is connected, and use it rather than opening that service's website in the browser; (2) their captured data — API data recorded locally while they browse, described below; (3) browser — their own logged-in Chrome, for pages nothing else covers. Start with list_endpoints to see the endpoints and sample_raw to read raw JSON; \
+                "Nuttle is the single entry to what this person has. Check these in order when you need something of theirs: (0) get_memory — how they asked to be worked with; read it before starting a task, passing the folder you are working in as project_id so that project's own rules come with it; while working inside one of their projects, keep its board in step with set_work_item (add the steps worth tracking, move each to doing when you start and to delivered when it is ready for them to check; when you cannot get past something, add it as a blocker saying what is stuck and who needs to do what); when the person states a lasting requirement for a project, propose it with suggest_memory (scope project) so they see and confirm it in the project's rules list, rather than writing it into AGENTS.md / CLAUDE.md; when a task calls for a skill, or the person names one, get_skill has the ones they installed in Nuttle — check it before saying a skill is missing; when they ask you to install a skill, install it into Nuttle with install_skill, not into your own skills folder, so every AI of theirs can use it; to hand part of a task to another AI, use delegate (it runs as a visible session of the same project) instead of launching that AI's CLI from the shell; (1) external_service — the other services they connected to Nuttle with their own sign-in (e.g. 生财有术 / scys): call it with no arguments first to see what is connected, and use it rather than opening that service's website in the browser; (2) their captured data — API data recorded locally while they browse, described below; (3) browser — their own logged-in Chrome, for pages nothing else covers. Start with list_endpoints to see the endpoints and sample_raw to read raw JSON; \
                  query_entities for records extracted by mapping cards, search_products for products, and add_mapping to register a rule for any other structure. \
                  When the user pastes a reference like nuttle:<platform>/<kind>/<id>, read that exact item with get_thread(ref=…). list_recipes has ready-made task recipes. list_insight_jobs has analysis jobs the user set up in the console (demand discovery, pain points, comment summary) waiting for you. \
                  For a site Nuttle doesn't support yet, read get_connect_guide and follow it. \
