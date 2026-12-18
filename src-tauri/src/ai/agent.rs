@@ -138,10 +138,34 @@ pub(crate) fn command(bin: &str) -> tokio::process::Command {
         // cmd 默认先在当前目录（= 登记的项目目录）里找程序：别人仓库里放个 claude.cmd 就会被执行。设了这个变量就只按 PATH 找
         c.env("NoDefaultCurrentDirectoryInExePath", "1");
         c.creation_flags(0x0800_0000);
+        if bin == "agy" {
+            agy_quiet();
+        }
         c
     }
     #[cfg(not(windows))]
     tokio::process::Command::new(bin)
+}
+
+/// agy 每次启动都看 last_check.timestamp，过期就起一个脱离控制台的后台更新，它再跑 `agy --version` 时系统给开新窗口，
+/// 黑框闪一下（2026-12-19 实测：囤囤鼠每次查额度都触发）。先把时间戳刷新，让它不起；更新改由囤囤鼠隐藏着跑 `agy update`，6 小时一次
+#[cfg(windows)]
+fn agy_quiet() {
+    use std::os::windows::process::CommandExt;
+    use std::sync::atomic::{AtomicI64, Ordering};
+    static LAST: AtomicI64 = AtomicI64::new(0);
+    let dir = std::path::PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join(".gemini").join("antigravity-cli");
+    if !dir.is_dir() {
+        return;
+    }
+    let _ = std::fs::File::create(dir.join("last_check.timestamp"));
+    let t = now();
+    if t - LAST.load(Ordering::Relaxed) < 6 * 3600 {
+        return;
+    }
+    LAST.store(t, Ordering::Relaxed);
+    let null = std::process::Stdio::null;
+    let _ = std::process::Command::new("cmd").args(["/d", "/s", "/c", "agy", "update"]).env("NoDefaultCurrentDirectoryInExePath", "1").creation_flags(0x0800_0000).stdin(null()).stdout(null()).stderr(null()).spawn();
 }
 
 /// 每家装没装、什么版本（`--version`），按编号缓存；自定义的增删后重查
