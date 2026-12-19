@@ -1007,7 +1007,7 @@ pub struct GetImage {
 pub struct PlanItem {
     /// One short line
     pub text: String,
-    /// pending / doing / done
+    /// pending / doing / done / cancelled
     pub status: String,
 }
 
@@ -1252,11 +1252,15 @@ impl McpServer {
         ok(crate::work::agent_item(&self.app.db(), &b, &who).unwrap_or_else(|e| json!({ "error": e })))
     }
 
-    #[tool(description = "Your to-do list for this session, shown to the person in Nuttle above the reply box. Before a task with more than one step, send every step (status pending, the one you are starting doing); each time you start or finish a step, or the plan changes, send the whole list again with the current statuses.")]
+    #[tool(description = "Your to-do list for this session, shown to the person in Nuttle above the reply box. Before a task with more than one step, send every step (status pending, the one you are starting doing); each time you start or finish a step, or the plan changes, send the whole list again with the current statuses. When the person adds a request mid-way, append it to the list; unfinished items you leave out are kept, so drop an item only by sending it as cancelled.")]
     fn update_plan(&self, Parameters(p): Parameters<UpdatePlan>, ctx: RequestContext<RoleServer>) -> T {
         let Some(session) = plan_session(&ctx) else { return ok(json!({ "error": "only for sessions Nuttle started" })) };
         let items: Vec<Value> = p.items.iter().take(20).map(|i| json!({ "text": i.text, "status": i.status })).collect();
-        ok(match crate::agent::show_plan(&self.app, &session, &json!(items)) { Ok(()) => json!({ "ok": true }), Err(e) => json!({ "error": e }) })
+        ok(match crate::agent::show_plan(&self.app, &session, &json!(items)) {
+            Ok((_, 0)) => json!({ "ok": true }),
+            Ok((all, n)) => json!({ "ok": true, "list": all, "note": format!("{n} unfinished item(s) from your earlier list were kept. Include them in later updates; mark each completed when done, or cancelled if it is no longer needed.") }),
+            Err(e) => json!({ "error": e }),
+        })
     }
 
     #[tool(description = "Hand back the result of a work item (a request, to-do or blocker from get_work_project) for the person to confirm: what you did, links (commit, pull request, preview), the document's full text when the deliverable is a document or report, and optionally a short reply they can send the customer. Nothing changes until the person confirms it in Nuttle on the computer the item lives on; then the item becomes delivered (a to-do done, a blocker resolved) with your summary and links in its history. Handing back the same item again replaces your earlier draft. For an item in a team project (one assigned to the person, in waiting_on_me), also pass its team_project; after the person confirms, the result goes to the team and the item becomes delivered there. Check the outcome with get_approval(approval_id).")]

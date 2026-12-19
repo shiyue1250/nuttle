@@ -2053,7 +2053,7 @@ fn on_codex(app: &Shared, session: &str, v: Value) {
             }
         }
         // 未在真机核对事件名（按 Codex app-server 的公开协议写）：没有这个事件时只是不显示待办
-        "turn/plan/updated" => emit_plan(app, session, &p["plan"]),
+        "turn/plan/updated" => { emit_plan(app, session, &p["plan"]); }
         "turn/completed" => {
             if stopped_turn(session) {
                 return;
@@ -2274,7 +2274,7 @@ fn on_acp(app: &Shared, session: &str, v: Value) {
             }
         }
         // 标准写法的待办；Gemini（agy）不发这个，它的待办是一个叫 update_steps 的工具调用（2026-12-11 实测），下面单独认
-        Some("plan") => emit_plan(app, session, &u["entries"]),
+        Some("plan") => { emit_plan(app, session, &u["entries"]); }
         Some("tool_call") | Some("tool_call_update") if u["rawInput"]["steps"].is_array() && u["name"] == "update_steps" => {
             if u["sessionUpdate"] == "tool_call" {
                 acp_flush(app, session);
@@ -2308,20 +2308,33 @@ fn on_acp(app: &Shared, session: &str, v: Value) {
 
 /// AI 自己列的待办 → 界面的「待办 n/m」。各家字段名不同：文字在 content / title / step，状态 completed / done = 做完、in_progress / inProgress = 正在做
 /// 会话经囤囤鼠 MCP 的 update_plan 交来的待办（mcp.rs）
-pub fn show_plan(app: &Shared, session: &str, items: &Value) -> Result<(), String> {
+/// 返回接上旧待办后的整份，和这次带过来的条数（告诉 AI，好让它标完成或取消）
+pub fn show_plan(app: &Shared, session: &str, items: &Value) -> Result<(Vec<Value>, usize), String> {
     agent_of(&app.db(), session).ok_or("这个会话已经不在了")?;
-    emit_plan(app, session, items);
-    Ok(())
+    Ok(emit_plan(app, session, items))
 }
 
-fn emit_plan(app: &Shared, session: &str, list: &Value) {
+/// 各家都是整份替换：中途补一句或派新任务，AI 常另起一份，没做完的旧待办就没了（2026-12-19 用户：新任务应补进待办，不是丢掉旧的）。
+/// 新的一份里没有的、旧的没做完的接在前面；要去掉只能标完成（completed / done）或取消（cancelled）
+fn emit_plan(app: &Shared, session: &str, list: &Value) -> (Vec<Value>, usize) {
+    let mut gone = vec![];
     let items: Vec<Value> = list.as_array().into_iter().flatten().filter_map(|e| {
-        let text = ["content", "title", "step", "text"].iter().find_map(|k| e[*k].as_str())?;
-        let status = match e["status"].as_str().unwrap_or("") { "completed" | "done" => "done", "in_progress" | "inProgress" | "doing" => "doing", _ => "todo" };
-        Some(json!({ "text": cut(text, 200), "status": status }))
+        let text = cut(["content", "title", "step", "text"].iter().find_map(|k| e[*k].as_str())?, 200);
+        let status = match e["status"].as_str().unwrap_or("") { "completed" | "done" => "done", "in_progress" | "inProgress" | "doing" => "doing", "cancelled" | "canceled" | "dropped" => { gone.push(text); return None }, _ => "todo" };
+        Some(json!({ "text": text, "status": status }))
     }).collect();
-    if !items.is_empty() {
-        emit(app, session, "plan", None, Some(json!({ "items": items })), None);
+    if items.is_empty() && gone.is_empty() {
+        return (vec![], 0);
+    }
+    // 上一份：这个会话最近一条待办事件
+    let prev: Vec<Value> = app.db().query_row("SELECT tool FROM agent_events WHERE session = ?1 AND kind = 'plan' ORDER BY id DESC LIMIT 1", [session], |r| r.get::<_, Option<String>>(0))
+        .ok().flatten().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v["items"].as_array().cloned()).unwrap_or_default();
+    let has = |t: &Value| items.iter().any(|i| i["text"] == *t) || gone.iter().any(|x| t.as_str() == Some(x.as_str()));
+    let kept: Vec<Value> = prev.into_iter().filter(|p| p["status"] != "done" && !has(&p["text"])).map(|mut p| { p["status"] = json!("todo"); p }).collect();
+    let n = kept.len();
+    let all: Vec<Value> = kept.into_iter().chain(items).collect();
+    if !all.is_empty() {
+        emit(app, session, "plan", None, Some(json!({ "items": all })), None);
     }
 }
 
@@ -2392,6 +2405,7 @@ pub async fn add_project(app: &Shared, b: &Value) -> Result<Value, (u16, String)
     let id = hex8();
     let db = app.db();
     if db.query_row("SELECT 1 FROM agent_projects WHERE dir = ?1", [&dir], |_| Ok(())).is_ok() {
+    (all, n)
         return Err((409, "这个目录已经登记过".into()));
     }
     // 挂到哪个项目（目录是项目下的开发连接器）：给了 project_id 就接到那个项目上，没给就新建一个同名项目
@@ -2745,6 +2759,19 @@ mod tests {
         assert!(live_end_stale(&app), "又报上来的交给正常路径");
         live(|x| x.remove("old"));
         live_save(&app);
+    /// 换一份待办：没做完、新的里没有的旧待办接在前面；标 cancelled 的去掉
+    #[test]
+    fn plan_keeps_unfinished() {
+        let dir = std::env::temp_dir().join(format!("nuttle-agent-{}", hex8()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let app: Shared = std::sync::Arc::new(crate::store::open(dir.clone()).unwrap());
+        app.db().execute("INSERT INTO agent_sessions (id, project, agent, title, st, created, updated) VALUES ('t', 'p', 'codex', 't', 'running', 0, 0)", []).unwrap();
+        emit_plan(&app, "t", &json!([{"text":"a","status":"done"}, {"text":"b","status":"doing"}, {"text":"c","status":"pending"}]));
+        let (all, n) = emit_plan(&app, "t", &json!([{"text":"c","status":"cancelled"}, {"text":"new","status":"doing"}]));
+        assert_eq!((n, all.iter().map(|i| i["text"].as_str().unwrap()).collect::<Vec<_>>()), (1, vec!["b", "new"]));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
         assert_eq!(crate::store::setting(&app.db(), "live_acts", ""), "{}");
         // 插话：Claude 忙着、没有等你答的、前面没排着的，直接写进去回 got，不排队
         procs(|m| { let p = m.get_mut("s").unwrap(); p.busy = true; p.stale = false; });
