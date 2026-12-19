@@ -176,9 +176,9 @@ async fn version_of(cmd: &str) -> Option<String> {
     match out {
         Ok(Ok(o)) if o.status.success() => {
             let v = String::from_utf8_lossy(&o.stdout).trim().lines().next().unwrap_or("").chars().take(60).collect::<String>();
-            Some(if v.is_empty() { "已装".into() } else { v })
+            Ok(Some(if v.is_empty() { "已装".into() } else { v }))
         }
-        _ => None,
+        _ => Ok(None),
     }
 }
 
@@ -193,11 +193,13 @@ pub async fn installed() -> HashMap<String, Option<String>> {
     if todo.is_empty() {
         return known;
     }
-    let found = futures_util::future::join_all(todo.iter().map(|s| version_of(&s.cmd))).await;
+    let found = futures_util::future::join_all(todo.iter().map(|s| probe(&s.cmd))).await;
     let mut g = INSTALLED.lock().unwrap_or_else(|e| e.into_inner());
     let m = g.get_or_insert_with(HashMap::new);
     for (s, v) in todo.into_iter().zip(found) {
-        m.insert(s.id, v);
+        if let Ok(v) = v {
+            m.insert(s.id, v);
+        }
     }
     m.clone()
 }
