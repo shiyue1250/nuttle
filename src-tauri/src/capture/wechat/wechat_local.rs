@@ -1573,11 +1573,12 @@ pub fn ingest_msgs(db: &Connection, username: &str, name: &str, msgs: &[Value]) 
             WHERE excluded.provider_id IS NOT NULL OR wechat_message_refs.provider_id IS NULL",
             rusqlite::params![username,row["id"].as_str(),server_id(message),row["create_time"].as_i64(),locator.to_string(),message_provider(message),ts])?;
     }
-    // 会话卡的消息数、最新时间按库里存下的算（每次只交新来的几条）
-    let (count, last): (i64, i64) = tx.query_row(
-        "SELECT COUNT(*), COALESCE(MAX(CAST(json_extract(data,'$.create_time') AS INTEGER)), 0) FROM entities WHERE platform='wechat-local' AND kind='message' AND json_extract(data,'$.chat_id')=?1",
+    // 会话卡的消息数按库里存下的算（每次只交新来的几条）。最新时间取旧会话卡与这批的较大者：
+    // 按库求 MAX 要解析这个会话全部正文，2.7 万条的群每次入库多占库锁 0.2 秒（慢库锁日志 follows.rs:470，2026-12-19 实测）；计数只走索引 0.01 秒
+    let count: i64 = tx.query_row(
+        "SELECT COUNT(*) FROM entities WHERE platform='wechat-local' AND kind='message' AND json_extract(data,'$.chat_id')=?1",
         [username],
-        |r| Ok((r.get(0)?, r.get(1)?)),
+        |r| r.get(0),
     )?;
     let chat = json!({ "id": username, "title": name, "is_group": username.ends_with("@chatroom"), "message_count": count, "last_time": last });
     crate::store::ingest_rows(&tx, &[json!({ "url": "https://wechat.local/nuttle/wechat-local/chats", "source": "wechat-local", "ts": ts, "body": json!({ "chats": [chat] }).to_string() })])?;
@@ -1594,6 +1595,11 @@ pub fn chats_on(db: &Connection) -> bool {
     crate::store::setting(db, CHATS_KEY, "0") == "1"
 }
 
+    let prev: i64 = tx
+        .query_row("SELECT COALESCE(CAST(json_extract(data,'$.last_time') AS INTEGER),0) FROM entities WHERE platform='wechat-local' AND kind='chat' AND id=?1", [username], |r| r.get(0))
+        .optional()?
+        .unwrap_or(0);
+    let last = rows.iter().filter_map(|r| r["create_time"].as_i64()).fold(prev, i64::max);
 /// 「收藏」开着：启动时与开启时读取
 pub fn fav_on(db: &Connection) -> bool {
     crate::store::setting(db, FAV_KEY, "0") == "1"
