@@ -861,9 +861,12 @@ pub const DB_FILE: &str = "nuttle.db";
 
 /// 异步代码里碰库一律经 `with_db` / `with_reader`：
 /// 放阻塞线程，不占异步线程（系统代理与所有接口共用那组线程）。`with_db` 拿全局库锁，只做写入与单行小查询
-pub async fn with_db<T: Send + 'static>(app: &Shared, f: impl FnOnce(&Connection) -> T + Send + 'static) -> T {
+/// 不是 async fn：async fn 上 #[track_caller] 不生效，慢库锁日志会全记成这一行（12-19 一天一千五百多条看不出是谁）
+#[track_caller]
+pub fn with_db<T: Send + 'static>(app: &Shared, f: impl FnOnce(&Connection) -> T + Send + 'static) -> impl std::future::Future<Output = T> {
     let a = app.clone();
-    joined(tokio::task::spawn_blocking(move || f(&a.db())).await)
+    let at = std::panic::Location::caller();
+    async move { joined(tokio::task::spawn_blocking(move || f(&a.db_at(at))).await) }
 }
 
 /// 只读连接：扫表、解析多条正文的读用它，不占全局库锁
@@ -1297,7 +1300,10 @@ impl App {
     /// 不等锁：库被长任务占着时返回 None，调用方沿用旧值（代理在 tokio 线程上用，不能卡住全机网页）
     #[track_caller]
     pub fn try_db(&self) -> Option<Db<'_>> {
-        let at = std::panic::Location::caller();
+        self.db_at(std::panic::Location::caller())
+    }
+
+    fn db_at(&self, at: &'static std::panic::Location<'static>) -> Db<'_> {
         let g = match self.db.try_lock() {
             Ok(g) => g,
             Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),

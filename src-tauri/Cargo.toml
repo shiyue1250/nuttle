@@ -192,6 +192,11 @@ opt-level = 3
 [profile.dev.package.serde_json]
 opt-level = 3
 
+# 囤囤鼠自身不开优化：opt-level = 1 让重编多出约 20 分钟，开着也照样卡（2026-12-19 用户定撤掉）；卡顿按慢库锁日志修根因
+[profile.dev.package.nuttle]
+# 只留行号（崩溃栈仍有文件:行）：完整调试信息让 pdb 涨到 750 MB，生成和链接占了重编大半时间（2026-12-19 用户要求重编压到 10 分钟内）
+debug = "line-tables-only"
+
 [profile.release]
 # 留函数名（只去调试信息）：崩溃报告能看出是哪个函数（一次 abort 全是地址）
 strip = "debuginfo"
