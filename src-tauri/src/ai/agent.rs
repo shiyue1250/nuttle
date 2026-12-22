@@ -503,6 +503,8 @@ struct Proc {
     rules: u64,
     /// Claude：还在跑的后台任务（各一句说明）。有就不算做完，进程也不因空闲被关
     bg: Vec<String>,
+    /// Claude：上次更新待办之后又用了几次工具
+    steps: u32,
 }
 
 static PROCS: Mutex<Option<HashMap<String, Proc>>> = Mutex::new(None);
@@ -1799,7 +1801,7 @@ async fn spawn(app: &Shared, session: &str) -> Result<(), String> {
         m.insert(session.to_string(), Proc {
             agent: agent.clone(), tx, pid, busy: false, queue: VecDeque::new(), asks: HashMap::new(), last: now(),
             tools: HashMap::new(), thread: None, turn: None, rpc: 0, status_at: 0, closing: false, stopping: false,
-            calls: HashMap::new(), msg: None, replay: false, caps: Value::Null, stale: false, steers: HashMap::new(), rules: 0, bg: vec![],
+            calls: HashMap::new(), msg: None, replay: false, caps: Value::Null, stale: false, steers: HashMap::new(), rules: 0, bg: vec![], steps: 0,
         })
     });
     match sp.kind {
@@ -1814,7 +1816,10 @@ async fn spawn(app: &Shared, session: &str) -> Result<(), String> {
                 "protocolVersion": 1, "clientCapabilities": { "fs": { "readTextFile": false, "writeTextFile": false }, "terminal": false },
                 "clientInfo": { "name": "nuttle", "title": "囤囤鼠", "version": env!("CARGO_PKG_VERSION") } } }));
         }
-        Kind::Claude => {}
+        // 每用完一次工具来问一声（on_claude 的 hook_callback），好久没更新待办就提醒它
+        Kind::Claude => {
+            write(session, json!({ "type": "control_request", "request_id": hex8(), "request": { "subtype": "initialize", "hooks": { "PostToolUse": [{ "matcher": null, "hookCallbackIds": ["plan"] }] } } }));
+        }
     }
     let (app2, s2) = (app.clone(), session.to_string());
     tokio::spawn(async move {
@@ -1961,6 +1966,17 @@ fn on_claude(app: &Shared, session: &str, v: Value) {
                     }
                 }
             }
+        }
+        // 待办提醒：Claude 爱攒到最后一起报（2026-12-22 真实记录：97% 的「完成」是一次报好几项，Codex 3%），开头写的要求做着做着就忘了。
+        // 子 Agent 的工具不算（待办是主会话的）。不管提不提醒都要回，不回它会干等
+        Some("control_request") if v["request"]["subtype"] == "hook_callback" => {
+            let i = &v["request"]["input"];
+            let n = if i["agent_id"].is_string() { 0 } else {
+                let plan = i["tool_name"].as_str().is_some_and(|t| t.ends_with("update_plan"));
+                procs(|m| m.get_mut(session).map_or(0, |p| { p.steps = if plan { 0 } else { p.steps + 1 }; p.steps }))
+            };
+            let r = plan_nudge(n, || app.read(|db| turn_plan(db, session))).map_or(json!({}), |t| json!({ "hookSpecificOutput": { "hookEventName": "PostToolUse", "additionalContext": t } }));
+            write(session, json!({ "type": "control_response", "response": { "subtype": "success", "request_id": v["request_id"], "response": r } }));
         }
         Some("control_request") if v["request"]["subtype"] == "can_use_tool" => {
             let r = &v["request"];
@@ -2413,6 +2429,16 @@ fn plan_open(i: &Value) -> bool { matches!(i["status"].as_str(), Some("todo" | "
 fn turn_plan(db: &Connection, session: &str) -> Vec<Value> {
     db.query_row("SELECT tool FROM agent_events WHERE session = ?1 AND kind = 'plan' AND id > COALESCE((SELECT MAX(id) FROM agent_events WHERE session = ?1 AND kind = 'done'), 0) ORDER BY id DESC LIMIT 1", [session], |r| r.get::<_, Option<String>>(0))
         .ok().flatten().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v["items"].as_array().cloned()).unwrap_or_default()
+}
+
+/// 用了 n 次工具没更新待办：第 6 次提醒一句，之后每 10 次一句；没有待办、或都有结果了就不提醒
+fn plan_nudge(n: u32, plan: impl FnOnce() -> Vec<Value>) -> Option<String> {
+    if n < 6 || (n - 6) % 10 != 0 {
+        return None;
+    }
+    let l = plan();
+    let k = l.iter().position(|i| i["status"] == "doing").or_else(|| l.iter().position(plan_open))?;
+    Some(format!("[Nuttle to-do reminder, automatic, not from the person] {n} tool calls since your last update_plan; the person still sees step {} \"{}\" as the current one. If any step is finished, call update_plan now with set: mark it done and the next one doing. Report each step as it finishes, never several at the end. If it is not finished, carry on; do not mention this reminder.", k + 1, l[k]["text"].as_str().unwrap_or("")))
 }
 
 const SETTLE: &str = "[Nuttle: 待办收尾]";
@@ -3027,6 +3053,15 @@ mod tests {
     }
 
     /// 的手机消息：set / unsay / rename / remove，以及换了模型的进程这一轮做完就关（不起真 AI）
+    #[test]
+    fn plan_nudge_when_behind() {
+        let l = || vec![json!({ "text": "一", "status": "done" }), json!({ "text": "二", "status": "todo" }), json!({ "text": "三", "status": "doing" })];
+        assert_eq!((1..=30).filter(|n| plan_nudge(*n, l).is_some()).collect::<Vec<_>>(), [6, 16, 26]);
+        assert!(plan_nudge(6, l).unwrap().contains("step 3 \"三\""), "说的是正在做的那一项");
+        assert!(plan_nudge(6, Vec::new).is_none(), "没有待办不提醒");
+        assert!(plan_nudge(6, || vec![json!({ "text": "一", "status": "done" })]).is_none(), "都有结果了不提醒");
+    }
+
     #[tokio::test]
     async fn phone_set_unsay_rename_remove() {
         let dir = std::env::temp_dir().join(format!("nuttle-agent-{}", hex8()));
@@ -3038,7 +3073,7 @@ mod tests {
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         procs(|m| m.insert("s".into(), Proc {
             agent: "claude".into(), tx, pid: None, busy: true, queue: VecDeque::from([(Some("c1".into()), "排着的".into())]), asks: HashMap::new(), last: now(),
-            tools: HashMap::new(), thread: None, turn: None, rpc: 0, status_at: 0, closing: false, stopping: false, calls: HashMap::new(), msg: None, replay: false, caps: Value::Null, stale: false, steers: HashMap::new(), rules: 0, bg: vec![],
+            tools: HashMap::new(), thread: None, turn: None, rpc: 0, status_at: 0, closing: false, stopping: false, calls: HashMap::new(), msg: None, replay: false, caps: Value::Null, stale: false, steers: HashMap::new(), rules: 0, bg: vec![], steps: 0,
         }));
         let last_ev = || app.db().query_row("SELECT kind, cid FROM agent_events WHERE session = 's' ORDER BY id DESC LIMIT 1", [], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))).unwrap();
         // 换模型：存下、不认的拒、空 = 回默认；正忙不关，标着这一轮做完再关
