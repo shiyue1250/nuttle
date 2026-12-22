@@ -466,8 +466,8 @@ fn picked(db: &Connection, session: &str) -> (Option<String>, Option<String>) {
 enum Native {
     /// Claude：request_id、原输入、它给的「以后都允许」建议
     Claude { id: String, input: Value, suggest: Value },
-    /// Codex：JSON-RPC 编号
-    Codex { id: Value },
+    /// Codex：JSON-RPC 编号；mcp = 批的是 MCP 工具（回答的格式不同）
+    Codex { id: Value, mcp: bool },
     /// ACP：JSON-RPC 编号、它给的选项（optionId 与 kind）
     Acp { id: Value, options: Vec<(String, String)> },
 }
@@ -1690,8 +1690,9 @@ pub fn decide(app: &Shared, rid: &str, choice: &str, answers: &Value, text: Opti
             };
             (json!({ "type": "control_response", "response": { "subtype": "success", "request_id": id, "response": resp } }), result)
         }
-        Native::Codex { id } => {
+        Native::Codex { id, mcp } => {
             let (res, result) = match (kind.as_str(), choice) {
+                (_, "allow" | "always" | "deny") if mcp => codex_mcp(choice),
                 ("question", "answer") => (json!({ "answers": codex_answers(answers) }), "answered"),
                 (_, "allow") => (json!({ "decision": "accept" }), "allowed"),
                 (_, "always") => (json!({ "decision": "acceptForSession" }), "always"),
@@ -1740,6 +1741,15 @@ fn claude_answers(input: &Value, answers: &Value) -> Value {
         }
     }
     Value::Object(out)
+}
+
+/// Codex 问「能不能用这个 MCP 工具」的回答（mcpServer/elicitation/request，0.177.4 实测：带 persist 这个会话里就不再问）
+fn codex_mcp(choice: &str) -> (Value, &'static str) {
+    match choice {
+        "always" => (json!({ "action": "accept", "content": {}, "_meta": { "persist": "session" } }), "always"),
+        "allow" => (json!({ "action": "accept", "content": {} }), "allowed"),
+        _ => (json!({ "action": "decline" }), "denied"),
+    }
 }
 
 fn codex_answers(answers: &Value) -> Value {
@@ -2112,8 +2122,15 @@ fn on_codex(app: &Shared, session: &str, v: Value) {
     let p = &v["params"];
     // 它发来的请求（要回）
     if v.get("id").is_some() {
-        let native = Native::Codex { id: v["id"].clone() };
+        let mcp = method == "mcpServer/elicitation/request" && p["_meta"]["codex_approval_kind"] == "mcp_tool_call";
+        let native = Native::Codex { id: v["id"].clone(), mcp };
         match method {
+            // 要确认的档位里用 MCP 工具：原来回「不支持」，等于没问人就替人拒了
+            _ if mcp => {
+                let name = format!("mcp__{}__{}", p["serverName"].as_str().unwrap_or(""), p["_meta"]["tool_name"].as_str().unwrap_or(""));
+                let input = &p["_meta"]["tool_params"];
+                ask(app, session, "perm", json!({ "sum": claude_sum(&name, input), "risk": risk(&name), "preview": cut(&input.to_string(), 2000), "always": "这个会话里都允许用这个工具" }), native);
+            }
             "item/commandExecution/requestApproval" => {
                 let cmd = codex_cmd(p["command"].as_str().unwrap_or(""));
                 let preview = format!("{cmd}\n\n{}", p["reason"].as_str().unwrap_or(""));
@@ -2959,6 +2976,7 @@ mod tests {
 
     #[test]
     fn maps_claude_and_codex_bits() {
+        assert_eq!((codex_mcp("always").0["_meta"]["persist"].as_str(), codex_mcp("allow").0["action"].as_str(), codex_mcp("deny").0), (Some("session"), Some("accept"), json!({ "action": "decline" })));
         assert_eq!(claude_sum("Write", &json!({ "file_path": "C:\\a\\b\\hello.txt" })), "写 hello.txt");
         assert_eq!(claude_sum("Bash", &json!({ "command": "cargo test" })), "运行 cargo test");
         assert_eq!(risk("Edit"), "write");
