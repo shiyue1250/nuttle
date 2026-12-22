@@ -1838,6 +1838,18 @@ pub fn chat_voice(dir_override: Option<&str>, tmp_dir: &Path, svr_id: i64) -> Re
     Err("语音库里没有这条（可能还没下载到本机：在微信里点开听一下再试）".into())
 }
 
+/// 已入库的收藏：id → 内容
+fn stored_favorites(db: &Connection) -> rusqlite::Result<std::collections::HashMap<String, Value>> {
+    let mut st = db.prepare("SELECT id, data FROM entities WHERE platform='wechat-local' AND kind='favorite'")?;
+    let list = st.query_map([], |r| Ok((r.get(0)?, serde_json::from_str(&r.get::<_, String>(1)?).unwrap_or(Value::Null))))?.collect();
+    list
+}
+
+/// 这条收藏要不要写：没入过库，或有哪一项和库里的不同（source_id 不入库，不比）
+fn fav_changed(f: &Value, old: Option<&Value>) -> bool {
+    old.is_none_or(|o| f.as_object().is_none_or(|m| m.iter().any(|(k, v)| k != "source_id" && *v != o[k.as_str()])))
+}
+
 /// 读微信本地库的收藏（favorite.db），走 ingest_batch 入库。聊天记录走 chats 列会话 + import_chats 按选读入。
 /// 解密时不拿全局库锁，入库时才拿
 pub fn sync(app: &crate::store::Shared, dir_override: Option<&str>, tmp_dir: &Path) -> Result<Value, String> {
@@ -1859,6 +1871,13 @@ pub fn sync(app: &crate::store::Shared, dir_override: Option<&str>, tmp_dir: &Pa
     // 读失败也要删：整份解密后的收藏库原来会留在 wechat-tmp 里，关开关也不清
     let _ = std::fs::remove_file(&tmp);
     let fav_records = fav_records?;
+    let total = fav_records.len();
+    // 只写新的和有变化的：以前每次启动把全部收藏重写一遍、整份再存一次原始记录（自检 1006 条没一条变，占库锁 1.5~2.8 秒）
+    let old = app.read(stored_favorites).map_err(|e| e.to_string())?;
+    let fav_records: Vec<Value> = fav_records.into_iter().filter(|f| fav_changed(f, old.get(f["id"].as_str().unwrap_or("")))).collect();
+    if fav_records.is_empty() {
+        return Ok(json!({ "dir": dir.to_string_lossy(), "favorites": total, "ingested": 0 }));
+    }
 
     // 聊天记录（message 分片共 ~2GB）并入「全部聊天记录」功能后续做：为读文件传输助手一张表而
     // 解密整库（每片几百 MB）不划算；全部聊天本来就要解整库，届时一起做、用流式解密避免吃内存。
@@ -1883,7 +1902,7 @@ pub fn sync(app: &crate::store::Shared, dir_override: Option<&str>, tmp_dir: &Pa
 
     Ok(json!({
         "dir": dir.to_string_lossy(),
-        "favorites": fav_records.len(),
+        "favorites": total,
         "ingested": saved,
     }))
 }
@@ -2807,6 +2826,24 @@ mod tests {
         assert_eq!(raw["favorites"][0]["content"], "收藏的文字", "原始记录也改，重跑历史不会再变回 XML");
         assert_eq!(db.query_row("SELECT COUNT(*) FROM entity_versions", [], |r| r.get::<_, i64>(0)).unwrap(), 0, "不留旧版本");
         assert_eq!(fix_favorites(&db).unwrap(), 0, "只做一次");
+    }
+
+    /// 启动时读收藏只写有变化的：真的入一遍库再比，没变 = 不写，改了来源名 / 新收藏 = 写
+    #[test]
+    fn favorites_unchanged_are_not_rewritten() {
+        let dir = std::env::temp_dir().join(format!("nuttle-wl-fav-{}", std::process::id()));
+        let _rm = crate::store::TempDir(dir.clone());
+        std::fs::remove_dir_all(&dir).ok();
+        let app = crate::store::open(dir.clone()).unwrap();
+        let db = app.db();
+        let mut f = json!({ "id": "fav:1", "type_num": 5, "kind_label": "链接", "title": "标题", "content": "", "url": "https://a.b/c", "source": "张三", "source_id": "wxid_1", "cover": "", "create_time": 100 });
+        let batch = [json!({ "url": "https://wechat.local/nuttle/wechat-local/favorites", "source": "wechat-local", "ts": 100, "body": json!({ "favorites": [f] }).to_string() })];
+        crate::store::ingest_batch(&db, &batch).unwrap();
+        let old = stored_favorites(&db).unwrap();
+        assert!(!fav_changed(&f, old.get("fav:1")), "没变的不写：{:?}", old.get("fav:1"));
+        assert!(fav_changed(&f, None), "新收藏要写");
+        f["source"] = json!("张三（改了备注）");
+        assert!(fav_changed(&f, old.get("fav:1")), "来源名变了要写");
     }
 
     /// 会话消息经平台包入库，重复交不重复存，系统提示不存；关掉本机数据时会话与消息删掉、收藏不动
