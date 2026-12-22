@@ -904,6 +904,53 @@ pub(super) fn remote_media(v: &mut Value) {
     walk(v);
 }
 
+/// Local list reader. Do not expand a selected message to the entire chat or adopt a missing cache entry.
+fn read_local_record(app:&Shared,p:&str,k:&str,id:&str,skip:&[&str]) -> R {
+    if [p,k,id].iter().any(|s|s.trim().is_empty()) {return Err(err(StatusCode::BAD_REQUEST,"缺少原文标识"));}
+    let db = app.reader().map_err(ie)?;
+    let tx = db.unchecked_transaction().map_err(ie)?;
+    let row = crate::threads::reader_record(&tx,p,k,id).map_err(ie)?
+        .ok_or_else(||err(StatusCode::NOT_FOUND,"原文已不可用"))?;
+    let links = crate::work::record_matches(&tx,p,k,id,&row.item).map_err(ie)?;
+    let context = if k!="message" || row.read_position().is_none() {
+        json!([])
+    } else if skip.contains(&"reader_context") {
+        Value::Null
+    } else {
+        crate::threads::reader_context(&tx,p,id,&row).map_err(ie)?
+    };
+    tx.commit().map_err(ie)?;
+    drop(db);
+    let mut out = if k=="message" {
+        json!({"platform":p,"kind":k,"id":id,"item":row.item,"children":[]})
+    } else {
+        let mut detail = crate::threads::thread_skip(app,p,k,id,skip,None).map_err(|e|err(StatusCode::NOT_FOUND,e))?;
+        // A comment's original is the comment, rather than the parent article.
+        if detail["id"]!=id || detail["kind"]!=k {
+            detail=json!({"platform":p,"kind":k,"id":id,"item":row.item,"children":[]});
+        }
+        detail
+    };
+    out["reader"]=json!({"revision":row.revision,"context":context,"links":links,"can_register":!row.text.is_empty()});
+    Ok(j(out))
+}
+
+fn registered_rows(db:&rusqlite::Connection,items:&mut [Obj])->rusqlite::Result<()> {
+    let key = |it:&Obj| {
+        let field=|k:&str| it.get(k).and_then(Value::as_str).unwrap_or("");
+        crate::work::record_key(field("__platform"),field("__kind"),field("__id"))
+    };
+    let refs:Vec<_> = items.iter().map(key).collect();
+    let mut st=db.prepare("SELECT DISTINCT e.platform,e.ref_id FROM work_events e JOIN work_items i ON i.id=e.item_id
+        WHERE i.dismissed=0 AND e.applied=1 AND e.platform IS NOT NULL AND e.quote<>'' AND e.ref_id IN (SELECT json_extract(value,'$[1]') FROM json_each(?1))")?;
+    let hits=st.query_map([json!(refs).to_string()],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?)))?
+        .collect::<rusqlite::Result<std::collections::HashSet<_>>>()?;
+    for (it,reference) in items.iter_mut().zip(refs) {
+        it.insert("__registered".into(),json!(hits.contains(&reference)));
+    }
+    Ok(())
+}
+
 pub(super) async fn api_thread(State(app): State<Shared>, Query(q): Q) -> R {
     let g = |k: &str| q.get(k).map(String::as_str).unwrap_or("").to_string();
     let rid = q.get("resource").and_then(|r| r.parse::<i64>().ok());
@@ -926,6 +973,7 @@ pub(super) async fn api_thread(State(app): State<Shared>, Query(q): Q) -> R {
         v["device"] = json!(device);
         return Ok(j(v));
     }
+    let reader = g("reader")=="1" && rid.is_none();
     let skip = g("skip");
     let newer = q.get("newer").and_then(|n| n.parse::<i64>().ok());   // 只要这之后新进来 / 更新过的子实体（秒）   // 只给条数的子实体类型，逗号分隔（直播详情的评论 / 进场切到页签才取）
     tokio::task::spawn_blocking(move || {
@@ -934,6 +982,7 @@ pub(super) async fn api_thread(State(app): State<Shared>, Query(q): Q) -> R {
             None => (platform, kind, id),
         };
         let skip: Vec<&str> = skip.split(',').filter(|k| !k.is_empty()).collect();
+        if reader { return read_local_record(&app,&platform,&kind,&id,&skip); }
         crate::threads::thread_skip(&app, &platform, &kind, &id, &skip, newer).map(j).map_err(|e| err(StatusCode::NOT_FOUND, e))
     })
     .await
@@ -952,6 +1001,7 @@ pub(super) async fn api_downloads(State(app): State<Shared>, Query(q): Q) -> R {
         let db = app.reader().map_err(ie)?;
         let mut v = crate::downloads::list(&db, state, limit).map_err(ie)?;
         v["dir"] = json!(crate::downloads::dir(&app.data, &db).to_string_lossy());
+        v["paused"] = json!(crate::downloads::paused());
         Ok(j(v))
     })
     .await
@@ -960,6 +1010,14 @@ pub(super) async fn api_downloads(State(app): State<Shared>, Query(q): Q) -> R {
 /// 下载：{resource_id} 一条；{resource_ids:[…]} 一批；{source, author?, keyword?} 当前筛选结果全部（最多 1000 条）。
 /// 按插件的下载计划下载，需要时跑插件自带的解密，存到下载目录 / <平台>/；同时最多 3 个在下，其余排队
 pub(super) async fn api_download_start(State(app): State<Shared>, Json(body): Json<Value>) -> R {
+    if let Some(value) = body.get("paused") {
+        let pause = value.as_bool().filter(|_| body.as_object().is_some_and(|o| o.len() == 1))
+            .ok_or_else(|| err(StatusCode::BAD_REQUEST, "只传 paused 布尔值，不可同时创建任务"))?;
+        return blocking(move || {
+            crate::downloads::set_paused(pause);
+            Ok(j(json!({ "ok": true, "paused": pause })))
+        }).await;
+    }
     if let Some(rid) = body["resource_id"].as_i64() {
         let job = crate::downloads::start(&app, rid).await.map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
         return Ok(j(json!({ "ok": true, "download": job })));
@@ -1086,9 +1144,15 @@ pub(super) async fn api_download_delete(State(app): State<Shared>, Json(body): J
     .await
 }
 
-/// 清理已结束（完成 + 失败）的记录，文件保留
-/// 粘贴链接下载：{url} → 取信息、建资源、排进下载
+/// 粘贴链接下载：{url, preview:true} 只读预览；{url} 确认后建资源、排进下载。
 pub(super) async fn api_download_link(State(app): State<Shared>, Json(body): Json<Value>) -> R {
+    if let Some(value) = body.get("preview") {
+        if value.as_bool().ok_or_else(|| err(StatusCode::BAD_REQUEST, "preview 必须是布尔值"))? {
+            let preview = crate::ytdlp::preview_link(&app, body["url"].as_str().unwrap_or("")).await
+                .map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+            return Ok(j(json!({ "ok": true, "preview": preview })));
+        }
+    }
     let job = crate::ytdlp::add_link(&app, body["url"].as_str().unwrap_or("")).await.map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
     Ok(j(json!({ "ok": true, "download": job })))
 }
@@ -1326,6 +1390,7 @@ pub(super) async fn api_wechat_local_status(State(app): State<Shared>) -> R {
             "enabled": crate::wechat_local::chats_on(&db) || crate::wechat_local::fav_on(&db),
             "chats": crate::wechat_local::chats_on(&db), "favorites": crate::wechat_local::fav_on(&db),
             "stored": crate::wechat_local::stored_chats(&db),
+            "linked_quotes": crate::wechat_local::linked_quotes(&db).map_err(ie)?,
             "dir": store::setting(&db, "wechat_local_dir", ""),
             "platform": if cfg!(windows) { "windows" } else { "unsupported" },
             "last_sync": store::setting(&db, "wechat_local_last_sync", ""),
@@ -1347,21 +1412,56 @@ pub(super) async fn api_wechat_local_dir(State(app): State<Shared>, Json(body): 
     } else {
         crate::wechat_local::check_dir(&d).ok_or_else(|| err(StatusCode::BAD_REQUEST, format!("这里不是微信的数据目录：请选 {}（{d}）", if cfg!(windows) { "xwechat_files\\<wxid>\\db_storage" } else { "xwechat_files/<wxid>/db_storage" })))?
     };
-    store::set_setting(&app.db(), "wechat_local_dir", &dir).map_err(ie)?;
+    let db = app.db();
+    let tx = db.unchecked_transaction().map_err(ie)?;
+    if store::setting(&tx, "wechat_local_dir", "") != dir {
+        store::set_setting(&tx, "wechat_chats_cache", "").map_err(ie)?;
+        store::set_setting(&tx, "wechat_local_dir", &dir).map_err(ie)?;
+    }
+    tx.commit().map_err(ie)?;
     Ok(j(json!({ "ok": true, "dir": dir })))
 }
 
-/// 列出所有聊天会话。默认返回缓存（秒开）；?refresh=1 才重新解密 session/contact 并刷新缓存。
-pub(super) async fn api_wechat_local_chats(State(app): State<Shared>, Query(q): Q) -> R {
-    let refresh = q.get("refresh").map(|v| v == "1").unwrap_or(false);
-    if !refresh {
-        let cached = store::setting(&app.db(), "wechat_chats_cache", "");
-        if !cached.is_empty() {
-            if let Ok(v) = serde_json::from_str::<Value>(&cached) {
-                return Ok(j(v));
+// Store state can change after the chat list was cached. Do not persist this
+// decoration or return entries outside the already authorized list.
+fn wx_chat_status(db: &rusqlite::Connection, mut data: Value) -> R {
+    if let Some(chats) = data["chats"].as_array_mut() {
+        let mut query = db
+            .prepare(
+                "SELECT id, CAST(json_extract(data,'$.message_count') AS INTEGER)
+             FROM entities WHERE platform='wechat-local' AND kind='chat'",
+            )
+            .map_err(ie)?;
+        let counts = query
+            .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<i64>>(1)?)))
+            .map_err(ie)?
+            .collect::<rusqlite::Result<HashMap<_, _>>>()
+            .map_err(ie)?;
+        for chat in chats {
+            if let Some(name) = chat["username"].as_str() {
+                let count = counts.get(name);
+                chat["imported"] = json!(count.is_some());
+                chat["message_count"] = json!(count.copied().flatten());
             }
         }
     }
+    Ok(j(data))
+}
+
+/// 列出所有聊天会话。默认返回缓存；?refresh=1 才刷新会话列表。
+pub(super) async fn api_wechat_local_chats(State(app): State<Shared>, Query(q): Q) -> R {
+    let refresh = q.get("refresh").map(|v| v == "1").unwrap_or(false);
+    let generation = {
+        let db = app.db();
+        let current = crate::wechat_local::chat_access(&db).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+        if !refresh {
+            let cached = store::setting(&db, "wechat_chats_cache", "");
+            if let Ok(v) = serde_json::from_str::<Value>(&cached) {
+                return wx_chat_status(&db, v);
+            }
+        }
+        current
+    };
     let r = tokio::task::spawn_blocking({
         let app = app.clone();
         move || {
@@ -1372,15 +1472,18 @@ pub(super) async fn api_wechat_local_chats(State(app): State<Shared>, Query(q): 
     })
     .await
     .map_err(ie)?;
-    crate::wechat_local::note(&app.db(), "chats", &r);
+    let db = app.db();
+    crate::wechat_local::check_chat_access(&db, generation).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+    crate::wechat_local::note(&db, "chats", &r);
     let r = r.map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
-    let _ = store::set_setting(&app.db(), "wechat_chats_cache", &r.to_string());
-    Ok(j(r))
+    store::set_setting(&db, "wechat_chats_cache", &r.to_string()).map_err(ie)?;
+    wx_chat_status(&db, r)
 }
 
 /// 查看单个会话的消息（对话框用，带「我/对方」标记）。首次解密后缓存到文件，再看秒开；?refresh=1 重读。
 /// ?limit=2000 默认最近 2000 条，?limit=all 全部（解密所有分片、慢）。
 pub(super) async fn api_wechat_local_chat(State(app): State<Shared>, Query(q): Q) -> R {
+    let generation = crate::wechat_local::chat_access(&app.db()).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
     let username = q.get("username").cloned().unwrap_or_default();
     if username.is_empty() {
         return Err(err(StatusCode::BAD_REQUEST, "缺少 username"));
@@ -1411,6 +1514,7 @@ pub(super) async fn api_wechat_local_chat(State(app): State<Shared>, Query(q): Q
         }
     }
     msg_ids(&mut r);
+    crate::wechat_local::check_chat_access(&app.db(), generation).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
     Ok(j(r))
 }
 
@@ -1424,28 +1528,56 @@ pub(crate) fn msg_ids(r: &mut Value) {
     }
 }
 
-/// 「微信本机数据」开着时给数据目录设置（空 = 自动找），关着给 None
-/// 图片 / 视频 / 语音每个请求都要：原来在 tokio 工作线程上直接等全局库锁，打开图多的聊天时几十个请求一起堵住工作线程，
-/// 系统代理跟着停转（规范 R1）。缓存 10 秒；过期时锁空着才读，占着沿用旧值，都没有才在阻塞区里等
-pub(super) fn wx_local_dir(app: &Shared) -> Option<String> {
-    static CACHE: std::sync::Mutex<Option<(i64, Option<String>)>> = std::sync::Mutex::new(None);
-    let read = |db: &rusqlite::Connection| crate::wechat_local::chats_on(db).then(|| store::setting(db, "wechat_local_dir", ""));
-    let t = store::now();
-    let old = CACHE.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    if let Some((at, v)) = &old {
-        if t - at < 10 {
-            return v.clone();
-        }
+/// 聊天媒体每次取当前授权。库忙时让阻塞线程等，不在异步工作线程排队，也不沿用旧目录。
+#[derive(PartialEq)]
+struct ChatMedia {
+    dir: String,
+    generation: i64,
+}
+
+impl ChatMedia {
+    fn read(db: &rusqlite::Connection) -> Option<Self> {
+        let generation = crate::wechat_local::chat_access(db).ok()?;
+        Some(Self { dir: store::setting(db, "wechat_local_dir", ""), generation })
     }
-    let v = match app.try_db() {
-        Some(db) => read(&db),
-        None => match old {
-            Some((_, v)) => return v,
-            None => tokio::task::block_in_place(|| read(&app.db())),
-        },
-    };
-    *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((t, v.clone()));
-    v
+
+    async fn current(app: &Shared) -> Option<Self> {
+        if let Some(db) = app.try_db() {
+            return Self::read(&db);
+        }
+        let app = app.clone();
+        tokio::task::spawn_blocking(move || Self::read(&app.db())).await.ok().flatten()
+    }
+
+    async fn valid(&self, app: &Shared) -> bool {
+        Self::current(app).await.as_ref() == Some(self)
+    }
+
+    fn transcript(&self, data: &std::path::Path, id: i64) -> std::path::PathBuf {
+        let dir = data.join("wechat-chat-cache").join("voice");
+        let dir = if self.generation == 0 { dir } else { dir.join(self.generation.to_string()) };
+        dir.join(format!("{id}.txt"))
+    }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn chat_revocation_invalidates_media_and_cached_transcripts() {
+    let dir = std::env::temp_dir().join(format!("nuttle-media-grant-{}", hex::encode(crate::carry::random::<12>())));
+    std::fs::create_dir(&dir).unwrap();
+    let _cleanup = crate::store::TempDir(dir.clone());
+    let app = std::sync::Arc::new(crate::store::open(dir.clone()).unwrap());
+    assert!(ChatMedia::current(&app).await.is_none());
+    crate::wechat_local::set_enabled(&app.db(), &dir, "chats", true).unwrap();
+    let first = ChatMedia::current(&app).await.unwrap();
+    assert_eq!(first.transcript(&dir, 8), dir.join("wechat-chat-cache/voice/8.txt"));
+    crate::wechat_local::set_enabled(&app.db(), &dir, "chats", false).unwrap();
+    assert!(!first.valid(&app).await);
+    crate::wechat_local::set_enabled(&app.db(), &dir, "chats", true).unwrap();
+    let newer = ChatMedia::current(&app).await.unwrap();
+    assert!(newer.valid(&app).await);
+    assert!(!first.valid(&app).await);
+    assert_ne!(first.transcript(&dir, 8), newer.transcript(&dir, 8));
 }
 
 /// 聊天里的图片：现场解开微信存的 .dat 给界面显示。不留明文：不写盘，也不让 WebView 缓存
@@ -1460,9 +1592,14 @@ pub(super) async fn api_wechat_local_img(State(app): State<Shared>, Query(q): Q)
             Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
         };
     }
-    let Some(dir) = wx_local_dir(&app) else { return (StatusCode::NOT_FOUND, "微信本地数据没开").into_response() };
+    let Some(access) = ChatMedia::current(&app).await else { return (StatusCode::NOT_FOUND, "微信本地数据没开").into_response() };
+    let dir = access.dir.clone();
     let (u, md5, hd) = (q.get("u").cloned().unwrap_or_default(), q.get("md5").cloned().unwrap_or_default(), q.get("hd").is_some_and(|v| v == "1"));
-    match tokio::task::spawn_blocking(move || crate::wechat_local::chat_image((!dir.is_empty()).then_some(dir.as_str()), &u, &md5, hd)).await {
+    let result = tokio::task::spawn_blocking(move || crate::wechat_local::chat_image((!dir.is_empty()).then_some(dir.as_str()), &u, &md5, hd)).await;
+    if !access.valid(&app).await {
+        return (StatusCode::NOT_FOUND, crate::wechat_local::CHAT_CHANGED).into_response();
+    }
+    match result {
         // 要原图却只有缩略图时标出来，查看器据此告诉人怎么看原图
         Ok(Ok((b, ct, why))) => ([(header::CONTENT_TYPE, ct), (header::CACHE_CONTROL, "no-store"), (header::HeaderName::from_static("x-nuttle-thumb"), if why.is_empty() { "0" } else { why })], b).into_response(),
         Ok(Err(e)) => (StatusCode::NOT_FOUND, e).into_response(),
@@ -1497,6 +1634,27 @@ pub(super) async fn api_live_share_html(State(app): State<Shared>, Json(b): Json
 
 /// 首页直播复盘的场次选择（几百场时要能按名字搜）：全部直播按最近记录倒序，q 按名称模糊匹配，最多 200 场
 pub(super) async fn api_live_list(State(app): State<Shared>, Query(q): Q) -> R {
+    if q.get("desk").is_some_and(|v|v=="1") {
+        let offset = q.get("offset").and_then(|v|v.parse::<i64>().ok()).unwrap_or(0).clamp(0,1_000_000);
+        let kw = q.get("q").map(|v|v.trim().replace(' ', "")).unwrap_or_default();
+        return blocking(move || {
+            let db=app.reader().map_err(ie)?;
+            let mut items=rows(&db,
+                "WITH sessions AS (SELECT e.id,e.platform AS key,coalesce(json_extract(e.data,'$.title'),json_extract(e.data,'$.name'),'') AS title,
+                    coalesce(json_extract(e.data,'$.author'),json_extract(e.data,'$.anchor'),'') AS author,
+                    coalesce(json_extract(e.data,'$.start'),e.last_seen,e.first_seen,0) AS ts,
+                    json_extract(e.data,'$.audio_secs') AS secs,json_extract(e.data,'$.online_max') AS peak,
+                    json_extract(e.data,'$.replay.expired') AS expired,json_extract(e.data,'$.recording') AS recording
+                    FROM entities e WHERE e.kind='live')
+                 SELECT * FROM sessions WHERE ?1='' OR instr(lower(replace(title||author||id,' ','')),lower(?1))>0 OR
+                    instr(strftime('%Y%m%d',ts,'unixepoch','localtime'),?1)>0
+                 ORDER BY ts DESC,key,id LIMIT 201 OFFSET ?2",
+                rusqlite::params![kw,offset]).map_err(ie)?;
+            let more=items.len()>200;
+            items.truncate(200);
+            Ok(j(json!({"items":items,"more":more})))
+        }).await;
+    }
     let kw = format!("%{}%", q.get("q").map(|s| s.trim()).unwrap_or("").replace(['%', '_'], ""));
     blocking(move || {
         rows(&app.db(), "SELECT id, platform AS key, COALESCE(json_extract(data,'$.title'), json_extract(data,'$.name'), '') AS title, last_seen AS ts
@@ -1583,35 +1741,54 @@ pub(super) async fn api_wechat_local_voice(State(app): State<Shared>, Query(q): 
 }
 
 pub(super) async fn voice_wav(app: &Shared, id: i64) -> Result<Vec<u8>, String> {
-    let dir = wx_local_dir(app).ok_or("微信本地数据没开")?;
+    let access = ChatMedia::current(app).await.ok_or("微信本地数据没开")?;
+    let dir = access.dir.clone();
     let tmp = app.data.join("wechat-tmp");
-    tokio::task::spawn_blocking(move || crate::wechat_local::chat_voice((!dir.is_empty()).then_some(dir.as_str()), &tmp, id)).await.map_err(|e| e.to_string())?
+    let wav = tokio::task::spawn_blocking(move || crate::wechat_local::chat_voice((!dir.is_empty()).then_some(dir.as_str()), &tmp, id)).await.map_err(|e| e.to_string())??;
+    if !access.valid(app).await {
+        return Err(crate::wechat_local::CHAT_CHANGED.into());
+    }
+    Ok(wav)
 }
 
-/// 语音转文字：走设置里的转写（本机模型或在线服务）。转过的记在 wechat-chat-cache/voice/<id>.txt，不重复转
+/// 语音转写按当次授权缓存，关闭并重新开启后不复用上次的文字。
 pub(super) async fn api_wechat_local_voice_text(State(app): State<Shared>, Json(body): Json<Value>) -> R {
     let id = body["id"].as_str().and_then(|v| v.parse::<i64>().ok()).ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少语音编号"))?;
-    let f = app.data.join("wechat-chat-cache").join("voice").join(format!("{id}.txt"));
-    if let Ok(t) = std::fs::read_to_string(&f) {
-        return Ok(j(json!({ "text": t })));
+    let access = ChatMedia::current(&app).await.ok_or_else(|| err(StatusCode::NOT_FOUND, "微信本地数据没开"))?;
+    let changed = || err(StatusCode::NOT_FOUND, crate::wechat_local::CHAT_CHANGED);
+    let f = access.transcript(&app.data, id);
+    if let Ok(text) = std::fs::read_to_string(&f) {
+        if !access.valid(&app).await { return Err(changed()); }
+        return Ok(j(json!({ "text": text })));
     }
     let asr = crate::llm::asr_config(&app.db(), &app.data).ok_or_else(|| err(StatusCode::BAD_REQUEST, "还没设置语音转写：到「设置 → 语音转写」选本机模型或填在线服务"))?;
     let wav = voice_wav(&app, id).await.map_err(|e| err(StatusCode::NOT_FOUND, &e))?;
+    if !access.valid(&app).await { return Err(changed()); }
     let (text, _) = crate::llm::transcribe(&asr, &wav).await.map_err(|e| err(StatusCode::BAD_GATEWAY, &e))?;
-    let _ = std::fs::create_dir_all(f.parent().unwrap_or(&app.data)).and_then(|_| std::fs::write(&f, &text));
+    // 关闭与迟到的转写结果按库锁排序，关闭之后不能再写回旧文字。
+    let text = tokio::task::spawn_blocking(move || {
+        let db = app.db();
+        if ChatMedia::read(&db).as_ref() != Some(&access) { return None; }
+        let _ = std::fs::create_dir_all(f.parent().unwrap_or(&app.data)).and_then(|_| std::fs::write(&f, &text));
+        Some(text)
+    }).await.map_err(ie)?.ok_or_else(changed)?;
     Ok(j(json!({ "text": text })))
 }
 
 /// 聊天里的视频：微信存的 mp4 本来就没加密，按 Range 给播放器（能拖动）；thumb=1 给封面
 pub(super) async fn api_wechat_local_video(State(app): State<Shared>, Query(q): Q, req: axum::extract::Request) -> Response {
     use tower::ServiceExt;
-    let Some(dir) = wx_local_dir(&app) else { return (StatusCode::NOT_FOUND, "微信本地数据没开").into_response() };
+    let Some(access) = ChatMedia::current(&app).await else { return (StatusCode::NOT_FOUND, "微信本地数据没开").into_response() };
+    let dir = access.dir.clone();
     let (md5, thumb) = (q.get("md5").cloned().unwrap_or_default(), q.get("thumb").is_some_and(|v| v == "1"));
     let path = match tokio::task::spawn_blocking(move || crate::wechat_local::chat_video((!dir.is_empty()).then_some(dir.as_str()), &md5, thumb)).await {
         Ok(Ok(p)) => p,
         Ok(Err(e)) => return (StatusCode::NOT_FOUND, e).into_response(),
         Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
     };
+    if !access.valid(&app).await {
+        return (StatusCode::NOT_FOUND, crate::wechat_local::CHAT_CHANGED).into_response();
+    }
     match tower_http::services::ServeFile::new(path).oneshot(req).await {
         Ok(r) => ([(header::CACHE_CONTROL, "no-store")], r).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
@@ -1620,15 +1797,20 @@ pub(super) async fn api_wechat_local_video(State(app): State<Shared>, Query(q): 
 
 /// {md5}：内嵌播放器放不了的视频（H.265，WebView2 没有 HEVC 解码）交给系统默认播放器
 pub(super) async fn api_wechat_local_video_open(State(app): State<Shared>, Json(body): Json<Value>) -> R {
-    let dir = wx_local_dir(&app).ok_or_else(|| err(StatusCode::NOT_FOUND, "微信本地数据没开"))?;
+    let access = ChatMedia::current(&app).await.ok_or_else(|| err(StatusCode::NOT_FOUND, "微信本地数据没开"))?;
+    let dir = access.dir.clone();
     let md5 = body["md5"].as_str().unwrap_or_default().to_string();
     let p = tokio::task::spawn_blocking(move || crate::wechat_local::chat_video((!dir.is_empty()).then_some(dir.as_str()), &md5, false)).await.map_err(ie)?.map_err(|e| err(StatusCode::NOT_FOUND, e))?;
+    if !access.valid(&app).await {
+        return Err(err(StatusCode::NOT_FOUND, crate::wechat_local::CHAT_CHANGED));
+    }
     open_path(&p, false).map_err(ie)?;
     Ok(j(json!({ "ok": true })))
 }
 
 /// 读入选中会话的消息（解密 message 分片，首次 ~2GB 几分钟）；放 spawn_blocking
 pub(super) async fn api_wechat_local_import(State(app): State<Shared>, Json(body): Json<Value>) -> R {
+    let generation = crate::wechat_local::chat_access(&app.db()).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
     let usernames: Vec<String> = body["usernames"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
     let limit: usize = match body["limit"].as_str() {
         Some("all") => 1_000_000,
@@ -1644,7 +1826,9 @@ pub(super) async fn api_wechat_local_import(State(app): State<Shared>, Json(body
     })
     .await
     .map_err(ie)?;
-    crate::wechat_local::note(&app.db(), "chats", &r);
+    let db = app.db();
+    crate::wechat_local::check_chat_access(&db, generation).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+    crate::wechat_local::note(&db, "chats", &r);
     let r = r.map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
     Ok(j(r))
 }
@@ -1977,8 +2161,87 @@ pub(super) fn source_set(app: &Shared, src: &str) -> String {
 
 /// 各项目用到的内容：项目的成品引用过的那些（引用是 nuttle:平台/类型/编号 的直接认，是网址的按内容的 url 对）。
 /// 只算数据页「全部」里有的来源（members）；一条也没有的项目不出现。没被引用的内容就是没有项目，不另外归类。
+pub(super) async fn api_project_records(State(app): State<Shared>, Json(body): Json<Value>) -> R {
+    if matches!(body["action"].as_str(),Some("register"|"append"|"undo")) {
+        use crate::work::RecordIssue;
+        return blocking(move || crate::work::follow_record(&app.db(),&body).map(j).map_err(|e|match e{
+            RecordIssue::Storage(db)=>ie(db),
+            RecordIssue::Invalid=>err(StatusCode::BAD_REQUEST,"请核对原文、项目、名称和日期"),
+            RecordIssue::Missing=>err(StatusCode::NOT_FOUND,"原文已不可用"),
+            RecordIssue::Conflict(msg)=>err(StatusCode::CONFLICT,msg),
+        })).await;
+    }
+    blocking(move || record_batch(&app.db(), &body).map(j)).await
+}
+
+fn record_batch(db: &rusqlite::Connection, body: &Value) -> Result<Value, Response> {
+    let invalid = || err(StatusCode::BAD_REQUEST, "请选择有效操作和 1 至 500 条记录");
+    let items = body["items"].as_array().filter(|a| (1..=500).contains(&a.len())).ok_or_else(invalid)?;
+    let action = body["action"].as_str().ok_or_else(invalid)?;
+    let tx = db.unchecked_transaction().map_err(ie)?;
+    let project = match action {
+        "link" | "unlink" => {
+            let id = body["project_id"].as_i64().ok_or_else(invalid)?;
+            let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM work_projects WHERE id=?1)", [id], |r| r.get(0)).map_err(ie)?;
+            if !exists { return Err(err(StatusCode::BAD_REQUEST, "项目已不可用")); }
+            id
+        }
+        "star" | "unstar" => 0,
+        _ => return Err(invalid()),
+    };
+    let mut changed = 0usize;
+    for item in items {
+        let field = |key: &str| item[key].as_str().filter(|v| !v.is_empty()).ok_or_else(invalid);
+        let (p, k, id) = (field("platform")?, field("kind")?, field("id")?);
+        let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM entities WHERE platform=?1 AND kind=?2 AND id=?3)",
+            [p,k,id], |r| r.get(0)).map_err(ie)?;
+        if !exists { return Err(err(StatusCode::BAD_REQUEST, "原文已不可用，请刷新后重新选择")); }
+        changed += match action {
+            "link" => tx.execute("INSERT OR IGNORE INTO project_record_refs(project_id,platform,kind,entity_id,created) VALUES (?1,?2,?3,?4,?5)",
+                rusqlite::params![project,p,k,id,now()]),
+            "unlink" => tx.execute("DELETE FROM project_record_refs WHERE project_id=?1 AND platform=?2 AND kind=?3 AND entity_id=?4",
+                rusqlite::params![project,p,k,id]),
+            "star" => tx.execute("INSERT OR IGNORE INTO entity_tags(platform,kind,id,tag,note,by,ts) VALUES (?1,?2,?3,'收藏','','human',?4)",
+                rusqlite::params![p,k,id,now()]),
+            _ => tx.execute("DELETE FROM entity_tags WHERE platform=?1 AND kind=?2 AND id=?3 AND tag='收藏'", [p,k,id]),
+        }.map_err(ie)?;
+    }
+    tx.commit().map_err(ie)?;
+    Ok(json!({"changed":changed,"skipped":items.len()-changed}))
+}
+
+#[test]
+fn record_batch_is_atomic_and_keeps_piece_references() {
+    let db = rusqlite::Connection::open_in_memory().unwrap();
+    store::init_schema(&db).unwrap();
+    db.execute_batch("INSERT INTO work_projects(id,name,created,updated) VALUES (1,'p',1,1);
+        INSERT INTO entities(platform,kind,id,source,data,first_seen,last_seen) VALUES ('p','k','a','s','{}',1,1);").unwrap();
+    let a = json!({"platform":"p","kind":"k","id":"a"});
+    let missing = json!({"platform":"p","kind":"k","id":"b"});
+    let apply = |action:&str, items:Value| record_batch(&db,&json!({"action":action,"project_id":1,"items":items}));
+    assert!(apply("star",json!([a,missing])).is_err());
+    assert_eq!(apply("star",json!([a,a])).unwrap()["changed"],1);
+    assert_eq!(apply("unstar",json!([a])).unwrap()["changed"],1);
+    assert_eq!(apply("link",json!([a,a])).unwrap()["skipped"],1);
+    let keys = || project_content(&db,&[json!("s")]).unwrap();
+    assert_eq!(keys()[&1],["p/k/a"]);
+    db.execute("INSERT INTO pieces(kind,title,body,status,refs,project_id,created,updated) VALUES ('article','t','b','draft',?1,1,1,1)",
+        [json!([{"ref":"nuttle:p/k/a"}]).to_string()]).unwrap();
+    assert_eq!(keys()[&1].len(),1);
+    assert_eq!(apply("unlink",json!([a])).unwrap()["changed"],1);
+    assert_eq!(keys()[&1],["p/k/a"]);
+}
+
 fn project_content(db: &rusqlite::Connection, members: &[Value]) -> rusqlite::Result<HashMap<i64, Vec<String>>> {
     let mut out: HashMap<i64, Vec<String>> = HashMap::new();
+    let personal = rows(db, "SELECT r.project_id AS pid, e.platform || '/' || e.kind || '/' || e.id AS k, e.source
+        FROM project_record_refs r JOIN work_projects p ON p.id=r.project_id
+        JOIN entities e ON e.platform=r.platform AND e.kind=r.kind AND e.id=r.entity_id", [])?;
+    for row in personal {
+        if let (Some(pid), Some(key)) = (row["pid"].as_i64(), row["k"].as_str()) {
+            if members.contains(&row["source"]) { out.entry(pid).or_default().push(key.into()); }
+        }
+    }
     let refs = rows(db, "SELECT p.project_id AS pid, json_extract(r.value, '$.ref') AS ref FROM pieces p, json_each(p.refs) r WHERE p.project_id IS NOT NULL", [])?;
     for r in refs {
         let (Some(pid), Some(rf)) = (r.get("pid").and_then(Value::as_i64), r.get("ref").and_then(Value::as_str)) else { continue };
@@ -2114,11 +2377,11 @@ pub(super) fn products(app: &Shared, q: &HashMap<String, String>) -> R {
             .into_iter()
             .map(|r| {
                 let mut it = Obj::new();
+                if let Some(f) = r.get("fields").and_then(Value::as_object) {
+                    it.extend(f.iter().filter(|(k,_)|!k.starts_with("__")).map(|(k, v)| (k.clone(), v.clone())));
+                }
                 for k in ["platform", "kind", "id", "tags"] {
                     it.insert(format!("__{k}"), r.get(k).cloned().unwrap_or(Value::Null));
-                }
-                if let Some(f) = r.get("fields").and_then(Value::as_object) {
-                    it.extend(f.iter().map(|(k, v)| (k.clone(), v.clone())));
                 }
                 it
             })
@@ -2136,6 +2399,7 @@ pub(super) fn products(app: &Shared, q: &HashMap<String, String>) -> R {
                 }
             }
         }
+        if get("follow")=="1" { registered_rows(&db,&mut items).map_err(ie)?; }
         let mut cols: Vec<&String> = vec![];
         for it in &items {
             for k in it.keys().filter(|k| !k.starts_with("__")) {

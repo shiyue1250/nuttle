@@ -170,7 +170,13 @@ pub(super) async fn api_kb_links(State(app): State<Shared>, Query(q): Q) -> R {
 pub(super) async fn api_kb_verdict(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     blocking(move || {
         let id = b["claim_id"].as_i64().ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 claim_id"))?;
-        crate::kb::set_verdict(&app.db(), id, b["verdict"].as_str()).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+        let db = app.db();
+        if let Some(expected) = b.get("expected") {
+            if !crate::kb::matches_review(&db, id, expected).map_err(ie)? {
+                return Err(err(StatusCode::CONFLICT, "结论或证据已变化，请重新核对 / The conclusion or evidence has changed. Review again."));
+            }
+        }
+        crate::kb::set_verdict(&db, id, b["verdict"].as_str()).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
         Ok(j(json!({ "ok": true })))
     })
     .await
@@ -300,7 +306,7 @@ pub(super) async fn api_know_assess(State(app): State<Shared>, Query(q): Q) -> R
 }
 
 pub(super) async fn api_know_convert(State(app): State<Shared>, Json(b): Json<Value>) -> R {
-    blocking(move || crate::know::convert(&app.db(), &b).map(j).map_err(|e| err(StatusCode::BAD_REQUEST, e))).await
+    blocking(move || crate::know::convert(&app.db(), &b).map(j).map_err(review_error)).await
 }
 
 pub(super) async fn api_know_case_link(State(app): State<Shared>, Json(b): Json<Value>) -> R {
@@ -554,6 +560,18 @@ pub(super) async fn api_things(State(app): State<Shared>) -> R {
     .await
 }
 
+pub(super) async fn api_thing_from_record(State(app): State<Shared>, Json(b): Json<Value>) -> R {
+    blocking(move || crate::things::from_record(&app.db(), &b).map(|id|j(json!({"id":id}))).map_err(review_error)).await
+}
+
+fn review_error(message: String) -> Response {
+    let code=if message.starts_with("引用或别名已变化") || message.starts_with("原始记录已变化") ||
+        message.starts_with("已有同名条目") || message.starts_with("评估内容已变化") || message.starts_with("这份评估已经转成项目") {
+        StatusCode::CONFLICT
+    } else {StatusCode::BAD_REQUEST};
+    err(code,message)
+}
+
 pub(super) async fn api_things_one(State(app): State<Shared>, Query(q): Q) -> R {
     let id = q.get("id").and_then(|s| s.parse().ok()).ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 id"))?;
     blocking(move || crate::things::one(&app.reader().map_err(ie)?, id).map(j).map_err(|e| err(StatusCode::NOT_FOUND, e))).await
@@ -584,7 +602,7 @@ pub(super) async fn api_things_delete(State(app): State<Shared>, Json(b): Json<V
 pub(super) async fn api_things_merge(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     let (from, into) = (b["from"].as_i64(), b["into"].as_i64());
     let (Some(from), Some(into)) = (from, into) else { return Err(err(StatusCode::BAD_REQUEST, "缺少 from / into")) };
-    blocking(move || crate::things::merge(&app.db(), from, into).map(|_| j(json!({ "ok": true }))).map_err(|e| err(StatusCode::BAD_REQUEST, e))).await
+    blocking(move || crate::things::merge_checked(&app.db(), from, into,b.get("revisions")).map(|_| j(json!({ "ok": true }))).map_err(review_error)).await
 }
 
 /// 群的今天。GET：给存着的结果 + 现在今天有几条 + 能不能自动整理；auto=1 且模型已配好、已确认、已登录、攒够新消息时顺手整理。
@@ -662,18 +680,21 @@ pub(super) async fn api_group_members(State(app): State<Shared>, Query(q): Q) ->
         let mut ms = crate::work::members(&app.db(), "wechat-local", &u);
         let dir = store::setting(&app.db(), "wechat_local_dir", "");
         if let Ok(chat) = crate::wechat_local::chat_cached(&app.data, (!dir.is_empty()).then_some(dir.as_str()), &u, 2000, false) {
-            let mut extra: Vec<(String, i64)> = vec![];
+            // 按微信号归人（同名两个人分开列），带上 id 给界面关注时用
+            let mut extra: Vec<(String, String, i64)> = vec![];
             for m in chat["messages"].as_array().into_iter().flatten().filter(|m| m["system"] != true && m["self"] != true) {
                 let Some(n) = m["from"].as_str().filter(|n| !n.is_empty() && *n != "null") else { continue };
-                if ms.iter().any(|x| x["name"] == n) {
+                let id = m["from_id"].as_str().unwrap_or("");
+                if let Some(x) = ms.iter_mut().find(|x| x["name"] == n && (x["id"].as_str().unwrap_or("").is_empty() || x["id"] == id)) {
+                    if !id.is_empty() { x["id"] = json!(id); }
                     continue;
                 }
-                match extra.iter_mut().find(|e| e.0 == n) {
-                    Some(e) => e.1 += 1,
-                    None => extra.push((n.to_string(), 1)),
+                match extra.iter_mut().find(|e| if id.is_empty() { e.0.is_empty() && e.1 == n } else { e.0 == id }) {
+                    Some(e) => { e.2 += 1; e.1 = n.to_string(); }
+                    None => extra.push((id.to_string(), n.to_string(), 1)),
                 }
             }
-            ms.extend(extra.into_iter().map(|(n, c)| json!({ "name": n, "count": c })));
+            ms.extend(extra.into_iter().map(|(id, n, c)| json!({ "id": id, "name": n, "count": c })));
         }
         ms.retain(|m| m["self"] != true);
         ms.sort_by_key(|m| std::cmp::Reverse(m["count"].as_i64().unwrap_or(0)));

@@ -737,27 +737,41 @@ async fn sync_one(app: &Shared, user: &str, out: &mut Synced, back: Option<i64>)
 /// 实体里主题字段叫 title。返回改了几封
 /// ponytail: 每轮全量过一遍这个账户的信（几千封是毫秒级）；多到慢了改成只在规则或 known 变了时过
 fn reclassify(db: &Connection, user: &str) -> usize {
+    reclass_apply(db, &reclass_plan(db, user))
+}
+
+/// 要改类的信（id, 新类别）：只读，后台同步时用只读连接算，不占全局库锁（几千封逐封解析曾在锁里跑 3.7 秒）
+fn reclass_plan(db: &Connection, user: &str) -> Vec<(String, String)> {
     let rules = rules(db);
     if rules.is_empty() {
-        return 0;
+        return vec![];
     }
     let k = known(db, user);
     let rows: Vec<(String, String)> = db
         .prepare("SELECT id, data FROM entities WHERE platform = 'mail' AND kind = 'mail' AND lower(json_extract(data, '$.account')) = ?1")
         .and_then(|mut st| st.query_map([user], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
         .unwrap_or_default();
-    let mut n = 0;
-    for (id, d) in rows {
-        let Ok(mut v) = serde_json::from_str::<Value>(&d) else { continue };
-        v["subject"] = v["title"].clone();
-        let c = category(&v, &rules, &k);
-        if v["category"].as_str() != Some(&c)
-            && db.execute("UPDATE entities SET data = json_set(data, '$.category', ?1) WHERE platform = 'mail' AND kind = 'mail' AND id = ?2", rusqlite::params![c, id]).is_ok()
-        {
-            n += 1;
-        }
+    rows.into_iter()
+        .filter_map(|(id, d)| {
+            let mut v = serde_json::from_str::<Value>(&d).ok()?;
+            v["subject"] = v["title"].clone();
+            let c = category(&v, &rules, &k);
+            (v["category"].as_str() != Some(&c)).then_some((id, c))
+        })
+        .collect()
+}
+
+/// 一个事务写完（原来逐封自动提交，每封落一次盘）
+fn reclass_apply(db: &Connection, list: &[(String, String)]) -> usize {
+    if list.is_empty() {
+        return 0;
     }
-    n
+    let Ok(tx) = db.unchecked_transaction() else { return 0 };
+    let n = list
+        .iter()
+        .filter(|(id, c)| tx.execute("UPDATE entities SET data = json_set(data, '$.category', ?1) WHERE platform = 'mail' AND kind = 'mail' AND id = ?2", rusqlite::params![c, id]).is_ok())
+        .count();
+    if tx.commit().is_ok() { n } else { 0 }
 }
 
 /// 正在同步的账户：后台与手动「立即同步」不同时登同一个账户（两次登录易被限频，进度后写覆盖先写）
@@ -828,8 +842,12 @@ pub async fn sync_with(app: &Shared, auto: bool, only: Option<&str>, back: Optio
             if filled > 0 {
                 crate::slog!("[nuttle] 邮箱 {p}：补读 {filled} 封信的附件文字");
             }
+            let plan = app.reader().ok().map(|r| reclass_plan(&r, &p));
             let db = app.db();
-            let moved = reclassify(&db, &p);
+            let moved = match plan {
+                Some(l) => reclass_apply(&db, &l),
+                None => reclassify(&db, &p),
+            };
             if moved > 0 {
                 crate::slog!("[nuttle] 邮箱 {p}：按当前规则重新定类 {moved} 封");
             }

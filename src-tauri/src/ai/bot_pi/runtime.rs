@@ -89,23 +89,87 @@ fn hashes(root:&Path,dir:&Path,map:&mut serde_json::Map<String,Value>)->Result<(
         }
     }Ok(())
 }
-pub async fn ensure(app:&Shared)->Result<(),String>{
-    let root=directory(app);if let Ok(signature)=marker(&root){if verified().lock().unwrap_or_else(|e|e.into_inner()).get(&root)==Some(&signature){update(app,"ready","",0,0);return Ok(())}}
-    let _slot=INSTALL.lock().await;let root=directory(app);let check=root.clone();
+// The SDK can follow the data directory to a new Windows profile without
+// the separately installed toolchain. A cached SDK alone cannot run a chat.
+fn runtime_ready(app: &Shared, root: &Path) -> bool {
+    if !node(app).is_ok_and(|path| path.is_file()) {
+        return false;
+    }
+    let Ok(signature) = marker(root) else { return false };
+    verified().lock().unwrap_or_else(|e| e.into_inner()).get(root) == Some(&signature)
+}
+
+pub async fn ensure(app: &Shared) -> Result<(), String> {
+    let root = directory(app);
+    if runtime_ready(app, &root) {
+        update(app, "ready", "", 0, 0);
+        return Ok(());
+    }
+    let _slot = INSTALL.lock().await;
+    // Record cancellation while we still own the slot. A dropped HTTP request
+    // must not leave later callers polling a job that no longer exists.
+    track_setup(app, prepare(app, root)).await
+}
+
+async fn track_setup(
+    app: &Shared,
+    task: impl std::future::Future<Output = Result<(), String>>,
+) -> Result<(), String> {
+    struct Setup<'a>(Option<&'a Shared>);
+    impl Drop for Setup<'_> {
+        fn drop(&mut self) {
+            if let Some(app) = self.0.take() {
+                update(app, "failed", "Pi 组件准备已中断，请重试", 0, 0);
+            }
+        }
+    }
+    let mut guard = Setup(Some(app));
+    update(app, "checking", "", 0, 0);
+    let result = task.await;
+    match &result {
+        Ok(()) => update(app, "ready", "", 0, 0),
+        Err(error) => update(app, "failed", error, 0, 0),
+    }
+    guard.0 = None;
+    result
+}
+
+async fn prepare(app: &Shared, root: PathBuf) -> Result<(), String> {
+    let check = root.clone();
     let mut logical=app.data.clone();let mut resolved=app.data.canonicalize().map_err(|e|e.to_string())?;
     for part in ["pi","runtime",VERSION]{logical.push(part);resolved.push(part);if let Ok(meta)=std::fs::symlink_metadata(&logical){
         #[cfg(windows)]{use std::os::windows::fs::MetadataExt;if meta.file_attributes()&0x400!=0{return Err("Pi运行目录不能是重解析点".into())}}
         if !meta.is_dir()||meta.file_type().is_symlink()||logical.canonicalize().map_err(|e|e.to_string())?!=resolved{return Err("Pi运行目录已改变".into())}
     }}
-    // Full SDK verification once per process/revision. No 15k-file scan for each chat turn.
-    // Marker/adapter changes invalidate the cache; restart always performs the full check again.
-    if let Ok(signature)=marker(&root){if verified().lock().unwrap_or_else(|e|e.into_inner()).get(&root)==Some(&signature){update(app,"ready","",0,0);return Ok(())}}
-    if tokio::task::spawn_blocking(move||{refresh_adapter(&check)?;verify(&check)}).await.map_err(|e|e.to_string())?.is_ok(){if let Ok(signature)=marker(&root){verified().lock().unwrap_or_else(|e|e.into_inner()).insert(root.clone(),signature);}update(app,"ready","",0,0);return Ok(())}
-    update(app,"checking","",0,0);
-    let result=install(app,&root).await;
-    match &result{Ok(_)=>{if let Ok(signature)=marker(&root){verified().lock().unwrap_or_else(|e|e.into_inner()).insert(root.clone(),signature);}update(app,"ready","",0,0)},Err(e)=>update(app,"failed",e,0,0)}result
+    // Another caller might have finished while this one waited for the lock.
+    if runtime_ready(app, &root) {
+        return Ok(());
+    }
+    let verified_on_disk = tokio::task::spawn_blocking(move || {
+        refresh_adapter(&check)?;
+        verify(&check)
+    }).await.map_err(|e| e.to_string())?;
+    if verified_on_disk.is_err() {
+        install(app, &root).await?;
+    } else if !node(app)?.is_file() {
+        // Keep the verified package, settings and drafts. Only repair the missing component.
+        ensure_node(app).await?;
+    }
+    if !node(app)?.is_file() {
+        return Err("Node 运行组件尚未就绪，请重试".into());
+    }
+    if let Ok(signature) = marker(&root) {
+        verified().lock().unwrap_or_else(|e| e.into_inner()).insert(root, signature);
+    }
+    Ok(())
 }
-pub fn prewarm(app:&Shared){if installed_at(&app.data){update(app,"checking","",0,0);let a=app.clone();tokio::spawn(async move{let result=ensure(&a).await;if let Err(e)=result{update(&a,"failed",&e,0,0)}else{update(&a,"ready","",0,0)}});}}
+pub fn prewarm(app: &Shared) {
+    if installed_at(&app.data) {
+        update(app, "checking", "", 0, 0);
+        let a = app.clone();
+        tokio::spawn(async move { let _ = ensure(&a).await; });
+    }
+}
 fn refresh_adapter(root:&Path)->Result<(),String>{
     let marker=root.join("installed.json");let mut value:Value=serde_json::from_slice(&super::files::secure_read(&marker,8*1024*1024)?).map_err(|e|e.to_string())?;
     if value["version"]!=VERSION||value["lock"]!=super::files::digest(include_bytes!("../../../pi-runtime/package-lock.json")){return Err("SDK锁文件不匹配".into())}
@@ -118,8 +182,16 @@ fn refresh_adapter(root:&Path)->Result<(),String>{
     let result=(||{super::private_write(&adapter_tmp,include_bytes!("../../../pi-runtime/adapter.mjs"))?;std::fs::rename(&adapter_tmp,root.join("adapter.mjs")).map_err(|e|e.to_string())?;value["files"]["adapter.mjs"]=json!(next);super::private_write(&marker_tmp,value.to_string().as_bytes())?;std::fs::rename(&marker_tmp,&marker).map_err(|e|e.to_string())?;Ok(())})();
     if adapter_tmp.exists(){let _=std::fs::remove_file(adapter_tmp);}if marker_tmp.exists(){let _=std::fs::remove_file(marker_tmp);}result
 }
+async fn ensure_node(app: &Shared) -> Result<PathBuf, String> {
+    let owner = app.clone();
+    super::node_toolchain::ensure(app, move |p| {
+        update(&owner, p.state, "", p.received, p.total);
+        Ok(())
+    }).await
+}
+
 async fn install(app:&Shared,root:&Path)->Result<(),String>{
-    let a=app.clone();let node_root=super::node_toolchain::ensure(app,move|p|{update(&a,p.state,"",p.received,p.total);Ok(())}).await?;
+    let node_root = ensure_node(app).await?;
     let stage=root.with_extension(format!("stage-{}",hex::encode(crate::carry::random::<8>())));std::fs::create_dir_all(&stage).map_err(|e|e.to_string())?;
     for (name,bytes) in [("package.json",include_bytes!("../../../pi-runtime/package.json").as_slice()),("package-lock.json",include_bytes!("../../../pi-runtime/package-lock.json").as_slice()),("adapter.mjs",include_bytes!("../../../pi-runtime/adapter.mjs").as_slice())]{super::private_write(&stage.join(name),bytes)?;}
     update(app,"installing","",0,0);
@@ -133,7 +205,9 @@ async fn install(app:&Shared,root:&Path)->Result<(),String>{
         .env("NPM_CONFIG_CACHE",work_root(app)?.join("npm-cache")).env("HOME",&stage).env("USERPROFILE",&stage)
         .stdin(std::process::Stdio::null()).kill_on_drop(true);
     #[cfg(windows)]c.creation_flags(0x08000000);
-    let output=c.output().await.map_err(|e|format!("Pi依赖准备失败：{e}"))?;
+    let output = tokio::time::timeout(std::time::Duration::from_secs(600), c.output())
+        .await.map_err(|_| "Pi 依赖安装超时，请检查网络后重试")?
+        .map_err(|e| format!("Pi依赖准备失败：{e}"))?;
     if !output.status.success(){return Err(format!("Pi依赖安装失败：{}",String::from_utf8_lossy(&output.stderr).chars().take(1200).collect::<String>()))}
     update(app,"verifying","",0,0);let st=stage.clone();
     tokio::task::spawn_blocking(move||{let mut map=serde_json::Map::new();hashes(&st,&st,&mut map)?;super::private_write(&st.join("installed.json"),json!({"version":VERSION,"lock":super::files::digest(include_bytes!("../../../pi-runtime/package-lock.json")),"files":map}).to_string().as_bytes())}).await.map_err(|e|e.to_string())??;
@@ -149,4 +223,68 @@ async fn install(app:&Shared,root:&Path)->Result<(),String>{
     let mut map=serde_json::Map::new();hashes(&root,&root,&mut map)?;
     super::private_write(&root.join("installed.json"),json!({"version":VERSION,"lock":super::files::digest(include_bytes!("../../../pi-runtime/package-lock.json")),"files":map}).to_string().as_bytes())?;
     let node=node(app)?;std::fs::create_dir_all(node.parent().ok_or("node parent")?).map_err(|e|e.to_string())?;std::fs::copy(node_source,node).map_err(|e|e.to_string())?;Ok(())
+}
+
+#[cfg(test)]
+mod setup_tests {
+    use super::*;
+    use crate::store;
+
+    #[test]
+    fn sdk_cache_does_not_hide_a_missing_runtime() {
+        let dir = std::env::temp_dir().join(format!("nuttle-sdk-cache-{}", hex::encode(crate::carry::random::<8>())));
+        let _data = store::TempDir(dir.clone());
+        let app = std::sync::Arc::new(store::open(dir).unwrap());
+        let managed = work_root(&app).unwrap();
+        assert!(!managed.exists() || managed == app.data.join("pi"));
+        let _work = store::TempDir(managed);
+        let root = directory(&app);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("installed.json"), b"{}").unwrap();
+        std::fs::write(root.join("adapter.mjs"), include_bytes!("../../../pi-runtime/adapter.mjs")).unwrap();
+        verified().lock().unwrap().insert(root.clone(), marker(&root).unwrap());
+        assert!(!runtime_ready(&app, &root));
+        let executable = node(&app).unwrap();
+        std::fs::create_dir_all(executable.parent().unwrap()).unwrap();
+        std::fs::write(&executable, b"fixture, never executed").unwrap();
+        assert!(runtime_ready(&app, &root));
+        std::fs::remove_file(&executable).unwrap();
+        assert!(!runtime_ready(&app, &root));
+        assert_eq!(status(&app)["installed"], false);
+        verified().lock().unwrap().remove(&root);
+    }
+
+    #[tokio::test]
+    async fn interrupted_setup_can_retry_and_reports_early_failures() {
+        let dir = std::env::temp_dir().join(format!("nuttle-setup-{}", hex::encode(crate::carry::random::<8>())));
+        let _data = store::TempDir(dir.clone());
+        let app = std::sync::Arc::new(store::open(dir).unwrap());
+        let progress = || status(&app)["installation"].clone();
+        {
+            let operation = track_setup(&app, async {
+                update(&app, "installing", "", 0, 0);
+                std::future::pending().await
+            });
+            let mut operation = std::pin::pin!(operation);
+            std::future::poll_fn(|cx| {
+                use std::future::Future;
+                assert!(operation.as_mut().poll(cx).is_pending());
+                std::task::Poll::Ready(())
+            }).await;
+            assert_eq!(progress()["state"], "installing");
+        }
+        assert_eq!(progress()["state"], "failed");
+        assert!(progress()["error"].as_str().unwrap().contains("中断"));
+        let result = track_setup(&app, async { Err("fixture: preflight failed".into()) }).await;
+        assert!(result.is_err());
+        assert_eq!(progress()["error"], "fixture: preflight failed");
+        track_setup(&app, async {
+            assert_eq!(progress()["state"], "checking");
+            assert_eq!(progress()["error"], "");
+            Ok(())
+        }).await.unwrap();
+        assert_eq!(progress()["state"], "ready");
+        assert_eq!(progress()["error"], "");
+        states().lock().unwrap().remove(&app.data);
+    }
 }

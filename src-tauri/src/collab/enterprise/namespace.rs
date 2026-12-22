@@ -1,6 +1,7 @@
 use rusqlite::{params,Connection,OptionalExtension};
 use serde_json::{json,Value};
 use super::identity::{self,VerifiedIdentity};
+use std::sync::Arc;
 
 static SCOPE:tokio::sync::RwLock<()>=tokio::sync::RwLock::const_new(());
 pub(crate) struct ReadLease { _guard:tokio::sync::RwLockReadGuard<'static,()> }
@@ -44,12 +45,55 @@ pub(crate) fn init_schema(db:&Connection)->rusqlite::Result<()> {
     db.execute_batch(include_str!("namespace_lifecycle.sql"))?;
     Ok(())
 }
+// A receipt identifies the sender before the handler awaits. Never reacquire a
+// different account or epoch on resume. A task-local guard does not hold the
+// team read lease across model calls or impede an independent account switch.
+tokio::task_local! { static SENDER: Stamp; }
+
+pub(crate) async fn shared_read_lease() -> Arc<ReadLease> {
+    Arc::new(read_lease().await)
+}
+
+impl ReadLease {
+    /// A blocking write can outlive its HTTP waiter. Keep its original lease until
+    /// the work finishes, without taking a second lock behind a pending writer.
+    pub(crate) async fn blocking<T: Send + 'static>(
+        self: &Arc<Self>,
+        app: &crate::store::Shared,
+        work: impl FnOnce(&crate::store::Shared) -> T + Send + 'static,
+    ) -> T {
+        let hold = self.clone();
+        let app = app.clone();
+        let sender = SENDER.try_with(Clone::clone).ok();
+        crate::store::joined(tokio::task::spawn_blocking(move || {
+            let _lease = hold;
+            match sender {
+                Some(stamp) => SENDER.sync_scope(stamp, || work(&app)),
+                None => work(&app),
+            }
+        }).await)
+    }
+}
+
 pub(crate) fn active(db:&Connection)->Result<(String,i64),String> {
-    db.query_row("SELECT namespace_id,epoch FROM team_namespace_active WHERE id=1",[],|r|Ok((r.get(0)?,r.get(1)?))).map_err(|e|e.to_string())
+    let current:(String,i64)=db.query_row("SELECT namespace_id,epoch FROM team_namespace_active WHERE id=1",[],|r|Ok((r.get(0)?,r.get(1)?))).map_err(|e|e.to_string())?;
+    if SENDER.try_with(|s| s.namespace!=current.0 || s.epoch!=current.1).unwrap_or(false) {
+        return Err("发送身份已改变，请重新核对 / Sender changed. Check the original request.".into());
+    }
+    Ok(current)
+}
+
+/// Check under the database lock before an insert that precedes its scope tag.
+pub(crate) fn check_sender(db:&Connection)->Result<(),String> {
+    if SENDER.try_with(|_|()).is_ok() { active(db)?; }
+    Ok(())
 }
 #[derive(Clone,Debug)]
 pub(crate) struct Stamp {pub namespace:String,pub epoch:i64}
 impl Stamp {
+    pub(crate) async fn sending<F:std::future::Future>(&self, operation:F)->F::Output {
+        SENDER.scope(self.clone(),operation).await
+    }
     pub(crate) fn parse(namespace:&str,epoch:&str)->Result<Self,String>{
         if epoch.is_empty()||!epoch.bytes().all(|b|b.is_ascii_digit()){return Err("团队页面版本不正确，请刷新".into())}
         let epoch=epoch.parse::<i64>().ok().filter(|n|*n>=0&&*n<=9_007_199_254_740_991).ok_or("团队页面版本不正确，请刷新")?;

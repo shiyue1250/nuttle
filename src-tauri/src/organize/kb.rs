@@ -268,6 +268,21 @@ pub fn to_markdown(db: &Connection) -> Result<String, String> {
 }
 
 /// 人对方案的判断：adopt（确认这条）/ reject（这条不对）/ 撤销。判断要有后果：
+/// 桌面核验页的版本前置条件。调用方在同一写连接锁下接着提交判断。
+pub fn matches_review(db: &Connection, claim: i64, expected: &Value) -> rusqlite::Result<bool> {
+    let Some(rows) = expected.as_array().filter(|v| (1..=2).contains(&v.len())) else { return Ok(false) };
+    let mut current = claims_by_ids(db, &[claim])?;
+    if current.is_empty() { return Ok(false); }
+    if let Some(id) = current[0]["prev_id"].as_i64() {
+        let topic = current[0]["topic_id"].clone();
+        current.extend(claims_by_ids(db, &[id])?.into_iter().filter(|v| v["topic_id"] == topic));
+    }
+    for row in &mut current {
+        if let Some(obj) = row.as_object_mut() { obj.remove("topic_name"); }
+    }
+    Ok(&current == rows)
+}
+
 /// 确认一条提升 / 取代 / 矛盾的方案，被它针对、还是当前的旧方案变历史；不再确认时，被它这样变成历史的恢复为当前
 pub fn set_verdict(db: &Connection, claim: i64, v: Option<&str>) -> Result<(), String> {
     if v.is_some_and(|v| v != "adopt" && v != "reject") {
@@ -1470,6 +1485,13 @@ mod tests {
         let status = |id: i64| db.query_row("SELECT status FROM kb_claims WHERE id=?1", [id], |r| r.get::<_, String>(0)).unwrap();
         let old = claim("35 tok/s", "new", None, None);
         let better = claim("48 tok/s", "improve", Some(old), None);
+        let version = claims_of(&db, 1).unwrap();
+        let reviewed = json!([
+            version.iter().find(|v| v["id"] == better).unwrap(),
+            version.iter().find(|v| v["id"] == old).unwrap(),
+        ]);
+        assert!(matches_review(&db, better, &reviewed).unwrap());
+        assert!(!matches_review(&db, old, &reviewed).unwrap());
         let kept = claim("单卡跑 27B", "new", None, Some("adopt"));
         let rival = claim("双卡才稳", "supersede", Some(kept), None);
         let base = claim("Q4 够用", "new", None, None);
@@ -1479,6 +1501,7 @@ mod tests {
         got.sort();
         assert_eq!(got, vec![rival, against], "矛盾、想取代确认过的进要你拍板；提升没确认过的不进");
         set_verdict(&db, better, Some("adopt")).unwrap();
+        assert!(!matches_review(&db, better, &reviewed).unwrap());
         assert_eq!(status(old), "superseded", "确认提升：旧的变历史");
         set_verdict(&db, better, None).unwrap();
         assert_eq!(status(old), "current", "撤销确认：恢复");

@@ -23,6 +23,8 @@ use crate::store::{self, now, Shared};
 
 #[path="team_access.rs"]
 mod access_requests;
+#[path="team_documents.rs"]
+mod documents;
 
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
 /// 当前团队服务尚未部署匹配的接口。
@@ -1516,6 +1518,9 @@ pub(crate) async fn act_with(app: &Shared, base: &str, tok: &str, b: &Value) -> 
         return round_with(app, base, tok).await;
     }
     check_private_endpoint(app,base).await?;
+    if let Some(edit) = b.get("material_document") {
+        return documents::save(app, base, tok, edit).await;
+    }
     if let Some(c) = b.get("create") {
         let me = crate::enterprise::session::device(app)?;
         let key = carry::random::<32>();
@@ -1893,6 +1898,8 @@ mod tests {
                 let (_, v) = crate::account::call(&base, "/api/v1/auth/verify", json!({ "email": email, "code": c["code"], "install_id": install })).await.unwrap();
                 let (a, d) = app();
                 store::set_setting(&a.db(), "install_id", &install).unwrap();
+                // Match desktop startup before part_of validates the active account scope.
+                crate::account::initialize_team_namespace(&a).unwrap();
                 (a, d, v["token"].as_str().unwrap().to_string(), email, install)
             }
         };

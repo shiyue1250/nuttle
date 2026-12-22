@@ -17,6 +17,35 @@ static PENDING: Mutex<Option<Update>> = Mutex::new(None);
 static GOT: AtomicU64 = AtomicU64::new(0);
 static TOTAL: AtomicU64 = AtomicU64::new(0);
 static BUSY: AtomicBool = AtomicBool::new(false);
+static PAUSE: Mutex<Option<String>> = Mutex::new(None);
+static MANUAL: AtomicBool = AtomicBool::new(false);
+
+fn paused(version: &str) -> bool {
+    PAUSE.lock().unwrap_or_else(|p| p.into_inner()).as_deref() == Some(version)
+}
+
+/// Download the checked version into the normal signed cache. There is no
+/// install or restart path in this request, including after a resume.
+pub async fn prepare_download(version: &str, pause: bool) -> Result<Value, (bool, String)> {
+    if cfg!(debug_assertions) {
+        return Err((true, "开发版不安装正式包 / Updates are disabled in development".into()));
+    }
+    let update = PENDING.lock().unwrap_or_else(|p| p.into_inner()).clone()
+        .filter(|u| u.version == version)
+        .ok_or_else(|| (true, "待更新版本已变化 / Check for updates again".to_owned()))?;
+    MANUAL.store(true, Relaxed);
+    if pause {
+        *PAUSE.lock().unwrap_or_else(|p| p.into_inner()) = Some(version.to_owned());
+        return Ok(json!({"paused":true}));
+    }
+    *PAUSE.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    match fetch(&update).await {
+        Ok(_) => Ok(json!({"ready":true,"version":version})),
+        Err(_) if paused(version) => Ok(json!({"paused":true})),
+        Err(e) => Err((false, e)),
+    }
+}
+
 
 pub fn init(app: AppHandle) {
     let _ = APP.set(app);
@@ -49,7 +78,8 @@ pub async fn check() -> Result<Value, String> {
 
 /// 下载进度（控制台轮询）
 pub fn progress() -> Value {
-    json!({ "downloaded": GOT.load(Relaxed), "total": TOTAL.load(Relaxed), "downloading": BUSY.load(Relaxed) })
+    let paused_now = PAUSE.lock().unwrap_or_else(|p| p.into_inner()).is_some();
+    json!({ "downloaded": GOT.load(Relaxed), "total": TOTAL.load(Relaxed), "downloading": BUSY.load(Relaxed), "paused": paused_now })
 }
 
 fn state() -> Option<crate::store::Shared> {
@@ -102,6 +132,7 @@ async fn fetch(u: &Update) -> Result<Vec<u8>, String> {
         }
     }
     let _done = Done;
+    if paused(&u.version) { return Err("已暂停 / Paused".into()); }
     download_to(&dir().ok_or("更新只在桌面应用里可用")?, &u.version, u.download_url.as_str(), &u.signature).await
 }
 
@@ -126,6 +157,7 @@ async fn download_to(d: &std::path::Path, version: &str, url: &str, sig: &str) -
     let mut fails = 0u64;
     loop {
         let have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+        if paused(version) { return Err("已暂停 / Paused".into()); }
         GOT.store(have, Relaxed);
         let mut rq = c.get(url).header("accept", "application/octet-stream");
         if have > 0 {
@@ -145,6 +177,7 @@ async fn download_to(d: &std::path::Path, version: &str, url: &str, sig: &str) -
                 TOTAL.store(r.content_length().unwrap_or(0) + if resume { have } else { 0 }, Relaxed);
                 let mut f = std::fs::OpenOptions::new().create(true).write(true).append(resume).truncate(!resume).open(&part).map_err(|e| e.to_string())?;
                 finished = loop {
+                    if paused(version) { return Err("已暂停 / Paused".into()); }
                     match r.chunk().await {
                         Ok(Some(b)) => {
                             f.write_all(&b).map_err(|e| e.to_string())?;
@@ -166,9 +199,13 @@ async fn download_to(d: &std::path::Path, version: &str, url: &str, sig: &str) -
         if fails >= 20 {
             return Err("网络不稳定，下载多次中断；已下的部分保留着，稍后会接着下".into());
         }
-        tokio::time::sleep(Duration::from_secs((5 * fails).min(60))).await;
+        for _ in 0..(5 * fails).min(60) {
+            if paused(version) { return Err("已暂停 / Paused".into()); }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
     }
     let b = std::fs::read(&part).map_err(|e| e.to_string())?;
+    if paused(version) { return Err("已暂停 / Paused".into()); }
     if let Err(e) = verify(&b, sig) {
         std::fs::remove_file(&part).ok();
         return Err(e);
@@ -190,12 +227,12 @@ pub fn spawn_auto() {
             if let Ok(v) = check().await {
                 let u = PENDING.lock().unwrap_or_else(|p| p.into_inner()).clone();
                 if let (true, Some(u)) = (v["available"] == true, u) {
-                    if first && v["ready"] == true {
+                    if first && v["ready"] == true && !MANUAL.load(Relaxed) {
                         crate::slog!("[nuttle] 上次已下好 {}，启动时安装", u.version);
                         if let Err(e) = install().await {
                             crate::elog!("[nuttle] 启动时安装更新失败：{e}");
                         }
-                    } else if auto() && v["ready"] != true {
+                    } else if auto() && v["ready"] != true && !paused(&u.version) {
                         match fetch(&u).await {
                             Ok(_) => crate::slog!("[nuttle] 新版本 {} 已在后台下好，等用户重启更新", u.version),
                             Err(e) => crate::elog!("[nuttle] 后台下载更新：{e}"),
@@ -206,6 +243,16 @@ pub fn spawn_auto() {
             first = false;
         }
     });
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn developer_build_never_downloads_or_restarts() {
+    if cfg!(debug_assertions) {
+        for pause in [false, true] {
+            assert!(prepare_download("9.9.9", pause).await.unwrap_err().0);
+        }
+    }
 }
 
 /// 版本说明：仓库根目录 CHANGELOG.md 编译时嵌入，离线也能看。「## 版本 · 日期」一节，「- 」一条
@@ -231,6 +278,7 @@ fn parse_changelog(s: &str) -> Vec<Value> {
 /// 下载并安装。Windows 上安装包接手后本进程直接退出，所以先把系统代理还原（否则安装那几秒浏览器上不了网）
 pub async fn install() -> Result<(), String> {
     let app = app()?;
+    *PAUSE.lock().unwrap_or_else(|p| p.into_inner()) = None;
     let update = PENDING.lock().unwrap_or_else(|p| p.into_inner()).clone().ok_or("没有待安装的新版本，需先检查更新")?;
     let bytes = fetch(&update).await.map_err(|e| format!("下载更新失败：{e}"))?;
     if let Some(state) = app.try_state::<crate::store::Shared>() {

@@ -76,6 +76,17 @@ CREATE INDEX IF NOT EXISTS idx_prod_sales ON products(month_sales DESC);
 
 CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT);
 -- 囤囤鼠自己调模型的 token（llm.rs flush_usage）：按天 · 服务商 · 模型 · 用途（Bot / 数据处理）累计
+CREATE TABLE IF NOT EXISTS bot_desk (
+  namespace TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL,
+  rev INTEGER NOT NULL, updated INTEGER NOT NULL, body TEXT NOT NULL,
+  PRIMARY KEY(namespace,kind,id)
+);
+CREATE INDEX IF NOT EXISTS bot_desk_recent ON bot_desk(namespace,kind,updated DESC);
+CREATE TABLE IF NOT EXISTS bot_flow_receipts (
+  namespace TEXT NOT NULL, op TEXT NOT NULL, model TEXT NOT NULL, input_hash TEXT NOT NULL,
+  status TEXT NOT NULL, started INTEGER NOT NULL, ended INTEGER, result TEXT,
+  PRIMARY KEY(namespace,op)
+);
 CREATE TABLE IF NOT EXISTS llm_usage (day TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, tag TEXT NOT NULL, input INTEGER NOT NULL DEFAULT 0, output INTEGER NOT NULL DEFAULT 0, cached INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0, PRIMARY KEY (day, provider, model, tag));
 -- 接口用途：市场平台包标注的（按 match 子串 + 包的域名匹配），和用户自己填的（host+path 精确）
 CREATE TABLE IF NOT EXISTS iface_labels (
@@ -275,6 +286,16 @@ CREATE TABLE IF NOT EXISTS insight_verdicts (
 );
 
 -- Webhook 推送：用户自己填的地址；签名密钥存系统凭据管理器，不进库
+-- Preserve nested group forwards locally without expanding external message payloads.
+CREATE TABLE IF NOT EXISTS wechat_forward_records (
+  chat_id TEXT NOT NULL, entity_id TEXT NOT NULL, title TEXT NOT NULL, items TEXT NOT NULL,
+  PRIMARY KEY(chat_id,entity_id)
+);
+CREATE TRIGGER IF NOT EXISTS wechat_forward_drop AFTER DELETE ON entities
+WHEN OLD.platform='wechat-local' AND OLD.kind='message'
+BEGIN
+  DELETE FROM wechat_forward_records WHERE chat_id=json_extract(OLD.data,'$.chat_id') AND entity_id=OLD.id;
+END;
 CREATE TABLE IF NOT EXISTS push_targets (
   id        INTEGER PRIMARY KEY AUTOINCREMENT,
   name      TEXT NOT NULL,
@@ -304,6 +325,13 @@ CREATE TABLE IF NOT EXISTS push_queue (
   UNIQUE (target_id, ref)
 );
 CREATE INDEX IF NOT EXISTS push_queue_due ON push_queue(state, next_at);
+CREATE TABLE IF NOT EXISTS push_failure_receipts (
+  queue_id INTEGER PRIMARY KEY REFERENCES push_queue(id) ON DELETE CASCADE,
+  scope TEXT NOT NULL,
+  code INTEGER NOT NULL,
+  attempts INTEGER NOT NULL,
+  requested INTEGER NOT NULL DEFAULT 0
+);
 
 -- 待批准：AI 发起、要人批准的动作。表是通用的，后续动作只加 action 取值
 CREATE TABLE IF NOT EXISTS approvals (
@@ -449,6 +477,14 @@ CREATE TABLE IF NOT EXISTS work_projects (
   done_at INTEGER
 );
 -- 项目个人笔记（CLARITY-R2）：只给自己看，不进同步 / 导出 / 搜索 / MCP / 报告；deleted 有值 = 已删（可撤销）
+CREATE TABLE IF NOT EXISTS project_record_refs (
+  project_id INTEGER NOT NULL,
+  platform TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  created INTEGER NOT NULL,
+  PRIMARY KEY(project_id, platform, kind, entity_id)
+);
 CREATE TABLE IF NOT EXISTS project_notes (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   project_id INTEGER NOT NULL,
@@ -477,6 +513,20 @@ CREATE TABLE IF NOT EXISTS work_items (
 );
 CREATE INDEX IF NOT EXISTS work_items_convo ON work_items(platform, chat_id, dismissed);
 CREATE INDEX IF NOT EXISTS work_items_project ON work_items(project_id);
+CREATE TABLE IF NOT EXISTS work_deliveries (
+  item_id INTEGER NOT NULL,
+  version INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  submitted_at INTEGER NOT NULL,
+  decision TEXT NOT NULL DEFAULT 'review',
+  reviewer TEXT NOT NULL DEFAULT '',
+  comment TEXT NOT NULL DEFAULT '',
+  reviewed_at INTEGER,
+  requirement TEXT NOT NULL DEFAULT '{}',
+  checks TEXT NOT NULL DEFAULT '[]',
+  piece TEXT,
+  PRIMARY KEY(item_id, version)
+);
 CREATE TABLE IF NOT EXISTS work_events (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   item_id     INTEGER NOT NULL,
@@ -616,6 +666,16 @@ CREATE TABLE IF NOT EXISTS bot_subs (
   last     TEXT,
   created  INTEGER NOT NULL
 );
+-- Only observed viewer counts. Position is on the recording timeline.
+CREATE TABLE IF NOT EXISTS live_audience (
+  platform TEXT NOT NULL, live_id TEXT NOT NULL, minute INTEGER NOT NULL,
+  position INTEGER NOT NULL, viewers INTEGER NOT NULL,
+  PRIMARY KEY(platform,live_id,minute)
+);
+CREATE TRIGGER IF NOT EXISTS live_audience_drop AFTER DELETE ON entities
+WHEN OLD.kind='live' BEGIN
+  DELETE FROM live_audience WHERE platform=OLD.platform AND live_id=OLD.id;
+END;
 CREATE TABLE IF NOT EXISTS pieces (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   kind         TEXT NOT NULL,           -- article / xhs / script / storyboard / video / report / other
@@ -628,6 +688,7 @@ CREATE TABLE IF NOT EXISTS pieces (
   url          TEXT,
   work         TEXT,                    -- 视频作品的来龙去脉（works.rs）
   media        TEXT,                    -- 发布包的文件 [{file, role, name, bytes}]，文件在 <数据目录>/pieces/<id>/（pieces.rs）
+  observe      TEXT,                    -- 发布后观察 {metric, target, days}（NDS 28 observe）
   created      INTEGER NOT NULL,
   updated      INTEGER NOT NULL,
   published_at INTEGER
@@ -641,6 +702,20 @@ BEGIN UPDATE pieces SET created=(SELECT max(created)+1 FROM pieces WHERE kind=NE
 UPDATE pieces SET created=(SELECT max(p2.created) FROM pieces p2 WHERE p2.kind=pieces.kind)+id
 WHERE EXISTS (SELECT 1 FROM pieces p3 WHERE p3.kind=pieces.kind AND p3.created=pieces.created AND p3.id<pieces.id);
 -- 发布后回档（review.rs）：已发的成品认出的是哪条采到的内容（how = url / title / human；none = 人解绑），每天一笔数
+-- 平台物料保留源成品版本与图片顺序；解除链接保留发布时的快照。
+CREATE TABLE IF NOT EXISTS publication_kits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  piece_id INTEGER NOT NULL, version INTEGER NOT NULL, source_key TEXT NOT NULL,
+  channel TEXT NOT NULL, account TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
+  media TEXT NOT NULL, url TEXT NOT NULL, posted INTEGER, updated INTEGER NOT NULL, rev INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS publication_draft ON publication_kits(piece_id,source_key,channel) WHERE posted IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS publication_url ON publication_kits(url) WHERE url<>'';
+CREATE INDEX IF NOT EXISTS publication_origin ON publication_kits(piece_id);
+CREATE TABLE IF NOT EXISTS piece_samples (
+  piece_id INTEGER NOT NULL, publication_id INTEGER NOT NULL, day TEXT NOT NULL, at INTEGER NOT NULL, data TEXT NOT NULL,
+  PRIMARY KEY(piece_id,publication_id,at)
+);
 CREATE TABLE IF NOT EXISTS piece_track (
   piece_id INTEGER PRIMARY KEY,
   platform TEXT, kind TEXT, ref_id TEXT,
@@ -667,6 +742,15 @@ CREATE TABLE IF NOT EXISTS thing_aliases (
   PRIMARY KEY (thing_id, norm)
 );
 CREATE INDEX IF NOT EXISTS thing_aliases_norm ON thing_aliases(norm);
+-- 明确指定的出处独立于重算的 obj_links。仅保存原话的键。
+CREATE TABLE IF NOT EXISTS thing_sources (
+  thing_id INTEGER NOT NULL,
+  platform TEXT NOT NULL,
+  kind     TEXT NOT NULL,
+  id       TEXT NOT NULL,
+  created  INTEGER NOT NULL,
+  PRIMARY KEY (thing_id, platform, kind, id)
+);
 CREATE TABLE IF NOT EXISTS thing_splits (
   a       TEXT NOT NULL,
   b       TEXT NOT NULL,
@@ -788,6 +872,24 @@ CREATE TABLE IF NOT EXISTS agent_asks (
   by      TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_agent_asks_open ON agent_asks(session) WHERE result IS NULL;
+-- 项目小组（2026-12-21）：一个在做项目一个群。成员默认 = 项目里一天内动过的会话；这里只记人手动加（on=1，可跨项目）和移出（on=0）
+CREATE TABLE IF NOT EXISTS crew_members (
+  project INTEGER NOT NULL,
+  session TEXT NOT NULL,
+  on_     INTEGER NOT NULL,
+  PRIMARY KEY (project, session)
+);
+-- sender：me = 人、nuttle = 囤囤鼠的通知、其余是会话 id；to_ids 逗号分隔（空 = 没 @，只记录）；missed 没送到的
+CREATE TABLE IF NOT EXISTS crew_msgs (
+  id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  project INTEGER NOT NULL,
+  sender  TEXT NOT NULL,
+  to_ids  TEXT NOT NULL DEFAULT '',
+  text    TEXT NOT NULL,
+  missed  TEXT NOT NULL DEFAULT '',
+  at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_crew_msgs ON crew_msgs(project, id);
 -- 团队第二期：我共享出去的在做里，团队那边的状态——派给谁、谁点了知悉、交回的结果、出示过的原话、团队里的改动记录（谁做了什么、生效没有）
 CREATE TABLE IF NOT EXISTS team_items (
   obj_id    TEXT NOT NULL,
@@ -807,6 +909,7 @@ pub fn init_schema(db: &Connection) -> rusqlite::Result<()> {
     crate::team_sources::init_schema(db)?;
     crate::enterprise::init_schema(db)?;
     crate::bot_memory::init_schema(db)?;
+    db.execute_batch(crate::decisions::SCHEMA)?;
     crate::bot_chat::pi::packages::init(db)?;
     crate::bot_chat::pi::methods::init(db)?;
     crate::bot_chat::pi::host::init(db)?;
@@ -876,7 +979,7 @@ pub async fn with_reader<T: Send + 'static>(app: &Shared, f: impl FnOnce(&Connec
 }
 
 /// 阻塞线程里 panic 照原样抛回调用方（与原来在异步线程上直接执行一致）
-fn joined<T>(r: Result<T, tokio::task::JoinError>) -> T {
+pub(crate) fn joined<T>(r: Result<T, tokio::task::JoinError>) -> T {
     match r {
         Ok(v) => v,
         Err(e) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
@@ -1059,6 +1162,15 @@ pub fn open(data: PathBuf) -> Result<App, Box<dyn std::error::Error>> {
         // 群聊跟进看板：需求的类别（新增 / 修复 / 优化 / 调整，AI 先填、人可改）；人登记的来源（电话 / 会议 / 群聊 / 其他）
         "ALTER TABLE work_items ADD COLUMN cat TEXT",
         "ALTER TABLE work_items ADD COLUMN via TEXT",
+        "ALTER TABLE work_items ADD COLUMN criteria TEXT NOT NULL DEFAULT ''",
+        // 事项依赖（2026-12-20 项目小组）：逗号分隔的上游事项 id；上游都交付后囤囤鼠自动叫认领下游的会话开工
+        "ALTER TABLE work_items ADD COLUMN deps TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE work_deliveries ADD COLUMN requirement TEXT NOT NULL DEFAULT '{}'",
+        // 逐项验收（NDS 28 review / fix）：验收条件每行一项，各自的回执、首检、是否沿用上一版
+        "ALTER TABLE work_deliveries ADD COLUMN checks TEXT NOT NULL DEFAULT '[]'",
+        "ALTER TABLE work_deliveries ADD COLUMN piece TEXT",
+        // 成品的观察计划（NDS 28 observe）：{metric, target, days}，窗口从发布当天起
+        "ALTER TABLE pieces ADD COLUMN observe TEXT",
         // 同批：AI 没生效的判断，人看过的记 applied=2（原来靠「比人最后一次改动晚」判断）。老库只迁一次：早于人最后一次改动的算看过
         "UPDATE work_events SET applied=2 WHERE by='ai' AND applied=0 AND created < (SELECT updated FROM work_items WHERE id=work_events.item_id) AND NOT EXISTS (SELECT 1 FROM settings WHERE k='work_pend_v2')",
         "INSERT OR IGNORE INTO settings (k, v) VALUES ('work_pend_v2', '1')",
@@ -1084,6 +1196,8 @@ pub fn open(data: PathBuf) -> Result<App, Box<dyn std::error::Error>> {
         "ALTER TABLE work_projects ADD COLUMN lives TEXT NOT NULL DEFAULT '[]'",
         // 团队事项派给了谁的哪个 AI、在跑没有（任务 133 第 4 步，{by, agent, st, at}）
         "ALTER TABLE team_items ADD COLUMN ai TEXT",
+        // Pi 任务是否经内置表格报告脚本成功出过四份产物：只有这样的任务能「保存表格报告模板」
+        "ALTER TABLE bot_pi_runs ADD COLUMN table_ok INTEGER NOT NULL DEFAULT 0",
     ] {
         let _ = db.execute(sql, []);
     }
@@ -1196,7 +1310,10 @@ impl App {
     /// 不用等的时候和原来一样直接拿到。ponytail: 只兜住「等锁」，拿到锁后的查询仍在工作线程上跑——慢查询照 R1 放进 with_db
     #[track_caller]
     pub fn db(&self) -> Db<'_> {
-        let at = std::panic::Location::caller();
+        self.db_at(std::panic::Location::caller())
+    }
+
+    fn db_at(&self, at: &'static std::panic::Location<'static>) -> Db<'_> {
         let g = match self.db.try_lock() {
             Ok(g) => g,
             Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
@@ -1300,10 +1417,7 @@ impl App {
     /// 不等锁：库被长任务占着时返回 None，调用方沿用旧值（代理在 tokio 线程上用，不能卡住全机网页）
     #[track_caller]
     pub fn try_db(&self) -> Option<Db<'_>> {
-        self.db_at(std::panic::Location::caller())
-    }
-
-    fn db_at(&self, at: &'static std::panic::Location<'static>) -> Db<'_> {
+        let at = std::panic::Location::caller();
         let g = match self.db.try_lock() {
             Ok(g) => g,
             Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),

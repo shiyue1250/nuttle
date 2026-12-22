@@ -1,6 +1,7 @@
 //! 群的今天：关注的群点开先看「今天聊了什么」——用户的模型把今天的消息归成最多 5 个话题，按条数算占比，
 //! 每个话题一句标题、一句结论，点开是原话。结果按群存一份 JSON（只留当天），新消息攒到 NEW_MIN 条才重整，不是每次打开都花额度。
-//! 关注的人：复用关注作者（platform = wechat-local，按群里显示的名字认）；他今天的发言按 SEG_GAP 切段，
+//! 关注的人：复用关注作者（platform = wechat-local）。有 author_id 的按微信号认（键 `id:<wxid>`，同名不串人）；
+//! 只存了名字的旧关注仍按显示名认，重新关注一次即改成按微信号；他今天的发言按 SEG_GAP 切段，
 //! 同一次模型调用里给每段一个类型（分享 / 解答 / 观点 / 闲聊）和一句主题，闲聊由界面折叠。
 
 use std::collections::HashSet;
@@ -73,9 +74,21 @@ pub fn stale(c: &Option<Value>, total: usize, want: &[String]) -> bool {
     })
 }
 
-/// 关注的人里今天在这个群发过言的（按名字）
+/// 关注的人的键：有微信号用 `id:<wxid>`，旧的只有名字就用名字
+pub fn follow_key(a: &Value) -> Option<String> {
+    let id = a["author_id"].as_str().unwrap_or("").trim();
+    if !id.is_empty() { return Some(format!("id:{id}")) }
+    a["author"].as_str().map(str::trim).filter(|n| !n.is_empty()).map(String::from)
+}
+
+/// 这条消息是不是这个人发的：按微信号的只认微信号，按名字的旧关注才比显示名
+fn is(m: &Value, key: &str) -> bool {
+    match key.strip_prefix("id:") { Some(id) => m["from_id"].as_str() == Some(id), None => m["from"].as_str() == Some(key) }
+}
+
+/// 关注的人里今天在这个群发过言的
 pub fn present(msgs: &[Value], followed: &[String]) -> Vec<String> {
-    followed.iter().filter(|n| msgs.iter().any(|m| m["from"].as_str() == Some(n.as_str()))).cloned().collect()
+    followed.iter().filter(|n| msgs.iter().any(|m| is(m, n))).cloned().collect()
 }
 
 /// 每个关注的人的发言段：同一个人前后两条隔不到 SEG_GAP 算一段（中间夹着别人的话也算）
@@ -83,7 +96,7 @@ fn segments(msgs: &[Value], people: &[String]) -> Vec<(String, Vec<usize>)> {
     let mut out = vec![];
     for p in people {
         let mut cur: Vec<usize> = vec![];
-        for (i, m) in msgs.iter().enumerate().filter(|(_, m)| m["from"].as_str() == Some(p.as_str())) {
+        for (i, m) in msgs.iter().enumerate().filter(|(_, m)| is(m, p)) {
             if let Some(&last) = cur.last() {
                 if m["ts"].as_i64().unwrap_or(0) - msgs[last]["ts"].as_i64().unwrap_or(0) > SEG_GAP {
                     out.push((p.clone(), std::mem::take(&mut cur)));
@@ -139,7 +152,9 @@ fn build(msgs: &[Value], out: &Value, segs: &[(String, Vec<usize>)], want: &[Str
                 .collect();
             ss.reverse();
             let count: usize = ss.iter().map(|s| s["msgs"].as_array().map_or(0, Vec::len)).sum();
-            json!({ "name": p, "count": count, "segs": ss })
+            // 按微信号认的显示这个人今天最近一次的群名片
+            let name = if p.starts_with("id:") { msgs.iter().rev().find(|m| is(m, p)).and_then(|m| m["from"].as_str()).unwrap_or(p.as_str()).to_string() } else { p.clone() };
+            json!({ "name": name, "key": p, "count": count, "segs": ss })
         })
         .collect();
     json!({ "date": today(), "total": msgs.len(), "speakers": speakers, "topics": topics,
@@ -242,7 +257,7 @@ pub async fn load(app: &crate::store::Shared, username: &str, ask: Ask, cfg: Opt
     let msgs = messages(&chat);
     let old = cached(&app.data, username);
     let total = msgs.len();
-    let followed: Vec<String> = crate::follows::authors(&app.db()).iter().filter(|a| a["platform"] == "wechat-local").filter_map(|a| a["author"].as_str().map(String::from)).collect();
+    let followed: Vec<String> = crate::follows::authors(&app.db()).iter().filter(|a| a["platform"] == "wechat-local").filter_map(follow_key).collect();
     let want = present(&msgs, &followed);
     let gname = chat["name"].as_str().unwrap_or(username).to_string();
     // 没取全：本机缓存读满 READ 条且第一条就是今天的 → 更早的没读到；一天超过 MAX_MSGS 条只送最后 MAX_MSGS 条
@@ -336,5 +351,11 @@ mod tests {
         assert_eq!(p["segs"][0]["title"], "a2000", "没给主题用第一句");
         assert_eq!(p["segs"][1]["title"], "发了链接");
         assert_eq!(v["people_keys"], json!(["a"]));
+        // 同名两个人：按微信号关注的只认那一个
+        let n = |ts: i64, id: &str| json!({ "id": ts, "ts": ts, "from": "同名", "from_id": id, "text": "x" });
+        let two = vec![n(0, "wx1"), n(10, "wx2")];
+        let segs = segments(&two, &present(&two, &["id:wx1".into()]));
+        assert_eq!(segs, vec![("id:wx1".to_string(), vec![0])], "同名不串人");
+        assert_eq!(follow_key(&json!({ "author": "老名字" })).as_deref(), Some("老名字"));
     }
 }

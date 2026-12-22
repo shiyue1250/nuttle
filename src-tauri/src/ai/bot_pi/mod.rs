@@ -75,14 +75,14 @@ pub fn runs(app:&Shared,q:&std::collections::HashMap<String,String>)->Result<Val
     stamp.check(&db)?;Ok(json!({"list":list,"total":total,"page":page,"size":size,"namespace":stamp.namespace,"epoch":stamp.epoch}))
 }
 
-pub async fn main(app:&Shared,prompt:&str,system:&str,tools:Vec<Value>,stamp:Stamp)->Result<(String,Option<String>),String>{
+pub async fn main(app:&Shared,prompt:&str,system:&str,tools:Vec<Value>,stamp:Stamp)->Result<(String,Option<String>,Vec<i64>),String>{
     let cancel=MAIN.lock().unwrap_or_else(|e|e.into_inner()).clone().unwrap_or_else(||Arc::new(AtomicBool::new(false)));
     execute(app,prompt,system,tools,0,cancel,None,Some(stamp)).await
 }
 pub async fn worker(app:&Shared,prompt:&str,system:&str,tools:Vec<Value>)->Result<(String,Option<String>),String>{
     let (id,cancel)=crate::tasks::CUR.try_with(|c|(c.id,c.cancel.clone())).map_err(|_|"Pi执行任务没有登记")?;
     let project=app.db().query_row("SELECT target FROM bot_tasks WHERE id=?1",[id],|r|r.get::<_,String>(0)).ok().filter(|s|s.starts_with("directory:")).map(|s|s[10..].to_owned());
-    execute(app,prompt,system,tools,id,cancel,project.as_deref(),None).await
+    execute(app,prompt,system,tools,id,cancel,project.as_deref(),None).await.map(|(text,question,_)|(text,question))
 }
 /// 重启后被重新排上、要接着原会话做的执行任务
 static RESUME:std::sync::Mutex<std::collections::BTreeSet<i64>>=std::sync::Mutex::new(std::collections::BTreeSet::new());
@@ -95,6 +95,89 @@ fn main_session(app:&Shared,stamp:&Stamp,dir:&Path)->Option<(std::path::PathBuf,
     let p=std::path::PathBuf::from(path);
     (p.is_file()&&p.extension().is_some_and(|e|e=="jsonl")&&p.parent()?.canonicalize().ok()?==dir.canonicalize().ok()?).then_some((p,store::now()-updated>12*3600))
 }
+// Windows 可以创建长目录，但 Node 启动脚本时，仅工作目录就有长度限制。
+// 保留旧任务的工作区，避免恢复执行时看不到先前文件。会话仍在原来的 tasks 树中。
+fn task_workspace(root:&Path,namespace:&str,task:i64)->Result<std::path::PathBuf,String>{
+    let path=root.join("tasks").join(files::digest(namespace.as_bytes())).join(task.to_string()).join("workspace");
+    #[cfg(windows)]{
+        use std::os::windows::{ffi::OsStrExt,fs::MetadataExt};
+        if path.as_os_str().encode_wide().count()>258{
+            match std::fs::symlink_metadata(&path){
+                Ok(_)=>return Ok(path),
+                Err(e) if e.kind()==std::io::ErrorKind::NotFound=>(),
+                Err(e)=>return Err(e.to_string()),
+            }
+            let key=files::digest(format!("{task}\0{namespace}").as_bytes());
+            std::fs::create_dir_all(root).map_err(|e|e.to_string())?;
+            let mut resolved=root.canonicalize().map_err(|e|e.to_string())?;
+            let mut work=root.to_owned();
+            for part in ["w",key.as_str()]{
+                work.push(part);resolved.push(part);
+                if let Err(e)=std::fs::create_dir(&work){
+                    if e.kind()!=std::io::ErrorKind::AlreadyExists{return Err(e.to_string())}
+                }
+                let meta=std::fs::symlink_metadata(&work).map_err(|e|e.to_string())?;
+                if !meta.is_dir()||meta.file_attributes()&0x400!=0||work.canonicalize().map_err(|e|e.to_string())?!=resolved{
+                    return Err("Pi运行目录已改变".into())
+                }
+            }
+            return Ok(work)
+        }
+    }
+    Ok(path)
+}
+
+#[cfg(all(windows,test))]
+mod workspace_tests{
+    use super::*;
+    use std::os::windows::ffi::OsStrExt;
+    fn units(p:&Path)->usize{p.as_os_str().encode_wide().count()}
+    fn fixture(len:usize)->(store::TempDir,std::path::PathBuf){
+        let base=std::env::temp_dir().join(format!("pi-{}",hex::encode(crate::carry::random::<8>())));
+        let dir=base.join("目录🐿");
+        let path=dir.join("x".repeat(len-units(&dir)-1));
+        std::fs::create_dir_all(&path).unwrap();
+        (store::TempDir(base),path)
+    }
+    fn legacy(root:&Path)->std::path::PathBuf{
+        root.join("tasks").join(files::digest(b"scope")).join("81/workspace")
+    }
+    #[test]
+    fn windows_task_path_uses_utf16_boundary_and_keeps_earlier_work(){
+        let lengths=units(&legacy(Path::new("x")))-1;
+        let (_a,short)=fixture(258-lengths);
+        assert_eq!(units(&legacy(&short)),258);
+        assert_eq!(task_workspace(&short,"scope",81).unwrap(),legacy(&short));
+        let (_b,long)=fixture(259-lengths);
+        assert_eq!(units(&legacy(&long)),259);
+        assert!(units(&task_workspace(&long,"scope",81).unwrap())<=258);
+        let (_c,existing)=fixture(267-lengths);
+        let prior=legacy(&existing);
+        std::fs::create_dir_all(&prior).unwrap();
+        std::fs::write(prior.join("resume.txt"),b"resume").unwrap();
+        let picked=task_workspace(&existing,"scope",81).unwrap();
+        assert_eq!(prior,picked);
+        assert_eq!(std::fs::read(picked.join("resume.txt")).unwrap(),b"resume");
+        assert!(!existing.join("w").exists());
+    }
+    #[test]
+    fn windows_deep_task_is_stable_private_and_fails_on_conflict(){
+        let (_temp,root)=fixture(183);
+        let picked=task_workspace(&root,"scope",81).unwrap();
+        assert!(picked.starts_with(root.join("w"))&&units(&picked)<=258);
+        std::fs::write(picked.join("output.txt"),b"ok").unwrap();
+        let resumed=task_workspace(&root,"scope",81).unwrap();
+        assert_eq!(resumed,picked);
+        assert_eq!(std::fs::read(resumed.join("output.txt")).unwrap(),b"ok");
+        assert_ne!(picked,task_workspace(&root,"other",81).unwrap());
+        assert_ne!(picked,task_workspace(&root,"scope",82).unwrap());
+        let (_b,blocked)=fixture(183);
+        std::fs::write(blocked.join("w"),b"keep").unwrap();
+        assert!(task_workspace(&blocked,"scope",81).is_err());
+        assert_eq!(std::fs::read(blocked.join("w")).unwrap(),b"keep");
+    }
+}
+
 fn working_text(prompt:&str,main:bool)->Result<(String,String),String>{
     if !main{return Ok((prompt.to_owned(),prompt.chars().take(2000).collect()))}
     #[derive(serde::Deserialize)]struct Working{prompt:String,#[serde(default)]recall_query:Option<String>}
@@ -102,7 +185,7 @@ fn working_text(prompt:&str,main:bool)->Result<(String,String),String>{
     let v:Working=serde_json::from_str(prompt).map_err(|_|"主控工作上下文格式无效".to_string())?;
     let query=v.recall_query.unwrap_or_else(||v.prompt.clone()).chars().take(2000).collect();Ok((v.prompt,query))
 }
-async fn execute(app:&Shared,prompt:&str,system:&str,mut tools:Vec<Value>,task:i64,cancel:Arc<AtomicBool>,project:Option<&str>,expected:Option<Stamp>)->Result<(String,Option<String>),String>{
+async fn execute(app:&Shared,prompt:&str,system:&str,mut tools:Vec<Value>,task:i64,cancel:Arc<AtomicBool>,project:Option<&str>,expected:Option<Stamp>)->Result<(String,Option<String>,Vec<i64>),String>{
     let stamp=match expected{Some(s)=>s,None=>files::stamp(app)?};stamp.check(&app.db())?;
     let _packages=packages::lease(app,&stamp,&cancel).await?;
     let cfg=host::model_config(&app.db())?;
@@ -112,7 +195,7 @@ async fn execute(app:&Shared,prompt:&str,system:&str,mut tools:Vec<Value>,task:i
     let workspace=if let Some(p)=project{
         let path=app.db().query_row("SELECT dir FROM agent_projects WHERE id=?1",[p],|r|r.get::<_,String>(0)).map_err(|_|"项目目录连接器不存在")?;
         let root=std::fs::canonicalize(path).map_err(|_|"项目目录不存在")?;if !root.is_dir(){return Err("项目目录不是文件夹".into())}root
-    }else if task>0{runtime::work_root(app)?.join("tasks").join(files::digest(stamp.namespace.as_bytes())).join(task.to_string()).join("workspace")}else{host::profile(app,&stamp)?.join("home")}; // 主对话的工作目录就是 Pi 的 HOME：模型 cd ~ 写下的东西下一轮还在原处
+    }else if task>0{task_workspace(&runtime::work_root(app)?,&stamp.namespace,task)?}else{host::profile(app,&stamp)?.join("home")}; // 主对话的工作目录就是 Pi 的 HOME：模型 cd ~ 写下的东西下一轮还在原处
     std::fs::create_dir_all(&workspace).map_err(|e|e.to_string())?;std::fs::create_dir_all(&dir).map_err(|e|e.to_string())?;
     // Serialize ALL project-backed file mutations; independent context is not file isolation.
     let slot=(project.is_some()||task==0).then(||project_slot(&workspace));
@@ -149,7 +232,7 @@ async fn execute(app:&Shared,prompt:&str,system:&str,mut tools:Vec<Value>,task:i
     let (hc,providers)=host::with_model(host::settings(app,&stamp)?["config"].clone(),&cfg,&host.reasoning);
     let config=json!({"agentDir":profile,"homeDir":profile.join("home"),"hostConfig":hc,"providers":providers,"url":server.url,"thinking":crate::llm::pi_thinking(&app.db(),&host.cfg,&host.reasoning),"modelToken":host.model_token,"toolToken":host.tool_token,"cwd":workspace,"runDir":dir,"sessionDir":session.as_ref().map(|s|&s.0),"sessionFile":session.as_ref().and_then(|s|s.1.as_ref()).map(|f|&f.0),"compactFirst":session.as_ref().and_then(|s|s.1.as_ref()).is_some_and(|f|f.1||over),"system":format!("{system}{method}"),"packages":packages::resources(app,&stamp)?,"tools":host.tools,"main":task==0,"contextWindow":runtime::context_window(app,&cfg.model,MAIN_CONTEXT).saturating_sub(OUTPUT_BUDGET).min(crate::bot_chat::compact_at(&app.db()) as usize+7000),"inputBudget":16000,"outputBudget":4096});
     let path=dir.join("config.json");private_write(&path,config.to_string().as_bytes())?;
-    {let db=app.db();stamp.check(&db)?;db.execute("INSERT INTO bot_pi_runs VALUES(?1,?2,?3,?4,?5,?6,?7,'running','',?8,?8)",rusqlite::params![run,stamp.namespace,stamp.epoch,task,project.unwrap_or(""),session.as_ref().map(|s|s.0.clone()).unwrap_or_else(||dir.join("sessions")).to_string_lossy(),cfg.model,store::now()]).map_err(|e|e.to_string())?;}
+    {let db=app.db();stamp.check(&db)?;db.execute("INSERT INTO bot_pi_runs(run_id,namespace,epoch,task_id,project_id,session_path,model,status,result,created,updated) VALUES(?1,?2,?3,?4,?5,?6,?7,'running','',?8,?8)",rusqlite::params![run,stamp.namespace,stamp.epoch,task,project.unwrap_or(""),session.as_ref().map(|s|s.0.clone()).unwrap_or_else(||dir.join("sessions")).to_string_lossy(),cfg.model,store::now()]).map_err(|e|e.to_string())?;}
     let _run_guard=RunGuard{app:app.clone(),run:run.clone(),config:path.clone()};
     let mut result=protocol::run(&runtime::node(app)?,&runtime::directory(app).join("adapter.mjs"),&path,host.clone(),resumed.as_deref().unwrap_or(prompt)).await;
     if task==0{if let Ok(answer)=&result{let chats=host.read_chats.lock().unwrap_or_else(|e|e.into_inner()).clone();if !chats.is_empty(){let blocks=crate::bot_chat::pi_at_blocks(app,&chats).await;result=Ok(crate::tasks::with_at(answer,&blocks));}}}
@@ -163,6 +246,6 @@ async fn execute(app:&Shared,prompt:&str,system:&str,mut tools:Vec<Value>,task:i
     let text=final_result.as_ref().map(|s|s.clone()).unwrap_or_else(|e|e.clone());
     let usage=host.usage.lock().unwrap_or_else(|e|e.into_inner()).clone();
     private_write(&dir.join("usage.json"),json!({"provider_usage":usage,"missing_means":"unknown","model":cfg.model}).to_string().as_bytes())?;
-    let _=app.db().execute("UPDATE bot_pi_runs SET status=?1,result=?2,updated=?3 WHERE run_id=?4",rusqlite::params![state,text.chars().take(20000).collect::<String>(),store::now(),run]);
-    final_result.map(|s|{context.auto_publish(&s);(format!("{s}{}",context.artifact_links()),question)})
+    let _=app.db().execute("UPDATE bot_pi_runs SET status=?1,result=?2,updated=?3,table_ok=?5 WHERE run_id=?4",rusqlite::params![state,text.chars().take(20000).collect::<String>(),store::now(),run,state=="completed"&&context.table_succeeded()]);
+    final_result.map(|s|{context.auto_publish(&s);(format!("{s}{}",context.artifact_links()),question,host.dispatched.lock().unwrap_or_else(|e|e.into_inner()).clone())})
 }

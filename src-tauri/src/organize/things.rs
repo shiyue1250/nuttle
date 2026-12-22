@@ -206,15 +206,61 @@ pub fn alias(db: &Connection, id: i64, add: Option<&str>, remove: Option<&str>) 
     Ok(())
 }
 
+/// A manually named object can refer to an original that does not contain the
+/// new name. Keep the reference, never a second copy of the message.
+pub fn from_record(db: &Connection, b: &Value) -> Result<i64, String> {
+    let name = b["name"].as_str().unwrap_or("").trim();
+    let kind = b["kind"].as_str().unwrap_or("");
+    let n = norm(name);
+    if !usable(&n) || name.chars().count() > 40 || name.chars().any(char::is_control) || !KINDS.contains(&kind) {
+        return Err("请核对事物类型与名称 / Check type and name".into());
+    }
+    let source = &b["source"];
+    let field = |key:&str| source[key].as_str().filter(|v| !v.is_empty() && v.len() <= 1024).ok_or("请选择已有记录 / Select an existing record");
+    let (p,k,i) = (field("platform")?,field("kind")?,field("id")?);
+    let tx = db.unchecked_transaction().map_err(ie)?;
+    let exists = tx.query_row("SELECT EXISTS(SELECT 1 FROM entities WHERE platform=?1 AND kind=?2 AND id=?3)",
+        params![p,k,i], |r| r.get::<_,bool>(0)).map_err(ie)?;
+    if !exists {
+        return Err("原始记录已变化，请重新选择 / Original record unavailable".into());
+    }
+    let conflict = tx.query_row("SELECT EXISTS(SELECT 1 FROM thing_aliases a JOIN things t ON t.id=a.thing_id
+        WHERE t.state<>'dismissed' AND a.norm=?1)", [&n], |r| r.get::<_,bool>(0)).map_err(ie)?;
+    if conflict {
+        return Err("已有同名条目，请先回列表核对 / Name already in use".into());
+    }
+    let at=now();
+    tx.execute("INSERT INTO things (name,kind,state,created,updated) VALUES (?1,?2,'confirmed',?3,?3)",params![name,kind,at]).map_err(ie)?;
+    let id=tx.last_insert_rowid();
+    tx.execute("INSERT INTO thing_aliases (thing_id,norm,alias,confirmed,by,created) VALUES (?1,?2,?3,1,'human',?4)",params![id,n,name,at]).map_err(ie)?;
+    tx.execute("INSERT INTO thing_sources (thing_id,platform,kind,id,created) VALUES (?1,?2,?3,?4,?5)",params![id,p,k,i,at]).map_err(ie)?;
+    tx.commit().map_err(ie)?;
+    Ok(id)
+}
+
 /// 并入：from 的写法全挪到 into 名下并确认，成熟度取强的（1 产品化最强、4 只调研过最弱、0 不是能力）；from 变 dismissed（写法已挪走，不会再按它建议）
 pub fn merge(db: &Connection, from: i64, into: i64) -> Result<(), String> {
+    merge_checked(db, from, into, None)
+}
+
+pub fn merge_checked(db: &Connection, from: i64, into: i64, revisions: Option<&Value>) -> Result<(), String> {
     if from == into {
         return Err("不能并入自己".into());
+    }
+    let tx = db.unchecked_transaction().map_err(ie)?;
+    if let Some(revisions) = revisions {
+        for (key,id) in [("from",from),("into",into)] {
+            if one(&tx,id)?["revision"] != revisions[key] {
+                return Err("引用或别名已变化，请重新预览 / References changed. Review again".into());
+            }
+        }
     }
     let st = |id: i64| db.query_row("SELECT state, maturity FROM things WHERE id=?1", [id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))).ok();
     let (_, m_from) = st(from).filter(|s| s.0 != "dismissed").ok_or("这个事物不在了")?;
     let (_, m_into) = st(into).filter(|s| s.0 == "confirmed").ok_or("要并入的事物不在了")?;
-    let tx = db.unchecked_transaction().map_err(ie)?;
+    tx.execute("INSERT OR IGNORE INTO thing_sources (thing_id,platform,kind,id,created)
+        SELECT ?2,platform,kind,id,created FROM thing_sources WHERE thing_id=?1",params![from,into]).map_err(ie)?;
+    tx.execute("DELETE FROM thing_sources WHERE thing_id=?1",[from]).map_err(ie)?;
     tx.execute("INSERT INTO thing_aliases (thing_id, norm, alias, confirmed, by, created) SELECT ?2, norm, alias, 1, 'human', ?3 FROM thing_aliases WHERE thing_id=?1
                 ON CONFLICT (thing_id, norm) DO UPDATE SET confirmed=1", params![from, into, now()]).map_err(ie)?;
     tx.execute("DELETE FROM thing_aliases WHERE thing_id=?1", [from]).map_err(ie)?;
@@ -228,8 +274,10 @@ pub fn merge(db: &Connection, from: i64, into: i64) -> Result<(), String> {
 /// 删掉：变 dismissed，之后不再建议
 pub fn delete(db: &Connection, id: i64) -> Result<(), String> {
     // 别名留着：之后的建议按别名找到它、是 dismissed 就跳过
-    db.execute("UPDATE things SET state='dismissed', updated=?1 WHERE id=?2", params![now(), id]).map_err(ie)?;
-    Ok(())
+    let tx = db.unchecked_transaction().map_err(ie)?;
+    tx.execute("DELETE FROM thing_sources WHERE thing_id=?1",[id]).map_err(ie)?;
+    tx.execute("UPDATE things SET state='dismissed', updated=?1 WHERE id=?2", params![now(), id]).map_err(ie)?;
+    tx.commit().map_err(ie)
 }
 
 /// 统一检索用：词是某个确认过的事物的名字或别名时，返回它全部确认过的别名；否则就是这个词本身
@@ -287,7 +335,7 @@ fn matches(db: &Connection, forms: &[String]) -> Result<Vec<store::Obj>, String>
         return Ok(vec![]);
     }
     let ors = (1..=ns.len()).map(|i| format!("t LIKE ?{i} ESCAPE '\\'")).collect::<Vec<_>>().join(" OR ");
-    let sql = format!("SELECT platform, kind, id, last_seen, t, data FROM (SELECT platform, kind, id, last_seen, data, {TEXT} AS t FROM entities) WHERE {ors} ORDER BY last_seen DESC LIMIT {SCAN}");
+    let sql = format!("SELECT platform, kind, id, last_seen, t, data FROM (SELECT platform, kind, id, last_seen, data, {TEXT} AS t FROM entities) WHERE {ors} ORDER BY last_seen DESC, platform, kind, id LIMIT {SCAN}");
     let likes: Vec<String> = ns.iter().map(|n| format!("%{}%", n.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"))).collect();
     let rows = store::rows(db, &sql, rusqlite::params_from_iter(likes.iter())).map_err(ie)?;
     Ok(rows.into_iter().filter(|r| r.get("t").and_then(Value::as_str).is_some_and(|t| ns.iter().any(|n| mentions_in(t, n)))).collect())
@@ -398,19 +446,41 @@ pub fn one(db: &Connection, id: i64) -> Result<Value, String> {
         .prepare("SELECT norm, by FROM thing_aliases WHERE thing_id=?1")
         .and_then(|mut s| s.query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
         .map_err(ie)?;
-    let ms = matches(db, &als.iter().filter(|a| a.2).map(|a| a.1.clone()).collect::<Vec<_>>())?;
+    let mut ms = store::rows(db, "SELECT e.platform,e.kind,e.id,e.last_seen,e.data,1 AS pinned
+          FROM thing_sources s JOIN entities e ON e.platform=s.platform AND e.kind=s.kind AND e.id=s.id
+          WHERE s.thing_id=?1 ORDER BY s.created DESC,s.platform,s.kind,s.id", [id]).map_err(ie)?;
+    let identity = |x: &store::Obj| ["platform","kind","id"].map(|k| x.get(k).and_then(Value::as_str).unwrap_or("").to_owned());
+    let fixed: HashSet<_>=ms.iter().map(identity).collect();
+    ms.extend(matches(db, &als.iter().filter(|a| a.2).map(|a| a.1.clone()).collect::<Vec<_>>())?
+        .into_iter().filter(|x|!fixed.contains(&identity(x))));
+    let cases=cases_of(db,id,&all_cases(db));
+    // Include references beyond the per-platform display limit. Do not ignore
+    // two changes in a single second or an edit that keeps the same row count.
+    use sha2::{Digest,Sha256};
+    let mut version=Sha256::new();
+    version.update(serde_json::to_vec(&(id,&name,&kind,&state,maturity,&als,&cases)).map_err(ie)?);
+    for row in &ms {
+        for key in ["platform","kind","id","data","pinned"] {
+            if let Some(s)=row.get(key) {
+                version.update(serde_json::to_vec(s).map_err(ie)?);
+            }
+            version.update([0]);
+        }
+    }
+    let revision=hex::encode(version.finalize());
     let mut groups: BTreeMap<String, Vec<Value>> = BTreeMap::new();
     for r in &ms {
         let mut r = r.clone();
         if let Some(d) = r.remove("data").and_then(|d| d.as_str().and_then(|s| serde_json::from_str::<Value>(s).ok())) {
             r.insert("fields".into(), d);
         }
-        let it = crate::api::find_item(&Value::Object(r.clone()));
+        let mut it = crate::api::find_item(&Value::Object(r.clone()));
+        if r.contains_key("pinned") {it["pinned"]=json!(true);}
         groups.entry(it["platform"].as_str().unwrap_or("").to_string()).or_default().push(it);
     }
     let mut gs: Vec<Value> = groups.into_iter().map(|(p, v)| json!({ "platform": p, "count": v.len(), "items": v.into_iter().take(PER_PLATFORM).collect::<Vec<_>>() })).collect();
     gs.sort_by_key(|g| std::cmp::Reverse(g["count"].as_u64().unwrap_or(0)));
-    Ok(json!({ "id": id, "name": name, "kind": kind, "state": state, "mentions": ms.len(), "maturity": maturity, "cases": cases_of(db, id, &all_cases(db)),
+    Ok(json!({ "id": id, "name": name, "kind": kind, "state": state, "mentions": ms.len(), "maturity": maturity, "cases": cases, "revision": revision,
                "aliases": als.iter().map(|a| json!({ "alias": a.1, "confirmed": a.2, "by": by.get(&a.0) })).collect::<Vec<_>>(), "groups": gs }))
 }
 
@@ -430,6 +500,31 @@ mod tests {
     pub fn mentions(db: &Connection, id: i64) -> Result<Vec<(String, String, String, i64)>, String> {
         let s = |r: &store::Obj, k: &str| r.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         Ok(matches(db, &confirmed_forms(db, id))?.iter().map(|r| (s(r, "platform"), s(r, "kind"), s(r, "id"), r.get("last_seen").and_then(Value::as_i64).unwrap_or(0))).collect())
+    }
+
+    #[test]
+    fn anchors_survive_merge_and_preview_rejects_changed_references() {
+        let db=db();
+        let add=|name:&str,id:&str| from_record(&db,&json!({"name":name,"kind":"work",
+            "source":{"platform":"x","kind":"post","id":id}}));
+        assert!(add("第一份","missing").is_err());
+        let a=add("第一份","1").unwrap();
+        let b=add("第二份","5").unwrap();
+        assert!(add("第一份","5").is_err());
+        let before=one(&db,a).unwrap();
+        assert_eq!(before["groups"][0]["items"][0]["pinned"],true);
+        let revision=||json!({"from":one(&db,a).unwrap()["revision"],"into":one(&db,b).unwrap()["revision"]});
+        let old=revision();
+        db.execute("UPDATE entities SET data=?1 WHERE platform='x' AND id='1'",[json!({"content":"updated"}).to_string()]).unwrap();
+        assert!(merge_checked(&db,a,b,Some(&old)).is_err());
+        let next=revision();
+        alias(&db,a,Some("别名甲"),None).unwrap();
+        assert!(merge_checked(&db,a,b,Some(&next)).is_err());
+        merge_checked(&db,a,b,Some(&revision())).unwrap();
+        assert_eq!(one(&db,b).unwrap()["mentions"],2);
+        assert_eq!(one(&db,a).unwrap()["mentions"],0);
+        delete(&db,b).unwrap();
+        assert_eq!(db.query_row("SELECT count(*) FROM thing_sources",[],|r|r.get::<_,i64>(0)).unwrap(),0);
     }
 
     fn db() -> Connection {

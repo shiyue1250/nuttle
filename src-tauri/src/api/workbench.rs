@@ -73,6 +73,9 @@ pub(super) async fn api_work_update(State(app): State<Shared>, Json(b): Json<Val
 
 pub(super) async fn api_work_item(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     blocking(move || {
+        if b.get("delivery").is_some() {
+            return crate::work::delivery(&app.db(), &b).map(j).map_err(wk);
+        }
         // 合并 / 撤销合并重复事项
         if let Some(other) = b["merge"].as_i64() {
             let undo = crate::work::merge_item(&app.db(), b["id"].as_i64().unwrap_or(0), other).map_err(wk)?;
@@ -95,7 +98,8 @@ pub(super) async fn api_work_register(State(app): State<Shared>, Json(b): Json<V
 /// 首页「今天」：事项 + 跟进的群里昨天到现在 @ 你的消息（消息自带的 @ 名单，引用回复过的带你回的那句，同 group_today::at_you）
 pub(super) async fn api_work_today(State(app): State<Shared>) -> R {
     blocking(move || {
-        let mut v = crate::work::today(&app.db()).map_err(wk)?;
+        // 只读连接：几百条事项逐条带经过，在全局库锁里组装曾占锁 2.7 秒
+        let mut v = crate::work::today(&app.reader().map_err(ie)?).map_err(wk)?;
         let convos = store::rows(&app.db(), "SELECT chat_id, name FROM work_convos WHERE platform=?1 AND enabled=1", [crate::work::PLATFORM]).map_err(ie)?;
         let dir = store::setting(&app.db(), "wechat_local_dir", "");
         let since = chrono::Local::now().date_naive().pred_opt().and_then(|d| d.and_hms_opt(0, 0, 0)).and_then(|d| d.and_local_timezone(chrono::Local).single()).map(|d| d.timestamp()).unwrap_or(0);
@@ -136,13 +140,41 @@ pub(super) async fn api_work_project_save(State(app): State<Shared>, Json(b): Js
 
 pub(super) async fn api_work_project(State(app): State<Shared>, Query(q): Q) -> R {
     let id: i64 = q.get("id").and_then(|v| v.parse().ok()).ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 id"))?;
-    blocking(move || crate::work::project_page(&app.db(), id).map(j).map_err(wk)).await
+    let span = match (q.get("since"), q.get("until")) {
+        (None, None) => None,
+        (Some(s), Some(u)) => Some((s.parse().map_err(|_| err(StatusCode::BAD_REQUEST, "周报起始时间无效"))?,
+                                    u.parse().map_err(|_| err(StatusCode::BAD_REQUEST, "周报结束时间无效"))?)),
+        _ => return Err(err(StatusCode::BAD_REQUEST, "请选择完整的周报日期范围")),
+    };
+    blocking(move || {
+        let db = app.db();
+        let mut page = crate::work::project_page(&db, id).map_err(wk)?;
+        if let Some((since, until)) = span {
+            page["weekly"] = crate::work::weekly_choices(&db, id, since, until).map_err(wk)?;
+        }
+        Ok(j(page))
+    }).await
 }
 
 /// 项目个人笔记（只本机界面用，不进 MCP / 互访）
 pub(super) async fn api_work_notes(State(app): State<Shared>, Query(q): Q) -> R {
     let p: i64 = q.get("project").and_then(|v| v.parse().ok()).ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 project"))?;
     blocking(move || crate::work::notes(&app.db(), p).map(j).map_err(wk)).await
+}
+
+/// 等你拍板的决定（AI 用 ask_decision 提的）：GET 列未答的；POST answer / defer / cancel
+pub(super) async fn api_decisions(State(app): State<Shared>, Query(q): Q) -> R {
+    // ?status=open|deferred|done；不带 = 待处理（旧调用照旧）
+    let status = q.get("status").cloned().unwrap_or_default();
+    blocking(move || { let db = app.db(); Ok(j(json!({ "list": crate::decisions::list(&db, &status), "counts": crate::decisions::counts(&db) }))) }).await
+}
+pub(super) async fn api_work_prep(State(app): State<Shared>, Query(q): Q) -> R {
+    let id: i64 = q.get("item").and_then(|v| v.parse().ok()).ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 item"))?;
+    blocking(move || crate::decisions::prep(&app.db(), id).map(j).map_err(|e| err(StatusCode::BAD_REQUEST, e))).await
+}
+pub(super) async fn api_decision_act(State(app): State<Shared>, Json(b): Json<Value>) -> R {
+    let _lease = crate::enterprise::namespace::read_lease().await;
+    blocking(move || crate::decisions::act(&app.db(), &b).map(j).map_err(|e| err(if e.contains("刷新") || e.contains("处理过") { StatusCode::CONFLICT } else { StatusCode::BAD_REQUEST }, e))).await
 }
 
 /// 项目各工作目录里 agent 自己会读的规则文件（CLAUDE.md / AGENTS.md）：项目页「规则」里给人看；parts 是拆好的段，列表项可以逐项收进规则
@@ -188,7 +220,9 @@ pub(super) async fn api_work_output(State(app): State<Shared>, Json(b): Json<Val
     // 我的周报不属于哪件在做
     let project = if b["kind"] == "mine" { 0 } else { b["project_id"].as_i64().ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 project_id"))? };
     let kind = b["kind"].as_str().unwrap_or("").to_string();
-    let out = crate::work::make_output(&app, project, &kind, b["since"].as_i64(), b["until"].as_i64(), b["brief"].as_str().unwrap_or(""));
+    let selection = b.get("weekly_selection").map(|v| serde_json::from_value::<Vec<(i64, i64)>>(v.clone()))
+        .transpose().map_err(|_| err(StatusCode::BAD_REQUEST, "周报交付选择无效"))?;
+    let out = crate::work::make_scoped_output(&app, project, &kind, b["since"].as_i64(), b["until"].as_i64(), b["brief"].as_str().unwrap_or(""), selection);
     crate::tasks::track(&app, "work", "ui", &format!("{project}:{kind}"), &format!("出稿（{kind}）"), out, |_| "稿子写好了，在「在做」里".to_string()).await.map(j).map_err(wk)
 }
 
@@ -271,7 +305,12 @@ pub(super) async fn api_imggen_save(State(app): State<Shared>, Json(b): Json<Val
 
 // 成品
 pub(super) async fn api_pieces(State(app): State<Shared>) -> R {
-    blocking(move || crate::pieces::list(&app.db()).map(j).map_err(ie)).await
+    blocking(move || {
+        // 补登记要写库，拿全局锁（没东西可补时很快）；读几百篇正文算摘要走只读连接（曾在锁里跑 1.3 秒）
+        crate::pieces::adopt_work(&app.db()).map_err(ie)?;
+        crate::pieces::list(&app.reader().map_err(ie)?).map(j).map_err(ie)
+    })
+    .await
 }
 
 pub(super) fn qid(q: &std::collections::HashMap<String, String>) -> Result<i64, Response> {
@@ -317,7 +356,7 @@ pub(super) async fn api_pieces_restore(State(app): State<Shared>, Json(b): Json<
 pub(super) async fn api_pieces_delete(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     let id = b["id"].as_i64().unwrap_or(0);
     let a = app.clone();
-    let r = blocking(move || crate::pieces::delete(&a.db(), id).map(|_| j(json!({ "ok": true }))).map_err(ie)).await;
+    let r = blocking(move || crate::pieces::delete(&a.db(), id).map(|_| j(json!({ "ok": true }))).map_err(|e| err(StatusCode::CONFLICT, e))).await;
     if r.is_ok() {
         let a = app.clone();
         let _ = tokio::task::spawn_blocking(move || crate::share_links::stop_for_piece(&a, id)).await;   // 成品没了，它的分享一并停掉
@@ -403,6 +442,14 @@ pub(super) async fn api_works_product(State(app): State<Shared>, Json(b): Json<V
     }).await
 }
 
+/// 成品公开副本、发布关联与采集快照。
+pub(super) async fn api_publication(State(app): State<Shared>, Json(b): Json<Value>) -> R {
+    blocking(move || {
+        crate::review::publication::run(&app.db(), &app.data, &b).map(j).map_err(|e|
+            err(StatusCode::from_u16(e.0).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),e.1))
+    }).await
+}
+
 /// 发布后回档（21d）：改绑认出的作品（ref 空 = 解绑）
 pub(super) async fn api_review_bind(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     let id = b["id"].as_i64().unwrap_or(0);
@@ -414,7 +461,14 @@ pub(super) async fn api_review_bind(State(app): State<Shared>, Json(b): Json<Val
 
 pub(super) async fn api_works_from_bench(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     let (p, k, id) = part_ref(&b)?;
-    blocking(move || crate::works::from_bench(&app.db(), &app.data.join("shots"), &p, &k, &id).map(j).map_err(|e| err(StatusCode::BAD_REQUEST, e))).await
+    blocking(move || {
+        let base = app.data.join("shots");
+        let created = match b.get("selection") {
+            Some(value) => crate::works::from_selection(&app.db(), &base, &p, &k, &id, value.clone()),
+            None => crate::works::from_bench(&app.db(), &base, &p, &k, &id),
+        };
+        created.map(j).map_err(|e| err(StatusCode::BAD_REQUEST, e))
+    }).await
 }
 
 pub(super) async fn api_works_folder(State(app): State<Shared>, Json(b): Json<Value>) -> R {
@@ -513,7 +567,8 @@ pub(super) async fn api_partner_send(State(app): State<Shared>, Json(b): Json<Va
 
 /// 项目页：合并后的项目列表 + 最近的 AI 会话
 pub(super) async fn api_projects(State(app): State<Shared>) -> R {
-    blocking(move || crate::projects::list(&app.db()).map(j).map_err(ie)).await
+    // 只读连接：整表汇总不占全局库锁
+    blocking(move || crate::projects::list(&app.reader().map_err(ie)?).map(j).map_err(ie)).await
 }
 
 /// 发现：你用 AI 干过活、还没加进来的目录（读各家本机会话记录的目录、会话数、时间；扫文件时不占库锁）

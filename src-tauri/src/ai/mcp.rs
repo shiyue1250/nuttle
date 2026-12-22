@@ -54,7 +54,7 @@ const PROPOSE_TOOLS: &[&str] = &["hand_back"];
 /// browser 同理：它操作这台电脑上用户登录着的 Chrome，只给本机的 agent
 /// external_service 同理：它带着用户接进囤囤鼠的那些服务的身份令牌去调，只给本机的 agent
 /// get_memory / suggest_memory 同理：用户私有的长期记忆，只给本机的 agent
-const LOCAL_TOOLS: &[&str] = &["update_plan", "download_covers", "download_media", "download_resource", "export_all", "export_mapping", "list_downloads", "dispatch_items", "browser", "external_service", "get_memory", "suggest_memory", "get_skill", "install_skill", "delegate"];
+const LOCAL_TOOLS: &[&str] = &["ask_decision", "get_decision", "update_plan", "update_handoff", "download_covers", "download_media", "download_resource", "export_all", "export_mapping", "list_downloads", "dispatch_items", "browser", "external_service", "get_memory", "suggest_memory", "get_skill", "install_skill", "delegate", "team_read", "team_say"];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Kind {
@@ -301,16 +301,18 @@ const DATA_MAP: &[(&str, &str)] = &[
     ("/api/search", "工具 search"), ("/api/find", "工具 search"), ("/api/new", "工具 query_entities"), ("/api/new/recent", "工具 query_entities"),
     ("/api/media", "工具 list_media"), ("/api/img", "工具 get_image"), ("/api/wechat-local/img", "工具 get_image"),
     ("/api/wechat-local/chats", "工具 list_followed_chats / get_object"), ("/api/wechat-local/chat", "工具 get_thread / search"), ("/api/wechat-local/today", "工具 get_object"),
-    ("/api/wechat-local/members", "工具 query_entities"), ("/api/wechat-chat", "工具 get_thread"), ("/api/industry/home", "工具 query_entities / stats"),
+    ("/api/decisions", "工具 get_decision"), ("/api/work/prep", "不开放：开工前给人核对的资料清单，内容已在 get_work_project / get_decision / get_memory 里"), ("/api/wechat-local/members", "工具 query_entities"), ("/api/wechat-chat", "工具 get_thread"), ("/api/industry/home", "工具 query_entities / stats"),
     ("/api/shares", "工具 list_group_shares"), ("/api/qa", "工具 list_group_qa"), ("/api/live/summary", "工具 get_live_summaries"), ("/api/live/list", "工具 query_entities"),
     // 不开放
     ("/api/state", "不开放：运行状态（端口、扩展连接、采集开关）"), ("/api/home", "不开放：首页汇总，各项都有自己的工具"), ("/api/market", "不开放：映射市场目录，公开数据"),
     ("/api/plugins", "不开放：插件清单"), ("/api/plugins/store", "不开放：插件市场目录"), ("/api/approvals/policy", "不开放：AI 权限设置本身"),
+    ("/api/feishu/file", "不开放：飞书文档视频只供桌面端预览"),
     ("/api/signal", "不开放：平台需求信号的同意状态"), ("/api/feishu", "不开放：飞书接入设置"), ("/api/feishu/chats", "不开放：现查飞书的群名单，消息本身是实体"),
     ("/api/mail", "不开放：邮箱账户设置（含授权）"), ("/api/files", "不开放：本机文件夹设置"), ("/api/connectors", "不开放：连接器设置"),
     ("/api/mcp-servers", "不开放：外部服务设置（含凭据）"), ("/api/tasks", "不开放：囤囤鼠自己的任务记录"), ("/api/tasks/modes", "不开放：任务设置"), ("/api/subs", "不开放：定时任务设置"),
     // suggest_memory 只限本机；提交的是候选，用户确认才生效
     ("/api/bot/memory", "工具 get_memory / suggest_memory"),
+    ("/api/bot/memory/history", "不开放：记忆的改动经过给人核对，AI 用当前版"),
     ("/api/bot/runs", "不开放：用户私有执行过程，当前身份在任务详情按需读取"),
     ("/api/bot/packages", "不开放：当前身份的Pi包及安装信任管理"),
     ("/api/bot/methods", "不开放：当前身份的方法候选、验证与启用管理"),
@@ -320,7 +322,7 @@ const DATA_MAP: &[(&str, &str)] = &[
     ("/api/bot/inputs/info", "不开放：用户上传任务附件元信息"),
     ("/api/bot/artifacts", "不开放：当前身份的任务产物下载"),
     ("/api/bot/artifacts/preview", "不开放：当前身份的任务产物内部查看"),
-    ("/api/ai-usage", "不开放：用量"), ("/api/bot/chat", "不开放：Bot 对话本身"), ("/api/bot/file", "不开放：对话附件文件"), ("/api/bot/skills", "工具 get_skill"), ("/api/secrets", "不开放：密钥由人在界面填，AI 从 get_skill 给的 secrets_dir 读文件"), ("/api/follows/remote", "工具 get_follow_updates"), ("/api/wechat-local/remote_chat", "不开放：另一台电脑的聊天，AI 用 query_entities 传 device"), ("/api/bot/skills/source", "工具 get_skill"), ("/api/imggen/config", "不开放：生图设置"),
+    ("/api/ai-usage", "不开放：用量"), ("/api/bot/chat", "不开放：Bot 对话本身"), ("/api/bot/file", "不开放：对话附件文件"), ("/api/bot/skills", "工具 get_skill"), ("/api/secrets", "不开放：密钥由人在界面填，AI 从 get_skill 给的 secrets_dir 读文件"), ("/api/bot/skills/versions", "不开放：技能历史版本给人核对与退回，AI 用当前版"), ("/api/follows/remote", "工具 get_follow_updates"), ("/api/wechat-local/remote_chat", "不开放：另一台电脑的聊天，AI 用 query_entities 传 device"), ("/api/bot/skills/source", "工具 get_skill"), ("/api/imggen/config", "不开放：生图设置"),
     ("/api/asr/local", "不开放：本地转写设置"), ("/api/industry", "不开放：行业包设置"), ("/api/relay", "不开放：云端 AI 设置"), ("/api/devices/access", "不开放：设备授权"),
     ("/api/sync", "不开放：多设备同步状态"), ("/api/gen/config", "不开放：生成设置"), ("/api/carry", "不开放：设置跟着人走"), ("/api/teams", "不开放：团队成员与邀请"), ("/api/enterprise", "不开放：本机企业连接、实例指纹与身份选择设置"),
     ("/api/teams/object", "不开放：别人共享来的，只给本人看"), ("/api/llm", "不开放：模型设置（含 Key）"), ("/api/llm/more", "不开放：模型设置"), ("/api/components", "不开放：组件安装状态"),
@@ -721,6 +723,15 @@ pub struct SetWorkItem {
     /// With a new item only: true = this is a blocker, something you cannot get past. The title says what is stuck and who needs to do what
     #[serde(default)]
     pub blocker: Option<bool>,
+    /// Claim the item for this session (default: true when status is doing). Claim before you start working on an item, including to-dos and blockers, so other sessions of the project see it is taken
+    #[serde(default)]
+    pub claim: Option<bool>,
+    /// Item ids that must be delivered before this one can start (replaces the list; [] clears it). When they are all delivered, Nuttle messages the session that claimed this item to start
+    #[serde(default)]
+    pub after: Option<Vec<i64>>,
+    /// Take over an item another session has claimed (only when the person asked you to, or that session has clearly stopped working on it)
+    #[serde(default)]
+    pub take_over: Option<bool>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -744,8 +755,6 @@ pub struct SkillQuery {
 }
 
 #[derive(Deserialize, JsonSchema)]
-pub struct MemorySuggest {
-#[derive(Deserialize, JsonSchema)]
 pub struct SkillInstall {
     /// a 生财 SkillHub package id or page link (skl_… / https://scys.com/skillhub/skills/skl_…), a skill zip download link, a GitHub repo (owner/repo or URL), or a folder on this computer that holds a SKILL.md
     pub source: String,
@@ -757,6 +766,8 @@ pub struct SkillInstall {
     pub does: Option<String>,
 }
 
+#[derive(Deserialize, JsonSchema)]
+pub struct MemorySuggest {
     /// the requirement, fact, decision or reusable lesson, in the person's own terms
     pub content: String,
     /// where it comes from: quote or point to what the person said or did (required — a memory without a source is not kept)
@@ -765,6 +776,37 @@ pub struct SkillInstall {
     pub scope: Option<String>,
     /// required when scope is project: the absolute path of the folder you are working in (Nuttle maps it to the project), or a project id from list_work_projects
     pub project_id: Option<String>,
+    /// ids of existing rules this one replaces (it updates, merges or contradicts them); they turn off when the person adopts this one
+    pub replaces: Option<Vec<i64>>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct DecisionAsk {
+    /// the one trade-off the person has to make, as a question (max 300 chars)
+    pub question: String,
+    /// 2–5 concrete ways to go, each a short phrase
+    pub options: Vec<String>,
+    /// project id from list_work_projects, when it belongs to a project
+    #[serde(default)]
+    pub project_id: Option<i64>,
+    /// work item ids (from get_work_project) that cannot move until this is decided
+    #[serde(default)]
+    pub items: Vec<i64>,
+    /// what this choice rests on: facts, constraints, earlier decisions (max 1000 chars)
+    #[serde(default)]
+    pub premise: Option<String>,
+    /// your recommendation and why, one line
+    #[serde(default)]
+    pub suggestion: Option<String>,
+    /// the person's own words this comes from: [{text, ref}] where ref is a nuttle: reference or link
+    #[serde(default)]
+    pub refs: Vec<Value>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct DecisionGet {
+    /// id returned by ask_decision
+    pub id: i64,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -1012,9 +1054,44 @@ pub struct PlanItem {
 }
 
 #[derive(Deserialize, JsonSchema)]
+pub struct HandoffUpdate {
+    /// The whole page (it replaces the previous one)
+    pub body: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
 pub struct UpdatePlan {
-    /// The whole list every time, in order (up to 20)
-    pub items: Vec<PlanItem>,
+    /// Start a new list (up to 20 steps). Refused while the current list has unfinished steps
+    pub items: Option<Vec<PlanItem>>,
+    /// Steps to append to the end of the current list
+    pub add: Option<Vec<String>>,
+    /// Status changes by step number
+    pub set: Option<Vec<PlanSet>>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct PlanSet {
+    /// Step number, from 1
+    pub n: usize,
+    /// pending / doing / done / cancelled / failed
+    pub status: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct TeamRead {
+    /// Which group (project id from an earlier team_read); default: every group you are in
+    pub project: Option<i64>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct TeamSay {
+    /// Members to message: their session id or exact name from team_read. Empty = only post it in the group for everyone to read (nobody is woken)
+    #[serde(default)]
+    pub to: Vec<String>,
+    /// What to say, in the person's language
+    pub text: String,
+    /// Which group (project id from team_read); default: your own project's group
+    pub project: Option<i64>,
 }
 
 /// 项目会话连进来的 /mcp?session=<编号>（agent.rs 启动时带上）：待办画到哪个对话框
@@ -1246,21 +1323,63 @@ impl McpServer {
     }
 
     #[tool(description = "Keep the project's board in step with what you are doing in it. The board has three columns the person reads: to do (raised), doing, awaiting their check (delivered). Without id: add an item to a project (project_id + title) — do this when the work breaks into steps worth tracking (e.g. find keywords, find products, validate the market), not for every small action. With id: move a request forward — doing when you start it, delivered when it is finished and ready for the person to check (put the result in note). Forward only; accepting, dropping and moving back are the person's. Returns id, title, status.")]
-    fn set_work_item(&self, Parameters(p): Parameters<SetWorkItem>) -> T {
+    fn set_work_item(&self, Parameters(p): Parameters<SetWorkItem>, ctx: RequestContext<RoleServer>) -> T {
         let who = self.who();
-        let b = json!({ "id": p.id, "project_id": p.project_id, "title": p.title, "status": p.status, "note": p.note, "blocker": p.blocker });
-        ok(crate::work::agent_item(&self.app.db(), &b, &who).unwrap_or_else(|e| json!({ "error": e })))
+        // 认领：会话里把事项挪到 doing（或 claim: true）就算这个会话在做；别的会话正做着就先报出来，不挪
+        let session = plan_session(&ctx);
+        let claim = p.claim.unwrap_or(p.status.as_deref() == Some("doing"));
+        if let (Some(s), Some(id), true) = (&session, p.id, claim) {
+            if let Err(e) = crate::agent::claim_item(&self.app, s, id, p.take_over == Some(true)) { return ok(json!({ "error": e })) }
+        }
+        let b = json!({ "id": p.id, "project_id": p.project_id, "title": p.title, "status": p.status, "note": p.note, "blocker": p.blocker, "after": p.after });
+        let mut r = crate::work::agent_item(&self.app.db(), &b, &who);
+        if let (Some(s), None, true, Ok(v)) = (&session, p.id, claim, &r) {
+            if let Some(id) = v["id"].as_i64() { let _ = crate::agent::claim_item(&self.app, s, id, false); }
+        }
+        if let Ok(v) = r.as_mut() {
+            let waits = crate::work::waiting_on(&self.app.db(), v["id"].as_i64().unwrap_or(0));
+            if claim && !waits.is_empty() {
+                v["waiting_on"] = json!(waits);
+                v["note"] = json!("claimed, but it waits on these items: do not start it now; Nuttle will message this session when they are delivered");
+            }
+        }
+        crate::agent::DEP_KICK.notify_one();
+        ok(r.unwrap_or_else(|e| json!({ "error": e })))
     }
 
-    #[tool(description = "Your to-do list for this session, shown to the person in Nuttle above the reply box. Before a task with more than one step, send every step (status pending, the one you are starting doing); each time you start or finish a step, or the plan changes, send the whole list again with the current statuses. When the person adds a request mid-way, append it to the list; unfinished items you leave out are kept, so drop an item only by sending it as cancelled.")]
+    #[tool(description = "Your to-do list for this session, shown to the person in Nuttle above the reply box. It is a queue. Before a task with more than one step, start it with items (every step; the one you are starting as doing). After that never resend the list: when you start or finish a step, change it with set by its number; when the person adds a request mid-way, append it with add, and keep working down the list. Before you end your turn every step must have a result: done, cancelled (no longer needed) or failed (say why in your reply). Each call returns the current numbered list.")]
     fn update_plan(&self, Parameters(p): Parameters<UpdatePlan>, ctx: RequestContext<RoleServer>) -> T {
         let Some(session) = plan_session(&ctx) else { return ok(json!({ "error": "only for sessions Nuttle started" })) };
-        let items: Vec<Value> = p.items.iter().take(20).map(|i| json!({ "text": i.text, "status": i.status })).collect();
-        ok(match crate::agent::show_plan(&self.app, &session, &json!(items)) {
-            Ok((_, 0)) => json!({ "ok": true }),
-            Ok((all, n)) => json!({ "ok": true, "list": all, "note": format!("{n} unfinished item(s) from your earlier list were kept. Include them in later updates; mark each completed when done, or cancelled if it is no longer needed.") }),
+        let items = p.items.unwrap_or_default().into_iter().take(20).map(|i| (i.text, i.status)).collect();
+        let set = p.set.unwrap_or_default().into_iter().map(|s| (s.n, s.status)).collect();
+        ok(match crate::agent::plan_op(&self.app, &session, items, p.add.unwrap_or_default(), set) {
+            Ok(l) => json!({ "ok": true, "list": l.iter().enumerate().map(|(i, x)| format!("{}. [{}] {}", i + 1, x["status"].as_str().unwrap_or(""), x["text"].as_str().unwrap_or(""))).collect::<Vec<_>>() }),
             Err(e) => json!({ "error": e }),
         })
+    }
+
+    #[tool(description = "The project's handoff page: one living document per project that every new session of this project receives when it starts, so work continues across sessions and AIs. Update it at the end of each turn in which the work moved on, and before you delegate (then write it for what the delegated session will do). Send the whole page each time (it replaces the old one), short, in the person's language, with these sections: Now (where things stand), In progress (what is half done, and in which session), Next (concrete next steps), References (paths, URLs, commit ids, piece and board item ids: point to specs, plans, commits, pieces and items, never copy their content), Suggested skills (which skills the next session should use), Unverified (claims you did not check). Never include secrets, passwords, API keys or personal information.")]
+    fn update_handoff(&self, Parameters(p): Parameters<HandoffUpdate>, ctx: RequestContext<RoleServer>) -> T {
+        let Some(session) = plan_session(&ctx) else { return ok(json!({ "error": "only for sessions Nuttle started" })) };
+        ok(crate::agent::save_handoff(&self.app, &session, &p.body).unwrap_or_else(|e| json!({ "error": e })))
+    }
+
+    #[tool(description = "Your project group in Nuttle: the other AI sessions working on the same project (and any the person added), each with its state (running / idle / waiting / error) and the board item it is doing, plus the group's recent messages. Everything said in the group is visible to the person. Read it before messaging a member, and when a message from the group tells you to.")]
+    fn team_read(&self, Parameters(p): Parameters<TeamRead>, ctx: RequestContext<RoleServer>) -> T {
+        let Some(session) = plan_session(&ctx) else { return ok(json!({ "error": "only for sessions Nuttle started" })) };
+        let db = self.app.db();
+        let groups = crate::crew::groups_of(&db, &session);
+        let pick: Vec<i64> = groups.iter().copied().filter(|g| p.project.is_none_or(|x| x == *g)).collect();
+        if pick.is_empty() { return ok(json!({ "error": "you are not in that group", "groups": groups })) }
+        ok(json!({ "you": session, "groups": pick.iter().map(|g| crate::crew::read(&db, *g, None, 20)).collect::<Vec<_>>() }))
+    }
+
+    #[tool(description = "Say something in your project group (see team_read). Members in `to` get it in their session right away (as an interjection if they are running); without `to` it is only posted for everyone, including the person, to read. Use it to hand over findings, ask a member something or tell them you changed something they depend on — not for progress chatter. When you are messaged from the group, reply with team_say only if a reply is needed.")]
+    async fn team_say(&self, Parameters(p): Parameters<TeamSay>, ctx: RequestContext<RoleServer>) -> T {
+        let Some(session) = plan_session(&ctx) else { return ok(json!({ "error": "only for sessions Nuttle started" })) };
+        let group = match p.project { Some(g) => Some(g), None => crate::crew::project_of(&self.app.db(), &session) };
+        let Some(group) = group else { return ok(json!({ "error": "no group: pass project from team_read" })) };
+        ok(crate::crew::say(&self.app, group, &session, &p.to, &p.text).await.unwrap_or_else(|e| json!({ "error": e })))
     }
 
     #[tool(description = "Hand back the result of a work item (a request, to-do or blocker from get_work_project) for the person to confirm: what you did, links (commit, pull request, preview), the document's full text when the deliverable is a document or report, and optionally a short reply they can send the customer. Nothing changes until the person confirms it in Nuttle on the computer the item lives on; then the item becomes delivered (a to-do done, a blocker resolved) with your summary and links in its history. Handing back the same item again replaces your earlier draft. For an item in a team project (one assigned to the person, in waiting_on_me), also pass its team_project; after the person confirms, the result goes to the team and the item becomes delivered there. Check the outcome with get_approval(approval_id).")]
@@ -1285,7 +1404,7 @@ impl McpServer {
             return ok(match r {
                 Ok((id, title)) => {
                     crate::devlink::notify_hand_back(&self.app, &who, &title);
-                    json!({ "approval_id": id, "state": "pending", "message": "已交给用户确认：用户在囤囤鼠首页「待处理」里点「交回」后才发给团队；用 get_approval 查结果" })
+                    json!({ "approval_id": id, "state": "pending", "message": "已交给用户确认：用户在囤囤鼠首页「等你拍板」里点「交回」后才发给团队；用 get_approval 查结果" })
                 }
                 Err(e) => json!({ "error": e }),
             });
@@ -1317,7 +1436,8 @@ impl McpServer {
         match id {
             Ok(id) => {
                 crate::devlink::notify_hand_back(&self.app, &who, &title);
-                ok(json!({ "approval_id": id, "state": "pending", "message": "已交给用户确认：用户在囤囤鼠首页「待处理」里点确认后事项才改成已交付；用 get_approval 查结果" }))
+                crate::agent::DEP_KICK.notify_one();
+                ok(json!({ "approval_id": id, "state": "pending", "message": "已交给用户确认：用户在囤囤鼠首页「等你拍板」里点确认后事项才改成已交付；用 get_approval 查结果" }))
             }
             Err(e) => ok(json!({ "error": e.to_string() })),
         }
@@ -1991,17 +2111,48 @@ impl McpServer {
         ok(store::with_db(&self.app, move |db| crate::bot_memory::tool(db, "recall_memory", &a)).await.unwrap_or_else(|e| json!({ "error": e })))
     }
 
-    #[tool(description = "Propose something for the person's long-term memory: a requirement they stated, a decision they made, or a lesson worth reusing. It is saved as a candidate with its source and only takes effect after the person confirms it in Nuttle (Long-term memory) — so do not tell them it is remembered until then, and never save secrets, guesses or temporary progress.")]
+    #[tool(description = "Propose something for the person's long-term memory: a requirement they stated, a decision they made, or a lesson worth reusing. It is saved as a candidate with its source and only takes effect after the person confirms it in Nuttle (Long-term memory) — so do not tell them it is remembered until then, and never save secrets, guesses or temporary progress. Only propose what is general and lasting: it should still apply to future sessions and other tasks of this project. Do not propose one-off tasks, things true only for this session or today, or narrow acceptance notes for a single deliverable, unless the person explicitly asks to keep them. Every rule is sent to every future session, so fewer and broader is better; prefer updating an existing rule (replaces) over adding a near-duplicate.")]
     async fn suggest_memory(&self, Parameters(p): Parameters<MemorySuggest>) -> T {
-        let a = json!({ "content": p.content, "source": p.source, "scope": p.scope.unwrap_or_else(|| "user".into()), "project_id": p.project_id.unwrap_or_default() });
-        ok(store::with_db(&self.app, move |db| crate::bot_memory::tool(db, "remember", &a)).await.unwrap_or_else(|e| json!({ "error": e })))
+        let a = json!({ "content": p.content, "source": p.source, "scope": p.scope.unwrap_or_else(|| "user".into()), "project_id": p.project_id.unwrap_or_default(), "replaces": p.replaces.unwrap_or_default() });
+        let project = a["scope"] == "project";
+        let r = store::with_db(&self.app, move |db| crate::bot_memory::tool(db, "remember", &a).map(|mut r| {
+            // 项目规则：把现有规则交回去，让 agent 自己看有没有重复、更新、矛盾的（有就带 replaces 再登一次）
+            if project && r["state"] == "candidate" {
+                r["project_rules"] = crate::bot_memory::list_filtered(db, "", a["project_id"].as_str().unwrap_or(""), "project", "active", 1, 100).map(|v| json!(v["list"].as_array().into_iter().flatten().map(|m| json!({ "id": m["id"], "content": m["content"] })).collect::<Vec<_>>())).unwrap_or(json!([]));
+                r["note"] = json!("Saved as a candidate. If it duplicates, updates or contradicts any of project_rules, call suggest_memory again with the same content and replaces: [their ids], so they turn off when the person adopts this one.");
+            }
+            r
+        })).await;
+        if let Ok(id) = r.as_ref().map(|r| r["id"].as_i64().filter(|_| r["state"] == "candidate")) {
+            if let Some(id) = id.filter(|_| project) { let app = self.app.clone(); tokio::spawn(async move { crate::bot_memory::check_candidate(&app, id).await }); }
+        }
+        ok(r.unwrap_or_else(|e| json!({ "error": e })))
+    }
+
+    #[tool(description = "Ask the person to make one trade-off that blocks work, instead of asking in chat or guessing. It appears once in Nuttle's 'Needs you' with your options, premise and the items it blocks. The same question in the same project is asked only once: if it is still open your items are added to it; if it was already answered and the premise is unchanged you get the answer back right away (answered:true) — follow it. Otherwise call get_decision later with the id.")]
+    async fn ask_decision(&self, Parameters(p): Parameters<DecisionAsk>) -> T {
+        let who = self.who();
+        let b = json!({ "question": p.question, "options": p.options, "project_id": p.project_id, "items": p.items, "premise": p.premise, "suggestion": p.suggestion, "refs": p.refs });
+        ok(store::with_db(&self.app, move |db| crate::decisions::raise(db, &b, &who)).await.unwrap_or_else(|e| json!({ "error": e })))
+    }
+
+    #[tool(description = "Read a decision you asked with ask_decision: status open / deferred (wait; do not ask again) / answered (answer is the person's choice, note their remark) / cancelled (the question no longer applies).")]
+    async fn get_decision(&self, Parameters(p): Parameters<DecisionGet>) -> T {
+        ok(store::with_db(&self.app, move |db| crate::decisions::get(db, p.id)).await.unwrap_or_else(|e| json!({ "error": e })))
     }
 
     // 派活走囤囤鼠：会话由囤囤鼠起，一开始就登记在项目会话里；在命令行里另起一家 AI，界面上看不到它
     #[tool(description = "Hand a task to another AI on this computer (Gemini, Codex, Claude Code...) as a new session of the same project, so the person sees it in the project's session list and can follow or stop it. Use this instead of launching another AI's CLI from the shell. Call with no agent to list the AIs available. Start: dir (your working directory) + agent + task; it returns { session, state, reply }. state running means it has not finished within `wait` — call again with only `session` to keep waiting. state idle = finished, reply is its last message; waiting = it needs the person's approval in Nuttle; error / stopped = it did not finish. Pass `session` + `task` to send a follow-up to the same session.")]
-    async fn delegate(&self, Parameters(p): Parameters<Delegate>) -> T {
+    async fn delegate(&self, Parameters(p): Parameters<Delegate>, ctx: RequestContext<RoleServer>) -> T {
         let s = |v: Option<String>| v.unwrap_or_default();
-        ok(crate::agent::delegate(&self.app, &s(p.dir), &s(p.agent), &s(p.task), &s(p.session), p.wait.unwrap_or(50)).await.unwrap_or_else(|e| json!({ "error": e.1 })))
+        let (me, task) = (plan_session(&ctx), s(p.task.clone()));
+        let r = crate::agent::delegate(&self.app, &s(p.dir), &s(p.agent), &task, &s(p.session), p.wait.unwrap_or(50)).await;
+        // 委托也记进小组：人在群里看得到谁把什么交给了谁
+        if let (Some(me), Ok(v), false) = (me, &r, task.is_empty()) {
+            let db = self.app.db();
+            if let (Some(to), Some(g)) = (v["session"].as_str(), crate::crew::project_of(&db, &me)) { crate::crew::note(&db, g, &me, to, &format!("委托：{task}")); }
+        }
+        ok(r.unwrap_or_else(|e| json!({ "error": e.1 })))
     }
 
     // 技能也经这个口子共用：用户在囤囤鼠里装的技能放在囤囤鼠的数据目录，各家 agent 自己的技能目录里没有，
@@ -2010,6 +2161,14 @@ impl McpServer {
     async fn get_skill(&self, Parameters(p): Parameters<SkillQuery>) -> T {
         let (data, name) = (self.app.data.clone(), p.name.unwrap_or_default());
         ok(store::with_db(&self.app, move |db| crate::bot_skills::for_agent(db, &data, &name)).await)
+    }
+
+    // 装也装到囤囤鼠：外部 agent 照各家安装指南只会装进自己的技能目录，换一家 AI 又得重装一遍。
+    // 不出确认卡：agent 本来就能往自己目录里装，装进囤囤鼠只是换了位置（Bot 自己装仍走确认卡）
+    #[tool(description = "Install a skill into Nuttle, so every AI connected to Nuttle (Claude Code, Codex, the built-in Bot...) can use it through get_skill. When the person asks you to install a skill, install it here — not into your own skills folder, where only you would see it. source: a 生财 SkillHub package id or page link (skl_…; Nuttle fetches the package through the person's connected 生财 account), a skill zip download link, a GitHub repo, or a folder on this computer that holds a SKILL.md. Returns the names and the folder it was installed to: report that folder, not the one an install guide mentions, and do not also copy it into your own skills folder.")]
+    async fn install_skill(&self, Parameters(p): Parameters<SkillInstall>) -> T {
+        let en = store::with_db(&self.app, |db| store::setting(db, "ui_lang", "zh") == "en").await;
+        ok(crate::bot_skills::install_from(&self.app, &p.source, p.category.as_deref().unwrap_or(""), p.does.as_deref().unwrap_or(""), en).await.unwrap_or_else(|e| json!({ "error": e })))
     }
 
     // 囤囤鼠是统一的口子：用户接进囤囤鼠的外部 MCP 服务（生财有术……）带着他的身份令牌，令牌只在囤囤鼠里；
@@ -2055,14 +2214,6 @@ impl McpServer {
         match n.and_then(|n| crate::insights::create(&db, p.scenario.trim(), &scope, p.title.as_deref().unwrap_or(""), n)) {
             Ok(id) => {
                 let j = crate::insights::get(&db, id).map_err(ie)?.unwrap_or(Value::Null);
-    // 装也装到囤囤鼠：外部 agent 照各家安装指南只会装进自己的技能目录，换一家 AI 又得重装一遍。
-    // 不出确认卡：agent 本来就能往自己目录里装，装进囤囤鼠只是换了位置（Bot 自己装仍走确认卡）
-    #[tool(description = "Install a skill into Nuttle, so every AI connected to Nuttle (Claude Code, Codex, the built-in Bot...) can use it through get_skill. When the person asks you to install a skill, install it here — not into your own skills folder, where only you would see it. source: a 生财 SkillHub package id or page link (skl_…; Nuttle fetches the package through the person's connected 生财 account), a skill zip download link, a GitHub repo, or a folder on this computer that holds a SKILL.md. Returns the names and the folder it was installed to: report that folder, not the one an install guide mentions, and do not also copy it into your own skills folder.")]
-    async fn install_skill(&self, Parameters(p): Parameters<SkillInstall>) -> T {
-        let en = store::with_db(&self.app, |db| store::setting(db, "ui_lang", "zh") == "en").await;
-        ok(crate::bot_skills::install_from(&self.app, &p.source, p.category.as_deref().unwrap_or(""), p.does.as_deref().unwrap_or(""), en).await.unwrap_or_else(|e| json!({ "error": e })))
-    }
-
                 ok(json!({ "job_id": id, "contents": j["contents"], "comments": j["comments"] }))
             }
             Err(e) => ok(json!({ "error": e })),
@@ -2105,7 +2256,8 @@ impl McpServer {
     }
 
     #[tool(description = "One project: `chats` = the group chats bound to it (name + ref; read the messages with get_thread(ref=...), newest window via from/limit), and its items (kind: need = a request, todo, block = blocker, decision), each with owner (the person themself appears as the Chinese first-person pronoun), who asked, due date, status, and its history: every status change with the original chat quote and its nuttle: ref (read the message with get_thread). Add items and move them forward with set_work_item; accepting, dropping and writing reports are the person's job in the console. A project that is the person's part of a teammate's team project carries team_project: read the whole team project (everyone's items) with get_work_project(team_project=…).")]
-    fn get_work_project(&self, Parameters(p): Parameters<GetWorkProject>) -> T {
+    fn get_work_project(&self, Parameters(p): Parameters<GetWorkProject>, ctx: RequestContext<RoleServer>) -> T {
+        let me = plan_session(&ctx);
         let db = self.app.reader().map_err(ie)?;
         let r = match (p.team_project.as_deref(), p.id) {
             (Some(tp), _) => crate::team::project_for_agent(&db, tp),
@@ -2113,6 +2265,19 @@ impl McpServer {
                 if let Some(tp) = crate::team::part_of(&db, id) {
                     v["team_project"] = json!(tp);
                 }
+                // 哪个会话认领了：别的会话看到就换一条做，不撞车
+                for it in v["items"].as_array_mut().into_iter().flatten() {
+                    if let Ok(c) = db.query_row("SELECT id, agent, title FROM agent_sessions WHERE item_id = ?1 AND st != 'stopped' ORDER BY updated DESC LIMIT 1", [it["id"].as_i64()], |r| Ok(json!({ "session": r.get::<_, String>(0)?, "agent": r.get::<_, String>(1)?, "title": r.get::<_, String>(2)? }))) {
+                        it["claimed_by"] = c;
+                    }
+                }
+                // 交接页也一起给：接力消息让下游「先看交付说明和交接页」，2026-12-20 实测下游在这里找不到
+                if let Some(h) = crate::bot_memory::handoff(&db, &format!("work:{id}")) { v["handoff"] = h; }
+                // 同项目的会话（小组）：要找谁，用 delegate 带它的 session id
+                let sessions: Vec<Value> = db.prepare("SELECT s.id, s.agent, s.title, s.st, s.item_id FROM agent_sessions s JOIN agent_projects a ON a.id = s.project WHERE a.project_id = ?1 AND s.agent != 'pi' ORDER BY s.updated DESC LIMIT 20")
+                    .and_then(|mut q| q.query_map([id], |r| Ok(json!({ "session": r.get::<_, String>(0)?, "agent": r.get::<_, String>(1)?, "name": r.get::<_, String>(2)?, "state": r.get::<_, String>(3)?, "doing": r.get::<_, Option<i64>>(4)? })))?.collect())
+                    .unwrap_or_default();
+                v["sessions"] = json!(sessions.into_iter().map(|mut s| { if me.as_deref() == s["session"].as_str() { s["you"] = json!(true); } s }).collect::<Vec<_>>());
                 v
             }),
             (None, None) => Err("要 id（自己的在做）或 team_project（团队项目）".into()),
@@ -2461,7 +2626,7 @@ impl ServerHandler for McpServer {
             .tool_router
             .list_all()
             .into_iter()
-            .filter(|t| (allowed(self.caller, kind(&t.name), full) || (pieces && t.name == "write_piece")) && !(hide && WECHAT_TOOLS.contains(&t.name.as_ref())) && (t.name != "list_devices" || others) && (t.name != "update_plan" || in_session))
+            .filter(|t| (allowed(self.caller, kind(&t.name), full) || (pieces && t.name == "write_piece")) && !(hide && WECHAT_TOOLS.contains(&t.name.as_ref())) && (t.name != "list_devices" || others) && (!matches!(t.name.as_ref(), "update_plan" | "update_handoff" | "team_read" | "team_say") || in_session))
             .map(|mut t| {
                 let k = kind(&t.name);
                 if others && k != Kind::Local && t.name != "list_devices" {

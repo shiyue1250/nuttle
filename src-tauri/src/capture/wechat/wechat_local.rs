@@ -1252,6 +1252,7 @@ fn read_chat_msgs(c: &Connection, table: &str, n2i: &std::collections::HashMap<i
         let app = parse_appmsg(body);
         let su = n2i.get(&sid).cloned().unwrap_or_default();
         let is_self = !su.is_empty() && clean_wxid(&su) == self_wxid;
+        let from_id = clean_wxid(&su).to_string();
         let from = if is_self {
             "我".to_string()
         } else if su.is_empty() {
@@ -1272,7 +1273,7 @@ fn read_chat_msgs(c: &Connection, table: &str, n2i: &std::collections::HashMap<i
         } else {
             format!("[{kind}]")
         };
-        let mut m = json!({ "ts": ts, "time": norm_ts(ts), "from": if system { String::new() } else { from }, "self": is_self && !system, "system": system, "type": kind, "text": msg_text,
+        let mut m = json!({ "ts": ts, "time": norm_ts(ts), "from": if system { String::new() } else { from }, "from_id": if system { String::new() } else { from_id }, "self": is_self && !system, "system": system, "type": kind, "text": msg_text,
             "_provider":(!self_wxid.is_empty()).then(||provider_key(self_wxid)) });
         // 消息编号（引用回复靠它对上原消息）、@ 了你、引用了谁的哪句（「@你」块由程序拼，回过的变淡带你回的那句）
         if svr != 0 {
@@ -1391,6 +1392,7 @@ fn read_chats_from_shards(dir: &Path, tmp: &Path, keys: &WxKeys, usernames: &[St
 /// 读入选中会话的消息入库供分析。limit = 每会话最多条数（UI 传 2000 或「全部」的大数）。
 /// 解密读消息（首次几分钟）时不拿全局库锁，每个会话入库时才拿一下（原来整段都在锁里，读入期间采集写入与所有按钮都在排队）
 pub fn import_chats(app: &crate::store::Shared, dir_override: Option<&str>, tmp_dir: &Path, usernames: &[String], limit: usize) -> Result<Value, String> {
+    let generation = chat_access(&app.db())?;
     let _g = wx_lock();
     let dir = find_db_dir(dir_override).ok_or_else(|| no_dir("未找到微信数据目录（…/db_storage）"))?;
     let keys = load_keys().ok_or("尚无微信密钥，需先在微信页粘贴总密钥")?;
@@ -1410,7 +1412,9 @@ pub fn import_chats(app: &crate::store::Shared, dir_override: Option<&str>, tmp_
         msgs.sort_by(|a, b| b["ts"].as_i64().unwrap_or(0).cmp(&a["ts"].as_i64().unwrap_or(0)));
         msgs.truncate(limit);
         let name = chat_name(&names, &u);
-        total_msgs += ingest_msgs(&app.db(), &u, &name, &msgs).map_err(|e| e.to_string())?;
+        let db = app.db();
+        check_chat_access(&db, generation)?;
+        total_msgs += ingest_msgs(&db, &u, &name, &msgs).map_err(|e| e.to_string())?;
         chats_n += 1;
     }
     Ok(json!({ "chats": chats_n, "messages": total_msgs }))
@@ -1565,6 +1569,17 @@ pub fn ingest_msgs(db: &Connection, username: &str, name: &str, msgs: &[Value]) 
     }
     crate::store::ingest_rows(&tx, &[json!({ "url": "https://wechat.local/nuttle/wechat-local/messages", "source": "wechat-local", "ts": ts, "body": json!({ "messages": rows }).to_string() })])?;
     for (row,message) in rows.iter().zip(&kept) {
+        if username.ends_with("@chatroom") {
+            if let Some(parts) = message["record"].as_array().filter(|v| !v.is_empty()) {
+                tx.execute(
+                    "INSERT INTO wechat_forward_records(chat_id,entity_id,title,items)
+                     SELECT ?1,?2,?3,?4 WHERE EXISTS(SELECT 1 FROM entities
+                     WHERE platform='wechat-local' AND kind='message' AND id=?2 AND json_extract(data,'$.chat_id')=?1)
+                     ON CONFLICT(chat_id,entity_id) DO UPDATE SET title=excluded.title,items=excluded.items",
+                    rusqlite::params![username,row["id"].as_str(),message["text"].as_str().unwrap_or(""),json!(parts).to_string()],
+                )?;
+            }
+        }
         let locator=native_locator(message);
         tx.execute("INSERT INTO wechat_message_refs(chat_id,entity_id,server_id,ts,locator,provider_id,captured_at) VALUES (?1,?2,?3,?4,?5,?6,?7)
             ON CONFLICT(chat_id,entity_id) DO UPDATE SET server_id=COALESCE(excluded.server_id,wechat_message_refs.server_id),
@@ -1580,6 +1595,11 @@ pub fn ingest_msgs(db: &Connection, username: &str, name: &str, msgs: &[Value]) 
         [username],
         |r| r.get(0),
     )?;
+    let prev: i64 = tx
+        .query_row("SELECT COALESCE(CAST(json_extract(data,'$.last_time') AS INTEGER),0) FROM entities WHERE platform='wechat-local' AND kind='chat' AND id=?1", [username], |r| r.get(0))
+        .optional()?
+        .unwrap_or(0);
+    let last = rows.iter().filter_map(|r| r["create_time"].as_i64()).fold(prev, i64::max);
     let chat = json!({ "id": username, "title": name, "is_group": username.ends_with("@chatroom"), "message_count": count, "last_time": last });
     crate::store::ingest_rows(&tx, &[json!({ "url": "https://wechat.local/nuttle/wechat-local/chats", "source": "wechat-local", "ts": ts, "body": json!({ "chats": [chat] }).to_string() })])?;
     tx.commit()?;
@@ -1595,11 +1615,46 @@ pub fn chats_on(db: &Connection) -> bool {
     crate::store::setting(db, CHATS_KEY, "0") == "1"
 }
 
-    let prev: i64 = tx
-        .query_row("SELECT COALESCE(CAST(json_extract(data,'$.last_time') AS INTEGER),0) FROM entities WHERE platform='wechat-local' AND kind='chat' AND id=?1", [username], |r| r.get(0))
-        .optional()?
-        .unwrap_or(0);
-    let last = rows.iter().filter_map(|r| r["create_time"].as_i64()).fold(prev, i64::max);
+/// 关闭再开启也不能接收上次授权的缓存、旧登记窗或未结束的刷新。
+const CHAT_GENERATION: &str = "wechat_chat_generation";
+pub(crate) const CHAT_CHANGED: &str = "聊天来源已关闭或有变化，请重新打开会话";
+
+pub(crate) fn chat_access(db: &Connection) -> Result<i64, String> {
+    if !chats_on(db) {
+        return Err(CHAT_CHANGED.into());
+    }
+    db.query_row("SELECT COALESCE((SELECT v FROM settings WHERE k=?1),'0')", [CHAT_GENERATION], |r| r.get::<_, String>(0))
+        .map_err(|e| e.to_string())?.parse().map_err(|_| CHAT_CHANGED.to_string())
+}
+
+pub(crate) fn check_chat_access(db: &Connection, generation: i64) -> Result<(), String> {
+    if chat_access(db)? != generation {
+        return Err(CHAT_CHANGED.into());
+    }
+    Ok(())
+}
+
+pub(crate) fn chats_revoked(db: &Connection) -> bool {
+    crate::store::setting(db, CHATS_KEY, "") == "0"
+}
+
+/// 老调用方没有代数。保留历史手工记录的写入方式，但关闭后不可借此提交旧聊天。
+pub(crate) fn check_chat_reference(db: &Connection, body: &Value) -> Result<(), String> {
+    match body.get("chat_generation") {
+        Some(n) => check_chat_access(db, n.as_i64().ok_or(CHAT_CHANGED)?),
+        None if chats_revoked(db) => Err(CHAT_CHANGED.into()),
+        None => Ok(()),
+    }
+}
+
+/// 没有关联编号的备注、验收与交付事件均为独立内容。计数和实际清理使用同一条件。
+const CHAT_QUOTES: &str = "platform='wechat-local' AND COALESCE(ref_id,'')<>'' AND quote<>'' AND
+    ((kind='note' AND by='human') OR (kind='message' AND by='ai'))";
+
+pub(crate) fn linked_quotes(db: &Connection) -> rusqlite::Result<i64> {
+    db.query_row(&format!("SELECT COUNT(*) FROM work_events WHERE {CHAT_QUOTES}"), [], |r| r.get(0))
+}
+
 /// 「收藏」开着：启动时与开启时读取
 pub fn fav_on(db: &Connection) -> bool {
     crate::store::setting(db, FAV_KEY, "0") == "1"
@@ -1608,15 +1663,22 @@ pub fn fav_on(db: &Connection) -> bool {
 /// 开关一个模块（scope：chats / favorites）。平台页、微信设置弹窗、卸载都走这里，关掉时清理一致：
 /// 临时解密文件和会话缓存都删；关「聊天与群聊」还删读进囤囤鼠的会话与消息（聊天的明文副本）。收藏不动
 pub fn set_enabled(db: &Connection, data: &Path, scope: &str, on: bool) -> rusqlite::Result<()> {
-    crate::store::set_setting(db, if scope == "favorites" { FAV_KEY } else { CHATS_KEY }, if on { "1" } else { "0" })?;
+    let key = if scope == "favorites" { FAV_KEY } else { CHATS_KEY };
+    if !on && key == CHATS_KEY {
+        let tx = db.unchecked_transaction()?;
+        crate::store::set_setting(&tx, key, "0")?;
+        tx.execute("INSERT INTO settings(k,v) VALUES (?1,'1') ON CONFLICT(k) DO UPDATE SET v=CAST(v AS INTEGER)+1", [CHAT_GENERATION])?;
+        purge_chats(&tx)?;
+        tx.commit()?;
+        crate::work::revoke_tracking(db, None);
+    } else {
+        crate::store::set_setting(db, key, if on { "1" } else { "0" })?;
+    }
     if !on {
         // 调用方拿着全局库锁进来；读入聊天 / 同步收藏是先拿微信锁再等库锁——这里同步等微信锁会互相卡死（自检 High）。
         // 另起线程等微信锁再删：正在解密的那一轮做完就删
         let d = data.to_path_buf();
         std::thread::spawn(move || purge_plain(&d));
-        if scope != "favorites" {
-            purge_chats(db)?;
-        }
     }
     Ok(())
 }
@@ -1629,6 +1691,10 @@ pub fn stored_chats(db: &Connection) -> Value {
 
 /// 存进囤囤鼠的会话与消息一起删（它们是聊天的明文副本）
 pub fn purge_chats(db: &Connection) -> rusqlite::Result<()> {
+    db.execute("DELETE FROM wechat_forward_records", [])?;
+    db.execute("DELETE FROM bot_desk WHERE kind='local-forward-watch' AND json_extract(body,'$.platform')='wechat-local'", [])?;
+    db.execute(&format!("UPDATE work_events SET quote='' WHERE {CHAT_QUOTES}"), [])?;
+    db.execute("DELETE FROM settings WHERE k='wechat_chats_cache'", [])?;
     for t in ["entities", "entity_versions", "entity_tags"] {
         db.execute(&format!("DELETE FROM {t} WHERE platform='wechat-local' AND kind IN ('chat','message')"), [])?;
     }
@@ -1641,6 +1707,8 @@ pub fn purge_chats(db: &Connection) -> rusqlite::Result<()> {
 /// 单个会话的消息，带缓存（`<数据目录>/wechat-chat-cache/<会话>_<条数>.json`）：打开对话框和关注预热共用。
 /// 读消息共用一个临时解密文件，加锁串行——后台预热和用户点开撞在一起时不会互相覆盖
 pub fn chat_cached(data: &Path, dir_override: Option<&str>, username: &str, limit: usize, refresh: bool) -> Result<Value, String> {
+    let db = crate::store::open_reader(&data.join(crate::store::DB_FILE)).map_err(|e| e.to_string())?;
+    let generation = chat_access(&db)?;
     let cache = chat_cache_path(data, username, limit);
     // 有缓存先给缓存：不等锁——后台正在读新消息时也不挡人；正在更新就带 updating，界面等它好了再取一次
     // v2：图片消息带 img；v3：视频消息带 video；v4：长消息不再截在 500 字；
@@ -1651,20 +1719,27 @@ pub fn chat_cached(data: &Path, dir_override: Option<&str>, username: &str, limi
     // v13：原生账号指纹。旧缓存不能自动归为当前微信账号，须重读确认来源。
     if !refresh {
         if let Some(mut v) = std::fs::read_to_string(&cache).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).filter(|v| v["v"] == 13) {
+            if v["username"] != username || cached_generation(&v) != generation {
+                return Err(CHAT_CHANGED.into());
+            }
+            v["chat_generation"] = json!(generation);
             v["updating"] = json!(updating().contains(&format!("{username}#{limit}")));
             identify_cached(data,&mut v)?;
+            check_chat_access(&db, generation)?;
             return Ok(v);
         }
     }
     let key = format!("{username}#{limit}");
     updating().insert(key.clone());
-    let r = {
-        let _g = wx_lock();
-        read_one_chat(dir_override, &data.join("wechat-tmp"), username, limit)
-    };
+    // 关闭时的清理也取这把锁，写文件前不能提前释放。
+    let _g = wx_lock();
+    let r = check_chat_access(&db, generation)
+        .and_then(|_| read_one_chat(dir_override, &data.join("wechat-tmp"), username, limit));
     updating().remove(&key);
     let mut r = r?;
     identify_cached(data,&mut r)?;
+    check_chat_access(&db, generation)?;
+    r["chat_generation"] = json!(generation);
     if let Some(p) = cache.parent() {
         let _ = std::fs::create_dir_all(p);
     }
@@ -1672,13 +1747,25 @@ pub fn chat_cached(data: &Path, dir_override: Option<&str>, username: &str, limi
     Ok(r)
 }
 
+/// 旧版 v13 缓存没有代数，只能用于第一次关闭之前。
+pub(crate) fn cached_generation(v: &Value) -> i64 {
+    v.get("chat_generation").map_or(0, |n| n.as_i64().unwrap_or(-1))
+}
+
 /// 把会话页看过时留下的那份（取条数最多的缓存）存进囤囤鼠，不解密、不碰微信。没有缓存返回 false
 pub fn adopt_cached(app: &crate::store::Shared, username: &str) -> bool {
-    let Some(v) = [1_000_000, 2000, 500].iter().find_map(|l| std::fs::read_to_string(chat_cache_path(&app.data, username, *l)).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok())) else {
+    let Ok(generation) = chat_access(&app.db()) else { return false };
+    let Some(v) = [1_000_000, 2000, 500].iter().find_map(|l| {
+        std::fs::read_to_string(chat_cache_path(&app.data, username, *l)).ok()
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            .filter(|v| v["v"] == 13 && v["username"] == username && cached_generation(v) == generation)
+    }) else {
         return false;
     };
     let msgs = v["messages"].as_array().map(Vec::as_slice).unwrap_or_default();
-    ingest_msgs(&app.db(), username, v["name"].as_str().unwrap_or(username), msgs).is_ok_and(|n| n > 0)
+    let db = app.db();
+    check_chat_access(&db, generation).is_ok()
+        && ingest_msgs(&db, username, v["name"].as_str().unwrap_or(username), msgs).is_ok_and(|n| n > 0)
 }
 
 /// 正在后台读新消息的会话（会话#条数）
@@ -2389,6 +2476,75 @@ mod tests {
         std::fs::write(&video_path,&video[..video.len()-3]).unwrap();
         assert!(shared_asset(&dir,a.join("db_storage").to_str().unwrap(),"g",&json!({"video":hash}),"video",1024).is_err());
         drop(cleanup);assert!(!dir.exists());eprintln!("TM-SB3 shared assets removed: {}",dir.display());
+    }
+
+    #[test]
+    fn chat_revocation_clears_only_linked_quotes_and_rejects_old_submissions() {
+        let dir = std::env::temp_dir().join(format!("nuttle-revoke-{}", hex::encode(crate::carry::random::<12>())));
+        std::fs::create_dir(&dir).unwrap();
+        let _cleanup = crate::store::TempDir(dir.clone());
+        let app = crate::store::open(dir.clone()).unwrap();
+        let db = app.db();
+        set_enabled(&db, &dir, "chats", true).unwrap();
+        let generation = chat_access(&db).unwrap();
+        let chat = "revoke@chatroom";
+        let msg = json!({"ts":100,"from":"甲","text":"唯一原话","type":"文本"});
+        ingest_msgs(&db, chat, "测试", std::slice::from_ref(&msg)).unwrap();
+        crate::store::set_setting(&db, "wechat_chats_cache", "摘要").unwrap();
+        let pid = crate::work::save_project(&db, &json!({"name":"验收"})).unwrap();
+        let mut body = json!({"title":"保留标题","project_id":pid,"platform":"wechat-local","via":"群聊","chat_id":chat,
+            "ref_id":default_message_id(chat,&msg),"quote":"唯一原话","msg_ts":100,"criteria":"保留标准","chat_generation":generation});
+        let id = crate::work::register(&db, &body).unwrap();
+        crate::work::edit_item(&db, &json!({"id":id,"note":"独立补充"})).unwrap();
+        crate::work::edit_item(&db, &json!({"id":id,"platform":"nuttle-piece","ref_id":"piece:8","quote":"其他资料"})).unwrap();
+        db.execute("INSERT INTO work_events(item_id,to_status,by,platform,kind,ref_id,quote,msg_ts,created)
+            VALUES(?1,'raised','ai','wechat-local','message','another','第二条原话',101,101)", [id]).unwrap();
+        assert_eq!(linked_quotes(&db).unwrap(), 2);
+        set_enabled(&db, &dir, "favorites", false).unwrap();
+        assert_eq!(linked_quotes(&db).unwrap(), 2);
+        assert_eq!(chat_access(&db).unwrap(), generation);
+        set_enabled(&db, &dir, "chats", false).unwrap();
+        assert_eq!(linked_quotes(&db).unwrap(), 0);
+        assert!(!chats_on(&db));
+        assert_eq!(crate::store::setting(&db, "wechat_chats_cache", ""), "");
+        assert_eq!(stored_chats(&db), json!({"chats":0,"messages":0}));
+        let count = |sql: &str| db.query_row(sql, [id], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!(count("SELECT COUNT(*) FROM work_events WHERE item_id=?1 AND quote='' AND ref_id<>'' AND platform='wechat-local'"), 2);
+        assert_eq!(count("SELECT COUNT(*) FROM work_events WHERE item_id=?1 AND quote IN ('独立补充','其他资料')"), 2);
+        assert_eq!(count("SELECT COUNT(*) FROM work_items WHERE id=?1 AND title='保留标题' AND criteria='保留标准' AND status='raised'"), 1);
+        assert_eq!(crate::work::register(&db, &body).unwrap_err(), CHAT_CHANGED);
+        body["id"] = json!(id);
+        body["ref_id"] = json!("other-ref");
+        assert_eq!(crate::work::edit_item(&db, &body).unwrap_err(), CHAT_CHANGED);
+        set_enabled(&db, &dir, "chats", true).unwrap();
+        assert_ne!(chat_access(&db).unwrap(), generation);
+        assert_eq!(crate::work::register(&db, &body).unwrap_err(), CHAT_CHANGED);
+        assert_eq!(crate::work::edit_item(&db, &body).unwrap_err(), CHAT_CHANGED);
+        assert_eq!(linked_quotes(&db).unwrap(), 0);
+        body["chat_generation"] = json!(chat_access(&db).unwrap());
+        crate::work::edit_item(&db, &body).unwrap();
+        assert_eq!(linked_quotes(&db).unwrap(), 1);
+    }
+
+    #[test]
+    fn chat_revocation_rolls_back_on_failed_cleanup() {
+        let dir = std::env::temp_dir().join(format!("nuttle-revoke-rollback-{}", hex::encode(crate::carry::random::<12>())));
+        std::fs::create_dir(&dir).unwrap();
+        let _cleanup = crate::store::TempDir(dir.clone());
+        let app = crate::store::open(dir.clone()).unwrap();
+        let db = app.db();
+        set_enabled(&db, &dir, "chats", true).unwrap();
+        let generation = chat_access(&db).unwrap();
+        crate::store::set_setting(&db, "wechat_chats_cache", "original").unwrap();
+        ingest_msgs(&db, "test", "test", &[json!({"ts":10,"from":"甲","text":"original","type":"文本"})]).unwrap();
+        db.execute_batch("CREATE TRIGGER reject_cleanup BEFORE DELETE ON entities WHEN OLD.platform='wechat-local'
+            BEGIN SELECT RAISE(ABORT, 'failed cleanup'); END;").unwrap();
+        assert!(set_enabled(&db, &dir, "chats", false).is_err());
+        assert_eq!(chat_access(&db).unwrap(), generation);
+        assert_eq!(crate::store::setting(&db, "wechat_chats_cache", ""), "original");
+        assert_eq!(stored_chats(&db), json!({"chats":1,"messages":1}));
+        assert_eq!(cached_generation(&json!({"v":13})), 0);
+        assert_ne!(cached_generation(&json!({"chat_generation":"0"})), 0);
     }
 
     #[test]

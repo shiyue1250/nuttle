@@ -34,12 +34,15 @@ const TABLES: &[(&str, &str, &[&str])] = &[
     // 零件：一条内容按拆解配方拆出的步骤 / 参数 / 判断…，at + quote 是在原文里的位置与原话
     // 成品：正文、状态、带出处的引用；历史版本
     ("pieces.jsonl", "SELECT * FROM pieces ORDER BY id", &["refs", "work"]),
+    ("publication_kits.jsonl", "SELECT * FROM publication_kits ORDER BY id", &["media"]),
+    ("piece_samples.jsonl", "SELECT * FROM piece_samples ORDER BY piece_id, publication_id, at", &["data"]),
     ("piece_stats.jsonl", "SELECT * FROM piece_stats ORDER BY piece_id, day", &["data"]),
     ("piece_versions.jsonl", "SELECT * FROM piece_versions ORDER BY piece_id, version", &[]),
     ("parts.jsonl", "SELECT * FROM parts WHERE by <> 'deleted' ORDER BY platform, kind, ref_id, recipe, seq", &["at", "fields"]),
     // 事物：事物、别名（含等你拍板的）、你拆开过的写法
     ("things.jsonl", "SELECT * FROM things ORDER BY id", &[]),
     ("thing_aliases.jsonl", "SELECT * FROM thing_aliases ORDER BY thing_id, created", &[]),
+    ("thing_sources.jsonl", "SELECT * FROM thing_sources ORDER BY thing_id, created", &[]),
     ("thing_splits.jsonl", "SELECT * FROM thing_splits ORDER BY created", &[]),
 ];
 

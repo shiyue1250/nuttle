@@ -257,13 +257,74 @@ pub async fn info(app: &Shared, url: &str) -> Result<Value, String> {
     Ok(v)
 }
 
+fn checked_link(value: &str) -> Result<&str, String> {
+    let raw = value.trim();
+    let bad = "请填写不含账号密码的 HTTP 或 HTTPS 网页链接";
+    if raw.len() > 2000 || raw.chars().any(char::is_control) || !(raw.starts_with("https://") || raw.starts_with("http://")) {
+        return Err(bad.into());
+    }
+    let parsed = reqwest::Url::parse(raw).map_err(|_| bad)?;
+    if parsed.host_str().is_none() || !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err(bad.into());
+    }
+    Ok(raw)
+}
+
+// 只交给界面确认用的字段。不把格式表、播放地址、请求头或 cookie 传给前端。
+fn preview_format(info: &Value) -> Result<(String, u64), String> {
+    if info["_type"] == "playlist" {
+        return Err("这是一个列表页，请粘贴单个视频的网址".into());
+    }
+    let (v, a) = pick(info).ok_or("没有可下载的视频格式")?;
+    let ext = if a.is_some() { "mp4" } else {
+        v["ext"].as_str().filter(|e| (1..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric())).unwrap_or("mp4")
+    };
+    let bytes = match a {
+        None => size_of(&v),
+        Some(a) if size_of(&a) > 0 && size_of(&v) > 0 => size_of(&v).saturating_add(size_of(&a)),
+        _ => 0,
+    };
+    Ok((ext.to_string(), bytes))
+}
+
+pub async fn preview_link(app: &Shared, url: &str) -> Result<Value, String> {
+    let url = checked_link(url)?;
+    let dy = douyin_id(url);
+    let (page, mut title, extension, bytes) = if let Some(id) = &dy {
+        (format!("douyin:{id}:video"), String::new(), String::new(), 0)
+    } else {
+        if !installed(&app.data) {
+            return Err("缺少视频下载组件，请先在组件与服务中安装".into());
+        }
+        let meta = info(app, url).await?;
+        let (ext, bytes) = preview_format(&meta)?;
+        let page = meta["webpage_url"].as_str().unwrap_or(url);
+        (page.to_string(), meta["title"].as_str().filter(|s| !s.is_empty()).unwrap_or(page).to_string(), ext, bytes)
+    };
+    let data = app.data.clone();
+    crate::store::with_reader(app, move |db| {
+        use rusqlite::OptionalExtension;
+        let row: Option<(i64, Option<String>)> = db.query_row(
+            "SELECT id, title FROM resources WHERE gkey=?1 AND (?2 OR plugin=?3) ORDER BY id LIMIT 1",
+            rusqlite::params![page, dy.is_some(), LINK_PLUGIN], |r| Ok((r.get(0)?, r.get(1)?)),
+        ).optional().map_err(|e| e.to_string())?;
+        if dy.is_some() {
+            let Some((_, name)) = &row else {
+                return Err("抖音视频要先在浏览器里打开，囤囤鼠采到后再粘贴".to_string());
+            };
+            title = name.clone().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| "抖音视频".to_string());
+        }
+        let existing = row.and_then(|(id, _)| crate::downloads::usable(db, id))
+            .map(|j| json!({ "id": j["id"], "state": j["state"] }));
+        Ok(json!({ "title": title, "extension": extension, "bytes": bytes,
+            "existing": existing, "dir": crate::downloads::dir(&data, db).to_string_lossy() }))
+    }).await.map_err(|e| e.to_string())?
+}
+
 /// 粘贴链接下载：先取信息，按页面地址建（或更新）一条资源，再照常排进下载队列。
 /// 资源记在 LINK_PLUGIN 名下；只收 http(s) 网址
 pub async fn add_link(app: &Shared, url: &str) -> Result<Value, String> {
-    let url = url.trim();
-    if !(url.starts_with("https://") || url.starts_with("http://")) || url.len() > 2000 {
-        return Err("请粘贴以 http:// 或 https:// 开头的网址".into());
-    }
+    let url = checked_link(url)?;
     // 抖音不给没有新鲜 cookie 的请求视频信息，组件下不了；浏览时插件已采到的就按那条资源下
     if let Some(id) = douyin_id(url) {
         let (a, gkey) = (app.clone(), format!("douyin:{id}:video"));
@@ -357,6 +418,8 @@ async fn fetch_format(app: &Shared, info_json: &Path, format_id: &str, out: &Pat
         .args(["--load-info-json".as_ref(), info_json.as_os_str()])
         // 不加 --quiet：安静模式下进度改打到 stderr。stdout 里只认 NUTTLE 开头的进度行
         .args(["-f", format_id, "--newline", "--no-continue", "--progress-template", "download:NUTTLE %(progress.downloaded_bytes)s"])
+        // 本机装了 ffmpeg 时 yt-dlp 会把 m4a 声音「修正」成非分片 MP4（去掉 mvex），mp4merge 就合不了（2026-12-20 四条 YouTube 全败）；合并归我们，原样下
+        .args(["--fixup", "never"])
         .args(["-o".as_ref(), out.as_os_str()])
         .spawn()
         .map_err(|e| format!("视频下载组件启动失败：{e}"))?;
@@ -461,6 +524,18 @@ pub const LINK_PLUGIN: &str = "link";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn link_preview_rejects_credentials_and_lists() {
+        for link in ["ftp://example.org/a", "https://me:pw@example.org", "https://a@b.test/", "https://", "file:///x"] {
+            assert!(checked_link(link).is_err());
+        }
+        assert_eq!(checked_link(" https://example.org/watch ").unwrap(), "https://example.org/watch");
+        assert!(preview_format(&json!({"_type":"playlist"})).is_err());
+        let v = f("v", "mp4", "avc1.1", "none", 720., json!({"filesize":90}));
+        let a = f("a", "m4a", "none", "mp4a.40.2", 0., json!({"filesize_approx":8}));
+        assert_eq!(preview_format(&json!({"formats":[v,a]})).unwrap(), ("mp4".into(),98));
+    }
 
     fn f(id: &str, ext: &str, v: &str, a: &str, h: f64, extra: Value) -> Value {
         let mut x = json!({ "format_id": id, "ext": ext, "vcodec": v, "acodec": a, "height": h, "protocol": "https", "tbr": h });

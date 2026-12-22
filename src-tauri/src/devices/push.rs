@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use axum::http::StatusCode;
 use hmac::{Hmac, Mac};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use sha2::Sha256;
 
@@ -144,7 +144,7 @@ pub fn delete(db: &Connection, id: i64) -> Result<(), Fail> {
     Ok(())
 }
 
-fn targets(db: &Connection, only_enabled: bool) -> Vec<Value> {
+pub(crate) fn targets(db: &Connection, only_enabled: bool) -> Vec<Value> {
     let sql = format!(
         "SELECT t.id, t.name, t.url, t.format, t.platforms, t.comments, t.insights, t.enabled, t.since, t.follows,
                 (SELECT COUNT(*) FROM push_queue q WHERE q.target_id=t.id AND q.state='pending'),
@@ -500,6 +500,22 @@ fn client() -> reqwest::Client {
 }
 
 /// 发到期的待发记录。返回 (成功, 失败或重试)
+pub(crate) fn receipt_scope(namespace: &str, target: i64, url: &str, format: &str, body: &str) -> String {
+    let data = json!([namespace, target, url, format, body]).to_string();
+    crate::bot_chat::pi::files::digest(data.as_bytes())
+}
+
+/// A transport error has no proof of refusal. Only explicit client rejections
+/// can be retried manually, with a fresh check of the exact message and target.
+fn record_refusal(db: &Connection, id: i64, code: u16, attempts: i64, scope: &str) -> rusqlite::Result<()> {
+    db.execute(
+        "INSERT OR REPLACE INTO push_failure_receipts(queue_id,scope,code,attempts,requested)
+         SELECT id,?2,?3,?4,0 FROM push_queue WHERE id=?1 AND state='failed' AND attempts=?4",
+        params![id,scope,code,attempts],
+    )?;
+    Ok(())
+}
+
 pub async fn deliver(app: &Shared) -> (usize, usize) {
     let due = store::with_db(app, |db| {
         store::rows(
@@ -515,6 +531,46 @@ pub async fn deliver(app: &Shared) -> (usize, usize) {
     let (mut ok, mut bad) = (0, 0);
     for q in due {
         let (id, tid, attempts) = (q["id"].as_i64().unwrap_or(0), q["target_id"].as_i64().unwrap_or(0), q["attempts"].as_i64().unwrap_or(0));
+        let receipt = if q["event"] == "insight" {
+            match store::with_db(app, move |db| db.query_row(
+                "SELECT scope,requested FROM push_failure_receipts WHERE queue_id=?1 AND attempts=?2 AND requested<>0",
+                params![id,attempts], |r| Ok((r.get::<_,String>(0)?,r.get::<_,i64>(1)?)),
+            ).optional()).await {
+                Ok(r) => r,
+                Err(_) => continue,
+            }
+        } else { None };
+        // A queued confirmation is scoped to the same identity, content and enabled destination.
+        let lease = if receipt.is_some() { Some(crate::enterprise::namespace::shared_read_lease().await) } else { None };
+        let manual = receipt.is_some();
+        let proof = if q["event"] == "insight" {
+            let row = q.clone();
+            let scope = move |db: &Connection| crate::enterprise::namespace::active(db).ok().map(|(ns, _)| receipt_scope(
+                &ns, tid, row["url"].as_str().unwrap_or(""), row["format"].as_str().unwrap_or(""), row["body"].as_str().unwrap_or(""),
+            ));
+            if let (Some(lease), Some((expected, requested))) = (&lease, receipt) {
+                let row = q.clone();
+                let claimed = lease.blocking(app, move |a| {
+                    let db = a.db();
+                    let proof = scope(&db);
+                    let claim = requested>0 && proof.as_ref()==Some(&expected) && matches!(db.execute(
+                        "UPDATE push_failure_receipts SET requested=-requested WHERE queue_id=?1 AND requested=?2 AND attempts=?3
+                         AND EXISTS(SELECT 1 FROM push_queue q JOIN push_targets t ON q.target_id=t.id
+                         WHERE q.id=?1 AND q.state='pending' AND q.attempts=?3 AND q.event='insight'
+                         AND t.id=?4 AND t.url=?5 AND t.format=?6 AND q.body=?7 AND t.enabled=1 AND t.insights=1)",
+                        params![id,requested,attempts,tid,row["url"].as_str(),row["format"].as_str(),row["body"].as_str()]),Ok(1));
+                    if !claim {
+                        let _ = db.execute("UPDATE push_queue SET state='failed',last_error='请核对投递回执与目标' WHERE id=?1 AND state='pending' AND attempts=?2", params![id,attempts]);
+                        return None;
+                    }
+                    proof
+                }).await;
+                if claimed.is_none() { continue; }
+                claimed
+            } else {
+                store::with_db(app, scope).await
+            }
+        } else { None };
         let r = if q["format"] == "feishu_bitable" {
             let body: Value = serde_json::from_str(q["body"].as_str().unwrap_or("")).unwrap_or(Value::Null);
             crate::feishu::bitable_add(app, q["url"].as_str().unwrap_or(""), &body).await.map(|_| 200).map_err(|e| (None, e))
@@ -536,8 +592,14 @@ pub async fn deliver(app: &Shared) -> (usize, usize) {
                 // 4xx（408 超时、429 太频繁除外）重试也不会过：直接 failed，不堵后面的
                 let hopeless = code.is_some_and(|c| (400..500).contains(&c) && c != 408 && c != 429);
                 let n = attempts + 1;
-                if hopeless || n as usize > BACKOFF.len() {
-                    db.execute("UPDATE push_queue SET state='failed', attempts=?1, last_error=?2 WHERE id=?3", params![n, e, id]).ok()
+                if manual || hopeless || n as usize > BACKOFF.len() {
+                    let changed = db.execute("UPDATE push_queue SET state='failed', attempts=?1, last_error=?2 WHERE id=?3", params![n, e, id]).ok();
+                    if let (Some(1), Some(scope), Some(status)) = (changed, proof, code.filter(|_| hopeless)) {
+                        if record_refusal(db, id, status, n, &scope).is_err() {
+                            crate::elog!("[nuttle] 推送失败确认未保存，暂不可手动重发");
+                        }
+                    }
+                    changed
                 } else {
                     db.execute("UPDATE push_queue SET attempts=?1, last_error=?2, next_at=?3 WHERE id=?4", params![n, e, now() + BACKOFF[n as usize - 1], id]).ok()
                 }
@@ -568,6 +630,12 @@ pub async fn test(app: &Shared, id: i64) -> Result<Value, Fail> {
 /// 在做的周报：同步发一条文本到一个推送地址，不进队列。群机器人格式发 markdown，JSON 发 {event, title, text}
 pub async fn send_text(app: &Shared, id: i64, title: &str, text: &str) -> Result<(), Fail> {
     let t = store::with_db(app, |db| targets(db, false)).await.into_iter().find(|t| t["id"] == id).ok_or_else(|| fail(StatusCode::NOT_FOUND, "该推送地址不存在"))?;
+    send_report(&t, title, text).await
+}
+
+/// Deliver to the exact destination rechecked for this report, even if preferences change in flight.
+pub(crate) async fn send_report(t: &Value, title: &str, text: &str) -> Result<(), Fail> {
+    let id = t["id"].as_i64().ok_or_else(|| fail(StatusCode::BAD_REQUEST, "请核对推送目标"))?;
     let format = t["format"].as_str().unwrap_or("json");
     let body = match format {
         "feishu_bitable" => return Err(fail(StatusCode::BAD_REQUEST, "多维表格不收周报，选群机器人或 JSON 地址")),

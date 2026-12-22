@@ -826,8 +826,17 @@ pub fn view(db: &Connection, base: &Path, p: &str, k: &str, id: &str) -> Result<
         .collect();
     let sc = scan(base, p, k, id).unwrap_or_default();
     let video = json!({ "title": sc["title"], "dur": sc["dur"], "comments": sc["comments"].as_array().map_or(0, Vec::len), "cams": sc["cams"].as_array().map(Vec::len) });
-    Ok(json!({ "recipes": list, "items": items(db, p, k, id).map_err(|e| e.to_string())?, "running": running(p, k, id), "paras": ok.as_ref().map(|s| s.paras.len()), "cut": ok.is_some_and(|s| s.cut),
-               "shots": if sc["shots"].is_array() { sc["shots"].clone() } else { json!([]) }, "video": video }))
+    let items = items(db, p, k, id).map_err(|e| e.to_string())?;
+    let mut view = json!({ "recipes": list, "items": items, "running": running(p, k, id), "paras": ok.as_ref().map(|s| s.paras.len()), "cut": ok.is_some_and(|s| s.cut),
+                           "shots": if sc["shots"].is_array() { sc["shots"].clone() } else { json!([]) }, "video": video });
+    // Freeze both the cut and its edited transcript. Polling and unrelated recipes do not invalidate a selection.
+    if sc["shots"].as_array().is_some_and(|s| !s.is_empty()) {
+        use sha2::{Digest, Sha256};
+        let edits: Vec<_> = items.iter().filter(|x| x["recipe"] == "shots").collect();
+        let bytes = serde_json::to_vec(&(p, k, id, &sc["shots"], edits)).map_err(|e| e.to_string())?;
+        view["shot_revision"] = json!(format!("{:x}", Sha256::digest(bytes)));
+    }
+    Ok(view)
 }
 
 fn locked(db: &Mutex<Connection>) -> std::sync::MutexGuard<'_, Connection> {

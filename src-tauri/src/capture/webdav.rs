@@ -140,8 +140,7 @@ pub async fn check(s: &Server) -> Result<(), String> {
 /// 逐层列出所有文件（跳过隐藏目录与 skip 判定的目录、`.` / `~` 开头的文件）
 pub async fn walk(s: &Server, skip: impl Fn(&str) -> bool) -> Result<Vec<Item>, String> {
     let c = client()?;
-    let (host, base) = origin(&s.url);
-    let base = base.trim_end_matches('/').to_string();
+    let (host, _) = origin(&s.url);
     let mut queue = vec![(format!("{}/", s.url.trim_end_matches('/')), 0usize)];
     let mut out = vec![];
     while let Some((dir, depth)) = queue.pop() {
@@ -150,12 +149,16 @@ pub async fn walk(s: &Server, skip: impl Fn(&str) -> bool) -> Result<Vec<Item>, 
         for (href, is_dir, size, mt) in parse(&xml) {
             let path = if href.starts_with("http") { origin(&href).1.to_string() } else { href.clone() };
             let p = path.trim_end_matches('/');
-            if pct_decode(p) == pct_decode(&me) || !pct_decode(p).starts_with(&pct_decode(&base)) {
+            // Only the direct children of this listing belong to a Depth: 1
+            // response. Never follow siblings sharing the same directory prefix.
+            let decoded = pct_decode(p);
+            let parent = pct_decode(&me);
+            let Some(name) = decoded.strip_prefix(&parent).and_then(|t|t.strip_prefix('/')) else { continue };
+            if name.is_empty() || name.contains(['/', '\\', '\0']) || matches!(name, "." | "..") {
                 continue;
             }
-            let name = pct_decode(p.rsplit('/').next().unwrap_or(""));
             if is_dir {
-                if depth + 1 < DEPTH_MAX && !skip(&name) {
+                if depth + 1 < DEPTH_MAX && !skip(name) {
                     queue.push((format!("{host}{p}/"), depth + 1));
                 }
             } else if !name.starts_with(['.', '~']) {

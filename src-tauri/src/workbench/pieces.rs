@@ -68,21 +68,42 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Value> {
         "created": r.get::<_, i64>("created")?, "updated": r.get::<_, i64>("updated")?, "published_at": r.get::<_, Option<i64>>("published_at")?,
         "work": r.get::<_, Option<String>>("work")?.and_then(|s| serde_json::from_str::<Value>(&s).ok()),
         "media": r.get::<_, Option<String>>("media")?.and_then(|s| serde_json::from_str::<Value>(&s).ok()).unwrap_or(json!([])),
+        "observe": r.get::<_, Option<String>>("observe")?.and_then(|s| serde_json::from_str::<Value>(&s).ok()),
     }))
 }
 
 /// 列表（不带正文，只带开头一段）：新改的在前
+/// 只读：调用方先 adopt_work（写，补登记在做的出稿）
 pub fn list(db: &Connection) -> Result<Value, String> {
-    adopt_work(db).map_err(ie)?;
-    let mut st = db.prepare("SELECT * FROM pieces ORDER BY updated DESC LIMIT 500").map_err(ie)?;
+    let mut st = db.prepare(&format!("SELECT *, (SELECT MAX(version) FROM piece_versions WHERE piece_id=pieces.id) AS snapshot, {PROTECTED} AS protected, {DELIVERY} AS delivery FROM pieces ORDER BY updated DESC LIMIT 500")).map_err(ie)?;
     let items: Vec<Value> = st
-        .query_map([], row)
+        .query_map([], |r| {
+            let mut v = row(r)?;
+            v["version"] = json!(r.get::<_, Option<i64>>("snapshot")?);
+            v["protected"] = json!(r.get::<_, bool>("protected")?);
+            // 成品库标交付状态（NDS 28 library）：最近一次作为交付提交的那一版是待验收 / 已退回 / 已验收，以及是哪个事项
+            v["delivery"] = r.get::<_, Option<String>>("delivery")?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+            Ok(v)
+        })
         .map_err(ie)?
-        .flatten()
+        .collect::<rusqlite::Result<Vec<_>>>().map_err(ie)?
+        .into_iter()
         .map(|mut v| {
             let b = v["body"].as_str().unwrap_or("").to_string();
             v["excerpt"] = json!(cut(b.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')).collect::<Vec<_>>().join(" ").as_str(), 80));
             v["chars"] = json!(b.chars().count());
+            // 仅返回来源平台，引用里的作者、记录编号和原话仍留在详情。
+            let mut platforms = std::collections::BTreeSet::new();
+            for item in v["refs"].as_array().into_iter().flatten() {
+                if let Some((key, path)) = item["ref"].as_str().and_then(|s| s.strip_prefix("nuttle:")).and_then(|s| s.split_once('/')) {
+                    if !key.is_empty() && key.len() <= 64 && key.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+                        && path.split_once('/').is_some_and(|(kind, id)| !kind.is_empty() && !id.is_empty()) {
+                        platforms.insert(key);
+                    }
+                }
+            }
+            let platforms = json!(platforms);
+            v["platforms"] = platforms;
             v["refs"] = json!(v["refs"].as_array().map_or(0, Vec::len));
             v.as_object_mut().map(|o| o.remove("body"));
             v
@@ -127,6 +148,20 @@ fn snapshot(db: &Connection, id: i64, by: &str) -> rusqlite::Result<()> {
 
 /// 新建或修改：{id?, kind?, title?, body?, status?, url?, refs?, project_id?（0 = 取消关联）}；by = human / agent:xxx。正文变了先把改前那份存成版本
 pub fn save(db: &Connection, b: &Value, by: &str) -> Result<Value, String> {
+    let tx = db.unchecked_transaction().map_err(ie)?;
+    let id = save_in(&tx, b, by)?;
+    tx.commit().map_err(ie)?;
+    // 标已发或改发布地址时立刻认一次是哪条（不等后台每小时那一轮）
+    if b["status"] == "published" || b["url"].is_string() {
+        if let Err(e) = crate::review::track_all(db) {
+            crate::elog!("[nuttle] 发布后回档：{e}");
+        }
+    }
+    get(db, id)
+}
+
+/// 调用方负责提交。与来源记录一起写入时不在内部另开一笔事务。
+pub(crate) fn save_in(tx: &rusqlite::Transaction<'_>, b: &Value, by: &str) -> Result<i64, String> {
     if let Some(k) = b["kind"].as_str() {
         if !KINDS.contains(&k) {
             return Err(format!("类型只能是 {}", KINDS.join(" / ")));
@@ -139,14 +174,13 @@ pub fn save(db: &Connection, b: &Value, by: &str) -> Result<Value, String> {
     }
     let body = b["body"].as_str().map(|s| s.chars().take(BODY_MAX).collect::<String>());
     let t = now();
-    let tx = db.unchecked_transaction().map_err(ie)?;
     let id = match b["id"].as_i64() {
         Some(id) => {
             if !tx.query_row("SELECT EXISTS(SELECT 1 FROM pieces WHERE id=?1)", [id], |r| r.get::<_, bool>(0)).map_err(ie)? {
                 return Err("没有这个成品".into());
             }
             if body.is_some() {
-                snapshot(&tx, id, by).map_err(ie)?;
+                snapshot(tx, id, by).map_err(ie)?;
             }
             id
         }
@@ -162,6 +196,16 @@ pub fn save(db: &Connection, b: &Value, by: &str) -> Result<Value, String> {
     if let Some(s) = &body { set("body", s.clone().into()).map_err(ie)?; }
     if let Some(s) = b["url"].as_str() { set("url", s.trim().to_string().into()).map_err(ie)?; }
     if b["refs"].is_array() { set("refs", clean_refs(b["refs"].clone()).to_string().into()).map_err(ie)?; }
+    // 观察计划：看哪个指标、目标多少、看几天；null 取消
+    if let Some(o) = b.get("observe") {
+        let v = if o.is_null() { rusqlite::types::Value::Null } else {
+            let metric = o["metric"].as_str().filter(|m| !m.is_empty() && m.len() <= 40).ok_or("观察指标无效")?;
+            let target = o["target"].as_f64().filter(|t| *t > 0.0 && *t < 1e12).ok_or("目标要大于 0")?;
+            let days = o["days"].as_i64().filter(|d| (1..=90).contains(d)).ok_or("观察天数 1～90")?;
+            json!({ "metric": metric, "target": target, "days": days }).to_string().into()
+        };
+        set("observe", v).map_err(ie)?;
+    }
     // 来源：只在新建时记，之后不改——云端 AI「只写成品」档凭它判断能不能改这篇
     if let (None, Some(s)) = (b["id"].as_i64(), b["source"].as_str()) { set("source", s.to_string().into()).map_err(ie)?; }
     // 关联项目：给项目号就挂上，0 = 取消关联，不给（或 null）不动
@@ -178,16 +222,9 @@ pub fn save(db: &Connection, b: &Value, by: &str) -> Result<Value, String> {
         }
     }
     if body.is_some() {
-        snapshot(&tx, id, by).map_err(ie)?;
+        snapshot(tx, id, by).map_err(ie)?;
     }
-    tx.commit().map_err(ie)?;
-    // 标已发或改发布地址时立刻认一次是哪条（不等后台每小时那一轮）
-    if b["status"] == "published" || b["url"].is_string() {
-        if let Err(e) = crate::review::track_all(db) {
-            crate::elog!("[nuttle] 发布后回档：{e}");
-        }
-    }
-    get(db, id)
+    Ok(id)
 }
 
 /// 从采集内容插一段引用：正文末尾加引用块（原话 + 出处链接），引用清单记下这一条
@@ -211,8 +248,15 @@ pub fn restore(db: &Connection, id: i64, version: i64) -> Result<Value, String> 
     save(db, &json!({ "id": id, "title": title, "body": body, "refs": refs }), "human")
 }
 
+/// 受保护（NDS 21）：交付版本引用过的成品不许删，删了验收记录就指向空
+const DELIVERY: &str = "(SELECT json_object('item',d.item_id,'version',d.version,'decision',d.decision,'title',(SELECT title FROM work_items WHERE id=d.item_id),'project_id',(SELECT project_id FROM work_items WHERE id=d.item_id)) FROM work_deliveries d WHERE json_extract(d.piece,'$.id')=pieces.id ORDER BY d.submitted_at DESC LIMIT 1)";
+const PROTECTED: &str = "EXISTS(SELECT 1 FROM work_deliveries WHERE json_extract(piece,'$.id')=pieces.id)";
 pub fn delete(db: &Connection, id: i64) -> Result<(), String> {
-    for t in ["piece_versions", "piece_track", "piece_stats", "gen_jobs"] {
+    let protected: bool = db.query_row(&format!("SELECT {PROTECTED} FROM pieces WHERE id=?1"), [id], |r| r.get(0)).optional().map_err(ie)?.unwrap_or(false);
+    if protected {
+        return Err("这份成品已被交付版本引用，受保护，不能删除".into());
+    }
+    for t in ["piece_versions", "piece_track", "piece_stats", "piece_samples", "publication_kits", "gen_jobs"] {
         db.execute(&format!("DELETE FROM {t} WHERE piece_id=?1"), [id]).map_err(ie)?;
     }
     db.execute("DELETE FROM pieces WHERE id=?1", [id]).map_err(ie)?;
@@ -1057,6 +1101,22 @@ mod tests {
     }
 
     #[test]
+    fn list_only_exposes_source_keys_and_snapshot_numbers() {
+        let db = db();
+        let refs = json!([{"ref":"nuttle:wechat-local/message/a"}, {"ref":"nuttle:wechat-local/message/b"},
+            {"ref":"nuttle:private@site/note/user"}, {"ref":"https://site"}, {"ref":"nuttle:x/note/"}]);
+        let id = save(&db, &json!({"kind":"article", "title":"t", "body":"first", "refs":refs}), "human").unwrap()["id"].clone();
+        let initial = list(&db).unwrap()["items"][0].clone();
+        assert_eq!(initial["platforms"], json!(["wechat-local"]));
+        assert_eq!(initial["refs"], 5);
+        assert!(initial.get("body").is_none());
+        save(&db, &json!({"id":id, "body":"second"}), "agent:rmcp").unwrap();
+        let latest = get(&db, id.as_i64().unwrap()).unwrap()["versions"][0]["version"].clone();
+        assert!(latest.is_i64());
+        assert_eq!(list(&db).unwrap()["items"][0]["version"], latest);
+    }
+
+    #[test]
     fn restore_brings_back_refs() {
         let db = db();
         assert_eq!(clean_refs(json!([null, { "ref": "nuttle:x/a/1" }, { "label": "没有 ref" }, "nuttle:y"])), json!([{ "ref": "nuttle:x/a/1" }]));
@@ -1130,6 +1190,16 @@ mod tests {
     }
 
     #[test]
+    fn delivered_piece_is_protected() {
+        let db = db();
+        let id = save(&db, &json!({ "kind": "article", "title": "交付稿", "body": "正文" }), "human").unwrap()["id"].as_i64().unwrap();
+        db.execute("INSERT INTO work_deliveries(item_id,version,body,submitted_at,piece) VALUES(1,1,'b',1,?1)", [json!({ "id": id }).to_string()]).unwrap();
+        assert_eq!(list(&db).unwrap()["items"][0]["protected"], true);
+        assert_eq!(list(&db).unwrap()["items"][0]["delivery"]["decision"], "review", "成品库能看出交付状态");
+        assert!(delete(&db, id).is_err());
+    }
+
+    #[test]
     fn pieces_keep_versions_refs_and_adopt_work_drafts() {
         let db = db();
         let p = save(&db, &json!({ "kind": "xhs", "title": "露营清单", "body": "# 带什么\n- 帐篷" }), "human").unwrap();
@@ -1150,9 +1220,11 @@ mod tests {
         db.execute("INSERT INTO work_projects (id, name, created, updated) VALUES (1, '增肌', 1, 1)", []).unwrap();
         db.execute("INSERT INTO work_outputs (project_id, kind, since, until, summary, body, created) VALUES (1, 'script', 0, 0, '', '# 增肌第一课\n先练大肌群', 5)", []).unwrap();
         db.execute("INSERT INTO work_outputs (project_id, kind, since, until, body, created) VALUES (1, 'weekly', 0, 0, '周报', 6)", []).unwrap();
+        adopt_work(&db).unwrap();
         let l = list(&db).unwrap();
         assert_eq!(l["items"].as_array().unwrap().len(), 2, "周报不算成品");
         assert!(l["items"].as_array().unwrap().iter().any(|x| x["title"] == "增肌第一课" && x["kind"] == "script" && x["source"] == "work:1"));
+        adopt_work(&db).unwrap();
         assert_eq!(list(&db).unwrap()["items"].as_array().unwrap().len(), 2, "不重复登记");
         // 关联项目：挂上、null 不动、0 取消、没有的项目报错
         assert_eq!(save(&db, &json!({ "id": id, "project_id": 1 }), "human").unwrap()["project_id"], 1);

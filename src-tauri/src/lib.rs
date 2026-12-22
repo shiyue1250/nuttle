@@ -104,6 +104,8 @@ fn background(app: &store::Shared) {
     tokio::spawn(digest::run(app.clone()));
     tokio::spawn(work::schedule(app.clone()));
     tokio::spawn(bot_memory::run_maintenance(app.clone()));
+    tokio::spawn(bot_memory::run_rule_review(app.clone()));
+    tokio::spawn(agent::run_deps(app.clone()));
     bot_chat::pi::runtime::prewarm(&app);
     // 平台需求信号：用户同意后每天最多一次
     tokio::spawn(signal::run(app.clone()));

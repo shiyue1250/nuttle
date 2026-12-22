@@ -18,6 +18,7 @@ pub(crate) mod updater {
     use serde_json::{json, Value};
     const NO: &str = "更新只在桌面应用里可用";
     pub async fn check() -> Result<Value, String> { Err(NO.into()) }
+    pub async fn prepare_download(_: &str, _: bool) -> Result<Value, (bool, String)> { Err((true, NO.into())) }
     pub async fn install() -> Result<(), String> { Err(NO.into()) }
     pub fn set_auto(_on: bool) -> Result<(), String> { Err(NO.into()) }
     pub fn progress() -> Value { json!({ "downloaded": 0, "total": 0, "downloading": false }) }

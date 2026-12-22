@@ -193,7 +193,9 @@ pub fn set_author(db: &Connection, b: &Value) -> Result<Vec<Value>, String> {
         return Err("缺少平台或作者".into());
     }
     let key = author_key(&a);
-    let mut v: Vec<Value> = authors(db).into_iter().filter(|x| author_key(x) != key).collect();
+    // 带微信号重新关注 / 取消时，把同平台同名、只存了名字的旧关注一起换掉
+    let legacy = |x: &Value| a["author_id"] != "" && x["platform"] == a["platform"] && x["author_id"].as_str().unwrap_or("").is_empty() && x["author"] == a["author"];
+    let mut v: Vec<Value> = authors(db).into_iter().filter(|x| author_key(x) != key && !legacy(x)).collect();
     if b["on"].as_bool().unwrap_or(true) {
         if v.len() >= 50 {
             return Err("最多关注 50 个作者".into());
@@ -338,16 +340,24 @@ pub fn mark_seen(db: &Connection, source: &str, id: &str) -> Result<(), String> 
 
 /// 重新读微信会话表（未读、摘要），更新缓存。开着「本机数据」且有关注时才读
 pub fn refresh(app: &Shared) -> Result<Value, String> {
-    let (enabled, dir) = {
+    let (generation, dir) = {
         let db = app.db();
-        (crate::wechat_local::chats_on(&db), store::setting(&db, "wechat_local_dir", ""))
+        let generation = crate::wechat_local::chat_access(&db).map_err(|err| {
+            if crate::wechat_local::chats_on(&db) {
+                err
+            } else {
+                "请先在「来源管理 → 微信」开启「聊天与群聊」".to_owned()
+            }
+        })?;
+        (generation, store::setting(&db, "wechat_local_dir", ""))
     };
-    if !enabled {
-        return Err("需先在「平台 → 微信」中开启本机数据".into());
-    }
     let mut r = crate::wechat_local::chats((!dir.is_empty()).then_some(dir.as_str()), &app.data.join("wechat-tmp"))?;
     r["refreshed_at"] = json!(now());
-    store::set_setting(&app.db(), "wechat_chats_cache", &r.to_string()).map_err(|e| e.to_string())?;
+    {
+        let db = app.db();
+        crate::wechat_local::check_chat_access(&db, generation)?;
+        store::set_setting(&db, "wechat_chats_cache", &r.to_string()).map_err(|e| e.to_string())?;
+    }
     // 汇总要半秒：只读连接上算，不占全局库锁（同 /api/follows）
     Ok(status(&app.reader().map_err(|e| e.to_string())?))
 }
@@ -392,12 +402,13 @@ pub async fn run(app: Shared) {
 /// （首次要解密消息库，约 1 分钟），之后会话表显示有比缓存新的消息就重读。点开对话框直接用缓存。
 /// failed：读失败的会话与时间，一个检查间隔内不重试
 fn warm(app: &Shared, mut failed: HashMap<String, i64>, minutes: i64) -> HashMap<String, i64> {
-    let (wanted, changed, dir, last) = {
+    // 锁里只取字符串；几百 KB 的会话缓存放锁外解析（慢库锁日志里这一处每分钟一次、最长 0.6 秒）
+    let (wanted, changed, dir, raw) = {
         let db = app.db();
-        let cache: Value = serde_json::from_str(&store::setting(&db, "wechat_chats_cache", "{}")).unwrap_or(Value::Null);
-        let last: HashMap<String, i64> = cache["chats"].as_array().into_iter().flatten().filter_map(|c| Some((c["username"].as_str()?.to_string(), c["last_time"].as_i64().unwrap_or(0)))).collect();
-        (read_list(&db), store::setting(&db, "follows_changed_at", "0").parse::<i64>().unwrap_or(0), store::setting(&db, "wechat_local_dir", ""), last)
+        (read_list(&db), store::setting(&db, "follows_changed_at", "0").parse::<i64>().unwrap_or(0), store::setting(&db, "wechat_local_dir", ""), store::setting(&db, "wechat_chats_cache", "{}"))
     };
+    let cache: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+    let last: HashMap<String, i64> = cache["chats"].as_array().into_iter().flatten().filter_map(|c| Some((c["username"].as_str()?.to_string(), c["last_time"].as_i64().unwrap_or(0)))).collect();
     if now() - changed < 30 {
         return failed;
     }
@@ -438,6 +449,11 @@ fn ingest_cache(app: &Shared, u: &str, path: &std::path::Path) -> Result<(), Str
         return Ok(());
     }
     let v: Value = serde_json::from_str(&std::fs::read_to_string(path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let generation = crate::wechat_local::cached_generation(&v);
+    crate::wechat_local::check_chat_access(&app.db(), generation)?;
+    if v["v"] != 13 || v["username"] != u {
+        return Err(crate::wechat_local::CHAT_CHANGED.into());
+    }
     let all = v["messages"].as_array().cloned().unwrap_or_default();
     // 缓存只有最近 500 条：上次进度比缓存里最早的一条还早、缓存又是满的，中间就有一段没进库（合盖一晚、一小时刷屏超过 500 条）。
     // 补读这个会话更多的消息（按 id 与「时间 + 正文」去重），不让那一段永久漏掉（自检 High）
@@ -452,6 +468,7 @@ fn ingest_cache(app: &Shared, u: &str, path: &std::path::Path) -> Result<(), Str
     let msgs: Vec<Value> = all.into_iter().filter(|x| x["ts"].as_i64().unwrap_or(0) >= done_ts).collect();
     let top = msgs.iter().filter_map(|x| x["ts"].as_i64()).max().unwrap_or(done_ts);
     let db = app.db();
+    crate::wechat_local::check_chat_access(&db, generation)?;
     crate::wechat_local::ingest_msgs(&db, u, v["name"].as_str().unwrap_or(u), &msgs).map_err(|e| e.to_string())?;
     store::set_setting(&db, &key, &format!("{m}:{top}")).map_err(|e| e.to_string())
 }
@@ -676,13 +693,26 @@ mod tests {
         assert!(store::setting(&db, "follows_changed_at", "0").parse::<i64>().unwrap() > 0, "记下关注时间，预热等满 30 秒");
     }
 
-    /// 没开「本机数据」时不读微信库，直接说明原因
+    /// 刷新开始前指明当前入口。授权校验失败不读本机文件，不更新缓存。
     #[test]
     fn refresh_needs_wechat_local() {
         let dir = std::env::temp_dir().join(format!("nuttle-follows-r-{}", std::process::id()));
         let _rm = crate::store::TempDir(dir.clone());
         std::fs::remove_dir_all(&dir).ok();
         let a: Shared = std::sync::Arc::new(store::open(dir).unwrap());
-        assert_eq!(refresh(&a).unwrap_err(), "需先在「平台 → 微信」中开启本机数据");
+        assert_eq!(refresh(&a).unwrap_err(), "请先在「来源管理 → 微信」开启「聊天与群聊」");
+        assert_eq!(store::setting(&a.db(), "wechat_chats_cache", ""), "");
+        assert!(!a.data.join("wechat-tmp").exists());
+
+        // 若开关已开但授权代数不可用，不能让用户再开一次，更不能拿旧缓存顶替。
+        {
+            let db = a.db();
+            store::set_setting(&db, "wechat_local_enabled", "1").unwrap();
+            store::set_setting(&db, "wechat_chat_generation", "invalid").unwrap();
+            store::set_setting(&db, "wechat_chats_cache", "previous").unwrap();
+        }
+        assert_eq!(refresh(&a).unwrap_err(), crate::wechat_local::CHAT_CHANGED);
+        assert_eq!(store::setting(&a.db(), "wechat_chats_cache", ""), "previous");
+        assert!(!a.data.join("wechat-tmp").exists());
     }
 }

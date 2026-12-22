@@ -8,7 +8,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use rusqlite::Connection;
+use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
 
 use crate::store::{self, now, Shared};
@@ -192,6 +192,41 @@ pub fn front(md: &str) -> (String, String, String) {
         }
     }
     (name, desc.replace("\\\"", "\""), ver)
+}
+
+/// 依赖清单（NDS 29 dependency）：frontmatter 的 `requires:` 写要用的命令，行内 `[python, ffmpeg]` / `a, b` 或下一行起 `- a`
+pub fn requires(md: &str) -> Vec<String> {
+    let mut lines = md.lines();
+    if lines.next().map(str::trim) != Some("---") {
+        return vec![];
+    }
+    let (mut out, mut list) = (Vec::new(), false);
+    for l in lines {
+        let t = l.trim();
+        if t == "---" {
+            break;
+        }
+        if list && t.starts_with("- ") {
+            out.push(t[2..].trim().trim_matches(['"', '\'']).to_string());
+            continue;
+        }
+        list = false;
+        if let Some(v) = t.strip_prefix("requires:") {
+            let v = v.trim().trim_start_matches('[').trim_end_matches(']');
+            if v.is_empty() {
+                list = true;
+            }
+            out.extend(v.split(',').map(|x| x.trim().trim_matches(['"', '\'']).to_string()));
+        }
+    }
+    out.retain(|x| !x.is_empty() && x.len() <= 40 && x.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)));
+    out.truncate(20);
+    out
+}
+/// PATH 里找不到的命令（Windows 带 .exe / .cmd / .bat 也算）
+pub fn missing(reqs: &[String]) -> Vec<String> {
+    let dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
+    reqs.iter().filter(|r| !dirs.iter().any(|d| ["", ".exe", ".cmd", ".bat"].iter().any(|e| d.join(format!("{r}{e}")).is_file()))).cloned().collect()
 }
 
 /// 仓库相对路径规整：去掉 `.`、处理 `..`，不许跳出根
@@ -552,41 +587,6 @@ pub async fn install(app: &Shared, args: &Value, en: bool) -> Result<String, Str
     Ok(format!("{}：{}。已启用，用 /<命令> 点名或按需自动用。报告安装结果只用这里的位置和数量。", if en { "Installed" } else { "已装好" }, done.join("、")))
 }
 
-fn write_files(root: &Path, files: &BTreeMap<String, String>) -> Result<(), String> {
-    for (p, t) in files {
-        let Some(p) = norm(p) else { continue };
-        let f = root.join(&p);
-        if let Some(d) = f.parent() {
-            std::fs::create_dir_all(d).map_err(ie)?;
-        }
-        std::fs::write(&f, t).map_err(ie)?;
-    }
-    Ok(())
-}
-
-fn read_files(root: &Path) -> BTreeMap<String, String> {
-    walk(root, 0).into_iter().filter_map(|p| {
-        let rel = p.strip_prefix(root).ok()?.to_str()?.replace('\\', "/");
-        Some((rel, std::fs::read_to_string(&p).ok()?))
-    }).collect()
-}
-
-// ── 用 ──
-
-/// 按命令或名字找已装的（不分大小写，带不带 /）
-pub fn lookup(db: &Connection, name: &str) -> Option<(String, Value)> {
-    let n = name.trim().trim_start_matches('/').to_lowercase();
-    if let Some(b) = BUILTIN.iter().find(|b| b.3 == n || b.1 == n || b.0 == n) {
-        return Some((format!("builtin:{}", b.0), json!({ "name": b.1, "cmd": b.3, "on": builtin_on(db, b.0), "builtin": true })));
-    }
-    all(db).into_iter().find(|(id, v)| !id.starts_with("builtin:") && (id.as_str() == n || v["cmd"].as_str() == Some(n.as_str()) || v["name"].as_str().is_some_and(|x| x.to_lowercase() == n || slug(x) == n)))
-}
-
-/// 用户这条消息以 /<命令> 开头：(id, 元信息)；自带的 id 是 builtin:…
-pub fn slash(db: &Connection, text: &str) -> Option<(String, Value)> {
-    let t = text.trim_start().strip_prefix('/')?;
-    let cmd: String = t.chars().take_while(|c| !c.is_whitespace() && *c != '：' && *c != ':').collect();
-    if cmd.is_empty() {
 /// 外部 agent 经 MCP 一步装进囤囤鼠（装在这里各家 AI 都能用）。source：生财 SkillHub 的包号或详情页网址（skl_…，
 /// 下载链接经用户接进来的生财服务取）、技能 zip 下载地址、GitHub 仓库、本机带 SKILL.md 的文件夹
 pub async fn install_from(app: &Shared, source: &str, cat: &str, desc: &str, en: bool) -> Result<Value, String> {
@@ -676,6 +676,41 @@ fn skl_id(s: &str) -> Option<String> {
     (id.len() > 4).then_some(id)
 }
 
+fn write_files(root: &Path, files: &BTreeMap<String, String>) -> Result<(), String> {
+    for (p, t) in files {
+        let Some(p) = norm(p) else { continue };
+        let f = root.join(&p);
+        if let Some(d) = f.parent() {
+            std::fs::create_dir_all(d).map_err(ie)?;
+        }
+        std::fs::write(&f, t).map_err(ie)?;
+    }
+    Ok(())
+}
+
+fn read_files(root: &Path) -> BTreeMap<String, String> {
+    walk(root, 0).into_iter().filter_map(|p| {
+        let rel = p.strip_prefix(root).ok()?.to_str()?.replace('\\', "/");
+        Some((rel, std::fs::read_to_string(&p).ok()?))
+    }).collect()
+}
+
+// ── 用 ──
+
+/// 按命令或名字找已装的（不分大小写，带不带 /）
+pub fn lookup(db: &Connection, name: &str) -> Option<(String, Value)> {
+    let n = name.trim().trim_start_matches('/').to_lowercase();
+    if let Some(b) = BUILTIN.iter().find(|b| b.3 == n || b.1 == n || b.0 == n) {
+        return Some((format!("builtin:{}", b.0), json!({ "name": b.1, "cmd": b.3, "on": builtin_on(db, b.0), "builtin": true })));
+    }
+    all(db).into_iter().find(|(id, v)| !id.starts_with("builtin:") && (id.as_str() == n || v["cmd"].as_str() == Some(n.as_str()) || v["name"].as_str().is_some_and(|x| x.to_lowercase() == n || slug(x) == n)))
+}
+
+/// 用户这条消息以 /<命令> 开头：(id, 元信息)；自带的 id 是 builtin:…
+pub fn slash(db: &Connection, text: &str) -> Option<(String, Value)> {
+    let t = text.trim_start().strip_prefix('/')?;
+    let cmd: String = t.chars().take_while(|c| !c.is_whitespace() && *c != '：' && *c != ':').collect();
+    if cmd.is_empty() {
         return None;
     }
     lookup(db, &cmd)
@@ -698,6 +733,10 @@ pub fn read_main(app: &Shared, id: &str) -> Result<String, String> {
     let root = dir(&app.data).join(id);
     let main = v["main"].as_str().unwrap_or("SKILL.md");
     let md = std::fs::read_to_string(root.join(main)).map_err(|_| "技能文件不见了，重新装一次")?;
+    let lack = missing(&requires(&md));
+    if !lack.is_empty() {
+        return Err(format!("「{}」缺少依赖：{}。装好后再用", v["name"].as_str().unwrap_or(id), lack.join("、")));
+    }
     let others: Vec<String> = read_files(&root).into_keys().filter(|p| p != main).collect();
     bump(&app.db(), id);
     let mut s = format!("技能「{}」（{}）全文：\n\n{}", v["name"].as_str().unwrap_or(id), main, cut(&md, READ_MAX));
@@ -788,6 +827,55 @@ pub fn list(db: &Connection, en: bool) -> Value {
     json!({ "items": items })
 }
 
+/// An extracted step has its own directory. Never replace an installed skill, even on retry.
+pub(crate) fn create_text(app: &Shared, name: &str, description: &str, body: &str, op: &str) -> Result<Value, String> {
+    use std::{fs, io::Write};
+    let cmd = slug(name);
+    if cmd.is_empty() || name.chars().chain(description.chars()).any(char::is_control) || body.trim().is_empty() {
+        return Err("请核对名称、说明与正文 / Check name, description and instructions".into());
+    }
+    let hash = |v: &str| crate::bot_chat::pi::files::digest(v.as_bytes());
+    let id = format!("text-{}", &hash(op)[..32]);
+    let file = format!("---\nname: {name}\ndescription: {description}\n---\n\n{body}\n");
+    let tag = hash(&file);
+    let db = app.db();
+    let mut entries = all(&db);
+    if let Some(existing) = entries.get(&id) {
+        if existing["created_digest"] == tag {
+            return Ok(json!({"id":id,"name":name,"on":existing["on"],"cmd":existing["cmd"]}));
+        }
+        return Err("操作内容已改变 / Operation content changed".into());
+    }
+    if lookup(&db, name).is_some() || lookup(&db, &cmd).is_some() || entries.contains_key(&cmd) {
+        return Err("这个名称或命令已存在，请另取名称 / Name or command already in use".into());
+    }
+    let base = dir(&app.data);
+    fs::create_dir_all(&base).map_err(ie)?;
+    if base.canonicalize().map_err(ie)? != app.data.canonicalize().map_err(ie)?.join("bot_skills") {
+        return Err("请核对技能目录 / Check the skills directory".into());
+    }
+    let root = base.join(&id);
+    fs::create_dir(&root).map_err(ie)?;
+    let path = root.join("SKILL.md");
+    let result = (|| {
+        let mut output = fs::OpenOptions::new().create_new(true).write(true).open(&path).map_err(ie)?;
+        output.write_all(file.as_bytes()).map_err(ie)?;
+        output.sync_all().map_err(ie)?;
+        let bundle = hash(&json!({"SKILL.md":file}).to_string());
+        let t = now();
+        entries.insert(id.clone(), json!({"name":name,"cmd":cmd,"cat":"其他","desc":description,
+            "on":false,"main":"SKILL.md","subs":[],"scripts":false,"files":1,"script_files":[],
+            "bundle_digest":bundle,"created_digest":tag,"src":{"kind":"local"},"at":t,"upd":t}));
+        save(&db, &entries)?;
+        Ok(json!({"id":id,"name":name,"cmd":cmd,"on":false}))
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(path);
+        let _ = fs::remove_dir(root);
+    }
+    result
+}
+
 pub fn set_on(db: &Connection, id: &str, on: bool) -> Result<(), String> {
     let mut m = all(db);
     if let Some(b) = id.strip_prefix("builtin:") {
@@ -835,7 +923,49 @@ pub fn source(app: &Shared, id: &str, path: Option<&str>) -> Result<Value, Strin
         None => v["main"].as_str().unwrap_or("SKILL.md").to_string(),
     };
     let text = std::fs::read_to_string(root.join(&p)).map_err(|_| "文件不见了")?;
-    Ok(json!({ "path": p, "text": text, "files": read_files(&root).into_keys().collect::<Vec<_>>() }))
+    let reqs = std::fs::read_to_string(root.join(v["main"].as_str().unwrap_or("SKILL.md"))).map(|m| requires(&m)).unwrap_or_default();
+    Ok(json!({ "path": p, "text": text, "files": read_files(&root).into_keys().collect::<Vec<_>>(), "requires": reqs, "missing": missing(&reqs) }))
+}
+
+// ── 版本库（NDS 29 skill）：技能正文每变一次留一份快照（同内容不重复），能看历史、退回某一版。
+//    工作组固定的是快照的摘要（流程本里），所以退回只影响以后启动的工作，历史交付仍用当时版本
+const VERSIONS: &str = "CREATE TABLE IF NOT EXISTS skill_versions(id INTEGER PRIMARY KEY, skill TEXT NOT NULL, digest TEXT NOT NULL, text TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS skill_versions_skill ON skill_versions(skill, id);";
+fn main_text(app: &Shared, id: &str) -> Option<String> {
+    let v = all(&app.db()).get(id).cloned()?;
+    std::fs::read_to_string(dir(&app.data).join(id).join(v["main"].as_str().unwrap_or("SKILL.md"))).ok()
+}
+/// 当前正文和最近一份快照不同就记一份
+pub fn snapshot(app: &Shared, id: &str, note: &str) {
+    let Some(text) = main_text(app, id) else { return };
+    let digest = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(text.as_bytes()));
+    let db = app.db();
+    if db.execute_batch(VERSIONS).is_err() {
+        return;
+    }
+    let last: Option<String> = db.query_row("SELECT digest FROM skill_versions WHERE skill=?1 ORDER BY id DESC LIMIT 1", [id], |r| r.get(0)).optional().ok().flatten();
+    if last.as_deref() != Some(digest.as_str()) {
+        let _ = db.execute("INSERT INTO skill_versions(skill,digest,text,note,at) VALUES(?1,?2,?3,?4,?5)", params![id, digest, text, note, now()]);
+    }
+}
+pub fn versions(app: &Shared, id: &str) -> Result<Value, String> {
+    if id.starts_with("builtin:") || !all(&app.db()).contains_key(id) {
+        return Err("没有这个技能".into());
+    }
+    snapshot(app, id, "");
+    let db = app.db();
+    let mut st = db.prepare("SELECT id,digest,note,at,length(text) FROM skill_versions WHERE skill=?1 ORDER BY id").map_err(ie)?;
+    let rows: Vec<Value> = st.query_map([id], |r| Ok(json!({ "id": r.get::<_, i64>(0)?, "digest": r.get::<_, String>(1)?, "note": r.get::<_, String>(2)?, "at": r.get::<_, i64>(3)?, "bytes": r.get::<_, i64>(4)? }))).map_err(ie)?.flatten().collect();
+    let list: Vec<Value> = rows.into_iter().enumerate().map(|(i, mut v)| { v["version"] = json!(i + 1); v }).collect();
+    Ok(json!({ "id": id, "versions": list }))
+}
+/// 退回某一版：把那份正文写回主文件（写之前当前内容已有快照）
+pub fn restore(app: &Shared, id: &str, version: i64) -> Result<(), String> {
+    versions(app, id)?;
+    let text: String = app.db().query_row("SELECT text FROM skill_versions WHERE skill=?1 AND id=?2", params![id, version], |r| r.get(0)).optional().map_err(ie)?.ok_or("没有这一版")?;
+    save_file(app, id, "", &text, false)?;
+    snapshot(app, id, "退回旧版");
+    Ok(())
 }
 
 /// 改技能正文：改的是装在本机的这一份。我的设定照原规则（最多 2000 字，清空就关）；
@@ -862,6 +992,7 @@ pub fn save_file(app: &Shared, id: &str, path: &str, text: &str, reset: bool) ->
         m.insert(id.to_string(), v);
         return save(&db, &m);
     }
+    snapshot(app, id, ""); // 改之前的样子先留一份
     let db = app.db();
     let mut m = all(&db);
     let v = m.get_mut(id).ok_or("没有这个技能")?;
@@ -878,7 +1009,10 @@ pub fn save_file(app: &Shared, id: &str, path: &str, text: &str, reset: bool) ->
         v["edited"] = json!(true);
     }
     v["upd"] = json!(now());
-    save(&db, &m)
+    save(&db, &m)?;
+    drop(db);
+    snapshot(app, id, "");
+    Ok(())
 }
 
 /// 检查更新：只在点的时候查（不自动更新）。apply = true 时按新版重装，开关、分类、说明不变
@@ -897,6 +1031,7 @@ pub async fn update(app: &Shared, id: &str, apply: bool, en: bool) -> Result<Val
     let c = recall(&repo, &main).ok_or("仓库里已经没有这个技能了")?;
     let changed = c.v["pushed"] != v["src"]["pushed"] || c.v["version"] != v["src"]["version"];
     if apply && changed {
+        snapshot(app, id, "");
         install(app, &json!({ "items": [{ "repo": repo, "path": main, "cat": v["cat"], "desc": v["desc"], "note": v["note"] }] }), en).await?;
         if v["on"] == false {
             set_on(&app.db(), id, false)?;
@@ -1014,6 +1149,13 @@ pub async fn tool(app: &Shared, name: &str, args: &Value, en: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn requires_parses_inline_and_list() {
+        assert_eq!(requires("---\nname: a\nrequires: [python, ffmpeg]\n---\nbody"), vec!["python", "ffmpeg"]);
+        assert_eq!(requires("---\nrequires:\n  - jq\n  - \"rg\"\ndescription: x\n---"), vec!["jq", "rg"]);
+        assert!(requires("no front").is_empty());
+        assert_eq!(missing(&["nuttle-surely-absent-cmd".into()]), vec!["nuttle-surely-absent-cmd"]);
+    }
     // 只给本模块测试用的辅助（从正式代码挪进来）
     /// 装前确认卡要的：每项带上找的时候查到的星数、许可证、更新时间、有没有脚本
     pub(super) fn preview(args: &Value) -> Vec<Value> {
@@ -1238,3 +1380,4 @@ mod zip_tests {
         assert_eq!(skl_id("https://example.com/a/skl_x.zip"), None);
         assert_eq!(skl_id("owner/repo"), None);
     }
+}

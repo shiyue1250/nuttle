@@ -28,10 +28,10 @@ const URL: &str = "https://files.local/nuttle/files/files";
 pub fn config(db: &Connection) -> Value {
     let v: Value = serde_json::from_str(&store::setting(db, "files", "{}")).unwrap_or_else(|_| json!({}));
     let count = store::count(db, "SELECT COUNT(*) FROM entities WHERE platform = 'files'", []).unwrap_or(0);
-    json!({ "on": v["on"] == true, "folders": v["folders"].as_array().cloned().unwrap_or_default(), "webdav": v["webdav"].as_array().cloned().unwrap_or_default(), "last_scan": v["last_scan"], "count": count })
+    json!({ "on": v["on"] == true, "folders": v["folders"].as_array().cloned().unwrap_or_default(), "webdav": v["webdav"].as_array().cloned().unwrap_or_default(), "last_scan": v["last_scan"], "count": count, "roots": v["roots"] })
 }
 
-fn put(db: &Connection, f: impl FnOnce(&mut Value)) -> Result<(), String> {
+pub(crate) fn put(db: &Connection, f: impl FnOnce(&mut Value)) -> Result<(), String> {
     let mut v: Value = serde_json::from_str(&store::setting(db, "files", "{}")).unwrap_or_else(|_| json!({}));
     f(&mut v);
     store::set_setting(db, "files", &v.to_string()).map_err(|e| e.to_string())
@@ -93,7 +93,7 @@ pub fn save_checked(app: &Shared, b: &Value) -> Result<Value, String> {
 }
 
 /// {folders: [路径]}：要是已存在的文件夹、绝对路径、不是整个磁盘；去重
-fn check_folders(b: &Value) -> Result<Vec<String>, String> {
+pub(crate) fn check_folders(b: &Value) -> Result<Vec<String>, String> {
     let Some(list) = b["folders"].as_array() else { return Err("folders 是文件夹路径的数组".into()) };
     let mut out: Vec<String> = vec![];
     for f in list {
@@ -178,6 +178,11 @@ fn mac_panel(app: &tauri::AppHandle, note: &str, ok: &str) -> Result<Option<Stri
 }
 
 /// 跳过的目录：隐藏的、依赖与编译产物、系统回收站、应用数据（选了用户目录时 AppData / Library 里的配置可能带令牌）
+fn skip_file(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    name.starts_with(['.', '~']) || lower.ends_with(".tmp") || lower.ends_with(".part") || lower.ends_with(".crdownload")
+}
+
 fn skip_dir(name: &str) -> bool {
     name.starts_with('.') || matches!(name, "node_modules" | "target" | "__pycache__" | "$RECYCLE.BIN" | "System Volume Information" | "AppData" | "Library")
 }
@@ -449,43 +454,85 @@ fn known(db: &Connection) -> HashMap<String, (i64, i64)> {
 
 /// 扫一遍选的文件夹，新的、改过的读出来入库。阻塞（读盘），在阻塞线程里调。返回 {at, files, new} 或 {at, error}
 pub fn scan(app: &Shared) -> Value {
-    let (folders, seen) = {
-        let db = app.db();
-        let c = config(&db);
-        (c["folders"].as_array().into_iter().flatten().filter_map(|f| f.as_str().map(PathBuf::from)).collect::<Vec<_>>(), known(&db))
+    let Some(_lease) = scan_lock() else {
+        return json!({"at":now(),"error":"已有扫描在进行中 / A scan is already in progress"});
     };
+    scan_selected(app, None)
+}
+
+// A removal and any automatic or manual scan must not interleave.
+pub(crate) fn scan_lock() -> Option<std::sync::MutexGuard<'static, ()>> {
+    static ACTIVE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    match ACTIVE.try_lock() {
+        Ok(lease) => Some(lease),
+        Err(std::sync::TryLockError::Poisoned(e)) => Some(e.into_inner()),
+        Err(std::sync::TryLockError::WouldBlock) => None,
+    }
+}
+
+// Caller holds scan_lock. Limit remote credential reads to the selected roots.
+pub(crate) fn scan_selected(app: &Shared, selected: Option<&str>) -> Value {
+    let (mut cfg, seen) = {
+        let db = app.db();
+        (config(&db), known(&db))
+    };
+    let roots = cfg["roots"].clone();
+    let allowed = |key: &str| {
+        selected.is_none_or(|id|key == id) && roots[key]["paused"] != true
+    };
+    let folders: Vec<_> = cfg["folders"].as_array().into_iter().flatten()
+        .filter_map(Value::as_str).filter(|f|allowed(f)).map(PathBuf::from).collect();
+    if let Some(list) = cfg["webdav"].as_array_mut() {
+        list.retain(|w| w["url"].as_str().is_some_and(allowed));
+    }
+    let mut unchanged = 0;
+    let mut truncated = false;
+    let mut failed = 0;
     let (mut total, mut fresh, mut missing) = (0, 0, vec![]);
     let mut batch: Vec<Value> = vec![];
-    let flush = |batch: &mut Vec<Value>| {
+    let mut flush = |batch: &mut Vec<Value>| {
         if batch.is_empty() {
             return;
         }
         let body = json!({ "files": batch }).to_string();
         if let Err(e) = store::ingest_batch(&app.db(), &[json!({ "url": URL, "source": "files", "ts": now(), "body": body })]) {
             crate::elog!("[nuttle] 文件没收进来：{e}");
+            failed += batch.len();
         }
         batch.clear();
     };
     'roots: for root in &folders {
         if !root.is_dir() {
-            missing.push(root.display().to_string());
+            missing.push(format!("找不到文件夹 / Folder unavailable: {}",root.display()));
             continue;
         }
-        let walk = walkdir::WalkDir::new(root).follow_links(false).into_iter().filter_entry(|e| e.depth() == 0 || !(e.file_type().is_dir() && (skip_dir(&e.file_name().to_string_lossy()) || hidden_attr(e))));
-        for (n, e) in walk.flatten().filter(|e| e.file_type().is_file() && !e.file_name().to_string_lossy().starts_with(['.', '~'])).enumerate() {
-            if n >= WALK_MAX {
-                crate::elog!("[nuttle] 文件夹 {} 超过 {WALK_MAX} 个文件，后面的没看", root.display());
+        let key = root.to_string_lossy();
+        let depth = if roots[key.as_ref()]["deep"] == false { 1 } else { usize::MAX };
+        let walk = walkdir::WalkDir::new(root).follow_links(false).max_depth(depth).into_iter()
+            .filter_entry(|e| e.depth() == 0 || !(hidden_attr(e) || e.file_type().is_dir() && skip_dir(&e.file_name().to_string_lossy())));
+        let mut visited = 0;
+        for entry in walk {
+            let e = match entry {
+                Ok(e) => e,
+                Err(_) => { missing.push(key.to_string()); continue; }
+            };
+            if !e.file_type().is_file() || skip_file(&e.file_name().to_string_lossy()) { continue; }
+            if visited >= WALK_MAX {
+                truncated = true;
                 break;
             }
+            visited += 1;
             total += 1;
-            let Ok(meta) = e.metadata() else { continue };
+            let Ok(meta) = e.metadata() else { missing.push(key.to_string()); continue };
             let path = e.path().to_string_lossy().to_string();
             let id = id_of(&path);
             let (mt, size) = (mtime(&meta), meta.len() as i64);
             if seen.get(&id) == Some(&(mt, size)) {
+                unchanged += 1;
                 continue;
             }
             if fresh >= PER_SCAN {
+                truncated = true;
                 break 'roots;
             }
             fresh += 1;
@@ -504,14 +551,13 @@ pub fn scan(app: &Shared) -> Value {
     }
     // WebDAV：逐台列文件，变了的、能读的下载到临时文件取正文、读完删
     // 先取设置、放掉库锁，再去系统凭据管理器读密码（macOS 钥匙串弹窗等用户点时不占着全局库锁）
-    let cfg = config(&app.db());
     let servers = crate::webdav::servers(&cfg);
     if !servers.is_empty() && fresh < PER_SCAN {
         if let Ok(rt) = tokio::runtime::Handle::try_current() {
             let tmp = app.data.join("tmp");
             std::fs::create_dir_all(&tmp).ok();
             'servers: for s in &servers {
-                let list = match rt.block_on(crate::webdav::walk(s, skip_dir)) {
+                let list = match rt.block_on(crate::webdav::walk(s, |name| roots[s.url.as_str()]["deep"] == false || skip_dir(name))) {
                     Ok(l) => l,
                     Err(e) => {
                         missing.push(e);
@@ -519,16 +565,19 @@ pub fn scan(app: &Shared) -> Value {
                     }
                 };
                 for it in list {
+                    let (rel, name) = crate::webdav::names(&s.url, &it.href);
+                    if skip_file(&name) || (roots[s.url.as_str()]["deep"] == false && rel.trim_matches('/').contains('/')) { continue; }
                     total += 1;
                     let id = id_of(&it.href);
                     if seen.get(&id) == Some(&(it.mtime, it.size)) {
+                        unchanged += 1;
                         continue;
                     }
                     if fresh >= PER_SCAN {
+                        truncated = true;
                         break 'servers;
                     }
                     fresh += 1;
-                    let (rel, name) = crate::webdav::names(&s.url, &it.href);
                     let ext = name.rsplit_once('.').map(|x| x.1.to_lowercase()).unwrap_or_default();
                     let (text, state) = if !readable(&ext) {
                         (String::new(), "unsupported")
@@ -558,8 +607,23 @@ pub fn scan(app: &Shared) -> Value {
         }
     }
     flush(&mut batch);
-    let r = if missing.is_empty() { json!({ "at": now(), "files": total, "new": fresh }) } else { json!({ "at": now(), "files": total, "new": fresh, "error": format!("找不到文件夹或连不上：{}", missing.join("、")) }) };
-    let _ = put(&app.db(), |v| v["last_scan"] = r.clone());
+    let denied = missing.len();
+    let mut r = json!({"at":now(), "files":total,"new":fresh-failed, "skipped":unchanged,
+        "denied":denied,"failed":failed, "limited":truncated});
+    if failed>0 {
+        r["error"]=json!("未能保存全部索引 / Some files were not indexed");
+    } else if denied>0 {
+        missing.dedup();
+        r["error"]=json!(format!("部分来源不可访问 / Unavailable: {}",missing.iter().take(3).cloned().collect::<Vec<_>>().join("、")));
+    }
+    let _ = put(&app.db(), |v| {
+        v["last_scan"] = r.clone();
+        if let Some(key) = selected {
+            let meta = &mut v["roots"][key];
+            meta["last"] = r.clone();
+            meta["scans"] = json!(meta["scans"].as_u64().unwrap_or(0).saturating_add(1));
+        }
+    });
     r
 }
 

@@ -124,19 +124,24 @@ pub fn list(db: &Connection) -> Result<Value, String> {
             let mine: Vec<&store::Obj> = sess.iter().filter(|s| s["project_id"].as_i64() == Some(id)).collect();
             let live: Vec<&&store::Obj> = mine.iter().filter(|s| matches!(s["st"].as_str(), Some("running" | "waiting"))).collect();
             let wait = mine.iter().filter(|s| s["asks"].as_i64().unwrap_or(0) > 0).count();
-            let due = db.query_row("SELECT COUNT(*) FROM work_items WHERE project_id=?1 AND dismissed=0 AND due=?2 AND status IN ('raised','doing','open')", rusqlite::params![id, today], |r| r.get::<_, i64>(0)).unwrap_or(0);
+            let (due, overdue) = db.query_row(
+                "SELECT COUNT(CASE WHEN due=?2 THEN 1 END), COUNT(CASE WHEN due<?2 THEN 1 END)
+                 FROM work_items WHERE project_id=?1 AND dismissed=0 AND due<>'' AND due<=?2 AND status IN ('raised','doing','open')",
+                rusqlite::params![id, today], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)),
+            ).map_err(ie)?;
             p["groups"] = json!(groups);
             p["dirs"] = json!(dirs);
             p["sessions"] = json!({ "n": mine.len(), "live": live.len(), "wait": wait, "last": live.first().or(mine.first().map(|s| s).as_ref()).map(|s| s["title"].clone()) });
             p["due_today"] = json!(due);
+            p["overdue"] = json!(overdue);
             // 项目页第一步：受阻写出是哪条；没需求的项目按已有稿件给入口
             p["blocks"] = json!(store::rows(db, "SELECT title FROM work_items WHERE project_id=?1 AND dismissed=0 AND kind='block' AND status='open' ORDER BY updated DESC LIMIT 2", [id]).unwrap_or_default().iter().map(|r| r["title"].clone()).collect::<Vec<_>>());
             let ks = crate::work::CONTENT.iter().map(|k| format!("'{k}'")).collect::<Vec<_>>().join(",");
             p["pieces"] = json!(db.query_row(&format!("SELECT COUNT(*) FROM work_outputs WHERE project_id=?1 AND kind IN ({ks})"), [id], |r| r.get::<_, i64>(0)).unwrap_or(0));
             p["recent"] = json!(mine.iter().take(8).map(|s| { let mut v = Value::Object((*s).clone()); v["agent_name"] = json!(crate::agent::label(s["agent"].as_str().unwrap_or(""))); v }).collect::<Vec<_>>());
-            p
+            Ok(p)
         })
-        .collect();
+        .collect::<Result<_, String>>()?;
     let pname: HashMap<i64, String> = projects.iter().map(|p| (p["id"].as_i64().unwrap_or(0), p["name"].as_str().unwrap_or("").to_string())).collect();
     let recent: Vec<Value> = sess
         .iter()

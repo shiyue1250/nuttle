@@ -12,6 +12,10 @@ pub(crate) mod team {
     use rusqlite::Connection;
     use serde_json::{json, Value};
 
+    pub const DOC_MAX: usize = 3000;
+    pub fn ai_link(_db: &Connection, _session: &str, _item: &Value, _agent: &str) -> Result<(), String> { Err(OFF.into()) }
+    pub fn run_note(_app: &Shared, _session: &str, _err: &str) {}
+    pub fn local_hand_back(_db: &Connection, _item: &Value) {}
     pub fn wake() {}
     pub(crate) fn live(_db: &Connection) -> bool { false }
     pub async fn run(_app: Shared) {}
@@ -26,7 +30,7 @@ pub(crate) mod team {
     pub async fn act(_app: &Shared, _b: &Value) -> Result<Value, String> { Err(OFF.into()) }
     pub(crate) async fn act_scoped(_app: &Shared, _b: &Value, _stamp: Option<&Stamp>) -> transport::Result<Value> { Err(transport::Failure::at(404, OFF)) }
     pub(crate) async fn hand_back_under_lease(_app: &Shared, _p: &Value, _scope: &ReadLease) -> Result<(), String> { Err(OFF.into()) }
-    pub fn hand_back_request(_db: &Connection, _team_project: &str, _item: i64, _summary: &str, _links: &[String], _who: &str, _tag: &str) -> Result<(i64, String), String> { Err(OFF.into()) }
+    pub fn hand_back_request(_db: &Connection, _team_project: &str, _item: i64, _summary: &str, _links: &[String], _doc: &str, _who: &str, _tag: &str) -> Result<(i64, String), String> { Err(OFF.into()) }
     pub(crate) fn corporate_projection(_db: &Connection, _team: &str, _obj: &str, _project: i64, _user: i64) -> Result<Value, String> { Err(OFF.into()) }
     pub(crate) fn mark_cached_corporate_conversions(_db: &Connection, _team: &str) -> Result<(), String> { Ok(()) }
     pub(crate) fn mark_corporate_conversion(_db: &Connection, _src: &str, _team: &str, _obj: &str) -> Result<(), String> { Ok(()) }

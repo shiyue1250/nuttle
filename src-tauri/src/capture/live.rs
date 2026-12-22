@@ -127,6 +127,7 @@ struct Room {
 
 /// 正在录的那一场
 struct Rec {
+    audience: std::collections::BTreeMap<i64, (i64, i64)>,
     id: String,
     anchor: String,
     since: i64,
@@ -417,6 +418,13 @@ pub fn seen(app: &Shared, body: &str) -> bool {
         }
     }
     let join = v["name"] == "JoinLive";
+    if let Some(viewers) = v["data"]["curParticipantCount"].as_i64().filter(|n| *n>=0) {
+        if let Some(rec) = lock(&REC).as_mut().filter(|r| r.id==id && !r.stop.load(Ordering::Relaxed)) {
+            let position = (rec.base + (now()-rec.since).max(0) as f64).round() as i64;
+            let best = rec.audience.entry(position / 60).or_insert((position, viewers));
+            if viewers > best.1 { *best = (position, viewers); }
+        }
+    }
     if join {
         if let Some(h) = here(app, &id, &v) {
             let fresh = lock(&HERE).as_ref().is_none_or(|o| o.id != id);
@@ -644,7 +652,7 @@ fn start(app: &Shared, h: Here) {
         if let Some(old) = rec.take() {
             old.stop.store(true, Ordering::Relaxed);
         }
-        let mut r = Rec { id: id.clone(), anchor: info.anchor.clone(), since: now(), base, stop: flag.clone(), products, shelf: HashMap::new(), msgs: HashSet::new() };
+        let mut r = Rec { audience: Default::default(), id: id.clone(), anchor: info.anchor.clone(), since: now(), base, stop: flag.clone(), products, shelf: HashMap::new(), msgs: HashSet::new() };
         if let Some(v) = first {
             shelf(&mut r, &v, base);
         }
@@ -708,6 +716,26 @@ fn notify(app: &Shared, anchor: &str, resume: bool, auto: bool) {
     }
 }
 
+fn remember_audience(db: &Connection, id: &str, position: i64, viewers: i64) -> rusqlite::Result<()> {
+    if position < 0 || viewers < 0 { return Ok(()) }
+    db.execute(
+        "INSERT INTO live_audience(platform,live_id,minute,position,viewers) VALUES (?1,?2,?3,?4,?5)
+         ON CONFLICT(platform,live_id,minute) DO UPDATE SET position=excluded.position,viewers=excluded.viewers
+         WHERE excluded.viewers>live_audience.viewers OR
+              (excluded.viewers=live_audience.viewers AND excluded.position<live_audience.position)",
+        rusqlite::params![platform(id),id,position/60,position,viewers],
+    )?;
+    Ok(())
+}
+
+fn audience(db: &Connection, id: &str) -> rusqlite::Result<Vec<Value>> {
+    let mut q = db.prepare("SELECT position,viewers FROM live_audience WHERE platform=?1 AND live_id=?2 ORDER BY minute")?;
+    let rows = q.query_map(rusqlite::params![platform(id),id], |r| {
+        Ok(json!({"offset":r.get::<_,i64>(0)?, "viewers":r.get::<_,i64>(1)?}))
+    })?;
+    rows.collect()
+}
+
 /// 这一场的汇总（一场一条）。开始时间、录音时长接着库里已有的那条往后记（同一场退出再进）
 fn session(app: &Shared, id: &str, info: &Info, audio_secs: f64, recording: bool) {
     let db = app.db();
@@ -718,7 +746,9 @@ fn session(app: &Shared, id: &str, info: &Info, audio_secs: f64, recording: bool
         .unwrap_or(Value::Null);
     let room = lock(&ROOMS).get(id).cloned().unwrap_or_default();
     // 停了的时候还在讲的那件，讲到录音结尾为止
+    let mut pending = Default::default();
     let products = lock(&REC).as_mut().filter(|r| r.id == id).map(|r| {
+        pending = std::mem::take(&mut r.audience);
         if !recording {
             close(r, audio_secs);
         }
@@ -734,6 +764,12 @@ fn session(app: &Shared, id: &str, info: &Info, audio_secs: f64, recording: bool
     .to_string();
     if let Err(e) = crate::store::ingest_batch(&db, &[json!({ "url": format!("{}Session", base(id)), "body": body, "ts": now(), "source": "live" })]) {
         crate::elog!("[nuttle] 直播汇总入库失败: {e}");
+    } else {
+        for (_, (position, viewers)) in pending {
+            if let Err(e) = remember_audience(&db, id, position, viewers) {
+                crate::elog!("[nuttle] 保存在线人数失败: {e}");
+            }
+        }
     }
 }
 
@@ -1176,7 +1212,7 @@ pub fn moments(db: &Connection, id: &str) -> Value {
             json!({ "m": m, "sold": sold, "comments": c, "arrivals": a })
         })
         .collect();
-    json!({ "products": prods, "minutes": minutes, "online_max": live["online_max"], "likes": live["like_count"] })
+    json!({ "products": prods, "minutes": minutes, "online": audience(db,id).unwrap_or_default(), "online_max": live["online_max"], "likes": live["like_count"] })
 }
 
 /// 总结的分享页快照（`<编号>.share.html`）：界面里总结页签当时的样子连同样式，分享页原样显示（要和囤囤鼠里看到的一样）
@@ -1453,6 +1489,23 @@ mod tests {
     }
 
     #[test]
+    fn audience_keeps_observed_peaks_at_the_original_position_and_gaps() {
+        let db = Connection::open_in_memory().unwrap();
+        crate::store::init_schema(&db).unwrap();
+        for (pos,n) in [(4,20),(12,80),(28,42),(59,80),(60,0),(187,128),(245,-7)] {
+            remember_audience(&db,"56789",pos,n).unwrap();
+        }
+        let values = moments(&db,"56789");
+        assert_eq!(values["online"],json!([
+            {"offset":12,"viewers":80},{"offset":60,"viewers":0},{"offset":187,"viewers":128}
+        ]));
+        assert!(audience(&db,"wecom-56789").unwrap().is_empty());
+        db.execute("INSERT INTO entities(platform,id,kind,source,data) VALUES ('weixin','56789','live','test','{}')",[]).unwrap();
+        db.execute("DELETE FROM entities WHERE kind='live'",[]).unwrap();
+        assert!(audience(&db,"56789").unwrap().is_empty());
+    }
+
+    #[test]
     fn miniapp_session_speech_and_thread_keep_their_source() {
         let d = std::env::temp_dir().join(format!("nuttle-live-source-{}-{}", std::process::id(), hex::encode(crate::carry::random::<4>())));
         let app: Shared = Arc::new(crate::store::open(d.clone()).unwrap());
@@ -1515,7 +1568,7 @@ mod tests {
         let card = |pid: &str, title: &str| json!({ "msgType": 20051, "clientMsgId": format!("p-{pid}"), "payload": b(json!({ "type": 5, "cancel": 0,
             "promote_info_buffer": b(json!({ "product_id": pid, "title": title, "img_urls": ["https://wst.wxapp.tc.qq.com/a.jpg"], "selling_price": 6900, "market_price": 13900 })) })) });
         let msg = |list: Vec<Value>| json!({ "name": "GetLiveMsg", "data": { "appMsgList": list } });
-        let mut r = Rec { id: "1".into(), anchor: String::new(), since: now() - 100, base: 300.0, stop: Default::default(), products: vec![], shelf: HashMap::new(), msgs: HashSet::new() };
+        let mut r = Rec { audience: Default::default(), id: "1".into(), anchor: String::new(), since: now() - 100, base: 300.0, stop: Default::default(), products: vec![], shelf: HashMap::new(), msgs: HashSet::new() };
         goods(&mut r, &msg(vec![card("A", "水杯")]));
         goods(&mut r, &msg(vec![card("B", "炒锅")]));
         let cancel = json!({ "msgType": 20051, "clientMsgId": "x1", "payload": b(json!({ "type": 5, "cancel": 1 })) });

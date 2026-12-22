@@ -2,6 +2,7 @@
 
 pub(crate) mod llm;
 pub(crate) mod agent;
+pub(crate) mod crew;
 pub(crate) mod bot_chat;
 pub(crate) mod bot_skills;
 pub(crate) mod bot_memory;

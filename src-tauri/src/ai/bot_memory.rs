@@ -12,7 +12,13 @@ pub fn init_schema(db: &Connection) -> rusqlite::Result<()> {
     CREATE TABLE IF NOT EXISTS bot_chat_scope(chat_id INTEGER PRIMARY KEY,namespace TEXT NOT NULL);
     CREATE VIRTUAL TABLE IF NOT EXISTS bot_chat_search USING fts5(tokens);
     CREATE TABLE IF NOT EXISTS bot_pi_actions(namespace TEXT NOT NULL,task_key TEXT NOT NULL,intent TEXT NOT NULL,status TEXT NOT NULL,result TEXT NOT NULL,owner_run TEXT NOT NULL,updated INTEGER NOT NULL,PRIMARY KEY(namespace,task_key,intent));
-    CREATE TABLE IF NOT EXISTS bot_pi_runs(run_id TEXT PRIMARY KEY,namespace TEXT NOT NULL,epoch INTEGER NOT NULL,task_id INTEGER NOT NULL,project_id TEXT NOT NULL DEFAULT '',session_path TEXT NOT NULL,model TEXT NOT NULL,status TEXT NOT NULL,result TEXT NOT NULL DEFAULT '',created INTEGER NOT NULL,updated INTEGER NOT NULL);")
+    CREATE TABLE IF NOT EXISTS bot_pi_runs(run_id TEXT PRIMARY KEY,namespace TEXT NOT NULL,epoch INTEGER NOT NULL,task_id INTEGER NOT NULL,project_id TEXT NOT NULL DEFAULT '',session_path TEXT NOT NULL,model TEXT NOT NULL,status TEXT NOT NULL,result TEXT NOT NULL DEFAULT '',created INTEGER NOT NULL,updated INTEGER NOT NULL);")?;
+    // replaces：采用这条时一并停用的旧条（编号，逗号分隔；合并、替换、整理建议都靠它）。
+    // hints：候选和现有规则的关系（模型核对：重复 / 更新 / 矛盾），确认前给人看
+    for (col,ddl) in [("replaces","ALTER TABLE bot_memories ADD COLUMN replaces TEXT NOT NULL DEFAULT ''"),("hints","ALTER TABLE bot_memories ADD COLUMN hints TEXT NOT NULL DEFAULT ''")]{
+        if !db.prepare("SELECT 1 FROM pragma_table_info('bot_memories') WHERE name=?1")?.exists([col])?{db.execute(ddl,[])?;}
+    }
+    Ok(())
 }
 pub fn namespace(db:&Connection)->Result<String,String>{Ok(crate::enterprise::namespace::active(db)?.0)}
 /// Assign legacy history exactly once. Later account changes never reassign it.
@@ -48,8 +54,10 @@ pub fn tokenize(s:&str)->String{
     if !ascii.is_empty(){words.push(ascii)}words.join(" ")
 }
 fn query(s:&str)->String{tokenize(s).split_whitespace().filter(|w|w.chars().count()>1).take(24).map(|s|format!("\"{s}\"")).collect::<Vec<_>>().join(" OR ")}
-fn row(r:&rusqlite::Row<'_>)->rusqlite::Result<Value>{Ok(json!({"id":r.get::<_,i64>(0)?,"scope":r.get::<_,String>(1)?,"project_id":r.get::<_,String>(2)?,"content":r.get::<_,String>(3)?,"source":r.get::<_,String>(4)?,"priority":r.get::<_,i64>(5)?,"state":r.get::<_,String>(6)?,"revision":r.get::<_,i64>(7)?,"created":r.get::<_,i64>(8)?,"updated":r.get::<_,i64>(9)?}))}
-const COLS:&str="m.id,m.scope,m.project_id,m.content,m.source,m.priority,m.state,m.revision,m.created,m.updated";
+fn row(r:&rusqlite::Row<'_>)->rusqlite::Result<Value>{Ok(json!({"id":r.get::<_,i64>(0)?,"scope":r.get::<_,String>(1)?,"project_id":r.get::<_,String>(2)?,"content":r.get::<_,String>(3)?,"source":r.get::<_,String>(4)?,"priority":r.get::<_,i64>(5)?,"state":r.get::<_,String>(6)?,"revision":r.get::<_,i64>(7)?,"created":r.get::<_,i64>(8)?,"updated":r.get::<_,i64>(9)?,"replaces":ids(&r.get::<_,String>(10)?),"hints":serde_json::from_str::<Value>(&r.get::<_,String>(11)?).unwrap_or(json!([]))}))}
+const COLS:&str="m.id,m.scope,m.project_id,m.content,m.source,m.priority,m.state,m.revision,m.created,m.updated,m.replaces,m.hints";
+fn ids(s:&str)->Vec<i64>{s.split(',').filter_map(|x|x.trim().parse().ok()).collect()}
+fn ids_str(v:&[i64])->String{v.iter().map(i64::to_string).collect::<Vec<_>>().join(",")}
 pub fn list(db:&Connection,q:&str,project:&str,page:i64,size:i64)->Result<Value,String>{list_filtered(db,q,project,"","",page,size)}
 /// 项目键的几种写法归成一种：`work:<编号>`、目录登记编号照旧；纯数字当项目编号；路径按登记的工作目录找（取最长的那个上级目录）。
 /// agent 只知道自己在哪个目录、或界面上看到的项目编号，都得认。
@@ -103,20 +111,68 @@ fn project_name(db:&Connection,key:&str)->Option<String>{
     db.query_row("SELECT COALESCE(w.name,p.name) FROM agent_projects p LEFT JOIN work_projects w ON w.id=p.project_id WHERE p.id=?1",[key],|r|r.get(0)).ok()
 }
 pub fn list_filtered(db:&Connection,q:&str,project:&str,scope:&str,state:&str,page:i64,size:i64)->Result<Value,String>{
-    if !matches!(scope,""|"user"|"project"|"experience")||!matches!(state,""|"active"|"candidate"){return Err("记忆筛选条件无效".into())}
+    browse(db,MemoryQuery{q,project,scope,state,page,size,..Default::default()})
+}
+
+#[derive(Default)]
+pub(crate) struct MemoryQuery<'a> {
+    pub q: &'a str,
+    pub project: &'a str,
+    pub scope: &'a str,
+    pub state: &'a str,
+    pub page: i64,
+    pub size: i64,
+    pub origin: &'a str,
+    pub captions: &'a str,
+}
+
+// The desktop list also searches the source label it displays. Its localized
+// labels are bound data, never SQL, and never participate in recall or writes.
+const DESK_MATCH: &str = r#"
+    AND (json_extract(?3, '$.origin') = 'all' OR
+         (json_extract(?3, '$.origin') = 'manual') = (m.source GLOB 'user:*'))
+    AND (?4 = '' OR instr(lower(m.content || ' ' || CASE
+        WHEN m.source GLOB 'user:*' THEN json_extract(?3,'$.labels[0]')
+        WHEN m.source GLOB 'bot_chat:*' THEN json_extract(?3,'$.labels[1]')
+        WHEN m.source GLOB 'pi_run:*' THEN json_extract(?3,'$.labels[2]')
+        WHEN m.source = 'default_rules' THEN json_extract(?3,'$.labels[3]')
+        WHEN m.source GLOB 'rule_file:*' THEN json_extract(?3,'$.labels[4]') || substr(m.source,11)
+        ELSE json_extract(?3,'$.labels[5]') END), lower(?4)) > 0)"#;
+
+pub(crate) fn browse(db: &Connection, view: MemoryQuery<'_>) -> Result<Value,String> {
+    let MemoryQuery { q, project, scope, state, page, size, origin, captions } = view;
+    if !matches!(origin, "" | "all" | "manual" | "auto") || (origin.is_empty() && !captions.is_empty()) || captions.len() > 2048 {
+        return Err("记忆来源筛选条件无效".into());
+    }
+    if !matches!(scope,""|"user"|"project"|"experience")||!matches!(state,""|"active"|"candidate"|"off"){return Err("记忆筛选条件无效".into())}
     let keys=json!(project_keys(db,project)).to_string();
-    let ns=namespace(db)?;let page=page.max(1);let size=size.clamp(1,100);let terms=query(q);
+    let ns=namespace(db)?;let page=page.max(1);let size=size.clamp(1,100);let terms = if origin.is_empty() { query(q) } else { String::new() };
     let ranking=if terms.is_empty(){"m.updated DESC".to_owned()}else{
         let mut st=db.prepare("SELECT f.rowid FROM bot_memory_fts f JOIN bot_memories m ON m.id=f.rowid WHERE bot_memory_fts MATCH ?1 AND m.namespace=?2 AND m.state!='deleted' AND (?3='[]' OR m.project_id IN (SELECT value FROM json_each(?3))) AND (?4='' OR m.scope=?4) AND (?5='' OR m.state=?5) ORDER BY rank LIMIT 1000").map_err(|e|e.to_string())?;
         let ids=st.query_map(params![terms,ns,keys,scope,state],|r|r.get::<_,i64>(0)).map_err(|e|e.to_string())?.collect::<rusqlite::Result<Vec<_>>>().map_err(|e|e.to_string())?;
         if ids.is_empty(){"m.updated DESC".to_owned()}else{format!("CASE m.id {} ELSE 1001 END,m.updated DESC",ids.iter().enumerate().map(|(i,id)|format!("WHEN {id} THEN {i}")).collect::<Vec<_>>().join(" "))}
     };
-    let pred="m.namespace=?1 AND m.state!='deleted' AND (?2='[]' OR m.project_id IN (SELECT value FROM json_each(?2))) AND (?5='' OR m.scope=?5) AND (?6='' OR m.state=?6) AND (?4='' OR (?3!='' AND m.id IN (SELECT rowid FROM bot_memory_fts WHERE bot_memory_fts MATCH ?3)) OR instr(m.content,?4)>0)";
+    let (search,terms) = if origin.is_empty() {
+        (" AND (?4='' OR (?3!='' AND m.id IN (SELECT rowid FROM bot_memory_fts WHERE bot_memory_fts MATCH ?3)) OR instr(m.content,?4)>0)", terms)
+    } else {
+        let labels = if captions.is_empty() {
+            <[String; 6]>::default()
+        } else {
+            serde_json::from_str::<[String; 6]>(captions).map_err(|_|"记忆来源名称无效")?
+        };
+        (DESK_MATCH, json!({"origin":origin,"labels":labels}).to_string())
+    };
+    let pred="m.namespace=?1 AND m.state!='deleted' AND (?2='[]' OR m.project_id IN (SELECT value FROM json_each(?2))) AND (?5='' OR m.scope=?5) AND (?6='' OR m.state=?6)";
+    let pred = format!("{pred}{search}");
     let total:i64=db.query_row(&format!("SELECT count(*) FROM bot_memories m WHERE {pred}"),params![ns,keys,terms,q,scope,state],|r|r.get(0)).map_err(|e|e.to_string())?;
     let mut st=db.prepare(&format!("SELECT {COLS} FROM bot_memories m WHERE {pred} ORDER BY m.state='candidate' DESC,m.priority DESC,{ranking},m.id DESC LIMIT ?7 OFFSET ?8")).map_err(|e|e.to_string())?;
     let mut list=st.query_map(params![ns,keys,terms,q,scope,state,size,(page-1).saturating_mul(size)],row).map_err(|e|e.to_string())?.collect::<rusqlite::Result<Vec<_>>>().map_err(|e|e.to_string())?;
     for memory in &mut list{
         memory["project_name"]=project_name(db,memory["project_id"].as_str().unwrap_or("")).map(Value::String).unwrap_or(Value::Null);
+        if memory["state"]=="candidate"{
+            let r:Vec<Value>=memory["replaces"].as_array().into_iter().flatten().filter_map(|id|db.query_row("SELECT id,content FROM bot_memories WHERE id=?1 AND namespace=?2 AND state='active'",params![id.as_i64(),ns],|r|Ok(json!({"id":r.get::<_,i64>(0)?,"content":r.get::<_,String>(1)?}))).ok()).collect();
+            memory["replaces_rules"]=json!(r);
+        }
         if let Some(id)=memory["source"].as_str().and_then(|s|s.strip_prefix("bot_chat:")).and_then(|s|s.parse::<i64>().ok()){
             if let Ok(body)=db.query_row("SELECT c.body FROM bot_chat c JOIN bot_chat_scope s ON s.chat_id=c.id WHERE c.id=?1 AND s.namespace=?2",params![id,ns],|r|r.get::<_,String>(0)){
                 if let Ok(body)=serde_json::from_str::<Value>(&body){
@@ -138,23 +194,168 @@ pub fn save(db:&Connection,v:&Value,explicit:bool)->Result<Value,String>{
     if !matches!(scope,"user"|"project"|"experience")||project.len()>128||(scope=="project"&&project.is_empty()){return Err("记忆范围不正确".into())}
     let source=v["source"].as_str().filter(|s|!s.is_empty()&&s.len()<=256).ok_or("记忆必须保留来源")?;
     let state=if explicit{"active"}else{"candidate"};let priority=if explicit{v["priority"].as_i64().unwrap_or(100).clamp(0,100)}else{0};
+    let replaces:Option<Vec<i64>>=v["replaces"].as_array().map(|a|a.iter().filter_map(Value::as_i64).collect());
     let tx=db.unchecked_transaction().map_err(|e|e.to_string())?;let id=v["id"].as_i64().unwrap_or(0);let t=store::now();
     let id=if id>0{
         let old=tx.query_row(&format!("SELECT {COLS} FROM bot_memories m WHERE id=?1 AND namespace=?2 AND state!='deleted'"),params![id,ns],row).optional().map_err(|e|e.to_string())?.ok_or("记忆不存在")?;
         if v["revision"].as_i64()!=old["revision"].as_i64(){return Err("记忆已修改，请刷新后重试".into())}
         tx.execute("INSERT INTO bot_memory_events(memory_id,namespace,action,previous,created) VALUES(?1,?2,'update',?3,?4)",params![id,ns,old.to_string(),t]).map_err(|e|e.to_string())?;
-        tx.execute("UPDATE bot_memories SET scope=?1,project_id=?2,content=?3,tokens=?4,source=?5,priority=?6,state=?7,revision=revision+1,updated=?8 WHERE id=?9",params![scope,project,content,tokenize(content),source,priority,state,t,id]).map_err(|e|e.to_string())?;id
+        tx.execute("UPDATE bot_memories SET scope=?1,project_id=?2,content=?3,tokens=?4,source=?5,priority=?6,state=?7,revision=revision+1,updated=?8 WHERE id=?9",params![scope,project,content,tokenize(content),source,priority,state,t,id]).map_err(|e|e.to_string())?;
+        if let Some(r)=&replaces{tx.execute("UPDATE bot_memories SET replaces=?1 WHERE id=?2",params![ids_str(r),id]).map_err(|e|e.to_string())?;}
+        // 候选被采用：它要替换的旧条一并停用（原文与来源保留，可重新启用）；纯停用建议本身不是规则，采用后删掉
+        if explicit&&old["state"]=="candidate"{
+            let targets:Vec<i64>=tx.query_row("SELECT replaces FROM bot_memories WHERE id=?1",[id],|r|r.get::<_,String>(0)).map(|s|ids(&s)).map_err(|e|e.to_string())?;
+            retire(&tx,&ns,&targets,id,t)?;
+            if old["source"].as_str().is_some_and(|s|s.starts_with("review-retire")){
+                tx.execute("UPDATE bot_memories SET state='deleted',revision=revision+1,updated=?1 WHERE id=?2",params![t,id]).map_err(|e|e.to_string())?;
+                tx.execute("DELETE FROM bot_memory_fts WHERE rowid=?1",[id]).map_err(|e|e.to_string())?;
+                tx.commit().map_err(|e|e.to_string())?;return Ok(json!({"id":id,"state":"deleted","retired":targets}))
+            }
+        }
+        // 修订版被采用（NDS 28 rules）：旧版停用，原文与来源保留，可重新启用
+        if explicit&&old["state"]=="candidate"{
+            if let Some(prev)=old["source"].as_str().and_then(|s|s.strip_prefix("revise:")).and_then(|s|s.parse::<i64>().ok()){
+                if tx.execute("UPDATE bot_memories SET state='off',revision=revision+1,updated=?1 WHERE id=?2 AND namespace=?3 AND state='active'",params![t,prev,ns]).map_err(|e|e.to_string())?==1{
+                    tx.execute("INSERT INTO bot_memory_events(memory_id,namespace,action,previous,created) VALUES(?1,?2,'off',?3,?4)",params![prev,ns,format!("revised:{id}"),t]).map_err(|e|e.to_string())?;
+                }
+            }
+        }
+        id
     }else{
         let existing=tx.query_row("SELECT id FROM bot_memories WHERE namespace=?1 AND scope=?2 AND project_id=?3 AND content=?4 AND state!='deleted'",params![ns,scope,project,content],|r|r.get::<_,i64>(0)).optional().map_err(|e|e.to_string())?;
         if let Some(id)=existing{
+            // 同一句再登一次带上了要替换的旧条（agent 看到现有规则后补的）：记到原候选上
+            if let Some(r)=replaces.as_ref().filter(|r|!r.is_empty()){tx.execute("UPDATE bot_memories SET replaces=?1 WHERE id=?2 AND state='candidate'",params![ids_str(r),id]).map_err(|e|e.to_string())?;}
             if explicit{tx.execute("UPDATE bot_memories SET state='active',priority=?1,revision=revision+1,updated=?2 WHERE id=?3",params![priority,t,id]).map_err(|e|e.to_string())?;}
             tx.commit().map_err(|e|e.to_string())?;return Ok(json!({"id":id,"duplicate":true}))
         }
-        tx.execute("INSERT INTO bot_memories(namespace,scope,project_id,content,tokens,source,priority,state,created,updated) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?9)",params![ns,scope,project,content,tokenize(content),source,priority,state,t]).map_err(|e|e.to_string())?;tx.last_insert_rowid()
+        tx.execute("INSERT INTO bot_memories(namespace,scope,project_id,content,tokens,source,priority,state,created,updated,replaces) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?9,?10)",params![ns,scope,project,content,tokenize(content),source,priority,state,t,ids_str(replaces.as_deref().unwrap_or(&[]))]).map_err(|e|e.to_string())?;
+        let id=tx.last_insert_rowid();
+        if explicit{retire(&tx,&ns,replaces.as_deref().unwrap_or(&[]),id,t)?;}
+        id
     };
     tx.execute("DELETE FROM bot_memory_fts WHERE rowid=?1",[id]).map_err(|e|e.to_string())?;
     tx.execute("INSERT INTO bot_memory_fts(rowid,tokens) VALUES(?1,?2)",params![id,tokenize(content)]).map_err(|e|e.to_string())?;
     tx.commit().map_err(|e|e.to_string())?;Ok(json!({"id":id,"state":state}))
+}
+/// 停用被替换的旧条：只动同一身份下生效中的，事件里记是被哪条替换的
+fn retire(tx:&Connection,ns:&str,targets:&[i64],by:i64,t:i64)->Result<(),String>{
+    for &old in targets.iter().filter(|&&x|x!=by){
+        if tx.execute("UPDATE bot_memories SET state='off',revision=revision+1,updated=?1 WHERE id=?2 AND namespace=?3 AND state='active'",params![t,old,ns]).map_err(|e|e.to_string())?==1{
+            tx.execute("INSERT INTO bot_memory_events(memory_id,namespace,action,previous,created) VALUES(?1,?2,'off',?3,?4)",params![old,ns,format!("replaced:{by}"),t]).map_err(|e|e.to_string())?;
+        }
+    }
+    Ok(())
+}
+/// 一个项目生效中的规则（编号、内容、登记时间），按编号
+fn active_rules(db:&Connection,ns:&str,project:&str)->Result<Vec<(i64,String,i64)>,String>{
+    let keys=json!(project_keys(db,project)).to_string();
+    let mut st=db.prepare("SELECT id,content,created FROM bot_memories WHERE namespace=?1 AND state='active' AND scope='project' AND project_id IN (SELECT value FROM json_each(?2)) ORDER BY id").map_err(|e|e.to_string())?;
+    let v=st.query_map(params![ns,keys],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).map_err(|e|e.to_string())?.collect::<rusqlite::Result<Vec<_>>>().map_err(|e|e.to_string());v
+}
+fn rule_lines(rules:&[(i64,String,i64)])->String{
+    rules.iter().map(|(id,c,t)|format!("#{id}（{}）{}",chrono::DateTime::from_timestamp(*t,0).map(|d|d.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string()).unwrap_or_default(),c.replace('\n'," "))).collect::<Vec<_>>().join("\n")
+}
+/// 模型回复里取第一个 JSON 数组
+fn json_array(t:&str)->Vec<Value>{t.find('[').and_then(|i|t.rfind(']').filter(|j|*j>=i).map(|j|&t[i..=j])).and_then(|a|serde_json::from_str(a).ok()).unwrap_or_default()}
+/// 规则也是项目的：agent 目录登记编号归到它所属的项目（work:<编号>）
+fn canonical(db:&Connection,key:&str)->String{project_keys(db,key).into_iter().find(|k|k.starts_with("work:")).unwrap_or_else(||key.to_owned())}
+
+/// 新的项目规则候选和现有规则对一遍（2026-12-19 用户：agent 登记的规则不少是临时的、前后矛盾）：
+/// 模型判断它重复 / 更新 / 矛盾哪几条，记进 hints，确认前给人看；更新、矛盾的那几条同时记进 replaces（采用时停用旧条，人可在采用前改）。
+/// 没配 Bot 模型就不查，照旧等人确认
+pub async fn check_candidate(app:&Shared,id:i64){
+    let Ok(cfg)=crate::bot_chat::pi::host::model_config(&app.db())else{return};
+    let Ok((ns,content,rules))=(||{let db=app.db();let ns=namespace(&db)?;
+        let (content,project):(String,String)=db.query_row("SELECT content,project_id FROM bot_memories WHERE id=?1 AND namespace=?2 AND state='candidate' AND scope='project'",params![id,ns],|r|Ok((r.get(0)?,r.get(1)?))).map_err(|e|e.to_string())?;
+        let mut rules=active_rules(&db,&ns,&project)?;
+        // 还没确认的候选也一起比：两条候选互相矛盾（2026-12-20 实测 UTF-8 / GBK 两条都进了待确认、没标矛盾）。标「待确认」
+        let keys=json!(project_keys(&db,&project)).to_string();
+        let mut st=db.prepare("SELECT id,'（待确认）'||content,created FROM bot_memories WHERE namespace=?1 AND state='candidate' AND scope='project' AND id!=?3 AND project_id IN (SELECT value FROM json_each(?2)) ORDER BY id DESC LIMIT 20").map_err(|e|e.to_string())?;
+        rules.extend(st.query_map(params![ns,keys,id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).map_err(|e|e.to_string())?.filter_map(Result::ok));
+        Ok::<_,String>((ns,content,rules))})()else{return};
+    if rules.is_empty(){return}
+    let prompt=format!("项目里正在生效和待确认的规则：\n{}\n\n新登记的候选规则：{content}\n\n找出候选和哪几条现有规则有关系：dup（说的是同一件事）、update（候选是它的新版、补充或更正）、conflict（两者矛盾，不能同时照做）。只列有明确依据的，没有就输出 []。仅输出 JSON 数组，每项 {{\"id\":编号,\"rel\":\"dup|update|conflict\",\"why\":\"一句话\"}}。",rule_lines(&rules));
+    let model=if cfg.model_fast.is_empty(){&cfg.model}else{&cfg.model_fast};
+    let Ok(t)=crate::llm::TAG.scope("规则核对",memory_chat(app,&cfg,model,"你只根据规则原文判断关系，不臆测。",&prompt)).await else{return};
+    let known:Vec<i64>=rules.iter().map(|r|r.0).collect();
+    let hints:Vec<Value>=json_array(&t).into_iter().filter(|h|h["id"].as_i64().is_some_and(|x|known.contains(&x))&&matches!(h["rel"].as_str(),Some("dup"|"update"|"conflict"))).map(|h|{let x=h["id"].as_i64().unwrap_or(0);json!({"id":x,"rel":h["rel"],"why":h["why"].as_str().unwrap_or(""),"content":rules.iter().find(|r|r.0==x).map(|r|r.1.clone()).unwrap_or_default()})}).collect();
+    let swap:Vec<i64>=hints.iter().filter(|h|h["rel"]!="dup").filter_map(|h|h["id"].as_i64()).collect();
+    let db=app.db();
+    let r=db.execute("UPDATE bot_memories SET hints=?1,replaces=CASE WHEN replaces='' THEN ?2 ELSE replaces END WHERE id=?3 AND namespace=?4 AND state='candidate'",params![json!(hints).to_string(),ids_str(&swap),id,ns]);
+    if let Err(e)=r{crate::elog!("[nuttle] 规则候选 {id} 核对结果没存上：{e}");}
+}
+
+/// 整理一个项目的规则：模型读一遍全部生效的规则，出合并 / 矛盾 / 过期三类建议，存成带 replaces 的候选，由人确认，不自动改。
+/// 上一轮建议还没处理完就不出新的；返回这次新出的条数
+pub async fn review_rules(app:&Shared,project:&str)->Result<usize,String>{
+    let cfg=crate::bot_chat::pi::host::model_config(&app.db())?;
+    let (ns,key,rules)={let db=app.db();let ns=namespace(&db)?;let key=canonical(&db,&norm_project(&db,project));
+        let pending:i64=db.query_row("SELECT count(*) FROM bot_memories WHERE namespace=?1 AND state='candidate' AND source GLOB 'review*' AND project_id IN (SELECT value FROM json_each(?2))",params![ns,json!(project_keys(&db,&key)).to_string()],|r|r.get(0)).map_err(|e|e.to_string())?;
+        if pending>0{return Err(format!("上一轮还有 {pending} 条整理建议没处理"))}
+        let rules=active_rules(&db,&ns,&key)?;(ns,key,rules)};
+    let today=chrono::Local::now().format("%Y-%m-%d").to_string();
+    let mark=|db:&Connection,n:usize|store::set_setting(db,&format!("rules_review:{ns}:{key}"),&format!("{}:{n}",store::now())).map_err(|e|e.to_string());
+    if rules.len()<2{mark(&app.db(),rules.len())?;return Ok(0)}
+    let prompt=format!("下面是一个项目里正在生效的规则（括号里是登记日期），每次开会话都会整份交给 AI。今天是 {today}。\n{}\n\n找出需要整理的：\n- merge：两条以上说的是同一件事，可以合成一条；\n- conflict：前后矛盾，以登记日期较新的为准，写出统一后的一条；\n- retire：已过期（写了期限且已过）、一次性任务、只对某个会话或某一天成立的、只针对某一件成品的验收细节（规则应当普遍、通用、长期）。\n只在有明确依据时提，没有就输出 []。合成后的说法只用原规则里有的内容，不添新要求。最多 10 项，一条规则只出现在一项里。仅输出 JSON 数组，每项 {{\"type\":\"merge|conflict|retire\",\"ids\":[编号],\"content\":\"合成或统一后的一条（retire 留空）\",\"why\":\"一句话理由\"}}。",rule_lines(&rules));
+    let model=if cfg.model_fast.is_empty(){&cfg.model}else{&cfg.model_fast};
+    let t=crate::llm::TAG.scope("规则整理",memory_chat(app,&cfg,model,"你整理项目规则，只依据原文，不臆测，不新增要求。",&prompt)).await?;
+    let known:Vec<i64>=rules.iter().map(|r|r.0).collect();let mut used=vec![];let mut n=0;
+    let db=app.db();
+    for s in json_array(&t).into_iter().take(10){
+        let kind=s["type"].as_str().unwrap_or("");let why=s["why"].as_str().unwrap_or("").trim();
+        let ids:Vec<i64>=s["ids"].as_array().into_iter().flatten().filter_map(Value::as_i64).filter(|x|known.contains(x)&&!used.contains(x)).collect();
+        let content=match kind{
+            "retire" if !ids.is_empty()=>format!("停用 {}：{why}",ids.iter().map(|x|format!("#{x}")).collect::<Vec<_>>().join(" ")),
+            "merge"|"conflict" if ids.len()>=2=>s["content"].as_str().unwrap_or("").trim().to_owned(),
+            _=>continue,
+        };
+        if content.is_empty(){continue}
+        let source:String=format!("{}:{today} {why}",if kind=="retire"{"review-retire"}else{"review"}).chars().take(250).collect();
+        save(&db,&json!({"content":content,"scope":"project","project_id":key,"source":source,"replaces":ids}),false)?;
+        used.extend(ids);n+=1;
+    }
+    mark(&db,rules.len())?;
+    Ok(n)
+}
+/// 每小时看一次哪些项目该整理：生效规则 ≥ 8 条，且从没整理过、或比上次多了 10 条、或上次之后改过且已隔 7 天
+pub async fn run_rule_review(app:Shared){
+    loop{
+        tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+        let due=(||{let db=app.db();let ns=namespace(&db)?;
+            let mut st=db.prepare("SELECT DISTINCT project_id FROM bot_memories WHERE namespace=?1 AND state='active' AND scope='project' AND project_id!=?2").map_err(|e|e.to_string())?;
+            let keys:Vec<String>=st.query_map(params![ns,TEMPLATE],|r|r.get(0)).map_err(|e|e.to_string())?.flatten().collect();
+            let mut out:Vec<String>=vec![];
+            for k in keys{let k=canonical(&db,&k);if out.contains(&k){continue}
+                let rules=active_rules(&db,&ns,&k)?;let latest=db.query_row("SELECT COALESCE(max(updated),0) FROM bot_memories WHERE namespace=?1 AND scope='project' AND project_id IN (SELECT value FROM json_each(?2))",params![ns,json!(project_keys(&db,&k)).to_string()],|r|r.get::<_,i64>(0)).unwrap_or(0);
+                let last=store::setting(&db,&format!("rules_review:{ns}:{k}"),"");let (at,count)=last.split_once(':').map(|(a,b)|(a.parse().unwrap_or(0),b.parse().unwrap_or(0))).unwrap_or((0i64,0usize));
+                if rules.len()>=8&&(at==0||rules.len()>=count+10||(latest>at&&store::now()-at>=7*86400)){out.push(k)}}
+            Ok::<_,String>(out)})();
+        for k in due.unwrap_or_default(){
+            match review_rules(&app,&k).await{Ok(n) if n>0=>crate::slog!("[nuttle] 规则整理 {k}：{n} 条建议待确认"),Ok(_)=>{},Err(e) if e.contains("没处理")=>{},Err(e)=>crate::elog!("[nuttle] 规则整理 {k} 没做成：{e}")}
+        }
+    }
+}
+/// 项目交接页（借鉴 mattpocock/skills 的 handoff，2026-12-20 用户要的「同一项目不同会话间交接」）：每个项目一份，整页替换、就地更新；
+/// 新会话开工时和规则一起带上，附写的时间与会话。存设置表 handoff:<身份>:<项目>
+fn handoff_key(db:&Connection,project:&str)->Result<String,String>{Ok(format!("handoff:{}:{}",namespace(db)?,canonical(db,&norm_project(db,project))))}
+pub fn handoff(db:&Connection,project:&str)->Option<Value>{serde_json::from_str(&store::setting(db,&handoff_key(db,project).ok()?,"")).ok()}
+pub fn set_handoff(db:&Connection,project:&str,body:&str,session:&str,agent:&str)->Result<Value,String>{
+    let body=redact(body.trim());
+    if body.is_empty()||body.chars().count()>8000{return Err("交接页要 1 至 8000 字".into())}
+    let v=json!({"body":body,"session":session,"agent":agent,"at":store::now()});
+    store::set_setting(db,&handoff_key(db,project)?,&v.to_string()).map_err(|e|e.to_string())?;Ok(json!({"ok":true,"at":v["at"]}))
+}
+/// 交接页存之前去掉常见的密钥写法（服务商前缀的令牌、key=… / password: … 的值）。
+/// ponytail: 按词判断，「密码 是 abc」这种分开写的拦不住；说明里已要求 AI 不写密钥，这里只兜底
+pub fn redact(s:&str)->String{
+    const PRE:&[&str]=&["sk-","sk_live_","sk_test_","ghp_","gho_","ghs_","github_pat_","glpat-","xoxb-","xoxp-","AKIA","AIza"];
+    const KEYS:&[&str]=&["key","token","secret","password","passwd","pwd","密钥","密码"];
+    s.lines().map(|line|line.split(' ').map(|w|{
+        let t=w.trim_matches(|c:char|"\"'`,;()[]<>".contains(c));let low=t.to_lowercase();
+        let hit=(PRE.iter().any(|p|t.starts_with(p))&&t.len()>=16)||low.split_once(['=',':','：']).is_some_and(|(k,v)|KEYS.iter().any(|x|k.ends_with(x))&&v.chars().count()>=6);
+        if hit&&!t.is_empty(){w.replace(t,"[已隐去]")}else{w.to_owned()}
+    }).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join("\n")
 }
 pub fn delete(db:&Connection,id:i64,revision:i64)->Result<Value,String>{
     let ns=namespace(db)?;let tx=db.unchecked_transaction().map_err(|e|e.to_string())?;
@@ -166,7 +367,31 @@ pub fn delete(db:&Connection,id:i64,revision:i64)->Result<Value,String>{
     tx.commit().map_err(|e|e.to_string())?;Ok(json!({"ok":true}))
 }
 /// 不带关键词也返回：全局的长期约束（priority=100），以及所给项目名下全部已确认的记忆（项目规则，不看 priority）。
+/// 停用 / 重新启用一条（工作原则「停用」）：停用的保留原文与来源，不参与召回；重新启用回到 active
+pub fn set_state(db:&Connection,id:i64,revision:i64,state:&str)->Result<Value,String>{
+    if !matches!(state,"off"|"active"){return Err("状态只能是停用或启用".into())}
+    let ns=namespace(db)?;let t=store::now();
+    let n=db.execute("UPDATE bot_memories SET state=?1,revision=revision+1,updated=?2 WHERE id=?3 AND namespace=?4 AND revision=?5 AND state IN ('active','off')",params![state,t,id,ns,revision]).map_err(|e|e.to_string())?;
+    if n!=1{return Err("记忆已修改，请刷新后重试".into())}
+    let _=db.execute("INSERT INTO bot_memory_events(memory_id,namespace,action,previous,created) VALUES(?1,?2,?3,'',?4)",params![id,ns,if state=="off"{"off"}else{"on"},t]);
+    Ok(json!({"id":id,"state":state}))
+}
+/// 记忆总开关（按身份）：停用后不再把长期记忆放进任何对话与任务，已存的不删，重新启用即恢复
+/// 一条记忆的经过（NDS 28 rules 的版本历史）：改动前的旧内容、停用 / 启用；以及谁修订了它（source = revise:<id> 的候选或已采用版）
+pub fn history(db:&Connection,id:i64)->Result<Value,String>{
+    let ns=namespace(db)?;
+    let mut st=db.prepare("SELECT action,previous,created FROM bot_memory_events WHERE memory_id=?1 AND namespace=?2 ORDER BY id").map_err(|e|e.to_string())?;
+    let events:Vec<Value>=st.query_map(params![id,ns],|r|{let p:String=r.get(1)?;let old=serde_json::from_str::<Value>(&p).ok();
+        Ok(json!({"action":r.get::<_,String>(0)?,"at":r.get::<_,i64>(2)?,"content":old.as_ref().and_then(|o|o["content"].as_str().map(str::to_string)),"note":if old.is_none(){p}else{String::new()}}))})
+        .map_err(|e|e.to_string())?.flatten().collect();
+    let mut st=db.prepare("SELECT id,state,content,updated FROM bot_memories WHERE namespace=?1 AND source=?2 ORDER BY id").map_err(|e|e.to_string())?;
+    let revised:Vec<Value>=st.query_map(params![ns,format!("revise:{id}")],|r|Ok(json!({"id":r.get::<_,i64>(0)?,"state":r.get::<_,String>(1)?,"content":r.get::<_,String>(2)?,"updated":r.get::<_,i64>(3)?}))).map_err(|e|e.to_string())?.flatten().collect();
+    Ok(json!({"id":id,"events":events,"revised_by":revised}))
+}
+pub fn paused(db:&Connection)->bool{namespace(db).is_ok_and(|ns|crate::store::setting(db,&format!("bot_memory_off:{ns}"),"")=="1")}
+pub fn set_paused(db:&Connection,off:bool)->Result<(),String>{let ns=namespace(db)?;crate::store::set_setting(db,&format!("bot_memory_off:{ns}"),if off{"1"}else{""}).map_err(|e|e.to_string())}
 pub fn recall(db:&Connection,q:&str,project:&str)->Result<String,String>{
+    if paused(db){return Ok(String::new())}
     let keys=json!(project_keys(db,project)).to_string();
     let ns=namespace(db)?;let mut st=db.prepare(&format!("SELECT {COLS} FROM bot_memories m WHERE namespace=?1 AND state='active' AND (project_id='' AND priority=100 OR project_id IN (SELECT value FROM json_each(?2))) ORDER BY id")).map_err(|e|e.to_string())?;
     let mut all=st.query_map(params![ns,keys],row).map_err(|e|e.to_string())?.collect::<rusqlite::Result<Vec<_>>>().map_err(|e|e.to_string())?;
@@ -404,6 +629,41 @@ async fn maintain_once(app:&Shared,stamp:&Stamp,cfg:&crate::llm::Cfg)->Result<St
         d.execute("INSERT INTO bot_chat(id,role,body,created) VALUES(1,'user','unknown legacy',1)",[]).unwrap();bind_history(&d).unwrap();
         assert_eq!(d.query_row("SELECT namespace FROM bot_chat_scope WHERE chat_id=1",[],|r|r.get::<_,String>(0)).unwrap(),"legacy-unassigned");
     }
+    #[test]
+    fn memory_panel_filters_all_pages_before_limiting() {
+        let d = db();
+        for i in 0..37 {
+            save(&d,&json!({"content":format!("Sample {i:02}"),"source":"user:memory-editor"}),true).unwrap();
+        }
+        save(&d,&json!({"content":"稍后再看","source":"bot_chat:401"}),false).unwrap();
+        save(&d,&json!({"content":"先确认范围","source":"rule_file:README.md"}),true).unwrap();
+        let labels = json!(["Added by you","Bot conversation","Task","Shared rule","From ","Other"]).to_string();
+        let run = |q,origin,state,page| browse(&d,MemoryQuery {
+            q,origin,state,page,size:30,captions:&labels,..Default::default()
+        });
+        let a=run("","manual","",1).unwrap();
+        let b=run("","manual","",2).unwrap();
+        assert_eq!(a["total"],37);
+        assert_eq!(a["list"].as_array().unwrap().len(),30);
+        assert_eq!(b["list"].as_array().unwrap().len(),7);
+        assert_eq!(b["counts"]["all"],39);
+        let id=&b["list"][6]["id"];
+        assert_eq!(&run("sample 00","all","",1).unwrap()["list"][0]["id"],id);
+        assert_eq!(run("by you","manual","",2).unwrap()["total"],37);
+        assert_eq!(run("","auto","",1).unwrap()["total"],2);
+        assert_eq!(run("FROM readme","auto","active",1).unwrap()["total"],1);
+        assert_eq!(run("bot CONVERSATION","all","candidate",1).unwrap()["total"],1);
+        assert_eq!(run("","manual","candidate",1).unwrap()["total"],0);
+        assert_eq!(run("%","all","",1).unwrap()["total"],0);
+        assert_eq!(run("' OR 1=1 --","all","",1).unwrap()["total"],0);
+        assert!(run("","unknown","",1).is_err());
+        for captions in [r#"["name"]"#,"not-json"] {
+            assert!(browse(&d,MemoryQuery{origin:"manual",captions,..Default::default()}).is_err());
+        }
+        d.execute("INSERT INTO team_namespaces VALUES ('elsewhere','enterprise','https://corp.example','corp',1,1,1)",[]).unwrap();
+        d.execute("UPDATE team_namespace_active SET namespace_id='elsewhere'",[]).unwrap();
+        assert_eq!(run("","all","",1).unwrap()["total"],0);
+    }
     #[test]fn chinese_english_recall_and_explicit_pin(){let d=db();save(&d,&json!({"content":"开发版只保留一份 Windows","source":"user:1"}),true).unwrap();assert_eq!(list(&d,"开发版","",1,10).unwrap()["total"],1);assert_eq!(list(&d,"windows","",1,10).unwrap()["total"],1);assert!(recall(&d,"完全无关的问题","").unwrap().contains("只保留一份"));}
     #[test]fn revision_delete_and_namespace_isolation(){let d=db();let id=save(&d,&json!({"content":"项目约束","source":"user:2"}),true).unwrap()["id"].as_i64().unwrap();assert!(delete(&d,id,9).is_err());d.execute("UPDATE team_namespace_active SET namespace_id='other'",[]).unwrap();assert_eq!(list(&d,"","",1,20).unwrap()["total"],0);assert!(delete(&d,id,1).is_err());d.execute("UPDATE team_namespace_active SET namespace_id='legacy-unassigned'",[]).unwrap();delete(&d,id,1).unwrap();assert_eq!(list(&d,"项目","",1,20).unwrap()["total"],0);}
     #[test]fn memory_categories_filter_before_pagination_and_keep_project_aliases(){
@@ -423,6 +683,31 @@ async fn maintain_once(app:&Shared,stamp:&Stamp,cfg:&crate::llm::Cfg)->Result<St
         // 项目名下已确认的记忆不带关键词也读得到（不看 priority）
         save(&d,&json!({"content":"项目约定丁","source":"user:e","scope":"project","project_id":"41","priority":50}),true).unwrap();assert!(recall(&d,"","/fixture/a/src").unwrap().contains("约定丁"));assert!(!recall(&d,"","").unwrap().contains("约定丁"));
         d.execute("UPDATE team_namespace_active SET namespace_id='another'",[]).unwrap();let other=list_filtered(&d,"构建","work:41","project","",1,30).unwrap();assert_eq!(other["total"],0);assert_eq!(other["counts"]["all"],0);
+    }
+    /// 候选带 replaces：采用时旧条停用；「停用建议」采用后旧条停用、建议本身删掉
+    #[test]fn adopting_candidate_turns_off_replaced_rules(){
+        let d=db();let p=json!({"scope":"project","project_id":"work:7"});
+        let save_as=|c:&str,src:&str,rep:Vec<i64>,on:bool|{let mut v=p.clone();v["content"]=json!(c);v["source"]=json!(src);v["replaces"]=json!(rep);save(&d,&v,on).unwrap()["id"].as_i64().unwrap()};
+        let (a,b)=(save_as("只用 H3","user:1",vec![],true),save_as("今天由 Codex 负责","user:2",vec![],true));
+        let c=save_as("不强制只用 H3","agent",vec![a],false);
+        let st=|id:i64|d.query_row("SELECT state FROM bot_memories WHERE id=?1",[id],|r|r.get::<_,String>(0)).unwrap();
+        let adopt=|id:i64|{let m=d.query_row(&format!("SELECT {COLS} FROM bot_memories m WHERE id=?1"),[id],row).unwrap();let mut v=p.clone();for k in["id","revision","content","source"]{v[k]=m[k].clone()}save(&d,&v,true).unwrap()};
+        assert_eq!(st(a),"active");adopt(c);assert_eq!((st(a),st(c)),("off".into(),"active".into()));
+        let r=save_as("停用 #2：只对当天成立","review-retire:2026-12-20 只对当天成立",vec![b],false);
+        adopt(r);assert_eq!((st(b),st(r)),("off".into(),"deleted".into()));
+    }
+    #[test]fn handoff_redacts_keys_and_keeps_links(){
+        let r=redact("见 https://github.com/a/b/pull/3 与 F:\\x\\y.md\nkey=sk-abcdef1234567890abcd password: hunter22 token:\"ghp_ABCDEFGHIJKLMNOPQRST\"");
+        assert!(r.contains("https://github.com/a/b/pull/3")&&r.contains("F:\\x\\y.md"));
+        assert!(!r.contains("sk-abcdef")&&!r.contains("ghp_ABC"),"{r}");
+    }
+    #[test]fn revision_is_candidate_until_adopted(){
+        let d=db();let a=save(&d,&json!({"content":"周报周五发","source":"user:1","scope":"project","project_id":"work:7"}),true).unwrap()["id"].as_i64().unwrap();
+        let b=save(&d,&json!({"content":"周报周四发","source":format!("revise:{a}"),"scope":"project","project_id":"work:7"}),false).unwrap()["id"].as_i64().unwrap();
+        assert!(rules_for(&d,"work:7").contains("周五")&&!rules_for(&d,"work:7").contains("周四"));
+        let rev:i64=d.query_row("SELECT revision FROM bot_memories WHERE id=?1",[b],|r|r.get(0)).unwrap();
+        save(&d,&json!({"id":b,"revision":rev,"content":"周报周四发","source":format!("revise:{a}"),"scope":"project","project_id":"work:7"}),true).unwrap();
+        assert!(rules_for(&d,"work:7").contains("周四")&&!rules_for(&d,"work:7").contains("周五"));
     }
     #[test]fn candidates_are_not_assumed_preferences(){let d=db();save(&d,&json!({"content":"猜测用户喜欢红色","source":"model:1"}),false).unwrap();assert!(recall(&d,"红色","").unwrap().is_empty());}
     #[tokio::test]async fn classified_memory_extraction_never_promotes_or_guesses_project(){

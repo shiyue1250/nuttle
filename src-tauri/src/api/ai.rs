@@ -79,12 +79,27 @@ pub(super) async fn api_bot_engine_set(State(app):State<Shared>,Json(b):Json<Val
 
 pub(super) async fn api_bot_cancel(State(_app):State<Shared>)->R {crate::bot_chat::pi::cancel_main();Ok(j(json!({"ok":true})))}
 
-pub(super) async fn api_bot_memory(State(app):State<Shared>,Query(q):Query<HashMap<String,String>>)->R {
-    let _lease=crate::enterprise::namespace::read_lease().await;
-    let stamp=crate::bot_chat::pi::files::stamp(&app).map_err(|e|err(StatusCode::CONFLICT,e))?;
-    if q.get("project_id").map(String::as_str)==Some(crate::bot_memory::TEMPLATE){crate::bot_memory::ensure_template(&app.db()).map_err(|e|err(StatusCode::BAD_REQUEST,e))?;}
-    let mut v=crate::bot_memory::list_filtered(&app.db(),q.get("q").map(String::as_str).unwrap_or(""),q.get("project_id").map(String::as_str).unwrap_or(""),q.get("scope").map(String::as_str).unwrap_or(""),q.get("state").map(String::as_str).unwrap_or(""),q.get("page").and_then(|s|s.parse().ok()).unwrap_or(1),q.get("size").and_then(|s|s.parse().ok()).unwrap_or(50)).map_err(|e|err(StatusCode::BAD_REQUEST,e))?;
-    v["namespace"]=json!(stamp.namespace);v["epoch"]=json!(stamp.epoch);Ok(j(v))
+pub(super) async fn api_bot_memory(State(app): State<Shared>, Query(q): Query<HashMap<String,String>>) -> R {
+    let lease = crate::enterprise::namespace::read_lease().await;
+    blocking(move || {
+        let _lease = lease;
+        let field = |key: &str| q.get(key).map(String::as_str).unwrap_or("");
+        let stamp = crate::bot_chat::pi::files::stamp(&app).map_err(|e| err(StatusCode::CONFLICT,e))?;
+        let db = app.db();
+        if field("project_id") == crate::bot_memory::TEMPLATE {
+            crate::bot_memory::ensure_template(&db).map_err(|e| err(StatusCode::BAD_REQUEST,e))?;
+        }
+        let mut v = crate::bot_memory::browse(&db, crate::bot_memory::MemoryQuery {
+            q: field("q"), project: field("project_id"), scope: field("scope"), state: field("state"),
+            page: field("page").parse().unwrap_or(1), size: field("size").parse().unwrap_or(50),
+            origin: field("origin"), captions: field("captions"),
+        }).map_err(|e| err(StatusCode::BAD_REQUEST,e))?;
+        v["namespace"] = json!(stamp.namespace);
+        v["epoch"] = json!(stamp.epoch);
+        v["paused"] = json!(crate::bot_memory::paused(&db));
+        if !field("project_id").is_empty() { v["handoff"] = json!(crate::bot_memory::handoff(&db, field("project_id"))); }
+        Ok(j(v))
+    }).await
 }
 
 pub(super) async fn api_bot_runs(State(app):State<Shared>,Query(q):Query<HashMap<String,String>>)->R{
@@ -93,10 +108,34 @@ pub(super) async fn api_bot_runs(State(app):State<Shared>,Query(q):Query<HashMap
 }
 
 pub(super) async fn api_bot_memory_save(State(app):State<Shared>,Json(b):Json<Value>)->R {
+    let lease = crate::enterprise::namespace::read_lease().await;
+    blocking(move || {
+        let _lease = lease;
+        let stamp = crate::bot_chat::pi::files::stamp(&app).map_err(|e| err(StatusCode::CONFLICT,e))?;
+        if b["namespace"] != stamp.namespace || b["epoch"] != stamp.epoch {
+            return Err(err(StatusCode::CONFLICT,"记忆身份已改变，请刷新后重试"))
+        }
+        if let (Some(id), Some(state)) = (b["id"].as_i64(), b["set_state"].as_str()) {
+            return crate::bot_memory::set_state(&app.db(), id, b["revision"].as_i64().unwrap_or(-1), state).map(j).map_err(|e| err(if e.contains("刷新") { StatusCode::CONFLICT } else { StatusCode::BAD_REQUEST }, e));
+        }
+        // 修订存成新候选，旧版照常生效；候选被采用时旧版才停用
+        if let (Some(id), true) = (b["id"].as_i64(), b["revise"] == true) {
+            let mut v = b.clone();
+            if let Some(o) = v.as_object_mut() { o.remove("id"); o.insert("source".into(), json!(format!("revise:{id}"))); }
+            return crate::bot_memory::save(&app.db(), &v, false).map(j).map_err(|e| err(StatusCode::BAD_REQUEST, e));
+        }
+        if let Some(off) = b["paused"].as_bool() {
+            return crate::bot_memory::set_paused(&app.db(), off).map(|_| j(json!({"paused": off}))).map_err(|e| err(StatusCode::BAD_REQUEST, e));
+        }
+        crate::bot_memory::save(&app.db(),&b,true).map(j).map_err(|e|err(if e.contains("刷新"){StatusCode::CONFLICT}else{StatusCode::BAD_REQUEST},e))
+    }).await
+}
+
+/// 现在就整理一个项目的规则（不等每小时那次）：出的建议进「待确认」
+pub(super) async fn api_bot_memory_review(State(app):State<Shared>,Json(b):Json<Value>)->R {
     let _lease=crate::enterprise::namespace::read_lease().await;
-    let stamp=crate::bot_chat::pi::files::stamp(&app).map_err(|e|err(StatusCode::CONFLICT,e))?;
-    if b["namespace"]!=stamp.namespace||b["epoch"]!=stamp.epoch{return Err(err(StatusCode::CONFLICT,"记忆身份已改变，请刷新后重试"))}
-    crate::bot_memory::save(&app.db(),&b,true).map(j).map_err(|e|err(if e.contains("刷新"){StatusCode::CONFLICT}else{StatusCode::BAD_REQUEST},e))
+    let p=b["project_id"].as_str().unwrap_or("").to_owned();
+    crate::bot_memory::review_rules(&app,&p).await.map(|n|j(json!({"added":n}))).map_err(|e|err(StatusCode::CONFLICT,e))
 }
 
 /// 把通用规则补进一个已有项目
@@ -107,10 +146,15 @@ pub(super) async fn api_bot_memory_template(State(app):State<Shared>,Json(b):Jso
 }
 
 pub(super) async fn api_bot_memory_delete(State(app):State<Shared>,Json(b):Json<Value>)->R {
-    let _lease=crate::enterprise::namespace::read_lease().await;
-    let stamp=crate::bot_chat::pi::files::stamp(&app).map_err(|e|err(StatusCode::CONFLICT,e))?;
-    if b["namespace"]!=stamp.namespace||b["epoch"]!=stamp.epoch{return Err(err(StatusCode::CONFLICT,"记忆身份已改变，请刷新后重试"))}
-    crate::bot_memory::delete(&app.db(),b["id"].as_i64().unwrap_or(0),b["revision"].as_i64().unwrap_or(0)).map(j).map_err(|e|err(StatusCode::CONFLICT,e))
+    let lease = crate::enterprise::namespace::read_lease().await;
+    blocking(move || {
+        let _lease = lease;
+        let stamp = crate::bot_chat::pi::files::stamp(&app).map_err(|e| err(StatusCode::CONFLICT,e))?;
+        if b["namespace"] != stamp.namespace || b["epoch"] != stamp.epoch {
+            return Err(err(StatusCode::CONFLICT,"记忆身份已改变，请刷新后重试"))
+        }
+        crate::bot_memory::delete(&app.db(),b["id"].as_i64().unwrap_or(0),b["revision"].as_i64().unwrap_or(0)).map(j).map_err(|e|err(StatusCode::CONFLICT,e))
+    }).await
 }
 
 pub(super) async fn api_bot_packages(State(app):State<Shared>,Query(q):Q)->R{
@@ -234,14 +278,16 @@ pub(super) async fn api_bot_chat(State(app): State<Shared>, Query(q): Q) -> R {
 }
 
 pub(super) async fn api_bot_chat_send(State(app): State<Shared>, Json(b): Json<Value>) -> R {
-    if let Some(id)=b["retry_id"].as_i64(){return crate::bot_chat::retry(&app,id,b["lang"]=="en").await.map(j).map_err(|e|err(StatusCode::BAD_REQUEST,e))}
-    let images: Vec<String> = b["images"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect();
-    let r = crate::bot_chat::send(&app, b["text"].as_str().unwrap_or(""), &images, b["lang"] == "en").await.map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
-    // 首日漏斗「问过 Bot」：只计成功发出的提问；演示模式不算
-    if !crate::demo::on() {
-        crate::usage::hit("f:bot_ask");
-    }
-    Ok(j(r))
+    super::desk::sends::track(app,b,"bot", |app,b| async move {
+        if let Some(id)=b["retry_id"].as_i64(){return crate::bot_chat::retry(&app,id,b["lang"]=="en").await.map_err(|e|err(StatusCode::BAD_REQUEST,e))}
+        let images: Vec<String> = b["images"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect();
+        let r = crate::bot_chat::send(&app, b["text"].as_str().unwrap_or(""), &images, b["lang"] == "en").await.map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+        // 首日漏斗「问过 Bot」：只计成功发出的提问；演示模式不算
+        if !crate::demo::on() {
+            crate::usage::hit("f:bot_ask");
+        }
+        Ok(r)
+    }).await
 }
 
 /// Bot 对话里的图（待办 ①）：?n=<文件名>
@@ -284,10 +330,38 @@ pub(super) async fn api_bot_skills_save(State(app): State<Shared>, Json(b): Json
     }).await
 }
 
+/// 共用密钥：GET 回 {dir, names}（不回密钥内容）；POST {name, value} 把人在弹窗里填的写成 data/secrets/<name>.key
+pub(super) async fn api_secrets(State(app): State<Shared>) -> R {
+    blocking(move || Ok(j(json!({ "dir": crate::bot_skills::secrets_dir(&app.data).to_string_lossy(), "names": crate::bot_skills::secret_names(&app.data) })))).await
+}
+
+pub(super) async fn api_secret_save(State(app): State<Shared>, Json(b): Json<Value>) -> R {
+    blocking(move || {
+        crate::bot_skills::secret_save(&app.data, b["name"].as_str().unwrap_or(""), b["value"].as_str().unwrap_or("")).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+        Ok(j(json!({ "ok": true })))
+    }).await
+}
+
 pub(super) async fn api_bot_skills_remove(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     blocking(move || {
         crate::bot_skills::remove(&app, b["id"].as_str().unwrap_or("")).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
         Ok(j(crate::bot_skills::list(&app.db(), b["lang"] == "en")))
+    }).await
+}
+
+/// 技能版本库：GET ?id= 列快照；POST {id, version} 退回那一版
+pub(super) async fn api_bot_memory_history(State(app): State<Shared>, Query(q): Q) -> R {
+    let id = q.get("id").and_then(|v| v.parse().ok()).unwrap_or(0);
+    blocking(move || crate::bot_memory::history(&app.db(), id).map(j).map_err(|e| err(StatusCode::BAD_REQUEST, e))).await
+}
+pub(super) async fn api_bot_skills_versions(State(app): State<Shared>, Query(q): Q) -> R {
+    blocking(move || crate::bot_skills::versions(&app, q.get("id").map_or("", |s| s.as_str())).map(j).map_err(|e| err(StatusCode::NOT_FOUND, e))).await
+}
+pub(super) async fn api_bot_skills_restore(State(app): State<Shared>, Json(b): Json<Value>) -> R {
+    blocking(move || {
+        let id = b["id"].as_str().unwrap_or("").to_string();
+        crate::bot_skills::restore(&app, &id, b["version"].as_i64().unwrap_or(0)).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+        crate::bot_skills::versions(&app, &id).map(j).map_err(|e| err(StatusCode::BAD_REQUEST, e))
     }).await
 }
 
@@ -322,18 +396,6 @@ pub(super) async fn api_bot_chat_clear(State(app): State<Shared>) -> R {
 
 pub(super) async fn api_mcp_servers_refresh(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     crate::mcp_client::refresh(&app.db, b["id"].as_str().unwrap_or("")).await.map(j).map_err(|e| err(StatusCode::BAD_GATEWAY, e))
-/// 共用密钥：GET 回 {dir, names}（不回密钥内容）；POST {name, value} 把人在弹窗里填的写成 data/secrets/<name>.key
-pub(super) async fn api_secrets(State(app): State<Shared>) -> R {
-    blocking(move || Ok(j(json!({ "dir": crate::bot_skills::secrets_dir(&app.data).to_string_lossy(), "names": crate::bot_skills::secret_names(&app.data) })))).await
-}
-
-pub(super) async fn api_secret_save(State(app): State<Shared>, Json(b): Json<Value>) -> R {
-    blocking(move || {
-        crate::bot_skills::secret_save(&app.data, b["name"].as_str().unwrap_or(""), b["value"].as_str().unwrap_or("")).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
-        Ok(j(json!({ "ok": true })))
-    }).await
-}
-
 }
 
 /// 自动囤：{id, tool, every: 0|1|6|24}；every > 0 时立刻先取一次，不等第一个间隔
@@ -362,30 +424,53 @@ pub(super) fn ag_fail((code, e): crate::agent::Fail) -> Response {
     err(if code.starts_with("no_") { StatusCode::NOT_FOUND } else { StatusCode::BAD_REQUEST }, e)
 }
 
+async fn agent_message(app: &Shared, mut b: Value) -> Result<(Value, String), Response> {
+    let lease = crate::enterprise::namespace::shared_read_lease().await;
+    lease.blocking(app, move |app| {
+        crate::enterprise::namespace::check_sender(&app.db()).map_err(|e| err(StatusCode::CONFLICT, e))?;
+        let images = b["images"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+        let imgs = crate::agent::save_imgs(&app.data, images).map_err(ag_fail)?;
+        let text = format!("{}{imgs}", b["text"].as_str().unwrap_or(""));
+        if let Some(obj) = b.as_object_mut() {
+            obj.remove("images");
+        }
+        Ok((b, text))
+    }).await
+}
+
 /// 电脑上开会话（原来只有手机能说话）：project 是目录连接器的编号；图片是 data URL；item 是从哪张卡片交给 AI 的
 pub(super) async fn api_agent_open(State(app): State<Shared>, Json(b): Json<Value>) -> R {
-    let imgs = crate::agent::save_imgs(&app.data, b["images"].as_array().map(Vec::as_slice).unwrap_or(&[])).map_err(ag_fail)?;
-    let text = format!("{}{imgs}", b["text"].as_str().unwrap_or(""));
-    let pick = (b["model"].as_str(), b["effort"].as_str());
-    let id = crate::agent::open(&app, b["project"].as_str().unwrap_or(""), b["agent"].as_str().unwrap_or("claude"), &text, None, pick).await.map_err(ag_fail)?;
-    if let Some(item) = b["item"].as_i64() {
-        crate::agent::set_item(&app, &id, item);
-    }
-    // 别人的团队事项派给本机的 AI（任务 133 第 4 步）：记下会话是为哪条干的，团队每轮把在跑 / 做完发给负责人
-    if b["team_item"].is_object() {
-        crate::team::ai_link(&app.db(), &id, &b["team_item"], b["agent"].as_str().unwrap_or("claude")).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
-    }
-    Ok(j(json!({ "session": id })))
+    super::desk::sends::track(app,b,"open", |app,b| async move {
+        let (b, text) = agent_message(&app, b).await?;
+        let pick = (b["model"].as_str(), b["effort"].as_str());
+        let id = crate::agent::open(&app, b["project"].as_str().unwrap_or(""), b["agent"].as_str().unwrap_or("claude"), &text, None, pick).await.map_err(ag_fail)?;
+        if b["item"].is_i64() || b["team_item"].is_object() {
+            let lease = crate::enterprise::namespace::shared_read_lease().await;
+            let sid = id.clone();
+            lease.blocking(&app, move |app| {
+                crate::enterprise::namespace::check_sender(&app.db()).map_err(|e| err(StatusCode::CONFLICT, e))?;
+                if let Some(item) = b["item"].as_i64() {
+                    crate::agent::set_item(app, &sid, item);
+                }
+                if b["team_item"].is_object() {
+                    crate::team::ai_link(&app.db(), &sid, &b["team_item"], b["agent"].as_str().unwrap_or("claude")).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+                }
+                Ok::<(), Response>(())
+            }).await?;
+        }
+        Ok(json!({ "session": id }))
+    }).await
 }
 
 pub(super) async fn api_agent_say(State(app): State<Shared>, Json(b): Json<Value>) -> R {
-    if crate::term::open_now(b["session"].as_str().unwrap_or("")) {
-        return Err(err(StatusCode::CONFLICT, "终端还开着，退出后回到这里接着聊"));
-    }
-    let imgs = crate::agent::save_imgs(&app.data, b["images"].as_array().map(Vec::as_slice).unwrap_or(&[])).map_err(ag_fail)?;
-    let text = format!("{}{imgs}", b["text"].as_str().unwrap_or(""));
-    crate::agent::say(&app, b["session"].as_str().unwrap_or(""), &text, None).await.map_err(ag_fail)?;
-    Ok(j(json!({ "ok": true })))
+    super::desk::sends::track(app,b,"say", |app,b| async move {
+        if crate::term::open_now(b["session"].as_str().unwrap_or("")) {
+            return Err(err(StatusCode::CONFLICT, "终端还开着，退出后回到这里接着聊"));
+        }
+        let (b, text) = agent_message(&app, b).await?;
+        crate::agent::say(&app, b["session"].as_str().unwrap_or(""), &text, None).await.map_err(ag_fail)?;
+        Ok(json!({ "ok": true }))
+    }).await
 }
 
 /// 换这个会话的模型 / 思考强度（同手机的 set）：空闲就关，下一句按新参数接着起
@@ -480,7 +565,9 @@ pub(super) async fn api_agent_media(Query(q): Q, req: axum::extract::Request) ->
 }
 
 pub(super) async fn api_agent(State(app): State<Shared>) -> R {
-    Ok(j(crate::agent::view(&app).await))
+    let mut v = crate::agent::view(&app).await;
+    v["crews"] = json!(crate::crew::list(&app.db()));
+    Ok(j(v))
 }
 
 pub(super) async fn api_agent_add(State(app): State<Shared>, Json(b): Json<Value>) -> R {
@@ -547,6 +634,47 @@ pub(super) async fn api_agent_handoff(State(app): State<Shared>, Json(b): Json<V
 pub(super) async fn api_agent_remove(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     blocking(move || {
         crate::agent::remove_session(&app, b["session"].as_str().unwrap_or("")).map(j).map_err(agent_err)
+    }).await
+}
+
+/// 看板「交给…」：把事项交给项目里的一个会话
+pub(super) async fn api_agent_assign(State(app): State<Shared>, Json(b): Json<Value>) -> R {
+    crate::agent::assign_item(&app, b["session"].as_str().unwrap_or(""), b["item"].as_i64().unwrap_or(0)).await.map(|_| j(json!({ "ok": true }))).map_err(|e| err(StatusCode::BAD_REQUEST, e))
+}
+
+/// 项目小组：session = 这个会话在的群（按它自己的项目在前）；project = 指定的群；before 往前翻
+pub(super) async fn api_agent_crew(State(app): State<Shared>, Query(q): Q) -> R {
+    blocking(move || {
+        let db = app.db();
+        let before = q.get("before").and_then(|b| b.parse().ok());
+        let groups = match q.get("project").and_then(|p| p.parse::<i64>().ok()) {
+            Some(p) => vec![p],
+            None => crate::crew::groups_of(&db, q.get("session").map(String::as_str).unwrap_or("")),
+        };
+        Ok(j(json!({ "groups": groups.iter().map(|g| crate::crew::read(&db, *g, before, 50)).collect::<Vec<_>>() })))
+    }).await
+}
+
+/// 人在小组里说一句（to 空 = 只记录）
+pub(super) async fn api_agent_crew_say(State(app): State<Shared>, Json(b): Json<Value>) -> R {
+    let to: Vec<String> = b["to"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect();
+    let (b, text) = agent_message(&app, b).await?;
+    crate::crew::say(&app, b["project"].as_i64().unwrap_or(0), "me", &to, &text).await.map(j).map_err(|e| err(StatusCode::BAD_REQUEST, e))
+}
+
+/// 人拉进 / 移出成员
+pub(super) async fn api_agent_crew_member(State(app): State<Shared>, Json(b): Json<Value>) -> R {
+    blocking(move || {
+        crate::crew::set_member(&app.db(), b["project"].as_i64().unwrap_or(0), b["session"].as_str().unwrap_or(""), b["on"].as_bool().unwrap_or(true)).map(|_| j(json!({ "ok": true }))).map_err(|e| err(StatusCode::BAD_REQUEST, e))
+    }).await
+}
+
+/// 看板「等…」：设事项的上游（after 是 id 数组，空 = 不等）
+pub(super) async fn api_work_deps(State(app): State<Shared>, Json(b): Json<Value>) -> R {
+    blocking(move || {
+        let r = crate::work::agent_item(&app.db(), &json!({ "id": b["id"], "after": b["after"] }), "你").map(j).map_err(|e| err(StatusCode::BAD_REQUEST, e));
+        crate::agent::DEP_KICK.notify_one();
+        r
     }).await
 }
 
@@ -666,8 +794,10 @@ pub(super) async fn api_bot_input_info(State(app):State<Shared>,Query(q):Q)->R {
 }
 
 pub(super) async fn api_bot_file_task(State(app):State<Shared>,Json(b):Json<Value>)->R {
-    let ids=b["input_ids"].as_array().ok_or_else(||err(StatusCode::BAD_REQUEST,"缺少input_ids"))?.iter().map(|v|v.as_str().map(String::from).ok_or_else(||err(StatusCode::BAD_REQUEST,"文件编号必须是字符串"))).collect::<Result<Vec<_>,_>>()?;
-    crate::bot_chat::dispatch_files(&app,b["text"].as_str().unwrap_or(""),&ids,b["lang"]=="en").await.map(j).map_err(|e|err(StatusCode::BAD_REQUEST,e))
+    super::desk::sends::track(app,b,"files", |app,b| async move {
+        let ids=b["input_ids"].as_array().ok_or_else(||err(StatusCode::BAD_REQUEST,"缺少input_ids"))?.iter().map(|v|v.as_str().map(String::from).ok_or_else(||err(StatusCode::BAD_REQUEST,"文件编号必须是字符串"))).collect::<Result<Vec<_>,_>>()?;
+        crate::bot_chat::dispatch_files(&app,b["text"].as_str().unwrap_or(""),&ids,b["lang"]=="en").await.map_err(|e|err(StatusCode::BAD_REQUEST,e))
+    }).await
 }
 
 pub(super) async fn api_bot_artifact(State(app):State<Shared>,Query(q):Q)->R {

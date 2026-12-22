@@ -58,7 +58,8 @@ fn signature(db: &Connection) -> String {
     db.query_row(
         "SELECT (SELECT count(*) || '.' || coalesce(max(ts), 0) || '.' || coalesce(sum(removed), 0) FROM kb_links) || '/' || (SELECT coalesce(max(id), 0) FROM work_events) || '/' ||
                 (SELECT coalesce(max(updated), 0) FROM work_items) || '/' ||
-                (SELECT count(*) || '.' || coalesce(max(updated), 0) FROM things) || '/' || (SELECT count(*) || '.' || coalesce(max(created), 0) FROM thing_aliases WHERE confirmed=1) || '/' ||
+                (SELECT count(*) || '.' || coalesce(max(updated), 0) FROM things) || '/' ||
+                (SELECT count(*) || '.' || coalesce(sum(thing_id),0) FROM thing_sources) || '/' || (SELECT count(*) || '.' || coalesce(max(created), 0) FROM thing_aliases WHERE confirmed=1) || '/' ||
                 (SELECT count(*) || '.' || coalesce(max(updated), 0) FROM work_projects)",
         [],
         |r| r.get(0),
@@ -104,6 +105,16 @@ fn collect(db: &Connection) -> Result<Vec<Row>, String> {
         "SELECT 'project:' || i.project_id, e.platform, e.kind, e.ref_id, e.by, e.msg_ts FROM work_events e JOIN work_items i ON i.id = e.item_id
          WHERE i.project_id IS NOT NULL AND e.platform IS NOT NULL AND e.kind IS NOT NULL AND e.ref_id IS NOT NULL",
     )?);
+    // Manual anchors take precedence over automatically inferred mentions.
+    let mut links = db.prepare("SELECT s.thing_id,s.platform,s.kind,s.id,COALESCE(e.last_seen,s.created)
+        FROM thing_sources s JOIN things t ON s.thing_id=t.id
+        JOIN entities e ON e.platform=s.platform AND e.kind=s.kind AND e.id=s.id
+        WHERE t.state='confirmed'").map_err(|e|e.to_string())?;
+    let sources = links.query_map([], |r| Ok((format!("thing:{}",r.get::<_,i64>(0)?),
+        r.get(1)?,r.get(2)?,r.get(3)?,"human".into(),r.get(4)?))).map_err(|e|e.to_string())?;
+    for row in sources {
+        out.push(row.map_err(|e|e.to_string())?);
+    }
     for (id, p, k, i, ts) in crate::things::mentions_all(db)? {
         out.push((format!("thing:{id}"), p, k, i, "ai".into(), ts));
     }

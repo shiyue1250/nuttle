@@ -86,6 +86,24 @@ pub fn cancel(app:&Shared,session:&str){
     if let Some(p)=live{p.cancel.store(true,Ordering::Release);clear_queue(app,session,&p);p.pending.lock().unwrap_or_else(|e|e.into_inner()).clear();}
     expire_asks(app,session);
 }
+/// 立即发送：停掉正在跑的这一轮，排着的话原样交给新的一轮（排队在 Live.queue，不在通用 procs 里）
+pub fn send_now(app:&Shared,session:&str)->Result<(),Fail>{
+    let old=lives().lock().unwrap_or_else(|e|e.into_inner()).get(&key(app,session)).cloned().ok_or(("no_queue","没有排着的话".to_string()))?;
+    let queued:VecDeque<_>=old.queue.lock().unwrap_or_else(|e|e.into_inner()).drain(..).collect();
+    if queued.is_empty(){return Err(("no_queue","没有排着的话".into()))}
+    let live=Arc::new(Live{cancel:Arc::new(AtomicBool::new(false)),queue:Mutex::new(queued),pending:Mutex::new(HashMap::new()),namespace:old.namespace.clone()});
+    // 先换成新的一轮再取消旧的：旧 drive 看到 current()==false 就退出，不会把会话置成 idle，也不会回 unqueued
+    lives().lock().unwrap_or_else(|e|e.into_inner()).insert(key(app,session),live.clone());
+    old.cancel.store(true,Ordering::Release);old.pending.lock().unwrap_or_else(|e|e.into_inner()).clear();expire_asks(app,session);
+    emit(app,session,"stopped",None,None,None);
+    let (app,session)=(app.clone(),session.to_owned());
+    tokio::spawn(async move{
+        // 等旧的一轮真正退出再开新一轮，免得两轮同时写同一个会话文件；8 秒还没退按挂住处理
+        for _ in 0..40{if Arc::strong_count(&old)<=1{break}tokio::time::sleep(std::time::Duration::from_millis(200)).await}
+        drop(old);drive(app,session,live).await
+    });
+    Ok(())
+}
 pub fn shutdown(app:&Shared){let ids:Vec<String>=lives().lock().unwrap_or_else(|e|e.into_inner()).keys().filter(|(p,_)|p==&app.data).map(|(_,s)|s.clone()).collect();for s in ids{cancel(app,&s);if check_owner(&app.db(),&s).is_ok(){set_st(app,&s,"stopped")}else{let _=app.db().execute("UPDATE agent_sessions SET st='stopped' WHERE id=?1",[s]);}}}
 pub fn unsay(app:&Shared,session:&str,cid:&str)->bool{
     let p=lives().lock().unwrap_or_else(|e|e.into_inner()).get(&key(app,session)).cloned();p.is_some_and(|p|{let mut q=p.queue.lock().unwrap_or_else(|e|e.into_inner());let n=q.len();q.retain(|(c,_)|c.as_deref()!=Some(cid));q.len()!=n})

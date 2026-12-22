@@ -290,6 +290,18 @@ fn collect(app: &Shared, missing: &[String], keys: bool) -> (Items, HashSet<&'st
         ro.insert(install.clone(), m);
     }
     it.insert("roster".into(), Value::Object(ro));
+    // 下面三项整表读（成品带正文、逐条查原文在不在本机）：换只读连接，不占全局库锁（慢库锁日志里这一处每轮几百毫秒、最长 3 秒，
+    // 前台点什么都得等它）。只读连接打不开才退回全局锁——不能少读，少了合并会当成这台删掉了
+    drop(db);
+    let reader = app.reader().ok();
+    let guard;
+    let db: &Connection = match &reader {
+        Some(c) => c,
+        None => {
+            guard = app.db();
+            &guard
+        }
+    };
     // 二期：处理好的东西——收藏、知识方案、成品。原始采集不同步；
     // 在做的事项都出自微信聊天，按「微信本机读取的聊天内容默认不进云端」不同步；知识出处里微信的原话去掉，只留出处
     let rows = |sql: &str| store::rows(&db, sql, []).unwrap_or_default();
@@ -482,7 +494,7 @@ fn merge(local: &Items, fresh: &HashSet<&str>, remote: &Value, seen: &Value, sin
 }
 
 /// 写回本机。返回这台用不上的平台模块（没装的），照样记着
-fn apply(app: &Shared, items: &Items) -> Vec<String> {
+fn apply(app: &Shared, items: &Items) -> Result<Vec<String>, String> {
     let mut missing = vec![];
     // 主题先写：知识方案按主题名挂
     let mut order: Vec<(&String, &Value)> = items.iter().collect();
@@ -533,7 +545,7 @@ fn apply(app: &Shared, items: &Items) -> Vec<String> {
                 "industry" => crate::industry::set(&app.db(), v.as_str().unwrap_or(""))?,
                 // 旧版本电脑同步上来的审批规则：不收（见 collect）
                 "policy" => {}
-                "roster" => store::set_setting(&app.db(), "carry_roster", &v.to_string()).map_err(|e| e.to_string())?,
+                "roster" => crate::devlink::replace_roster(app, &app.db(), v)?,
                 "digest" => {
                     let db = app.db();
                     let mut d = json_setting(&db, "digest").unwrap_or(json!({}));
@@ -630,10 +642,14 @@ fn apply(app: &Shared, items: &Items) -> Vec<String> {
             Ok(())
         })();
         if let Err(e) = r {
+            if n == "roster" {
+                // 本轮不能把未撤回的授权当成已经同步完成。
+                return Err(e);
+            }
             crate::elog!("[nuttle] 同步来的设置「{n}」没写成：{e}");
         }
     }
-    missing
+    Ok(missing)
 }
 
 // ── 一轮：登记这台 → 拿钥匙 / 递钥匙 → 取官网的 → 合并 → 写回本机、放回官网 ──
@@ -652,13 +668,9 @@ async fn call(base: &str, path: &str, body: Value) -> Result<Value, String> {
 const REMOVED: &str = "removed";
 
 /// 被移出了：关掉开关，删掉本机的同步钥匙和这台的密钥对——想回来得重新打开开关、生成新的密钥对、再核对一次数字
-fn kicked(app: &Shared, install: &str) -> Value {
-    for w in ["key", "device"] {
-        if let Ok(e) = secret(install, w) {
-            let _ = e.delete_credential();
-        }
-    }
+fn kicked(app: &Shared, install: &str) -> Result<Value, String> {
     let db = app.db();
+    crate::devlink::replace_roster(app, &db, &json!({}))?;
     let mut st = state(&db);
     for k in ["list", "asks", "items", "pair", "kv"] {
         st.as_object_mut().map(|o| o.remove(k));
@@ -671,9 +683,14 @@ fn kicked(app: &Shared, install: &str) -> Value {
     st["removed"] = json!(true);
     save_state(&db, &st);
     drop(db);
+    for w in ["key", "device", "chan"] {
+        if let Ok(e) = secret(install, w) {
+            let _ = e.delete_credential();
+        }
+    }
     LIVE.notify_one();
     crate::slog!("[nuttle] 多端同步：这台电脑已被其他电脑移出，已关闭同步并删除本机钥匙");
-    st
+    Ok(st)
 }
 
 /// 这份钥匙的版本：移除电脑时换一把新的、版本加一；没记过的是第一把
@@ -694,7 +711,7 @@ async fn round_with(app: &Shared, base: &str, tok: &str) -> Result<Value, String
         Err(e) if e == REMOVED => {
             // 先取安装编号、放掉库锁：kicked 里要再拿库锁（写在一个表达式里，临时的锁要到语句结束才放，自己等自己）
             let install = crate::feedback::install_id(&app.db());
-            Ok(kicked(app, &install))
+            kicked(app, &install)
         }
         r => r,
     }
@@ -709,7 +726,8 @@ async fn round_in(app: &Shared, base: &str, tok: &str) -> Result<Value, String> 
         return Ok(st);
     }
     // 没开的这台只问一句账号有没有同步的设置，不登记自己；有 = 别的电脑开了，这台自动加入
-    if st["on"] != true {
+    let joining = st["on"] != true;
+    if joining {
         if call(base, "/api/v1/sync/get", json!({ "token": tok, "install_id": install })).await?["data"].is_null() {
             return Ok(st);
         }
@@ -766,6 +784,13 @@ async fn round_in(app: &Shared, base: &str, tok: &str) -> Result<Value, String> 
     };
     // 名字为空：界面写「未命名设备」
     st["list"] = json!(devices.iter().map(|d| json!({ "id": d["install_id"], "name": name_of(d), "me": d["install_id"] == install.as_str(), "seen": d["seen"] })).collect::<Vec<_>>());
+    // 自动加入没有经过 set_on。状态落库后再唤醒实时连接，否则另一端可见已配对却一直离线。
+    let save_join = |st: &Value| {
+        save_state(&app.db(), st);
+        if joining {
+            live_kick();
+        }
+    };
     let Some(key) = key else {
         // 有钥匙的电脑回了 na：公开 nb，按两边公钥与两个随机数算出数字，显示给你去旧电脑上核对
         let mine = devices.iter().find(|d| d["install_id"] == install.as_str()).map(|d| d["pair"].clone()).unwrap_or(Value::Null);
@@ -784,7 +809,7 @@ async fn round_in(app: &Shared, base: &str, tok: &str) -> Result<Value, String> 
         st["wait"] = json!(true);
         // 已开着同步的其他电脑此刻在线几台（官网的推送通道数的；旧版官网没有这个数就是 null）：弹窗据此说「已通知」还是「都没打开」
         st["online"] = hello["online"].clone();
-        save_state(&app.db(), &st);
+        save_join(&st);
         return Ok(st);
     };
     st["wait"] = json!(false);
@@ -836,7 +861,7 @@ async fn round_in(app: &Shared, base: &str, tok: &str) -> Result<Value, String> 
         asks.remove(&id);
     }
     st["asks"] = Value::Object(asks);
-    save_state(&app.db(), &st);
+    save_join(&st);
     let got = call(base, "/api/v1/sync/get", json!({ "token": tok, "install_id": install })).await?;
     let remote: Value = match got["data"].as_str() {
         Some(d) => serde_json::from_slice(&unpack(&key, d)?).map_err(|e| e.to_string())?,
@@ -863,7 +888,7 @@ async fn round_in(app: &Shared, base: &str, tok: &str) -> Result<Value, String> 
     }
     let a = app.clone();
     let todo2 = todo.clone();
-    let missing = tokio::task::spawn_blocking(move || apply(&a, &todo2)).await.map_err(|e| e.to_string())?;
+    let missing = tokio::task::spawn_blocking(move || apply(&a, &todo2)).await.map_err(|e| e.to_string())??;
     // 指纹按写回后的本机值算
     let a = app.clone();
     let missing2 = missing.clone();
@@ -925,15 +950,25 @@ async fn watch(app: crate::store::Shared) {
             continue;
         }
         let _g = LOCK.lock().await;
-        let (a, missing) = (app.clone(), strs(&st["missing"]));
-        let Ok((local, _)) = tokio::task::spawn_blocking(move || collect(&a, &missing, false)).await else { continue };
+        let missing = strs(&st["missing"]);
+        // 逐条算指纹（成品带正文）不拿全局库锁、不占异步线程；只在写回时短暂拿锁，且重读最新状态只换 since，
+        // 不覆盖这期间界面上改的开关（同步那一轮与这里同拿 LOCK，items 不会在中间变）
+        let a = app.clone();
+        let Ok(Some(since)) = tokio::task::spawn_blocking(move || {
+            let (local, _) = collect(&a, &missing, false);
+            let mut st = state(&a.db());
+            let before = st["since"].clone();
+            note_changes(&mut st, &local, now());
+            (st["since"] != before).then(|| st["since"].clone())
+        })
+        .await
+        else {
+            continue;
+        };
         let db = app.db();
         let mut st = state(&db);
-        let before = st["since"].clone();
-        note_changes(&mut st, &local, now());
-        if st["since"] != before {
-            save_state(&db, &st);
-        }
+        st["since"] = since;
+        save_state(&db, &st);
     }
 }
 
@@ -1247,11 +1282,14 @@ async fn remove_with(app: &Shared, base: &str, tok: &str, target: &str) -> Resul
             Ok(_) => {}
         }
         if let Some(k2) = fresh {
+            {
+                let db = app.db();
+                let mut ro = roster(&db);
+                ro.remove(target);
+                crate::devlink::replace_roster(app, &db, &Value::Object(ro))?;
+            }
             put32(&install, "key", &k2)?;
             let db = app.db();
-            let mut ro = roster(&db);
-            ro.remove(target);
-            let _ = store::set_setting(&db, "carry_roster", &Value::Object(ro).to_string());
             let mut st = state(&db);
             st["kv"] = json!(kv(&st) + 1);
             save_state(&db, &st);

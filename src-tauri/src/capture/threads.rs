@@ -128,6 +128,92 @@ pub fn thread(app: &Shared, platform: &str, kind: &str, id: &str) -> Result<Valu
     thread_skip(app, platform, kind, id, &[], None)
 }
 
+/// An inline reader always identifies the selected child, even with a parent chat.
+/// A changing like count does not invalidate a quote. Source identity, text and chat access do.
+pub(crate) struct ReaderRecord {
+    pub item: Value,
+    pub text: String,
+    pub revision: String,
+    pub source: String,
+}
+
+pub(crate) fn reader_record(db: &Connection, p: &str, k: &str, id: &str) -> rusqlite::Result<Option<ReaderRecord>> {
+    use rusqlite::OptionalExtension;
+    use sha2::{Digest, Sha256};
+    let row: Option<(String, String)> = db.query_row(
+        "SELECT source,data FROM entities WHERE platform=?1 AND kind=?2 AND id=?3",
+        [p, k, id], |r| Ok((r.get(0)?, r.get(1)?)),
+    ).optional()?;
+    let Some((source, raw)) = row else { return Ok(None); };
+    let Ok(item) = serde_json::from_str::<Value>(&raw) else { return Ok(None); };
+    let generation = if p == "wechat-local" && matches!(k, "message"|"chat") {
+        if crate::wechat_local::chats_revoked(db) { return Ok(None); }
+        if crate::wechat_local::chats_on(db) {
+            let Ok(generation) = crate::wechat_local::chat_access(db) else { return Ok(None); };
+            generation.to_string()
+        } else { String::new() }
+    } else { String::new() };
+    let text = ["content","text","body","desc","summary","abstract","title","name"]
+        .iter().find_map(|key| item[*key].as_str().map(str::trim).filter(|s| !s.is_empty()))
+        .unwrap_or("").to_owned();
+    let rev = json!([p,k,id,source,generation,item["account"],item["chat_id"],item["author"],
+        item["author_id"],item["create_time"],item["title"],text]);
+    Ok(Some(ReaderRecord { item, text, source, revision: hex::encode(Sha256::digest(rev.to_string())) }))
+}
+
+impl ReaderRecord {
+    pub(crate) fn read_position(&self) -> Option<(&str, i64)> {
+        let chat = self.item["chat_id"].as_str().filter(|s| !s.trim().is_empty())?;
+        let ts = &self.item["create_time"];
+        Some((chat, ts.as_i64().or_else(|| ts.as_str()?.parse().ok())?))
+    }
+}
+
+/// Bound both directions, including chats whose messages share a second. No parent or cache import.
+pub(crate) fn reader_context(db: &Connection, p: &str, id: &str, row: &ReaderRecord) -> rusqlite::Result<Value> {
+    let Some((chat, time)) = row.read_position() else { return Ok(json!([])); };
+    // +source keeps the exact text comparison, but prevents a broad source scan instead
+    // of the chat index. Share the narrow row numbers for both directions and read only
+    // the selected bodies. No permanent copy of a conversation is made.
+    let sql = "WITH nearby AS MATERIALIZED (
+            SELECT rowid AS pos,id,CAST(json_extract(data,'$.create_time') AS INTEGER) AS ts
+              FROM entities
+             WHERE platform=?1 AND kind='message' AND +source=?2
+               AND json_extract(data,'$.chat_id')=?3 AND json_extract(data,'$.account') IS json_extract(?4,'$')
+               AND json_extract(data,'$.create_time') IS NOT NULL
+        ), older AS (
+            SELECT * FROM nearby WHERE (ts,id)<(?5,?6) ORDER BY ts DESC,id DESC LIMIT 31
+        ), newer AS (
+            SELECT * FROM nearby WHERE (ts,id)>=(?5,?6) ORDER BY ts,id LIMIT 31
+        )
+        SELECT e.id,json_extract(e.data,'$.author') AS author,n.ts,
+               COALESCE(NULLIF(json_extract(e.data,'$.content'),''),json_extract(e.data,'$.text')) AS content
+          FROM (SELECT * FROM older UNION ALL SELECT * FROM newer) n JOIN entities e ON e.rowid=n.pos
+         ORDER BY n.ts,n.id";
+    let rows = store::rows(db, sql, rusqlite::params![p, row.source, chat, row.item["account"].to_string(), time, id])?;
+    Ok(json!(rows))
+}
+
+#[test]
+fn reader_bounds_both_sides_of_a_timestamp_tie() {
+    let db = Connection::open_in_memory().unwrap();
+    store::init_schema(&db).unwrap();
+    for i in 0..90 {
+        db.execute("INSERT INTO entities(platform,kind,id,source,data,first_seen,last_seen)
+            VALUES('p','message',?1,'s',?2,1,1)", rusqlite::params![format!("{i:02}"),
+            json!({"chat_id":"g","create_time":"1234","text":"text"}).to_string()]).unwrap();
+    }
+    let mut row = reader_record(&db,"p","message","45").unwrap().unwrap();
+    let result = reader_context(&db,"p","45",&row).unwrap();
+    let ids: Vec<_> = result.as_array().unwrap().iter().map(|x|x["id"].as_str().unwrap()).collect();
+    assert_eq!(ids.len(),62);
+    assert_eq!((ids[0],ids[31],ids[61]),("14","45","75"));
+    assert_eq!(result[31]["content"],"text");
+    row.item["chat_id"] = Value::Null;
+    assert!(row.read_position().is_none());
+    assert_eq!(reader_context(&db,"p","45",&row).unwrap(),json!([]));
+}
+
 /// 同上，`skip` 里的子实体类型只给条数（`captured`）、不给内容（`items` 空、`skipped: true`）；
 /// `newer`（秒）：其余子实体只给这之后新进来或更新过的（`delta: true`，`captured` 仍是总数），界面按 id 合并——
 /// 直播评论 / 进场 3 秒一轮只取新的几条，和视频号一样实时（原来整份重取，只好放慢到 10 秒）。
@@ -149,9 +235,13 @@ pub fn thread_skip(app: &Shared, platform: &str, kind: &str, id: &str, skip: &[&
         let pid = sid(&data[parent["field"].as_str().unwrap_or("")]);
         let pcard = crate::registry::bundled_card(parent["card"].as_str().unwrap_or("")).ok_or("父卡不存在")?;
         let pkind = pcard["entity"].as_str().unwrap_or("").to_string();
-        let (pd, pc) = entity(&db, platform, &pkind, &pid).ok_or("还没采到这条评论所属的视频（刷到视频本身才会有）")?;
-        focus = json!(id);
-        (data, card, kind, id) = (pd, pc, pkind, pid);
+        if let Some((pd, pc)) = entity(&db, platform, &pkind, &pid) {
+            focus = json!(id);
+            (data, card, kind, id) = (pd, pc, pkind, pid);
+        } else if kind != "message" || !matches!(platform, "wechat-local" | "wechat-chat" | "feishu") {
+            return Err("还没采到这条评论所属的视频（刷到视频本身才会有）".into());
+        }
+        // 历史导入可能只有单条群聊消息。仍然展示这条已存在的消息，不伪造所属会话。
     }
     let parent_card = crate::registry::bundled_card(&card).unwrap_or(Value::Null);
     let mut children = vec![];
@@ -199,6 +289,9 @@ pub fn thread_skip(app: &Shared, platform: &str, kind: &str, id: &str, skip: &[&
             .filter_map(|(eid, d)| {
                 let mut v: Value = serde_json::from_str(&d).ok()?;
                 v["__kind"] = json!(ckind);
+                if ckind == "message" && v["id"].as_str().is_none_or(str::is_empty) {
+                    v["id"] = json!(eid);
+                }
                 v["__tags"] = json!(tags.remove(&eid).unwrap_or_default());
                 Some(v)
             })
@@ -282,10 +375,15 @@ pub fn resource_ids(db: &Connection, spec: &Value, datas: &[&Value]) -> Vec<Opti
     out
 }
 
-/// 从「资源」进来：按卡的 `resource` 声明反查对应的实体
+/// 粘贴链接下载的视频本身就是来源。采集的资源仍按卡的 `resource` 声明反查实体。
 pub fn entity_for_resource(app: &Shared, rid: i64) -> Option<(String, String, String)> {
     let db = app.reader().ok()?;
-    let plugin: String = db.query_row("SELECT plugin FROM resources WHERE id=?1", [rid], |r| r.get(0)).ok()?;
+    let (plugin, kind): (String, Option<String>) = db
+        .query_row("SELECT plugin, kind FROM resources WHERE id=?1", [rid], |r| Ok((r.get(0)?, r.get(1)?)))
+        .ok()?;
+    if plugin == crate::ytdlp::LINK_PLUGIN && kind.as_deref() == Some("media.video") {
+        return Some((plugin, "resource".into(), rid.to_string()));
+    }
     for card in crate::registry::all_bundled_cards().into_iter().filter(|c| c["resource"]["plugin"] == plugin.as_str()) {
         let (platform, kind) = (card["platform"].as_str().unwrap_or(""), card["entity"].as_str().unwrap_or(""));
         let Some((expr, field)) = resource_match(&card["resource"]) else { continue };
@@ -369,6 +467,57 @@ fn preview_url(res: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chat_evidence_without_a_parent_is_still_readable() {
+        let dir = std::env::temp_dir().join(format!("nuttle-message-{}", hex::encode(crate::carry::random::<8>())));
+        let _rm = crate::store::TempDir(dir.clone());
+        let app = std::sync::Arc::new(crate::store::open(dir).unwrap());
+        let add = |kind: &str, id: &str, data: Value| {
+            app.db().execute(
+                "INSERT INTO entities(platform, kind, id, source, data, card, first_seen, last_seen)
+                 VALUES('wechat-local',?1,?2,'source',?3,?4,1,1)",
+                rusqlite::params![kind, id, data.to_string(), format!("wechat-local/{kind}")],
+            ).unwrap();
+        };
+        add("message", "m1", json!({"chat_id":"c1","content":"quoted words","create_time":42}));
+        let q = thread(&app, "wechat-local", "message", "m1").unwrap();
+        assert_eq!(q["kind"], "message");
+        assert_eq!(q["item"]["content"], "quoted words");
+        assert!(thread(&app, "wechat-local", "message", "unknown").is_err());
+        add("chat", "c1", json!({"id":"c1","title":"local chat"}));
+        let q = thread(&app, "wechat-local", "message", "m1").unwrap();
+        assert_eq!(q["kind"], "chat");
+        assert_eq!(q["focus"], "m1");
+        assert_eq!(q["children"][0]["items"][0]["id"], "m1");
+    }
+
+    #[test]
+    fn pasted_videos_use_their_own_resource_ids() {
+        let dir = std::env::temp_dir().join(format!("nuttle-link-video-{}", hex::encode(crate::carry::random::<8>())));
+        let _rm = crate::store::TempDir(dir.clone());
+        let app = std::sync::Arc::new(crate::store::open(dir).unwrap());
+        for (rid, plugin, kind) in [(51, "link", "media.video"), (52, "link", "media.video"), (53, "link", "media.image"), (54, "unmapped", "media.video")] {
+            app.db().execute(
+                "INSERT INTO resources (id, plugin, gkey, kind, title, data, first_seen, last_seen) VALUES (?1,?2,?3,?4,'同名原片','{}',1,1)",
+                rusqlite::params![rid, plugin, format!("clip-{rid}"), kind],
+            ).unwrap();
+        }
+        for rid in [51, 52] {
+            let (p, k, id) = entity_for_resource(&app, rid).unwrap();
+            assert_eq!((&*p, &*k), ("link", "resource"));
+            assert_eq!(id, rid.to_string());
+            let data = thread(&app, &p, &k, &id).unwrap();
+            assert_eq!(data["resource"]["id"], rid);
+            assert_eq!(data["item"]["title"], "同名原片");
+            assert!(data["resource"]["file_url"].is_null());
+            assert_eq!(crate::shotq::video_of(&app, rid).unwrap().0, (p, k, id));
+        }
+        for rid in [53, 54, 55] {
+            assert!(entity_for_resource(&app, rid).is_none());
+            assert!(crate::shotq::video_of(&app, rid).is_none());
+        }
+    }
 
     #[test]
     fn picks_preview_track_url() {

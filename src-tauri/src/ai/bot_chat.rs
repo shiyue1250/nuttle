@@ -104,6 +104,7 @@ fn ie(e: impl ToString) -> String {
 }
 
 fn push(db: &Connection, role: &str, msg: &Value, pending: Option<&Value>) -> Result<i64, String> {
+    crate::enterprise::namespace::check_sender(db)?;
     db.execute("INSERT INTO bot_chat (role, body, pending, created) VALUES (?1, ?2, ?3, ?4)",
                params![role, msg.to_string(), pending.map(|p| p.to_string()), now()]).map_err(ie)?;
     let id=db.last_insert_rowid();
@@ -792,16 +793,20 @@ async fn run_inner(app: &Shared, en: bool) -> Result<Value, String> {
         sys += &s;
     }
     let stamp=pi::files::stamp(app)?;
+    let source=app.db().query_row("SELECT c.id FROM bot_chat c JOIN bot_chat_scope s ON s.chat_id=c.id WHERE s.namespace=?1 AND c.role='user' ORDER BY c.id DESC LIMIT 1",[&stamp.namespace],|r|r.get::<_,i64>(0)).ok();
     let prompt=crate::bot_memory::context_fast(app,&cfg).await?;
     let defs=tools.iter().map(def).collect();
     let before:i64=app.db().query_row("SELECT COALESCE(MAX(id),0) FROM pieces",[],|r|r.get(0)).unwrap_or(0);
-    let (answer,question)=pi::main(app,&prompt,&sys,defs,stamp.clone()).await?;
+    let (answer,question,dispatched)=pi::main(app,&prompt,&sys,defs,stamp.clone()).await?;
     let _lease=crate::enterprise::namespace::read_lease().await;stamp.check(&app.db())?;
     let text=if answer.is_empty(){question.unwrap_or_else(||"任务未交回文本结果".into())}else{answer};
     // 这一轮新建的成品：回复下面出成品卡
     let pieces:Vec<Value>={let db=app.db();let mut st=db.prepare("SELECT id,kind,title,status FROM pieces WHERE id>?1 ORDER BY id").map_err(|e|e.to_string())?;
         let rows=st.query_map([before],|r|Ok(json!({"id":r.get::<_,i64>(0)?,"kind":r.get::<_,String>(1)?,"title":r.get::<_,String>(2)?,"status":r.get::<_,String>(3)?}))).map_err(|e|e.to_string())?.filter_map(Result::ok).collect();rows};
     let mut msg=json!({"role":"assistant","content":text});if !pieces.is_empty(){msg["pieces"]=json!(pieces);}
+    if let Some(id)=source.filter(|_|!dispatched.is_empty()){
+        msg["dispatch"]=json!({"source":id,"tasks":dispatched});
+    }
     let plan=pi::host::last_plan(app,&stamp);if plan.as_array().is_some_and(|p|!p.is_empty()){msg["plan"]=plan;}
     let row=put(app,"assistant",&msg,None)?;
     answered(app,&text);suggest_later(app,&cfg,row,&text);
@@ -1023,8 +1028,8 @@ pub async fn dispatch_files(app:&Shared,text:&str,ids:&[String],en:bool)->Result
     let result=crate::tasks::bot_tool(app,"dispatch",&json!({"kind":"custom","title":title,"brief":brief})).await;
     let v:Value=serde_json::from_str(&result).map_err(|_|result.clone())?;
     if let Some(e)=v["error"].as_str(){return Err(e.into())}
-    put(app,"user",&json!({"role":"user","content":format!("{}\n📎 {}",text,labels.join("、"))}),None)?;
-    put(app,"assistant",&json!({"role":"assistant","content":if en{"File task queued. If a script is needed, review and approve the exact operation in Home → To decide."}else{"已交办文件任务。若需要运行脚本，请在首页待处理中查看具体操作并批准。"}}),None)?;
+    let source=put(app,"user",&json!({"role":"user","content":format!("{}\n📎 {}",text,labels.join("、"))}),None)?;
+    put(app,"assistant",&json!({"role":"assistant","dispatch":{"source":source,"tasks":[v["task_id"]],"length":text.encode_utf16().count()},"content":if en{"File task queued. If a script is needed, review and approve the exact operation in Home → To decide."}else{"已交办文件任务。若需要运行脚本，请在首页待处理中查看具体操作并批准。"}}),None)?;
     Ok(v)
 }
 

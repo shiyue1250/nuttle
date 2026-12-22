@@ -125,7 +125,11 @@ static LAST: Mutex<String> = Mutex::new(String::new());
 
 /// 有变化就发给所有手机
 fn push_if_changed(app: &Shared) {
-    let list = items(&app.db());
+    // 只读连接：每 5 秒一次、要查好几张表，用全局库锁时前台接口都得排在它后面（慢库锁日志里单次最长 1.5 秒）
+    let list = match app.reader() {
+        Ok(c) => items(&c),
+        Err(_) => items(&app.db()),
+    };
     let key = serde_json::to_string(&list).unwrap_or_default();
     let changed = {
         let mut g = LAST.lock().unwrap_or_else(|e| e.into_inner());
@@ -145,7 +149,8 @@ pub async fn run(app: Shared) {
         tokio::time::sleep(std::time::Duration::from_secs(5)).await;
         let paired = app.db().query_row("SELECT COUNT(*) FROM phone_pairs", [], |r| r.get::<_, i64>(0)).unwrap_or(0) > 0;
         if paired {
-            push_if_changed(&app);
+            let a = app.clone();
+            let _ = tokio::task::spawn_blocking(move || push_if_changed(&a)).await;
         }
     }
 }

@@ -653,6 +653,14 @@ pub fn set_verdict(db: &Connection, id: i64, title: &str, verdict: Option<&str>,
 
 /// 存一份简报：程序拼好的条目直接写成完成的任务。items：[{title, detail, tag, evidence, src}]
 pub fn insert_brief(db: &Connection, title: &str, headline: &str, executor: &str, items: &[Value]) -> rusqlite::Result<i64> {
+    insert_brief_with(db, title, headline, executor, items, |_, _| Ok(()))
+}
+
+/// Advance the matching schedule only if all rows of this edition were written.
+pub(crate) fn insert_brief_with(
+    db: &Connection, title: &str, headline: &str, executor: &str, items: &[Value],
+    finish: impl FnOnce(&Connection, i64) -> rusqlite::Result<()>,
+) -> rusqlite::Result<i64> {
     let t = store::now();
     let tx = db.unchecked_transaction()?;
     tx.execute(
@@ -667,6 +675,7 @@ pub fn insert_brief(db: &Connection, title: &str, headline: &str, executor: &str
             params![id, rank as i64, cut(e["title"].as_str().unwrap_or(""), 300), e["detail"].as_str().unwrap_or(""), e["tag"].as_str(), json!(plats).to_string(), e["evidence"].to_string(), e["src"].to_string()],
         )?;
     }
+    finish(&tx, id)?;
     tx.commit()?;
     Ok(id)
 }

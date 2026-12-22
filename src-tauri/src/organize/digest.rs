@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use chrono::{DateTime, Datelike, Days, Local, Months, NaiveTime, TimeZone};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 
 use crate::insights::cut;
@@ -40,12 +40,17 @@ pub fn config(db: &Connection) -> Value {
         "last_month": v["last_month"].as_i64().unwrap_or(0),
         // 「现在出一份」排的待办：{频率: 请求时刻}，等知识更新完接着出
         "pending": v["pending"].as_object().cloned().unwrap_or_default(),
+        "reports": v["reports"].as_object().cloned().unwrap_or_default(),
+        "revision": v["revision"].as_i64().unwrap_or(0),
     })
 }
 
 /// 改开关、时间与频率（上次出简报的时间不由外部改）。没有平台、关键词范围，收到了忽略
 pub fn save(db: &Connection, b: &Value) -> Result<Value, String> {
     let mut c = config(db);
+    if !b["revision"].is_null() && b["revision"] != c["revision"] {
+        return Err("简报设置已变化，请刷新 / Brief settings changed. Refresh.".into());
+    }
     if let Some(e) = b["enabled"].as_bool() {
         c["enabled"] = json!(e);
     }
@@ -62,6 +67,15 @@ pub fn save(db: &Connection, b: &Value) -> Result<Value, String> {
         }
         c["freqs"] = json!(f);
     }
+    // Pausing cancels queued editions, including ones still waiting for knowledge.
+    if b["enabled"] == false {
+        c["pending"] = json!({});
+    } else if let Some(selected) = b["freqs"].as_array() {
+        if let Some(pending) = c["pending"].as_object_mut() {
+            pending.retain(|freq, _| selected.iter().any(|s| s == freq.as_str()));
+        }
+    }
+    c["revision"] = json!(c["revision"].as_i64().unwrap_or(0).saturating_add(1));
     store::set_setting(db, "digest", &c.to_string()).map_err(|e| e.to_string())?;
     Ok(c)
 }
@@ -409,37 +423,102 @@ const LEAD: [&str; 2] = [
 ];
 
 /// 开头一句：模型已同意时让快速模型写；失败或没配模型用程序那句。返回 (开头一句, 处理方)
-fn lead(app: &Shared, items: &[Value], en: bool) -> (String, String) {
+fn lead(app: &Shared, items: &[Value], en: bool) -> (String, String, &'static str) {
     let fallback = (count_line(items, en), "program".to_string());
     let cfg = {
         let db = app.db();
         crate::llm::config(&db).ok().filter(|c| crate::llm::consented(&db, c))
     };
-    let (Some(cfg), Ok(rt)) = (cfg, tokio::runtime::Handle::try_current()) else { return fallback };
+    let (Some(cfg), Ok(rt)) = (cfg, tokio::runtime::Handle::try_current()) else { return (fallback.0, fallback.1, "no_model") };
     let list = items.iter().map(|e| format!("{} · {}", e["tag"].as_str().unwrap_or(""), e["title"].as_str().unwrap_or(""))).collect::<Vec<_>>().join("\n");
     match rt.block_on(crate::llm::chat(&cfg, &cfg.model_fast, LEAD[en as usize], &cut(&list, 8000))) {
-        Ok(s) if !s.trim().is_empty() => (cut(s.trim().trim_matches(['「', '」', '"']), 120), format!("builtin:{}", cfg.model_fast)),
-        Ok(_) => fallback,
-        Err(e) => {
-            crate::elog!("[nuttle] 简报开头一句没写成，用程序那句：{e}");
-            fallback
+        Ok(s) if !s.trim().is_empty() => (cut(s.trim().trim_matches(['「', '」', '"']), 120), format!("builtin:{}", cfg.model_fast), "model"),
+        Ok(_) => (fallback.0, fallback.1, "empty_model"),
+        Err(_) => {
+            crate::elog!("[nuttle] 简报开头一句没写成，用程序那句");
+            (fallback.0, fallback.1, "model_failed")
         }
     }
+}
+
+/// Read the same range used for a manual edition. This does not trigger the
+/// knowledge updater, invoke a model, advance the cursor or enqueue a push.
+pub(crate) fn preview(db: &Connection, b: &Value) -> Result<Value, String> {
+    let mut c = config(db);
+    let t = match b["time"].as_str() {
+        Some(raw) => NaiveTime::parse_from_str(raw, "%H:%M").map_err(|_| "时间格式为 HH:MM / Enter HH:MM")?,
+        None => time_of(&c),
+    };
+    c["time"] = json!(t.format("%H:%M").to_string());
+    if b["freqs"].is_array() { c["freqs"] = b["freqs"].clone(); }
+    let freqs = c["freqs"].as_array().ok_or("请选择频率 / Choose frequency")?;
+    if freqs.is_empty() || freqs.len()>3 || freqs.iter().any(|f|!FREQS.iter().any(|(k,_)| f==k)) {
+        return Err("请选择有效频率 / Choose valid frequencies".into());
+    }
+    let nowl = Local::now();
+    let until = nowl.timestamp() + 1;
+    let en = store::setting(db, "ui_lang", "zh") == "en";
+    let mut ranges = Vec::new();
+    for (freq, _) in FREQS {
+        if !freqs.iter().any(|x| x==freq) {continue}
+        let start = period_start(freq, t, nowl);
+        let next = if start > nowl { start } else {
+            let day = match freq {
+                "week"=>start.date_naive()+Days::new(7),
+                "month"=>start.date_naive().checked_add_months(Months::new(1)).unwrap_or_else(||start.date_naive()),
+                _=>start.date_naive()+Days::new(1)
+            };
+            at(day,t,nowl)
+        };
+        let (from,_,_) = window(&c, freq, nowl, en);
+        let since = if freq=="day" {from} else {c[last_key(freq)].as_i64().filter(|t|*t>0).unwrap_or(from)};
+        let items = assemble(db,since,until,(freq=="month").then_some((since,until)),en).map_err(|_|"资料暂时不可用 / Source unavailable")?;
+        let sample: Vec<_> = items.iter().take(5).map(|v|json!({"title":v["title"],"tag":v["tag"]})).collect();
+        ranges.push(json!({"freq":freq,"since":since,"until":until,"sample":sample,"count":items.len(),
+            "next":next.timestamp(),"due":due(&c,freq,nowl),"waiting":c["pending"][freq].is_i64(),"report":c["reports"][freq]}));
+    }
+    let source_errors = store::count(db, "SELECT COUNT(*) FROM work_convos WHERE enabled=1 AND trim(COALESCE(last_error,''))<>''", [])
+        .map_err(|_|"来源状态不可用 / Source status unavailable")?;
+    let latest = db.query_row("SELECT status FROM kb_runs ORDER BY id DESC LIMIT 1", [], |r|r.get::<_,String>(0))
+        .optional().map_err(|_|"更新记录不可用 / Knowledge history unavailable")?;
+    Ok(json!({"ranges":ranges,"time":c["time"],"enabled":c["enabled"],"mode":crate::tasks::mode(db,"digest"),
+        "sourceErrors":source_errors,"knowledge":latest,"through":crate::kb::config(db)["last_until"],
+        "offset":nowl.format("%:z").to_string(),"revision":c["revision"]}))
 }
 
 /// 出一份简报：知识没更新到就先更新、等它（排一个待办，下一分钟接着）；然后拼条目，没有变化就不出。
 /// manual：「现在出一份」，知识要更新到点的这一刻；到点的只要更新到这一期开始。返回 {created, job_id?, waiting?, message}
 pub fn run_once(app: &Shared, freq: &str, manual: bool) -> Result<Value, String> {
-    let (mut c, en) = {
+    issue(app, freq, manual, None)
+}
+
+// A queued tick must still be due when it reaches the worker.
+fn issue(app: &Shared, freq: &str, manual: bool, scheduled: Option<&Value>) -> Result<Value, String> {
+    let (c, en) = {
         let db = app.db();
         (config(&db), store::setting(&db, "ui_lang", "zh") == "en")
     };
     let nowl = Local::now();
+    if let Some(plan) = scheduled {
+        if plan["revision"] != c["revision"] || (!due(&c, freq, nowl) && c["pending"][freq].is_null()) {
+            return Ok(json!({"created":false,"message":"简报计划已更新，跳过本次执行"}));
+        }
+    }
+    let current = |db: &Connection| -> Result<Value, String> {
+        let fresh = config(db);
+        if fresh["revision"] != c["revision"] || fresh[last_key(freq)] != c[last_key(freq)] ||
+            fresh["pending"][freq] != c["pending"][freq] {
+            return Err("简报设置或进度已变化，请刷新 / Brief changed. Refresh.".into());
+        }
+        Ok(fresh)
+    };
     // 等知识更新到哪一刻：手动的是点的那一刻，到点的是这一期开始
     let start = c["pending"][freq].as_i64().unwrap_or_else(|| if manual { now() } else { period_start(freq, time_of(&c), nowl).timestamp().min(now()) });
     if !ready(app, start) {
-        c["pending"][freq] = json!(start);
-        store::set_setting(&app.db(), "digest", &c.to_string()).map_err(|e| e.to_string())?;
+        let db = app.db();
+        let mut fresh = current(&db)?;
+        fresh["pending"][freq] = json!(start);
+        store::set_setting(&db, "digest", &fresh.to_string()).map_err(|e| e.to_string())?;
         return Ok(json!({ "created": false, "waiting": true, "message": "先更新知识，更新完自动出这一期简报" }));
     }
     let (from, to, title) = window(&c, freq, nowl, en);
@@ -459,17 +538,26 @@ pub fn run_once(app: &Shared, freq: &str, manual: bool) -> Result<Value, String>
         let db = app.reader().map_err(|e| e.to_string())?;
         assemble(&db, since, until, (freq == "month").then_some(month), en).map_err(|e| e.to_string())?
     };
-    c[last_key(freq)] = json!(until);
-    if let Some(p) = c["pending"].as_object_mut() {
-        p.remove(freq);
-    }
-    store::set_setting(&app.db(), "digest", &c.to_string()).map_err(|e| e.to_string())?;
+    let record = |db: &Connection, mut fresh: Value, id: Option<i64>, status: &str| -> rusqlite::Result<()> {
+        fresh[last_key(freq)] = json!(until);
+        if let Some(p) = fresh["pending"].as_object_mut() { p.remove(freq); }
+        fresh["reports"][freq] = json!({"job":id,"from":since,"until":until,"items":items.len(),"manual":manual,"lead":status});
+        store::set_setting(db, "digest", &fresh.to_string())
+    };
     if items.is_empty() {
+        let db = app.db();
+        record(&db, current(&db)?, None, "no_content").map_err(|e| e.to_string())?;
         return Ok(json!({ "created": false, "message": if freq == "day" { "上次之后，主题和在做都没有变化" } else { "这一期主题和在做都没有变化" } }));
     }
-    // 写开头那段要调模型，登记成「简报」任务（手动出的算页面按钮）
-    let (headline, by) = crate::tasks::track_sync(app, "digest", if manual { "ui" } else { "auto" }, &title, || Ok::<_, String>(lead(app, &items, en)), |_| format!("{title} 出好了"))?;
-    let id = crate::insights::insert_brief(&app.db(), &title, &headline, &by, &items).map_err(|e| e.to_string())?;
+    let id = crate::tasks::track_sync(app, "digest", if manual { "ui" } else { "auto" }, &title, || {
+        current(&app.db())?;
+        let (headline, by, status) = lead(app, &items, en);
+        let db = app.db();
+        let fresh = current(&db)?;
+        crate::insights::insert_brief_with(&db, &title, &headline, &by, &items, |db, id| {
+            record(db, fresh, Some(id), status)
+        }).map_err(|e| e.to_string())
+    }, |_| format!("{title} 出好了"))?;
     Ok(json!({ "created": true, "job_id": id, "message": "简报出好了" }))
 }
 
@@ -614,13 +702,14 @@ pub async fn run(app: Shared) {
     .await;
     loop {
         tokio::time::sleep(Duration::from_secs(60)).await;
+        crate::api::desk::briefs::run_due(&app).await;
         // 一轮的检查与拼简报都是阻塞活（查库），放阻塞线程
         let a = app.clone();
         tokio::task::spawn_blocking(move || {
             // 定时分析先跑：简报等它们跑完，结论进同一期
             watch_tick(&a);
-            let c = config(&a.db());
             for (f, _) in FREQS {
+                let c = config(&a.db());
                 if !due(&c, f, Local::now()) && c["pending"][f].is_null() {
                     continue;
                 }
@@ -628,7 +717,7 @@ pub async fn run(app: Shared) {
                 if !crate::tasks::gate(&a, "digest", "到点出简报") {
                     continue;
                 }
-                match run_once(&a, f, false) {
+                match issue(&a, f, false, Some(&c)) {
                     Ok(r) => crate::slog!("[nuttle] 简报（{f}）：{}", r["message"].as_str().unwrap_or("")),
                     Err(e) => crate::elog!("[nuttle] 简报（{f}）失败：{e}"),
                 }
@@ -724,6 +813,17 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("nuttle-digest-{tag}-{}", std::process::id()));
         std::fs::remove_dir_all(&dir).ok();
         (store::TempDir(dir.clone()), std::sync::Arc::new(store::open(dir).unwrap()))
+    }
+
+    #[test]
+    fn paused_schedule_cannot_resume_an_old_tick() {
+        let (_dir, a) = app("paused_schedule");
+        let queued = save(&a.db(), &json!({"enabled":true,"time":"00:00"})).unwrap();
+        let off = save(&a.db(), &json!({"enabled":false,"revision":queued["revision"]})).unwrap();
+        assert!(save(&a.db(), &json!({"enabled":true,"revision":queued["revision"]})).is_err());
+        let result = issue(&a, "day", false, Some(&queued)).unwrap();
+        assert_eq!(result["created"], false);
+        assert_eq!(config(&a.db()), off);
     }
 
     /// TC-IN-45：简报由程序拼——各主题新的方案（判不对的不列、带取代了哪条）、事项的状态变化（只算参与的会话与人建的待办）、

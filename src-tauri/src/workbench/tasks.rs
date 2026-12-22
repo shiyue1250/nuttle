@@ -119,11 +119,11 @@ pub fn card_of(r: &store::Obj) -> Value {
         "origin": g("origin"), "target": g("target"), "title": g("title"), "status": g("status"), "summary": g("summary"), "question": g("question"),
         "choices": if ask { json!(["自动做", "不用"]) } else { Value::Null },
         "result_ref": g("result_ref").as_str().and_then(|s| serde_json::from_str::<Value>(s).ok()).unwrap_or(Value::Null),
-        "tokens": g("tokens"), "created": g("created"), "started": g("started"), "ended": g("ended") })
+        "table_ok": g("table_ok").as_i64() == Some(1), "tokens": g("tokens"), "created": g("created"), "started": g("started"), "ended": g("ended") })
 }
 
 pub fn card(db: &Connection, id: i64) -> Option<Value> {
-    store::rows(db, "SELECT * FROM bot_tasks WHERE id = ?1", [id]).ok()?.first().map(card_of)
+    store::rows(db, "SELECT *, EXISTS(SELECT 1 FROM bot_pi_runs r WHERE r.task_id=bot_tasks.id AND r.status='completed' AND r.table_ok=1) AS table_ok FROM bot_tasks WHERE id = ?1", [id]).ok()?.first().map(card_of)
 }
 
 /// 新卡与状态变化：推给手机（等你决定、失败、对话派的做好了带通知）；电脑界面自己按间隔取
@@ -263,7 +263,7 @@ pub fn track_sync<T, E: std::fmt::Display>(app: &Shared, kind_id: &str, origin: 
 
 /// 任务列表（新的在前）：before = 取这个编号之前的
 pub fn list(db: &Connection, before: Option<i64>, limit: i64) -> Result<Value, String> {
-    let rows = store::rows(db, &format!("SELECT * FROM bot_tasks WHERE id < ?1 AND {MINE} ORDER BY id DESC LIMIT ?2"), params![before.unwrap_or(i64::MAX), limit + 1]).map_err(|e| e.to_string())?;
+    let rows = store::rows(db, &format!("SELECT *, EXISTS(SELECT 1 FROM bot_pi_runs r WHERE r.task_id=bot_tasks.id AND r.status='completed' AND r.table_ok=1) AS table_ok FROM bot_tasks WHERE id < ?1 AND {MINE} ORDER BY id DESC LIMIT ?2"), params![before.unwrap_or(i64::MAX), limit + 1]).map_err(|e| e.to_string())?;
     let more = rows.len() as i64 > limit;
     Ok(json!({ "items": rows.iter().take(limit as usize).map(card_of).collect::<Vec<_>>(), "more": more, "slots": slots(db) }))
 }
@@ -277,7 +277,7 @@ pub fn page(db: &Connection, offset: i64, limit: i64) -> Result<Value, String> {
     let rows = store::rows(
         db,
         &format!(
-            "SELECT t.*, g.n AS n, g.tok AS tok FROM (SELECT MAX(id) AS id, COUNT(*) AS n, SUM(COALESCE(tokens, 0)) AS tok FROM bot_tasks WHERE {MINE} GROUP BY {FOLD}) g JOIN bot_tasks t ON t.id = g.id \
+            "SELECT t.*, g.n AS n, g.tok AS tok, EXISTS(SELECT 1 FROM bot_pi_runs r WHERE r.task_id=t.id AND r.status='completed' AND r.table_ok=1) AS table_ok FROM (SELECT MAX(id) AS id, COUNT(*) AS n, SUM(COALESCE(tokens, 0)) AS tok FROM bot_tasks WHERE {MINE} GROUP BY {FOLD}) g JOIN bot_tasks t ON t.id = g.id \
              ORDER BY CASE WHEN t.status IN ('running','queued','waiting') THEN 0 ELSE 1 END, t.id DESC LIMIT ?1 OFFSET ?2"
         ),
         params![limit, offset],

@@ -317,15 +317,16 @@ pub fn enabled_ids(app: &Shared) -> Vec<String> {
 /// 全部平台的状态（控制台与 MCP list_platforms 共用）
 pub fn list(app: &Shared) -> Result<Vec<Value>, Fail> {
     let w = World::load(app)?;
+    // 大表分组计数走只读连接，不占全局库锁（慢库锁日志里单次最长 2.1 秒）
+    let c = app.reader().map(|r| counts(&r)).unwrap_or_else(|_| counts(&app.db()));
     let db = app.db();
-    let c = counts(&db);
     Ok(catalog(&db).iter().map(|p| state_of(&w, p, &c)).collect())
 }
 
 pub fn one(app: &Shared, id: &str) -> Result<Value, Fail> {
     let plat = find(&app.db(), id)?;
     let w = World::load(app)?;
-    let c = counts(&app.db());
+    let c = app.reader().map(|r| counts(&r)).unwrap_or_else(|_| counts(&app.db()));
     Ok(state_of(&w, &plat, &c))
 }
 
@@ -806,8 +807,18 @@ pub async fn decide(app: &Shared, id: i64, approve: bool, note: &str) -> Result<
             }
             // 另一台电脑想读这台（devlink.rs 发起，AI 申请不了这一种）：允许 = 只读、范围全部
             "device_access" => {
-                let (a2, id) = (app.clone(), a["payload"]["install"].as_str().unwrap_or("").to_string());
-                blocking(move || crate::devlink::set_grant(&a2.db(), &id, "read", None).map_err(|e| fail(StatusCode::BAD_REQUEST, e))).await.map(|_| ())
+                let (a2, install) = (app.clone(), a["payload"]["install"].as_str().unwrap_or("").to_string());
+                blocking(move || {
+                    let db = a2.db();
+                    // 设备移除会在同一把库锁内作废旧申请。重新配对后不能继续批准旧编号。
+                    let pending = approval(&db, id).is_some_and(|row| {
+                        row["state"] == "pending" && row["action"] == "device_access" && row["payload"]["install"] == install
+                    });
+                    if !pending {
+                        return Err(fail(StatusCode::BAD_REQUEST, "该申请已处理"));
+                    }
+                    crate::devlink::set_grant(&db, &install, "read", None).map_err(|e| fail(StatusCode::BAD_REQUEST, e))
+                }).await.map(|_| ())
             }
             "visit" => crate::api::open_url(a["payload"]["url"].as_str().unwrap_or("")).map_err(fi),
             // 伙伴页上留的需求：「交给 Bot 评估」= 批准，界面接着把需求发给 Bot；本身不执行什么

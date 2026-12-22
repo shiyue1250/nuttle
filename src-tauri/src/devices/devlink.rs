@@ -31,6 +31,51 @@ fn table(db: &Connection) -> serde_json::Map<String, Value> {
     serde_json::from_str::<Value>(&store::setting(db, "device_access", "{}")).ok().and_then(|v| v.as_object().cloned()).unwrap_or_default()
 }
 
+fn same_device(old: &Value, next: &Value) -> bool {
+    old["chan"].as_str().is_some_and(|k| !k.is_empty()) && old["chan"] == next["chan"] && old["pub"] == next["pub"]
+}
+
+/// 只保留仍在同一次配对中的授权。仅改名字或暂时离线无需重新授权。
+pub(crate) fn replace_roster(app: &Shared, db: &Connection, next: &Value) -> Result<(), String> {
+    let devices = next.as_object().ok_or("设备名册不可用")?;
+    let previous = crate::carry::roster(db);
+    let me = crate::feedback::install_id(db);
+    let mine_changed = previous.get(&me).is_some_and(|old| !same_device(old, &next[&me]));
+    let retained: Vec<&str> = devices.iter().filter_map(|(id, device)| {
+        (!mine_changed && previous.get(id).is_some_and(|old| same_device(old, device))).then_some(id.as_str())
+    }).collect();
+    let keep = json!(retained).to_string();
+    let mut grants = table(db);
+    grants.retain(|id, _| retained.contains(&id.as_str()));
+    let write = || -> rusqlite::Result<()> {
+        let tx = db.unchecked_transaction()?;
+        store::set_setting(&tx, "carry_roster", &next.to_string())?;
+        store::set_setting(&tx, "device_access", &Value::Object(grants).to_string())?;
+        tx.execute(
+            "UPDATE approvals SET state='failed', note='设备配对已变化，请重新申请', decided=?2
+             WHERE action='device_access' AND state='pending'
+             AND NOT EXISTS (SELECT 1 FROM json_each(?1) k WHERE k.value=json_extract(approvals.payload,'$.install'))",
+            params![keep, now()],
+        )?;
+        // 不删除历史记录。推进版本使已经打开的审批、旧任务的授权摘要也失效。
+        tx.execute(
+            "UPDATE bot_desk SET rev=rev+1, updated=?2,
+             body=json_set(body,'$.enabled',json('false'),'$.pending',json('false'),'$.return',json('false'),'$.rev',rev+1,'$.updated',?2)
+             WHERE kind='policy' AND (json_extract(body,'$.enabled') OR json_extract(body,'$.pending') OR json_extract(body,'$.return'))
+             AND NOT EXISTS (SELECT 1 FROM json_each(?1) k WHERE k.value=json_extract(bot_desk.body,'$.from'))",
+            params![keep, now()],
+        )?;
+        tx.commit()
+    };
+    write().map_err(|e| e.to_string())?;
+    let prefix = format!("{}|", app.data.display());
+    if let Some(sessions) = MCPS.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        sessions.retain(|key, _| key.strip_prefix(&prefix).is_none_or(|id| retained.contains(&id)));
+    }
+    awake_sync(db);
+    Ok(())
+}
+
 /// 这台给那台的 (完全信任, 范围含微信聊天)；None = 不允许
 pub fn grant(db: &Connection, install: &str) -> Option<(bool, bool)> {
     let t = table(db);
@@ -259,12 +304,34 @@ fn chan_pub(r: &Value) -> Result<Vec<u8>, String> {
 
 /// 问另一台：调它的一个工具，回（那台的设备编号, 工具结果 CallToolResult 的 JSON：content、isError）。device 是名册里的编号或名字
 pub async fn call(app: &Shared, device: &str, tool: &str, args: Value) -> Result<(String, Value), String> {
-    let (me, peer, r) = {
-        let db = app.db();
-        let me = crate::feedback::install_id(&db);
-        let (peer, r) = find(&db, device)?;
-        (me, peer, r)
-    };
+    exchange(app, device, Some(tool), None, args, None).await
+}
+
+/// A distinct encrypted envelope. Arbitrary remote MCP names cannot select this channel.
+pub(crate) async fn job_call(
+    app: &Shared, install: &str, key: &str, request: Value,
+    lease: std::sync::Arc<crate::enterprise::namespace::ReadLease>,
+) -> Result<Value, String> {
+    exchange(app, install, None, Some(key), request, Some(lease)).await.map(|(_, result)| result)
+}
+
+async fn exchange(
+    app: &Shared, device: &str, tool: Option<&str>, key: Option<&str>, args: Value,
+    lease: Option<std::sync::Arc<crate::enterprise::namespace::ReadLease>>,
+) -> Result<(String, Value), String> {
+    let (me, peer, r) = store::with_db(app, {
+        let device = device.to_owned();
+        move |db| {
+            let me = crate::feedback::install_id(db);
+            find(db, &device).map(|(peer, r)| (me, peer, r))
+        }
+    }).await?;
+    if tool.is_none() {
+        let chan = r["chan"].as_str().ok_or("接单机不可用")?;
+        if peer != device || key != Some(crate::bot_chat::pi::files::digest(chan.as_bytes()).as_str()) {
+            return Err("设备已变动，请重新核对接单机".into());
+        }
+    }
     if peer == me {
         return Err("这就是本机：不用填 device".into());
     }
@@ -274,7 +341,10 @@ pub async fn call(app: &Shared, device: &str, tool: &str, args: Value) -> Result
     let sk = tokio::task::spawn_blocking(move || crate::carry::chan(&m2)).await.map_err(|e| e.to_string())??.to_bytes();
     let mut hs = noise(&sk, &pk, true)?;
     // at 在密文里：对方据此拒收重放的旧请求
-    let req = json!({ "tool": tool, "args": args, "at": crate::store::now() }).to_string();
+    let req = match tool {
+        Some(name) => json!({ "tool": name, "args": args, "at": crate::store::now() }),
+        None => json!({ "desk": args, "at": crate::store::now() }),
+    }.to_string();
     if req.len() > CHUNK {
         return Err("请求太大".into());
     }
@@ -289,6 +359,9 @@ pub async fn call(app: &Shared, device: &str, tool: &str, args: Value) -> Result
         pending(|p| p.remove(&rid));
         return Err(e);
     }
+    // Keep the selected account through enqueue only. The desk checks its
+    // original epoch again before using a reply or emitting another packet.
+    drop(lease);
     let chunks = match tokio::time::timeout(WAIT, rx).await {
         Ok(Ok(r)) => r?,
         _ => {
@@ -405,10 +478,10 @@ fn replayed(m: &str, at: Option<i64>) -> bool {
 
 /// 另一台来问：名册里认得它、解得开、这台允许它，才交给它那一套 MCP 会话去跑（按它的档位与范围判）；回复分块加密送回
 async fn serve(app: &Shared, from: &str, d: &Value) {
-    let (me, r) = {
-        let db = app.db();
-        (crate::feedback::install_id(&db), crate::carry::roster(&db).get(from).cloned())
-    };
+    let (me, r) = store::with_db(app, {
+        let from = from.to_owned();
+        move |db| (crate::feedback::install_id(db), crate::carry::roster(db).get(&from).cloned())
+    }).await;
     // 名册里没有的（官网或别人冒充）不理：回复也加不了密
     let Some(r) = r else { return };
     let Ok(pk) = chan_pub(&r) else { return };
@@ -430,13 +503,30 @@ async fn serve(app: &Shared, from: &str, d: &Value) {
     }
     let name = r["name"].as_str().unwrap_or(from).to_string();
     let allowed = store::with_db(app, {
-        let from = from.to_string();
-        move |db| grant(db, &from).is_some()
+        let (from, device) = (from.to_string(), r.clone());
+        move |db| {
+            let current = crate::carry::roster(db);
+            same_device(&device, current.get(&from)?).then(|| grant(db, &from))
+        }
     })
     .await;
-    let reply = if !allowed {
-        ask(app, from, &name).await;
-        say("这台电脑还没允许你读它的囤囤鼠：已在那台的「待处理」里发了申请，用户点「允许」后再试")
+    let Some(allowed) = allowed else { return };
+    let desk = req["desk"].is_object() && req["at"].is_i64() && req["tool"].is_null();
+    let reply = if desk {
+        let lease = crate::enterprise::namespace::shared_read_lease().await;
+        let (sender, device) = (from.to_owned(), r.clone());
+        let reply = lease.blocking(app, move |app| {
+            let db = app.db();
+            if !same_device(&device, crate::carry::roster(&db).get(&sender)?) {
+                return None;
+            }
+            Some(crate::api::desk::receive(&db, &sender, &req["desk"]))
+        }).await;
+        let Some(reply) = reply else { return };
+        reply
+    } else if allowed.is_none() {
+        ask(app, from, &name, r.clone()).await;
+        say("这台电脑还没允许你读它的囤囤鼠：已在那台首页的「等你拍板」里发了申请，用户点「允许」后再试")
     } else if let Some(_slot) = Slot::take(format!("{}|{from}", app.data.display())) {
         let mcp = mcp_of(app, from);
         match tokio::time::timeout(Duration::from_secs(55), crate::relay::call_once(&mcp, req["tool"].as_str().unwrap_or(""), req["args"].clone())).await {
@@ -446,6 +536,15 @@ async fn serve(app: &Shared, from: &str, d: &Value) {
     } else {
         say(&format!("同时来的请求太多（最多 {BUSY} 个）：等前面的回来再发"))
     };
+    // 调用期间设备可能被移除或缩小授权。旧请求不能借用新配对回传。
+    let sender = from.to_owned();
+    let current = store::with_db(app, move |db| {
+        crate::carry::roster(db).get(&sender).is_some_and(|d| same_device(&r, d))
+            && (desk || grant(db, &sender) == allowed)
+    }).await;
+    if !current {
+        return;
+    }
     let mut bytes = reply.to_string().into_bytes();
     if bytes.len() > MAX_REPLY {
         bytes = say("结果太大（超过 8 MB）：缩小范围再试，比如加 limit、换更具体的条件").to_string().into_bytes();
@@ -472,9 +571,12 @@ fn mcp_of(app: &Shared, from: &str) -> crate::relay::CloudMcp {
 }
 
 /// 没允许的那台来读：在「待处理」里出一条申请（同一台在等的只留一条，被拒后一小时内不再出），弹系统通知
-async fn ask(app: &Shared, from: &str, name: &str) {
+async fn ask(app: &Shared, from: &str, name: &str, device: Value) {
     let (from, name2) = (from.to_string(), name.to_string());
     let fresh = store::with_db(app, move |db| {
+        if !crate::carry::roster(db).get(&from).is_some_and(|d| same_device(&device, d)) || grant(db, &from).is_some() {
+            return false;
+        }
         let busy: i64 = db
             .query_row(
                 "SELECT COUNT(*) FROM approvals WHERE action = 'device_access' AND json_extract(payload, '$.install') = ?1 AND (state = 'pending' OR (state = 'rejected' AND decided > ?2))",
@@ -500,7 +602,7 @@ async fn ask(app: &Shared, from: &str, name: &str) {
 /// 有 AI 交回了结果（mcp.rs hand_back）：弹系统通知，去「待处理」确认
 pub(crate) fn notify_hand_back(app: &Shared, who: &str, title: &str) {
     let en = store::setting(&app.db(), "ui_lang", "zh") == "en";
-    let (t, b) = if en { ("A result was handed back".to_string(), format!("{who}: “{title}”. Confirm it under Pending in Nuttle.")) } else { ("有结果交回来了".to_string(), format!("{who} 交回了「{title}」，在囤囤鼠首页「待处理」里确认")) };
+    let (t, b) = if en { ("A result was handed back".to_string(), format!("{who}: “{title}”. Confirm it under Needs you on Nuttle's home page.")) } else { ("有结果交回来了".to_string(), format!("{who} 交回了「{title}」，在囤囤鼠首页「等你拍板」里确认")) };
     if let Err(e) = crate::win::notify(t, b) {
         crate::elog!("[nuttle] 交回结果的通知没弹出来：{e}");
     }
@@ -509,9 +611,9 @@ pub(crate) fn notify_hand_back(app: &Shared, who: &str, title: &str) {
 fn notify(app: &Shared, name: &str) {
     let en = store::setting(&app.db(), "ui_lang", "zh") == "en";
     let (title, body) = if en {
-        ("A computer wants to read this one".to_string(), format!("“{name}” asks to read Nuttle on this computer (read only). Allow it under Pending in Nuttle."))
+        ("A computer wants to read this one".to_string(), format!("“{name}” asks to read Nuttle on this computer (read only). Allow it under Needs you on Nuttle's home page."))
     } else {
-        ("有电脑想读这台".to_string(), format!("「{name}」想读这台的囤囤鼠（只读）。在囤囤鼠首页「待处理」里点「允许」"))
+        ("有电脑想读这台".to_string(), format!("「{name}」想读这台的囤囤鼠（只读）。在囤囤鼠首页「等你拍板」里点「允许」"))
     };
     if let Err(e) = crate::win::notify(title, body) {
         crate::elog!("[nuttle] 设备访问申请的通知没弹出来：{e}");
@@ -519,9 +621,94 @@ fn notify(app: &Shared, name: &str) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use futures_util::{SinkExt, StreamExt};
+
+    fn seed_pair(db: &Connection, other: &str) {
+        set_grant(db, other, "read", Some("no_wechat")).unwrap();
+        db.execute("INSERT INTO approvals(action,payload,created) VALUES ('device_access',?1,?2)",
+            params![json!({"install":other}).to_string(), now()]).unwrap();
+        for (ns, pending) in [("ns-a", false), ("ns-b", true)] {
+            let body = json!({"id":other,"from":other,"pending":pending,"enabled":!pending,"return":!pending,"rev":4});
+            db.execute("INSERT INTO bot_desk(namespace,kind,id,rev,updated,body) VALUES (?1,'policy',?2,4,?3,?4)",
+                params![ns, other, now(), body.to_string()]).unwrap();
+        }
+    }
+
+    fn assert_pair(db: &Connection, other: &str, retained: bool) {
+        assert_eq!(grant(db, other), retained.then_some((false, false)));
+        let state: String = db.query_row("SELECT state FROM approvals WHERE json_extract(payload,'$.install')=?1", [other], |r| r.get(0)).unwrap();
+        assert_eq!(state, if retained { "pending" } else { "failed" });
+        for (ns, pending) in [("ns-a", false), ("ns-b", true)] {
+            let (rev, raw): (i64, String) = db.query_row("SELECT rev, body FROM bot_desk WHERE namespace=?1 AND kind='policy' AND id=?2",
+                params![ns,other], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+            let body: Value = serde_json::from_str(&raw).unwrap();
+            assert_eq!(rev, if retained { 4 } else { 5 });
+            assert_eq!(body["rev"], rev);
+            assert_eq!(body["enabled"], retained && !pending);
+            assert_eq!(body["pending"], retained && pending);
+            assert_eq!(body["return"], retained && !pending);
+        }
+    }
+
+    #[test]
+    fn pairing_reset_only_changed_partners_and_stale_approvals() {
+        let (a, _temp, _) = mk("roster-reset");
+        let db = a.db();
+        let before = json!({"first":{"pub":"a","chan":"ab"},"second":{"pub":"b","chan":"ba","name":"before"}});
+        replace_roster(&a, &db, &before).unwrap();
+        seed_pair(&db, "first");
+        seed_pair(&db, "second");
+        let after = json!({"second":{"pub":"b","chan":"ba","name":"after"}});
+        replace_roster(&a, &db, &after).unwrap();
+        assert_pair(&db, "first", false);
+        assert_pair(&db, "second", true);
+        assert!(set_grant(&db, "first", "read", None).is_err());
+        replace_roster(&a, &db, &before).unwrap();
+        assert_pair(&db, "first", false);
+        assert_pair(&db, "second", true);
+        let mut changed = before.clone();
+        changed["second"]["pub"] = json!("b-new");
+        replace_roster(&a, &db, &changed).unwrap();
+        assert_pair(&db, "second", false);
+        set_grant(&db, "second", "full", None).unwrap();
+        changed["second"]["chan"] = json!("ba-new");
+        replace_roster(&a, &db, &changed).unwrap();
+        assert!(grant(&db, "second").is_none());
+        assert_pair(&db, "second", false);
+    }
+
+    #[test]
+    fn pairing_reset_local_identity_and_history() {
+        let (a, _temp, me) = mk("roster-me");
+        let db = a.db();
+        let mut before = json!({(me.clone()):{"pub":"a","chan":"ab"},"peer":{"pub":"b","chan":"ba"}});
+        replace_roster(&a, &db, &before).unwrap();
+        seed_pair(&db, "peer");
+        db.execute("INSERT INTO bot_desk(namespace,kind,id,rev,updated,body) VALUES ('ns-a','inbox','history',2,1,'{}')", []).unwrap();
+        before[me.as_str()]["chan"] = json!("new");
+        replace_roster(&a, &db, &before).unwrap();
+        assert_pair(&db, "peer", false);
+        assert_eq!(store::count(&db, "SELECT COUNT(*) FROM bot_desk WHERE kind='inbox' AND rev=2 AND body='{}'", []).unwrap(), 1);
+    }
+
+    #[test]
+    fn pairing_reset_no_partial_roster_on_storage_failure() {
+        let (a, _temp, _) = mk("roster-rollback");
+        let db = a.db();
+        let before = json!({"peer":{"pub":"b","chan":"ba"}});
+        replace_roster(&a, &db, &before).unwrap();
+        seed_pair(&db, "peer");
+        db.execute_batch("CREATE TEMP TRIGGER reject_pair BEFORE UPDATE ON bot_desk BEGIN SELECT RAISE(ABORT,'write failed'); END;").unwrap();
+        assert!(replace_roster(&a, &db, &json!({})).is_err());
+        assert_eq!(Value::Object(crate::carry::roster(&db)), before);
+        assert_pair(&db, "peer", true);
+        db.execute_batch("DROP TRIGGER reject_pair").unwrap();
+        replace_roster(&a, &db, &json!({})).unwrap();
+        assert_pair(&db, "peer", false);
+        assert!(crate::carry::roster(&db).is_empty());
+    }
 
     /// 同一段密文第二次不认、过期的不认、旧版本不带时间的只按密文去重
     #[test]
@@ -599,6 +786,40 @@ mod tests {
         // 开着同步：别的单测改同步开关时会叫醒推送通道核对，没开着就自己断开了
         store::set_setting(&app.db(), "carry", r#"{"on":true}"#).unwrap();
         (app, store::TempDir(d), id)
+    }
+
+    pub(crate) struct Pair(pub Shared, pub Shared, pub String, pub String, #[allow(dead_code)] store::TempDir, #[allow(dead_code)] store::TempDir);
+    impl Drop for Pair {
+        fn drop(&mut self) {
+            super::hub_down(&self.0);
+            super::hub_down(&self.1);
+            for id in [&self.2, &self.3] {
+                if let Ok(e) = keyring::Entry::new("dev.nuttle.desktop", &format!("carry:{id}:chan")) {
+                    let _ = e.delete_credential();
+                }
+            }
+        }
+    }
+    pub(crate) async fn pair() -> Pair {
+        let url = fake_hub().await;
+        let test_id = hex::encode(crate::carry::random::<6>());
+        let (a, da, ida) = mk(&format!("origin-{test_id}"));
+        let (b, db, idb) = mk(&format!("worker-{test_id}"));
+        let p = |id: &str| B64.encode(x25519_dalek::PublicKey::from(&crate::carry::chan(id).unwrap()).as_bytes());
+        let roster = json!({ ida.clone(): { "name": "origin", "chan": p(&ida) }, idb.clone(): { "name": "worker", "chan": p(&idb) } });
+        for (app, id) in [(a.clone(), ida.clone()), (b.clone(), idb.clone())] {
+            store::set_setting(&app.db(), "carry_roster", &roster.to_string()).unwrap();
+            let u = url.clone();
+            tokio::spawn(async move { crate::carry::live_session(&app, &u, "t", &id).await });
+        }
+        for _ in 0..180 {
+            if super::hub(|h| h.contains_key(&a.data.display().to_string()) && h.contains_key(&b.data.display().to_string())) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+        assert_eq!(view_live(&a).await["devices"][0]["online"], true);
+        Pair(a, b, ida, idb, da, db)
     }
 
     fn text(v: &Value) -> String {

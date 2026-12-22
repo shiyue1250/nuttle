@@ -51,6 +51,15 @@ async fn shutdown(mut p:Proc,cancel:bool)->(Result<Result<std::process::ExitStat
     let bytes=match tokio::time::timeout(Duration::from_millis(250),&mut p.stderr_task).await{Ok(Ok(b))=>b,_=>{p.stderr_task.abort();Vec::new()}};
     (ended,bytes)
 }
+/// 项目进程先绑定并校验会话，才发首条消息。启动期间收到停止时，不能把消息和取消一起塞进输入管道。
+fn take_project_prompt<'a>(pending:&mut Option<&'a Value>,frame:&Value,check:impl FnOnce()->Result<(),String>)->Result<Option<&'a Value>,String>{
+    if pending.is_none(){return Ok(None)}
+    match frame["type"].as_str(){
+        Some("ready")=>{let prompt=pending.take();check()?;Ok(prompt)}
+        Some("done")=>Err("Pi尚未就绪，项目消息未发送".into()),
+        _=>Ok(None)
+    }
+}
 async fn run_inner(node:&Path,adapter:&Path,config:&Path,h:Arc<Host>,initial:Value)->Result<String,String>{
     // Pi inherits the user's environment . It used to be cleared down to 11 variables: with no APPDATA / LOCALAPPDATA /
     // proxy settings, the user's command-line tools ran half-broken (npm created a literal "${APPDATA}" folder in the workspace).
@@ -88,7 +97,8 @@ async fn run_inner(node:&Path,adapter:&Path,config:&Path,h:Arc<Host>,initial:Val
     }};
     // 接着用留下的进程：这一轮的网关地址、令牌、运行目录、系统提示随消息一起换过去（adapter.mjs nextTurn）
     let initial=if reused{let mut v=initial;v["turn"]=json!({"url":settings["url"],"modelToken":settings["modelToken"],"toolToken":settings["toolToken"],"runDir":settings["runDir"],"system":settings["system"],"compactFirst":settings["compactFirst"],"providers":settings["providers"]});v}else{initial};
-    p.input.write_all(format!("{initial}\n").as_bytes()).await.map_err(|e|e.to_string())?;
+    let mut project_prompt=(h.project_session.is_some()&&initial["op"]=="prompt").then_some(&initial);
+    if project_prompt.is_none(){p.input.write_all(format!("{initial}\n").as_bytes()).await.map_err(|e|e.to_string())?;}
     let mut start=tokio::time::Instant::now();let mut events=0;let mut sent_cancel=false;let mut ready=reused;
     let result=loop{
         let frame=tokio::select!{
@@ -118,6 +128,13 @@ async fn run_inner(node:&Path,adapter:&Path,config:&Path,h:Arc<Host>,initial:Val
             let _lease=crate::enterprise::namespace::read_lease().await;
             if let Err(e)=h.check().and_then(|_|crate::agent::pi::event(&h.app,session,&h.stamp,&v)){break Err(e)}
         }
+        if project_prompt.is_some(){
+            match take_project_prompt(&mut project_prompt,&v,||h.check()){
+                Ok(Some(prompt))=>if let Err(e)=p.input.write_all(format!("{prompt}\n").as_bytes()).await{break Err(e.to_string())},
+                Ok(None)=>{},
+                Err(e)=>break Err(e)
+            }
+        }
         if main&&v["type"]=="ready"{ready=true;if let Some(file)=v["sessionFile"].as_str(){p.session=Some(file.to_owned());let _=h.app.db().execute("INSERT INTO bot_contexts VALUES(?1,'session',?2,0,?3) ON CONFLICT(namespace,key) DO UPDATE SET summary=excluded.summary,updated=excluded.updated",rusqlite::params![h.stamp.namespace,file,crate::store::now()]);}}
         if v["type"]=="error"{break Err(v["message"].as_str().unwrap_or("Pi执行失败").chars().take(800).collect())}
         if v["type"]=="done"{
@@ -141,4 +158,21 @@ async fn run_inner(node:&Path,adapter:&Path,config:&Path,h:Arc<Host>,initial:Val
     if !diagnostic.is_empty(){let _=super::private_write(&root.join("stderr.log"),diagnostic.as_bytes());}
     let result=result.map_err(|e|if diagnostic.is_empty(){e}else{format!("{e}：{}",diagnostic.chars().take(1200).collect::<String>())});
     if result.is_ok()&&!matches!(ended,Ok(Ok(s)) if s.success()){return Err("Pi未正常关闭，未确认任务完成".into())}result
+}
+
+#[test]
+fn project_prompt_waits_for_ready_and_honors_stop(){
+    let prompt=json!({"op":"prompt","text":"first"});
+    let ready=json!({"type":"ready"});
+    let done=json!({"type":"done"});
+    let mut pending=Some(&prompt);
+    assert_eq!(take_project_prompt(&mut pending,&json!({"type":"control_result"}),||panic!()),Ok(None));
+    assert_eq!(take_project_prompt(&mut pending,&ready,||Ok(())),Ok(Some(&prompt)));
+    assert_eq!(take_project_prompt(&mut pending,&ready,||panic!()),Ok(None));
+    assert_eq!(take_project_prompt(&mut pending,&done,||panic!()),Ok(None));
+    pending=Some(&prompt);
+    assert_eq!(take_project_prompt(&mut pending,&ready,||Err("stopped".into())),Err("stopped".into()));
+    assert!(pending.is_none());
+    pending=Some(&prompt);
+    assert!(take_project_prompt(&mut pending,&done,||panic!()).is_err());
 }

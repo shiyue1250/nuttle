@@ -10,6 +10,8 @@ use serde_json::{json, Value};
 
 use crate::store::{self, now, Shared};
 
+pub(crate) mod publication;
+
 /// 认得出的指标（各平台映射卡已统一成这些名字）
 const METRICS: &[(&str, &[&str])] = &[
     ("views", &["view_count", "play_count"]),
@@ -97,30 +99,45 @@ pub fn track_all(db: &Connection) -> Result<usize, String> {
         .collect::<rusqlite::Result<_>>().map_err(ie)?;
     let mut n = 0;
     for (id, title, url, published) in rows {
-        let tr: Option<(Option<String>, Option<String>, Option<String>)> = db.query_row("SELECT platform, kind, ref_id FROM piece_track WHERE piece_id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional().map_err(ie)?;
+        let tr: Option<(Option<String>, Option<String>, Option<String>, String)> = db.query_row("SELECT platform, kind, ref_id, COALESCE(how,'') FROM piece_track WHERE piece_id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).optional().map_err(ie)?;
         let (p, k, rid) = match tr {
-            Some((Some(p), Some(k), Some(r))) => (p, k, r),
+            Some((_, _, _, how)) if how == "candidate" => continue, // 只按标题对上的：等人确认，不记数（NDS 28 approve）
+            Some((Some(p), Some(k), Some(r), _)) => (p, k, r),
             Some(_) => continue, // 人解绑了
             None => match find(db, &title, &url, published) {
                 Some((p, k, r, how)) => {
+                    let how = if how == "title" { "candidate" } else { how };
                     db.execute("INSERT INTO piece_track (piece_id, platform, kind, ref_id, how, at) VALUES (?1,?2,?3,?4,?5,?6)", params![id, p, k, r, how, now()]).map_err(ie)?;
+                    if how == "candidate" { continue; }
                     (p, k, r)
                 }
                 None => continue,
             },
         };
         if let Some(d) = entity(db, &p, &k, &rid) {
+            let at=now();
+            publication::archive_days(db, id).map_err(ie)?;
+            let seen = db.query_row("SELECT COALESCE(last_seen,first_seen) FROM entities WHERE platform=?1 AND kind=?2 AND id=?3",
+                params![p,k,rid],|r|r.get::<_,Option<i64>>(0)).map_err(ie)?.filter(|t|*t>0).unwrap_or(at);
+            publication::write_sample(db,id,0,seen,&metrics(&d)).map_err(ie)?;
             db.execute("INSERT INTO piece_stats (piece_id, day, data, at) VALUES (?1,?2,?3,?4) ON CONFLICT(piece_id, day) DO UPDATE SET data=excluded.data, at=excluded.at",
-                       params![id, day(now()), metrics(&d).to_string(), now()]).map_err(ie)?;
+                       params![id, day(at), metrics(&d).to_string(), at]).map_err(ie)?;
             n += 1;
         }
     }
+    publication::track_copies(db).map_err(ie)?;
     Ok(n)
 }
 
 /// 人改绑（ref = nuttle:<平台>/<类型>/<编号>）或解绑（ref 为空：记一条空的，之后不再自动认）
 pub fn bind(db: &Connection, id: i64, rf: &str) -> Result<(), String> {
     let rf = rf.trim();
+    if !rf.is_empty() {
+        let mut parts=rf.trim_start_matches("nuttle:").splitn(3,'/');
+        let (Some(p),Some(k),Some(r))=(parts.next(),parts.next(),parts.next()) else {return Err("引用格式无效".into())};
+        if entity(db,p,k,r).is_none() {return Err("没有采到这一条".into());}
+    }
+    publication::archive_days(db,id).map_err(ie)?;
     db.execute("DELETE FROM piece_track WHERE piece_id=?1", [id]).map_err(ie)?;
     db.execute("DELETE FROM piece_stats WHERE piece_id=?1", [id]).map_err(ie)?;
     if rf.is_empty() {
@@ -297,9 +314,10 @@ mod tests {
         let p = crate::pieces::save(&db, &json!({ "kind": "video", "title": "同款：妈妈冲进病房那一刻" }), "human").unwrap();
         let id = p["id"].as_i64().unwrap();
         db.execute("UPDATE pieces SET status='published', published_at=?1, work=?2 WHERE id=?3", params![t - 4 * 86400, json!({ "bench": { "platform": "douyin", "kind": "video", "id": "b1", "ref": "nuttle:douyin/video/b1" }, "shots": [] }).to_string(), id]).unwrap();
-        assert_eq!(track_all(&db).unwrap(), 1);
+        assert_eq!(track_all(&db).unwrap(), 0, "只按标题对上：算候选，不记数");
         let v = crate::pieces::get(&db, id).unwrap();
-        assert_eq!((v["after"]["track"]["ref"].as_str(), v["after"]["track"]["how"].as_str()), (Some("nuttle:douyin/video/7400000001"), Some("title")));
+        assert_eq!((v["after"]["track"]["ref"].as_str(), v["after"]["track"]["how"].as_str()), (Some("nuttle:douyin/video/7400000001"), Some("candidate")));
+        bind(&db, id, "nuttle:douyin/video/7400000001").unwrap(); // 人确认候选
         // 补两天的数：增量在掉 → 不是放大；触达只有对标 2%、互动率也低 → 换脚本，依据里有对标的出处
         db.execute("INSERT OR REPLACE INTO piece_stats (piece_id, day, data, at) VALUES (?1,'2026-10-28',?2,1),(?1,'2026-10-29',?3,1)", params![id, json!({ "views": 8000.0 }).to_string(), json!({ "views": 15000.0 }).to_string()]).unwrap();
         let r = &crate::pieces::get(&db, id).unwrap()["after"]["review"];

@@ -209,6 +209,12 @@ pub fn parse_assess(body: &str) -> Value {
 }
 
 /// 评估页：正文结构 + 接单时参考（你收的经验里讲报价、接单、收款的那几条；没有不出）
+fn assess_revision(p:&Value) -> String {
+    use sha2::{Digest,Sha256};
+    let inputs = json!([p["id"],p["title"],p["body"],p["refs"],p["project_id"],p["version"]]);
+    hex::encode(Sha256::digest(inputs.to_string().as_bytes()))
+}
+
 pub fn assess_page(db: &Connection, id: i64) -> Result<Value, String> {
     let p = crate::pieces::get(db, id)?;
     if p["kind"] != "assess" {
@@ -226,14 +232,20 @@ pub fn assess_page(db: &Connection, id: i64) -> Result<Value, String> {
     .take(3)
     .map(Value::Object)
     .collect();
-    Ok(json!({ "piece": { "id": p["id"], "title": p["title"], "created": p["created"], "project_id": p["project_id"] }, "a": parse_assess(p["body"].as_str().unwrap_or("")), "tips": tips }))
+    Ok(json!({ "piece": { "id": p["id"], "title": p["title"], "created": p["created"], "project_id": p["project_id"], "refs":p["refs"], "revision":assess_revision(&p) }, "a": parse_assess(p["body"].as_str().unwrap_or("")), "tips": tips }))
 }
 
 /// 评估转成项目：勾上的功能点进「要做」；要问客户的问题合成一条你的待办「向客户确认评估中的 N 个问题」（没问过不能记成客户欠你）；
 /// 案例同时建好（空的，跟着项目长，界面按验收进展显示为项目记录 / 阶段案例 / 已验证案例）
 pub fn convert(db: &Connection, b: &Value) -> Result<Value, String> {
     let id = b["id"].as_i64().ok_or("缺少评估编号")?;
-    let p = crate::pieces::get(db, id)?;
+    let tx = db.unchecked_transaction().map_err(ie)?;
+    let p = crate::pieces::get(&tx, id)?;
+    if let Some(rev)=b.get("revision") {
+        if rev.as_str()!=Some(assess_revision(&p).as_str()) {
+            return Err("评估内容已变化，请重新核对 / Assessment changed. Review again".into());
+        }
+    }
     if p["kind"] != "assess" {
         return Err("这篇不是评估".into());
     }
@@ -245,7 +257,6 @@ pub fn convert(db: &Connection, b: &Value) -> Result<Value, String> {
     let pts = a["points"].as_array().cloned().unwrap_or_default();
     let pick: Vec<usize> = b["points"].as_array().into_iter().flatten().filter_map(|x| x.as_u64()).map(|x| x as usize).filter(|i| *i < pts.len()).collect();
     let t = now();
-    let tx = db.unchecked_transaction().map_err(ie)?;
     tx.execute("INSERT INTO work_projects (name, goal, created, updated) VALUES (?1, ?2, ?3, ?3)", params![crate::insights::cut(name, 40), a["conclusion"].as_str().unwrap_or(""), t]).map_err(ie)?;
     let pid = tx.last_insert_rowid();
     let add = |kind: &str, title: &str, owner: &str, quote: &str| -> Result<(), String> {
@@ -262,7 +273,15 @@ pub fn convert(db: &Connection, b: &Value) -> Result<Value, String> {
         let pt = &pts[*i];
         add("need", pt["point"].as_str().unwrap_or(""), "我", &format!("评估里估 {}", pt["effort"].as_str().unwrap_or("")))?;
     }
-    let qs: Vec<&str> = a["questions"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    let qs: Vec<&str> = if let Some(edited)=b.get("questions") {
+        let invalid="请核对问题和长度 / Check questions and length";
+        let questions=edited.as_array().filter(|x|x.len()<=60).ok_or(invalid)?;
+        questions.iter().map(|x| x.as_str().map(str::trim).filter(|s|
+            !s.is_empty() && s.len()<=2000 && !s.chars().any(char::is_control)
+        ).ok_or(invalid)).collect::<Result<_,_>>()?
+    } else {
+        a["questions"].as_array().into_iter().flatten().filter_map(Value::as_str).collect()
+    };
     if !qs.is_empty() {
         let list = qs.iter().enumerate().map(|(i, q)| format!("{}. {q}", i + 1)).collect::<Vec<_>>().join("\n");
         add("todo", &format!("向客户确认评估中的 {} 个问题", qs.len()), "我", &format!("从评估转来\n{list}"))?;
@@ -478,6 +497,25 @@ mod tests {
         assert_eq!(p["points"][1]["lo"], Value::Null);
         assert_eq!(p["questions"], json!(["ERP 是哪套"]));
         assert_eq!(p["risks"], json!(["账号风险"]));
+    }
+
+    #[test]
+    fn conversion_keeps_edited_questions_and_rejects_stale_previews() {
+        let dir=std::env::temp_dir().join(format!("nuttle-know-review-{}-{}",std::process::id(),now()));
+        let (_rm,app)=(store::TempDir(dir.clone()),store::open(dir).unwrap());
+        let db=app.db();
+        let piece=crate::pieces::save(&db,&json!({"kind":"assess","title":"范围","body":"第 1 稿"}),"human").unwrap();
+        let id=piece["id"].as_i64().unwrap();
+        let mut request=json!({"id":id,"name":"可交付范围","points":[],"questions":["确认日期"],
+            "revision":assess_page(&db,id).unwrap()["piece"]["revision"]});
+        crate::pieces::save(&db,&json!({"id":id,"body":"第 2 稿"}),"human").unwrap();
+        assert!(convert(&db,&request).is_err());
+        request["revision"]=assess_page(&db,id).unwrap()["piece"]["revision"].clone();
+        let result=convert(&db,&request).unwrap();
+        let pid=result["project_id"].as_i64().unwrap();
+        let quote=db.query_row("SELECT e.quote FROM work_events e JOIN work_items w ON w.id=e.item_id WHERE w.project_id=?1",[pid],|r|r.get::<_,String>(0)).unwrap();
+        assert!(quote.contains("确认日期"));
+        assert!(convert(&db,&request).is_err());
     }
 
     /// 转成项目：要问客户的问题合成一条「我」的待办，不记成客户欠你的

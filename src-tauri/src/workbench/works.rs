@@ -30,22 +30,81 @@ fn store(db: &Connection, id: i64, w: &Value) -> Result<(), String> {
 
 /// 从一条拆过镜头的对标新建作品：镜头以切好的为准，填过的列抄过来（没填的只有时间和转写台词）
 pub fn from_bench(db: &Connection, base: &Path, p: &str, k: &str, id: &str) -> Result<Value, String> {
+    from_shots(db, base, p, k, id, None)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Selection {
+    revision: String,
+    shots: Vec<SelectedShot>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SelectedShot {
+    source: usize,
+    visual: Option<String>,
+}
+
+/// Validate the complete edit against the snapshot used to create the new video draft.
+pub fn from_selection(db: &Connection, base: &Path, p: &str, k: &str, id: &str, value: Value) -> Result<Value, String> {
+    let edit = serde_json::from_value(value).map_err(|_| "镜头选择无效，请重新选择")?;
+    from_shots(db, base, p, k, id, Some(edit))
+}
+
+fn from_shots(db: &Connection, base: &Path, p: &str, k: &str, id: &str, edit: Option<Selection>) -> Result<Value, String> {
     let v = crate::parts::view(db, base, p, k, id)?;
     let filled: Vec<&Value> = v["items"].as_array().into_iter().flatten().filter(|x| x["recipe"] == "shots" && x["type"] == "shot").collect();
     let cutl = v["shots"].as_array().cloned().unwrap_or_default();
-    let n = cutl.len().max(filled.iter().filter_map(|x| x["at"]["shot"].as_u64()).max().unwrap_or(0) as usize);
+    let selection = if let Some(edit) = edit {
+        if v["shot_revision"].as_str() != Some(edit.revision.as_str()) {
+            return Err("分镜已变化，请刷新后重新选择".into());
+        }
+        let mut seen = std::collections::HashSet::new();
+        if edit.shots.is_empty() || edit.shots.len() > cutl.len() {
+            return Err("镜头数量无效，请重新选择".into());
+        }
+        for shot in &edit.shots {
+            if !(1..=cutl.len()).contains(&shot.source) || !seen.insert(shot.source) {
+                return Err("镜号重复或已不存在，请重新选择".into());
+            }
+            if shot.visual.as_ref().is_some_and(|s| s.chars().count() > 1000) {
+                return Err("画面说明请控制在 1000 字内".into());
+            }
+        }
+        Some(edit.shots)
+    } else {
+        None
+    };
+    let n = selection.as_ref().map_or_else(
+        || cutl.len().max(filled.iter().filter_map(|x| x["at"]["shot"].as_u64()).max().unwrap_or(0) as usize),
+        Vec::len,
+    );
     if n == 0 {
         return Err("这条还没拆镜头：先在分镜页点「拆镜头」".into());
     }
-    let shots: Vec<Value> = (1..=n).map(|i| {
-        let f = filled.iter().find(|x| x["at"]["shot"].as_u64() == Some(i as u64)).map(|x| &x["fields"]);
+    let shots: Vec<Value> = (1..=n).map(|position| {
+        let choice = selection.as_ref().map(|s| &s[position - 1]);
+        let i = choice.map_or(position, |s| s.source);
         let c = cutl.get(i - 1);
-        let mut s = json!({ "n": i, "bench_shot": i, "t0": c.map_or(json!(null), |c| c["t0"].clone()), "t1": c.map_or(json!(null), |c| c["t1"].clone()), "clips": [] });
+        let item = filled.iter().copied().find(|x| {
+            x["at"]["shot"].as_u64() == Some(i as u64)
+                && (choice.is_none() || x["at"]["t0"].as_f64().zip(c.and_then(|v| v["t0"].as_f64())).is_some_and(|(a, b)| (a - b).abs() < 0.05))
+        });
+        let f = item.map(|x| &x["fields"]);
+        let mut s = json!({ "n": position, "bench_shot": i, "t0": c.map_or(json!(null), |c| c["t0"].clone()), "t1": c.map_or(json!(null), |c| c["t1"].clone()), "clips": [] });
         for col in COLS {
             s[*col] = f.and_then(|f| f[*col].as_str()).map(|x| json!(x)).unwrap_or(json!(""));
         }
-        if s["line"] == "" {
-            s["line"] = json!(c.and_then(|c| c["speech"].as_str()).unwrap_or(""));
+        let speech = c.and_then(|c| c["speech"].as_str()).unwrap_or("");
+        let newer = choice.is_some() && !speech.is_empty()
+            && c.and_then(|v| v["speech_at"].as_i64()).unwrap_or(0) > item.and_then(|v| v["updated"].as_i64()).unwrap_or(0);
+        if s["line"] == "" || newer {
+            s["line"] = json!(speech);
+        }
+        if let Some(visual) = choice.and_then(|s| s.visual.as_deref()) {
+            s["visual"] = json!(visual);
         }
         s
     }).collect();
@@ -247,6 +306,53 @@ pub fn add_clip(db: &Connection, id: i64, n: u64, file: &str) -> Result<(), Stri
 mod tests {
     use super::*;
     use crate::store::{self, TempDir};
+
+    #[test]
+    fn selected_shots_keep_source_order_and_reject_stale_edits_before_insert() {
+        let base = std::env::temp_dir().join(format!("nuttle-selected-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let _rm = TempDir(base.clone());
+        let d = crate::parts::dir(&base, "weixin", "video", "select");
+        std::fs::create_dir_all(&d).unwrap();
+        let path = d.join("shots.json");
+        let mut scan = json!({ "title": "路线", "shots": [
+            {"t0":0,"t1":2,"speech":"入口"}, {"t0":2,"t1":4}, {"t0":4,"t1":8,"speech":"下山","speech_at":8}
+        ]});
+        std::fs::write(&path, scan.to_string()).unwrap();
+        let db = Connection::open_in_memory().unwrap();
+        store::init_schema(&db).unwrap();
+        db.execute("INSERT INTO parts (platform, kind, ref_id, recipe, type, seq, at, fields, model, created, updated) VALUES ('weixin','video','select','shots','shot',1,?1,?2,'m',1,1)",
+                   params![json!({"shot":3,"t0":4,"t1":8}).to_string(), json!({"line":"旧台词","visual":"原镜","size":"近景"}).to_string()]).unwrap();
+        let source = || crate::parts::view(&db, &base, "weixin", "video", "select").unwrap();
+        let revision = source()["shot_revision"].clone();
+        let create = |v| from_selection(&db, &base, "weixin", "video", "select", v);
+        let request = |shots: Value| json!({"revision":revision, "shots":shots});
+        let choice = request(json!([{"source":3,"visual":"山路"},{"source":1}]));
+        let video = create(choice.clone()).unwrap();
+        let rows = video["work"]["shots"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!((&rows[0]["n"], &rows[0]["bench_shot"], &rows[0]["t0"]), (&json!(1), &json!(3), &json!(4)));
+        assert_eq!((&rows[1]["n"], &rows[1]["bench_shot"]), (&json!(2), &json!(1)));
+        assert_eq!(rows[0]["line"], "下山");
+        assert_eq!(rows[1]["line"], "入口");
+        assert_eq!(rows[0]["size"], "近景");
+        assert_eq!(rows[0]["visual"], "山路");
+        assert_eq!(source()["items"][0]["fields"]["visual"], "原镜");
+        assert_eq!(source()["shot_revision"], revision);
+        for bad in [
+            json!([]), json!([{"source":0}]), json!([{"source":4}]), json!([{"source":2},{"source":2}]),
+            json!([{"source":-1}]), json!([{"source":1,"t1":7}]), json!([{"source":1,"visual":"字".repeat(1001)}]),
+        ] {
+            assert!(create(request(bad)).is_err());
+        }
+        assert!(create(Value::Null).is_err());
+        scan["shots"][0]["speech"] = json!("新的入口");
+        std::fs::write(&path, scan.to_string()).unwrap();
+        assert!(create(choice.clone()).is_err());
+        scan["shots"][0]["t1"] = json!(1);
+        std::fs::write(path, scan.to_string()).unwrap();
+        assert!(create(choice).is_err());
+        assert_eq!(db.query_row("SELECT count(*) FROM pieces", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
+    }
 
     #[test]
     fn work_from_bench_binds_clips_by_number_and_final_makes_it_ready() {

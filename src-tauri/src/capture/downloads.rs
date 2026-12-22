@@ -28,6 +28,33 @@ fn slots() -> &'static tokio::sync::Semaphore {
     S.get_or_init(|| tokio::sync::Semaphore::new(3))
 }
 
+// 同一桌面进程的所有入口共用并发槽和队列开关。已领取的任务不停，不占用新的下载槽。
+fn queue_switch() -> &'static tokio::sync::watch::Sender<bool> {
+    static SW: OnceLock<tokio::sync::watch::Sender<bool>> = OnceLock::new();
+    SW.get_or_init(|| tokio::sync::watch::channel(false).0)
+}
+
+pub fn paused() -> bool {
+    *queue_switch().borrow()
+}
+
+pub fn set_paused(pause: bool) {
+    queue_switch().send_replace(pause);
+}
+
+// None 表示仍在暂停，Some(false) 表示已取消或被其他任务领取。
+// 在同一把库锁内判定开关并改状态，和清空排队、移出单条互斥。
+fn claim(db: &rusqlite::Connection, did: i64, rid: i64, pause: bool) -> rusqlite::Result<Option<bool>> {
+    if pause {
+        return Ok(None);
+    }
+    let n = db.execute(
+        "UPDATE downloads SET state='downloading', updated=?3 WHERE id=?1 AND resource_id=?2 AND state='queued'",
+        rusqlite::params![did, rid, crate::store::now()],
+    )?;
+    Ok(Some(n == 1))
+}
+
 /// 进行中任务的实时字节数（按任务 id）：每块都写库太重，只在内存里；其余状态都在 downloads 表
 fn live() -> &'static Mutex<HashMap<i64, u64>> {
     static L: OnceLock<Mutex<HashMap<i64, u64>>> = OnceLock::new();
@@ -107,6 +134,10 @@ pub fn file_of(db: &rusqlite::Connection, resource_id: i64) -> Option<(i64, Path
 /// 删除任务记录；delete_file 时连文件一起删
 pub fn delete(app: &Shared, did: i64, delete_file: bool) -> Result<bool, String> {
     let Some(j) = get(&app.db(), did) else { return Ok(false) };
+    if j["state"] == "queued" {
+        let changed = app.db().execute("DELETE FROM downloads WHERE id=?1 AND state='queued'", [did]).map_err(|e| e.to_string())?;
+        return if changed == 1 { Ok(true) } else { Err("任务已开始或已移出，请刷新后重试".into()) };
+    }
     // 排队的还没开始下，可以移出：轮到它时 start 里先看记录还在不在
     if j["state"] == "downloading" || j["state"] == "processing" {
         return Err("正在下载，等它结束再删".into());
@@ -116,7 +147,8 @@ pub fn delete(app: &Shared, did: i64, delete_file: bool) -> Result<bool, String>
             std::fs::remove_file(p).map_err(|e| format!("文件删不掉：{e}"))?;
         }
     }
-    app.db().execute("DELETE FROM downloads WHERE id=?1", [did]).map_err(|e| e.to_string())?;
+    let n = app.db().execute("DELETE FROM downloads WHERE id=?1 AND state IN ('failed','done')", [did]).map_err(|e| e.to_string())?;
+    if n == 0 { return Err("任务状态已改变，请刷新后重试".into()); }
     Ok(true)
 }
 
@@ -140,13 +172,31 @@ pub async fn start(app: &Shared, id: i64) -> Result<Value, String> {
     };
     let a = app.clone();
     tokio::spawn(async move {
-        // 同时最多 3 个在下（批量下载时其余排队，状态保持「排队」）
-        let _permit = slots().acquire().await;
-        // 排队时被移出列表或取消排队：轮到它时记录已经没了，就不下
-        let alive = { let a = a.clone(); tokio::task::spawn_blocking(move || get(&a.db(), did).is_some()).await.unwrap_or(true) };
-        if !alive {
-            return;
-        }
+        let mut sw = queue_switch().subscribe();
+        let _permit = loop {
+            if sw.wait_for(|paused| !paused).await.is_err() {
+                return;
+            }
+            let Ok(permit) = slots().acquire().await else { return };
+            // 等空位时可能又暂停，或被用户清掉。只领取仍在排队的这一条。
+            let task = a.clone();
+            match tokio::task::spawn_blocking(move || {
+                let db = task.db();
+                let pause = queue_switch().borrow();
+                claim(&db, did, id, *pause)
+            }).await {
+                Ok(Ok(Some(true))) => break permit,
+                Ok(Ok(Some(false))) => return,
+                Ok(Ok(None)) => continue,
+                err => {
+                    crate::elog!("[nuttle] 下载任务 {did} 无法开始：{err:?}");
+                    let _ = tokio::task::spawn_blocking(move || {
+                        let _ = a.db().execute("UPDATE downloads SET state='failed', error='队列读取失败，可以重试' WHERE id=?1 AND state='queued'", [did]);
+                    }).await;
+                    return;
+                }
+            }
+        };
         let r = match &engine {
             Engine::Plugin(p, plan, input) => run(&a, did, p, plan, input, &target).await.map(|_| target.clone()),
             Engine::Ytdlp(url) => run_ytdlp(&a, did, id, url, &target).await,
@@ -620,6 +670,19 @@ mod tests {
         assert_eq!(file_name("不挨骂长不大\n#职场/管理?", 3), "不挨骂长不大 #职场 管理");
         assert_eq!(file_name("  ...  ", 7), "resource-7");
         assert_eq!(file_name(&"长".repeat(100), 1).chars().count(), 60);
+    }
+
+    #[test]
+    fn paused_queue_claims_only_live_items_once() {
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE downloads(id INTEGER PRIMARY KEY, resource_id INTEGER, state TEXT, updated INTEGER);
+            INSERT INTO downloads VALUES(4,40,'queued',0),(5,50,'queued',0)").unwrap();
+        assert_eq!(claim(&db, 4, 40, true).unwrap(), None);
+        assert_eq!(claim(&db, 4, 42, false).unwrap(), Some(false));
+        assert_eq!(claim(&db, 4, 40, false).unwrap(), Some(true));
+        assert_eq!(claim(&db, 4, 40, false).unwrap(), Some(false));
+        assert_eq!(clear_queued(&db).unwrap(), 1);
+        assert_eq!(claim(&db, 5, 50, false).unwrap(), Some(false));
     }
 
     /// 任务入库：重启后进行中的标成中断；分状态计数；清理已结束只删记录

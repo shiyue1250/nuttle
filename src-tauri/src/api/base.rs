@@ -56,6 +56,7 @@ pub(super) async fn health(State(app): State<Shared>) -> R {
 /// 以前在全局库锁里算，首页 3 秒一次的轮询把首页、关注检查、每日整理全挡在后面。
 /// 改成用自己的只读连接算（WAL 下不挡写，也不占全局锁）；接口直接给上次的结果，超过 5 秒才在后台重算一次
 pub(super) static RAW_STATS: Swr = Swr::new(1);
+static RAW_CLEARS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// 慢统计的缓存（由 RAW_STATS 抽出）。`ver` 是数据游标（见 `data_cursor`）：游标没变、也没超过 `max_age`
 /// 就直接给上次的结果，不重算；变了或旧了——`stale` 时先给上次的、另起线程重算（同时只算一份，数据最多晚一轮，谁也不用等），
@@ -132,13 +133,15 @@ pub(super) fn compute_raw_stats(db_path: &Path) -> rusqlite::Result<Value> {
     let db = store::open_reader(db_path)?;
     let eps = rows(
         &db,
-        "SELECT host, path, COUNT(*) AS hits, MAX(ts) AS last_ts, MAX(bytes) AS max_bytes \
-         FROM raw GROUP BY host, path ORDER BY MAX(ts) DESC",
+        "SELECT e.*, (SELECT id FROM raw r WHERE r.host=e.host AND r.path=e.path AND r.ts=e.last_ts ORDER BY id DESC LIMIT 1) AS latest_id \
+         FROM (SELECT host, path, COUNT(*) AS hits, MAX(ts) AS last_ts, MAX(bytes) AS max_bytes, MAX(id) AS through \
+         FROM raw GROUP BY host, path) e ORDER BY e.last_ts DESC",
         [],
     )?;
     Ok(json!({
         "eps": eps,
         "raw": count(&db, "SELECT COUNT(*) FROM raw", [])?,
+        "raw_until": count(&db, "SELECT COALESCE(MAX(id),0) FROM raw", [])?,
         "products": count(&db, "SELECT COUNT(*) FROM products", [])?,
         "entities": count(&db, "SELECT COUNT(*) FROM entities", [])?,
         "bytes": count(&db, "SELECT COALESCE(SUM(bytes),0) FROM raw", [])?,
@@ -147,7 +150,8 @@ pub(super) fn compute_raw_stats(db_path: &Path) -> rusqlite::Result<Value> {
 
 pub(super) fn raw_stats(app: &Shared) -> Value {
     let path = app.db_path.clone();
-    match RAW_STATS.get("", "", 5, true, move || compute_raw_stats(&path).map_err(|e| e.to_string())) {
+    let key = format!("{}:{}", path.display(), RAW_CLEARS.load(std::sync::atomic::Ordering::Acquire));
+    match RAW_STATS.get(&key, "", 5, true, move || compute_raw_stats(&path).map_err(|e| e.to_string())) {
         Ok(v) => (*v).clone(),
         Err(e) => {
             crate::elog!("[nuttle] 统计原始数据失败：{e}");
@@ -228,6 +232,7 @@ pub(super) fn state(app: &Shared, lite: bool) -> R {
         "features": { "team": cfg!(feature = "team"), "enterprise": cfg!(feature = "enterprise"), "phone": cfg!(feature = "phone") },
         "stats": {
             "raw": st["raw"].as_i64().unwrap_or(0),
+            "raw_until": st["raw_until"].as_i64().unwrap_or(0),
             "products": st["products"].as_i64().unwrap_or(0),
             "entities": st["entities"].as_i64().unwrap_or(0),
             "bytes": st["bytes"].as_i64().unwrap_or(0),
@@ -366,6 +371,8 @@ pub(super) fn home(app: &Shared) -> R {
         "approvals": crate::platforms::pending(&db),
         // 项目会话等你答的：AI 停着等，排「待决定」最前
         "agent_asks": crate::agent::pending(&db),
+        // AI 提的决定（一次回答释放多个事项）：未答的 + 暂缓到点的
+        "decisions": crate::decisions::pending(&db),
         // 反馈有了新回复
         "feedback_unread": crate::feedback::unread(&db),
         // 首页「出口」（方案第五节首页结构）：每个推送地址已推 / 失败 / 排队数
@@ -652,15 +659,78 @@ pub(super) async fn api_search(State(app): State<Shared>, Query(q): Q) -> R {
     .await
 }
 
+// The endpoints page confirms the exact scope it displayed. Recheck that
+// snapshot inside a write transaction after the backup has finished.
+fn checked_clear(
+    db: &rusqlite::Connection,
+    target: Option<(&str, &str)>,
+    expected: (i64, i64),
+    write: bool,
+) -> Result<usize, Response> {
+    let (sql, args) = match target {
+        Some((host, path)) => (" WHERE host=? AND path=?", vec![host, path]),
+        None => ("", Vec::new()),
+    };
+    let current: (i64, i64) = db
+        .query_row(
+            &format!("SELECT COUNT(*),COALESCE(MAX(id),0) FROM raw{sql}"),
+            params_from_iter(args.iter()),
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .map_err(ie)?;
+    if current != expected {
+        return Err(err(
+            StatusCode::CONFLICT,
+            "记录已变化，请刷新后重新核对 / Records changed. Refresh and check again.",
+        ));
+    }
+    if !write {
+        return Ok(0);
+    }
+    db.execute(&format!("DELETE FROM raw{sql}"), params_from_iter(args))
+        .map_err(ie)
+}
+
 pub(super) async fn api_raw_delete(State(app): State<Shared>, Query(q): Q) -> R {
     blocking(move || {
-        let pat = like(q.get("path").map(String::as_str).unwrap_or(""));
+        let scoped = ["host", "through", "expected", "all"].iter().any(|key| q.contains_key(*key));
+        let path = q.get("path").map(String::as_str).unwrap_or("");
+        if scoped {
+            let invalid = || err(StatusCode::BAD_REQUEST, "请核对清理范围 / Check the selected records");
+            let target = match (q.get("host"), q.get("all").map(String::as_str)) {
+                (Some(h), None) if !h.is_empty() && !path.is_empty() => Some((h.as_str(), path)),
+                (None, Some("1")) if path.is_empty() => None,
+                _ => return Err(invalid()),
+            };
+            let number = |key: &str| {
+                q.get(key)
+                    .and_then(|s| s.parse::<i64>().ok())
+                    .filter(|n| *n > 0)
+                    .ok_or_else(invalid)
+            };
+            let expected = (number("expected")?, number("through")?);
+            checked_clear(&app.reader().map_err(ie)?, target, expected, false)?;
+            let saved = store::backup(&app, "before-clear-raw").map_err(ie)?;
+            let mut db = app.db();
+            let tx = db
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(ie)?;
+            let n = checked_clear(&tx, target, expected, true)?;
+            tx.commit().map_err(ie)?;
+            RAW_CLEARS.fetch_add(1, std::sync::atomic::Ordering::Release);
+            return Ok(j(json!({ "ok": true, "deleted": n, "backup": saved })));
+        }
+        let pat = like(path);
         let saved = store::backup(&app, "before-clear-raw").map_err(ie)?;
-        let n = app.db().execute("DELETE FROM raw WHERE path LIKE ?1 ESCAPE '\\'", [&pat]).map_err(ie)?;
+        let n = app
+            .db()
+            .execute("DELETE FROM raw WHERE path LIKE ?1 ESCAPE '\\'", [&pat])
+            .map_err(ie)?;
         Ok(j(json!({ "ok": true, "deleted": n, "backup": saved })))
     })
     .await
 }
+
 
 /// 清解析结果。原始记录还在的话，随时可以 reparse 重新生成。
 pub(super) async fn api_parsed_delete(State(app): State<Shared>, Query(q): Q) -> R {
@@ -766,18 +836,23 @@ pub(super) async fn api_export(State(app): State<Shared>, Json(body): Json<Value
             return Ok(j(json!({ "ok": true, "file": f.to_string_lossy(), "rows": ents.len() })));
         }
 
-        let mut recs = rows(
-            &app.reader().map_err(ie)?,
-            "SELECT ts, url, body FROM raw WHERE path LIKE ?1 ESCAPE '\\' ORDER BY ts",
-            [like(path)],
-        )
-        .map_err(ie)?;
+        let db = app.reader().map_err(ie)?;
+        let mut recs = if let Some(host) = body.get("host") {
+            let host = host.as_str().filter(|s| !s.is_empty() && !path.is_empty())
+                .ok_or_else(||err(StatusCode::BAD_REQUEST, "请核对站点和路径 / Check the site and path"))?;
+            rows(&db,"SELECT ts, url, body FROM raw WHERE host=? AND path=? ORDER BY ts,id",[host,path])
+        } else {
+            rows(&db,"SELECT ts, url, body FROM raw WHERE path LIKE ?1 ESCAPE '\\' ORDER BY ts",[like(path)])
+        }.map_err(ie)?;
+        drop(db);
         for r in &mut recs {
             if let Some(parsed) = r.get("body").and_then(Value::as_str).and_then(|s| serde_json::from_str::<Value>(s).ok()) {
                 r.insert("body".into(), parsed); // 不是 JSON 就原样留字符串
             }
         }
-        let name = file_part(path, "raw");
+        let name = if let Some(host) = body["host"].as_str() {
+            format!("{}-{}-{}",file_part(host, "source").chars().take(36).collect::<String>(),file_part(path,"raw").chars().take(42).collect::<String>(),hex::encode(crate::carry::random::<5>()))
+        } else { file_part(path,"raw") };
         let f = app.exports.join(format!("{name}-{stamp}.json"));
         std::fs::write(&f, serde_json::to_string_pretty(&recs).map_err(ie)?).map_err(ie)?;
         Ok(j(json!({ "ok": true, "file": f.to_string_lossy(), "rows": recs.len() })))
@@ -876,7 +951,14 @@ pub(super) async fn api_find(State(app): State<Shared>, Query(q): Q) -> R {
             r.insert("fields".into(), f);
             Value::Object(r)
         };
-        let list: Vec<Value> = if !chat.is_empty() {
+        let project = q.get("project_id").map(|s| {
+            s.parse::<i64>().ok().filter(|id| *id > 0 && plat.is_empty())
+                .ok_or_else(|| err(StatusCode::BAD_REQUEST, "请选择一个有效的项目"))
+        }).transpose()?;
+        let verbatim = q.get("verbatim").is_some_and(|s| s == "1");
+        let list: Vec<Value> = if let Some(pid) = project {
+            project_find_rows(&db, pid, chat, kw).map_err(ie)?.into_iter().map(with_fields).collect()
+        } else if !chat.is_empty() {
             // 微信对话框里按 Ctrl K：只搜这个会话存下的消息，新的在前
             if kw.is_empty() {
                 return Ok(j(json!([])));
@@ -903,12 +985,23 @@ pub(super) async fn api_find(State(app): State<Shared>, Query(q): Q) -> R {
             }
             sql += &format!(" ORDER BY last_seen DESC LIMIT 20 OFFSET {}", (page - 1) * 20);
             rows(&db, &sql, params_from_iter(args)).map_err(ie)?.into_iter().map(with_fields).collect()
+        } else if verbatim && kw.is_empty() {
+            rows(&db, "SELECT platform,kind,id,last_seen,data FROM entities ORDER BY first_seen DESC,rowid DESC LIMIT 20", [])
+                .map_err(ie)?.into_iter().map(with_fields).collect()
         } else if kw.is_empty() {
             return Ok(j(json!([])));
         } else {
             find_rows(&db, kw).map_err(ie)?
         };
-        Ok(j(json!(list.iter().map(find_item).collect::<Vec<_>>())))
+        let items = list.iter().map(|r| {
+            if verbatim { find_quote(r, project) }
+            else {
+                let mut item = find_item(r);
+                if let Some(pid) = project { item["project_id"] = json!(pid); }
+                item
+            }
+        }).collect::<Vec<_>>();
+        Ok(j(Value::Array(items)))
     })
     .await
 }
@@ -946,6 +1039,121 @@ pub(crate) fn find_item(r: &Value) -> Value {
         "time": f["create_time"].as_i64().or(r["last_seen"].as_i64()),
         "cover": pick(f, &["cover", "image", "head"]),
         "chat": f["chat_id"] })
+}
+
+/// Apply the project before the result limit. A recent message in another room
+/// must not displace a match from this project. Only resolve local entity keys.
+fn project_find_rows(
+    db: &rusqlite::Connection, project: i64, chat: &str, kw: &str,
+) -> rusqlite::Result<Vec<Obj>> {
+    let mut args = vec![Sql::Integer(project), Sql::Text(chat.to_owned())];
+    let mut filter = String::new();
+    if !kw.is_empty() {
+        let mut terms = Vec::new();
+        for term in crate::things::expand(db, kw) {
+            args.push(Sql::Text(like(&term)));
+            terms.push(format!("e.data LIKE ?{} ESCAPE '\\'", args.len()));
+        }
+        if terms.is_empty() { return Ok(Vec::new()); }
+        filter = format!(" AND ({})", terms.join(" OR "));
+    }
+    rows(db, &format!(
+        "WITH project AS (SELECT id,convos FROM work_projects WHERE id=?1),
+         rooms AS (
+             SELECT json_extract(c.value,'$.platform') AS platform, json_extract(c.value,'$.chat_id') AS chat
+             FROM project p, json_each(p.convos) c WHERE c.type='object'
+         ),
+         refs AS (
+             SELECT substr(json_extract(r.value,'$.ref'),8) AS key
+               FROM project p JOIN pieces b ON b.project_id=p.id, json_each(b.refs) r
+              WHERE r.type='object' AND substr(json_extract(r.value,'$.ref'),1,7)='nuttle:'
+         ),
+         parts AS (
+             SELECT substr(key,1,instr(key,'/')-1) AS platform, substr(key,instr(key,'/')+1) AS tail
+               FROM refs WHERE instr(key,'/')>1
+         ),
+         linked AS (
+             SELECT r.platform,r.kind,r.entity_id AS id
+               FROM project p JOIN project_record_refs r ON r.project_id=p.id
+             UNION
+             SELECT platform,substr(tail,1,instr(tail,'/')-1),substr(tail,instr(tail,'/')+1)
+               FROM parts WHERE instr(tail,'/')>1
+         ),
+         matches AS (
+             SELECT e.rowid AS rid FROM rooms r JOIN entities e
+               ON e.platform=r.platform AND e.kind='message'
+              AND json_extract(e.data,'$.chat_id') IS NOT NULL
+              AND json_extract(e.data,'$.chat_id')=r.chat WHERE r.chat<>''
+             UNION
+             SELECT e.rowid AS rid FROM linked l CROSS JOIN entities e
+               ON e.platform=l.platform AND e.kind=l.kind AND e.id=l.id
+         )
+         SELECT e.platform,e.kind,e.id,e.last_seen,e.data FROM matches m CROSS JOIN entities e ON e.rowid=m.rid
+          WHERE (?2='' OR (e.platform='wechat-local' AND e.kind='message' AND json_extract(e.data,'$.chat_id')=?2)){filter}
+          ORDER BY COALESCE(CAST(json_extract(e.data,'$.create_time') AS INTEGER),e.last_seen) DESC,e.rowid DESC LIMIT 50"
+    ), params_from_iter(args.iter()))
+}
+
+/// The 120-character label is for lists only. Hash the uncut source, including
+/// the hidden tail of a long excerpt, so it can be checked again before citing.
+fn find_quote(r: &Value, project: Option<i64>) -> Value {
+    use sha2::{Digest, Sha256};
+    let mut item = find_item(r);
+    let f = &r["fields"];
+    let text = ["content", "text", "body", "description", "desc", "title"]
+        .iter().find_map(|k| f[*k].as_str().filter(|s| !s.trim().is_empty())).unwrap_or("");
+    const MAX: usize = 16_384;
+    let excerpt: String = text.chars().take(MAX).collect();
+    item["source_truncated"] = json!(excerpt.len() < text.len());
+    item["source_text"] = Value::String(excerpt);
+    item["source_version"] = Value::String(format!("{:x}", Sha256::digest(text.as_bytes())));
+    if let Some(id) = project { item["project_id"] = json!(id); }
+    item
+}
+
+#[cfg(test)]
+#[test]
+fn meeting_search_limits_after_scope_and_preserves_quote_body() {
+    let db = rusqlite::Connection::open_in_memory().unwrap();
+    store::init_schema(&db).unwrap();
+    let rooms = json!([{"platform":"wechat-local","chat_id":"r"}]).to_string();
+    db.execute("INSERT INTO work_projects(id,name,convos,created,updated) VALUES(1,'A',?1,1,1),(2,'B','[]',2,2)", [rooms]).unwrap();
+    let insert = |platform: &str, id: &str, room: &str, content: &str, time: i64| {
+        let data = json!({"title":"标题","chat_id":room,"content":content,"create_time":time});
+        db.execute("INSERT INTO entities(platform,kind,id,source,data,card,first_seen,last_seen) VALUES(?1,'message',?2,'s',?3,'c',?4,?4)",
+                   params![platform,id,data.to_string(),time]).unwrap();
+    };
+    let long = format!("{}会议{}", "字".repeat(220), "甲".repeat(16_400));
+    insert("wechat-local","old","r",&long,1);
+    insert("another","other","r","会议",2);
+    for i in 0..24 { insert("wechat-local",&format!("outside{i}"),"x","会议",i+10); }
+    insert("wechat-local","linked","z","会议范围",4);
+    insert("wechat-local","from-piece","z","会议纪要",5);
+    db.execute("INSERT INTO project_notes(project_id,body,created,updated) VALUES(1,'会议笔记',6,6)", []).unwrap();
+    db.execute("INSERT INTO project_record_refs(project_id,platform,kind,entity_id,created) VALUES(1,'wechat-local','message','linked',1)", []).unwrap();
+    db.execute("INSERT INTO pieces(kind,title,body,status,refs,project_id,created,updated) VALUES('article','t','b','draft',?1,1,1,1)",
+        [json!([{"ref":"nuttle:wechat-local/message/from-piece"},{"ref":"nuttle:wechat-local/message/old"}]).to_string()]).unwrap();
+    let ids = |pid, chat, kw| project_find_rows(&db,pid,chat,kw).unwrap().into_iter().map(|e|e["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+    assert!(find_rows(&db,"会议").unwrap().iter().all(|r| r["id"]!="old"));
+    assert_eq!(ids(1,"","会议"),["from-piece","linked","old"]);
+    assert_eq!(ids(1,"",""),["from-piece","linked","old"]);
+    assert_eq!(ids(1,"r","会议"),["old"]);
+    assert_eq!(ids(1,"","范围"),["linked"]);
+    assert!(ids(1,"","%").is_empty());
+    assert!(ids(2,"","").is_empty());
+    assert!(ids(999,"","会议").is_empty());
+    let mut r = json!({"fields":{"title":"tag","content":long}});
+    let q = find_quote(&r, Some(1));
+    assert_eq!(q["title"],"tag");
+    assert_eq!(q["project_id"],1);
+    assert_eq!(q["source_text"].as_str().unwrap().chars().count(),16_384);
+    assert_eq!(q["source_truncated"],true);
+    assert_eq!(q["source_version"].as_str().unwrap().len(),64);
+    r["fields"]["content"] = json!(format!("{}乙", long));
+    let changed = find_quote(&r, None);
+    assert_ne!(changed["source_version"],q["source_version"]);
+    assert_eq!(changed["source_text"],q["source_text"]);
+    assert!(find_item(&r).get("source_text").is_none());
 }
 
 /// 等控制台打开的详情（微信转发导入后），`/api/state` 取走一次即清
@@ -1189,6 +1397,16 @@ pub(super) async fn api_update_auto(Json(b): Json<Value>) -> R {
     crate::updater::set_auto(b["on"] != false).map(|_| j(json!({ "ok": true }))).map_err(|e| err(StatusCode::BAD_REQUEST, e))
 }
 
+pub(super) async fn api_update_download(Json(body): Json<Value>) -> R {
+    let action = body["action"].as_str().unwrap_or_default();
+    let version = body["version"].as_str().unwrap_or_default();
+    if !matches!(action, "start" | "pause") || version.is_empty() || version.len() > 120 {
+        return Err(err(StatusCode::BAD_REQUEST, "请先核对版本 / Check version first"));
+    }
+    crate::updater::prepare_download(version, action == "pause")
+        .await.map(j).map_err(|(busy, e)| err(if busy { StatusCode::CONFLICT } else { StatusCode::BAD_GATEWAY }, e))
+}
+
 pub(super) async fn api_update_install() -> R {
     crate::updater::install().await.map(|_| j(json!({ "ok": true }))).map_err(|e| err(StatusCode::BAD_GATEWAY, e))
 }
@@ -1383,4 +1601,32 @@ pub(super) async fn api_media_download(State(app): State<Shared>, Json(body): Js
     let kind = body["kind"].as_str().unwrap_or("");
     let limit = body["limit"].as_u64().unwrap_or(500) as usize;
     download_media(&app, path, urls, kind, limit).await.map(j).map_err(ie)
+}
+
+#[cfg(test)]
+mod endpoint_scope_tests {
+    use super::*;
+    #[test]
+    fn clears_only_the_reviewed_host_path_and_version() {
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE raw(id INTEGER PRIMARY KEY,host TEXT,path TEXT);
+            INSERT INTO raw VALUES(1,'a.test','/item'),(2,'a.test','/item/more'),(3,'b.test','/item');",
+        )
+        .unwrap();
+        let scope = Some(("a.test", "/item"));
+        checked_clear(&db, scope, (1, 1), false).unwrap();
+        db.execute("INSERT INTO raw VALUES(4,'a.test','/item')", []).unwrap();
+        assert_eq!(
+            checked_clear(&db, scope, (1, 1), true).unwrap_err().status(),
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            checked_clear(&db, None, (3, 3), true).unwrap_err().status(),
+            StatusCode::CONFLICT
+        );
+        assert_eq!(checked_clear(&db, scope, (2, 4), true).unwrap(), 2);
+        assert_eq!(checked_clear(&db, Some(("b.test", "/item")), (1, 3), false).unwrap(), 0);
+        assert_eq!(checked_clear(&db, None, (2, 3), true).unwrap(), 2);
+    }
 }

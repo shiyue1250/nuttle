@@ -19,6 +19,7 @@ pub struct Host {
     pub question: Mutex<Option<String>>,
     pub execution: Mutex<Option<Arc<super::execution::Context>>>,
     pub usage: Arc<Mutex<Vec<Value>>>,
+    pub dispatched:Mutex<Vec<i64>>,
     pub read_chats:Mutex<Vec<(String,String)>>,
 }
 
@@ -27,7 +28,7 @@ impl Host {
         let reasoning=llm::bot_reasoning(&app.db(),&cfg.base_url,&cfg.model);
         Self { app, cfg, reasoning, stamp, cancel, task_id, project_session:None, tools, revoked: AtomicBool::new(false),
             model_token: hex::encode(crate::carry::random::<32>()), tool_token: hex::encode(crate::carry::random::<32>()),
-            question: Mutex::new(None), execution:Mutex::new(None), usage:Arc::new(Mutex::new(vec![])),read_chats:Mutex::new(vec![]) }
+            question: Mutex::new(None), execution:Mutex::new(None), usage:Arc::new(Mutex::new(vec![])),dispatched:Mutex::new(vec![]),read_chats:Mutex::new(vec![]) }
     }
     pub fn check(&self) -> Result<(), String> {
         if self.cancel.load(Ordering::Acquire) || self.revoked.load(Ordering::Acquire) { return Err("任务已取消或结束".into()); }
@@ -220,6 +221,11 @@ async fn mcp(State(h):State<Arc<Host>>,headers:HeaderMap,Json(b):Json<Value>)->R
                 }
             };
             if let Err(e)=h.check(){return denied(e)}
+            if name=="nuttle__dispatch" && h.task_id==0 && h.project_session.is_none(){
+                if let Some(id)=out.as_ref().ok().and_then(|s|serde_json::from_str::<Value>(s).ok()).and_then(|v|v["task_id"].as_i64()).filter(|id|*id>0){
+                    h.dispatched.lock().unwrap_or_else(|e|e.into_inner()).push(id);
+                }
+            }
             match out {Ok(text)=>json!({"content":[{"type":"text","text":text}],"isError":false}),Err(e)=>json!({"content":[{"type":"text","text":e}],"isError":true})}
         },
         _=>return Json(json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"未知方法"}})).into_response(),

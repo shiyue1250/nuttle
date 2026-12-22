@@ -3,6 +3,7 @@
 use std::{path::Path, sync::OnceLock, time::Duration};
 use serde_json::{json, Value};
 use tokio::io::AsyncReadExt;
+use crate::enterprise::namespace::{self, ReadLease, Stamp};
 use crate::store::Shared;
 
 static APP: OnceLock<Shared> = OnceLock::new();
@@ -16,10 +17,10 @@ static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 /// 做一件模型操作（complete / catalog / set_key / logout / custom_save / custom_del），返回 adapter 交回的 data。
 /// providers = 这一次临时注册的服务商（企业下发的模型）
 pub async fn call(app: &Shared, op: &str, args: Value, providers: Value) -> Result<Value, String> {
-    let r = one(app, op, args, providers).await?;
+    let r = one(app, op, args, providers, None).await?;
     // 已接好的模型记下来，选模型的列表（llm::more_view）不用每次起 Pi 去读；改了 Key / 服务商就重读一次
     let models = if op == "catalog" { Some(r["models"].clone()) }
-        else if matches!(op, "set_key" | "logout" | "custom_save" | "custom_del") { one(app, "catalog", json!({}), json!({})).await.ok().map(|c| c["models"].clone()) }
+        else if matches!(op, "set_key" | "logout" | "custom_save" | "custom_del") { one(app, "catalog", json!({}), json!({}), None).await.ok().map(|c| c["models"].clone()) }
         else { None };
     if let Some(m) = models.filter(Value::is_array) { crate::llm::set_pi_models(&app.db(), &m); }
     // 整份目录也记一份：打开「配置模型」先画上次的，不等 Pi 起来
@@ -28,24 +29,46 @@ pub async fn call(app: &Shared, op: &str, args: Value, providers: Value) -> Resu
     Ok(r)
 }
 
-async fn one(app: &Shared, op: &str, args: Value, providers: Value) -> Result<Value, String> {
-    let _slot = SLOTS.acquire().await.map_err(|e| e.to_string())?;
-    super::runtime::ensure(app).await?;
-    let stamp = super::files::stamp(app)?;
-    let profile = super::host::profile(app, &stamp)?;
-    let dir = super::runtime::work_root(app)?.join("runs").join(hex::encode(crate::carry::random::<16>()));
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let config = dir.join("config.json");
-    // 配置里可能有 Key（set_key）：只给自己看，用完连目录一起删
-    let r = match super::private_write(&config, json!({ "modelOp": op, "args": args, "providers": providers, "agentDir": profile, "runDir": dir }).to_string().as_bytes()) {
-        Ok(()) => run(app, &profile, &dir, &config).await,
-        Err(e) => Err(e),
-    };
-    let _ = std::fs::remove_dir_all(&dir);
-    r
+/// Own only the fresh directory created for one invocation. This also runs
+/// when the caller cancels while the SDK is still awaiting a response.
+struct RunDirectory(std::path::PathBuf);
+impl Drop for RunDirectory {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
-async fn run(app: &Shared, profile: &Path, dir: &Path, config: &Path) -> Result<Value, String> {
+/// Approved text calls keep the requesting profile, including across the SDK queue.
+pub(crate) async fn complete_for(app: &Shared, sender: &Stamp, args: Value, providers: Value) -> Result<Value, String> {
+    one(app, "complete", args, providers, Some(sender)).await
+}
+
+async fn one(app: &Shared, op: &str, args: Value, providers: Value, sender: Option<&Stamp>) -> Result<Value, String> {
+    let _slot = SLOTS.acquire().await.map_err(|e| e.to_string())?;
+    if let Some(saved) = sender.cloned() {
+        crate::store::with_db(app, move |db| saved.check(db)).await?;
+    }
+    super::runtime::ensure(app).await?;
+    // profile() checks the epoch again under the lease. The child receives a fixed
+    // directory and does not need the active identity while waiting for a reply.
+    let (stamp, lease) = match sender {
+        Some(s) => (s.clone(), Some(namespace::read_lease().await)),
+        None => (super::files::stamp(app)?, None),
+    };
+    let profile = super::host::profile(app, &stamp)?;
+    let dir = super::runtime::work_root(app)?.join("runs").join(hex::encode(crate::carry::random::<16>()));
+    std::fs::create_dir_all(dir.parent().ok_or("运行目录不可用")?).map_err(|e| e.to_string())?;
+    std::fs::create_dir(&dir).map_err(|e| e.to_string())?;
+    let _cleanup = RunDirectory(dir.clone());
+    let config = dir.join("config.json");
+    // 配置里可能有 Key（set_key）：只给自己看，用完连目录一起删
+    match super::private_write(&config, json!({ "modelOp": op, "args": args, "providers": providers, "agentDir": profile, "runDir": dir }).to_string().as_bytes()) {
+        Ok(()) => run(app, &profile, &dir, &config, lease).await,
+        Err(e) => Err(e),
+    }
+}
+
+async fn run(app: &Shared, profile: &Path, dir: &Path, config: &Path, lease: Option<ReadLease>) -> Result<Value, String> {
     let mut cmd = tokio::process::Command::new(super::runtime::node(app)?);
     cmd.arg(super::runtime::directory(app).join("adapter.mjs")).arg(config).current_dir(dir).env("PI_CODING_AGENT_DIR", profile)
         .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
@@ -54,6 +77,7 @@ async fn run(app: &Shared, profile: &Path, dir: &Path, config: &Path) -> Result<
     let mut child = cmd.spawn().map_err(|e| format!("Pi 无法启动：{e}"))?;
     #[cfg(windows)]
     let _job = super::process_job::Job::attach(&child)?;
+    drop(lease);
     let (mut out, mut err) = (child.stdout.take().ok_or("Pi 输出通道缺失")?.take(16 * 1024 * 1024), child.stderr.take().ok_or("Pi 错误通道缺失")?.take(64 * 1024));
     let (mut o, mut e) = (Vec::new(), Vec::new());
     let read = async { tokio::join!(out.read_to_end(&mut o), err.read_to_end(&mut e)) };
@@ -142,3 +166,24 @@ pub async fn login_answer(id: &str, ask: &str, value: &str) -> Result<(), String
 
 /// 取消：结束进程（kill_on_drop），不等它收尾
 pub fn login_cancel() { *login_lock() = None; }
+
+#[cfg(test)]
+#[tokio::test]
+async fn queued_completion_rejects_an_epoch_change_before_runtime_setup() {
+    let dir = std::env::temp_dir().join(format!("pi-queue-{}", hex::encode(crate::carry::random::<12>())));
+    let _tmp = crate::store::TempDir(dir.clone());
+    let app = std::sync::Arc::new(crate::store::open(dir).unwrap());
+    let stamp = super::files::stamp(&app).unwrap();
+    let occupied = SLOTS.acquire_many(2).await.unwrap();
+    let request = complete_for(&app, &stamp, json!({}), json!({}));
+    tokio::pin!(request);
+    assert!(tokio::time::timeout(Duration::from_millis(60), &mut request).await.is_err());
+    {
+        let _write = tokio::time::timeout(Duration::from_secs(3), namespace::write_lease()).await.unwrap();
+        app.db().execute("UPDATE team_namespace_active SET epoch=epoch+1 WHERE id=1", []).unwrap();
+    }
+    let stale = stamp.check(&app.db()).unwrap_err();
+    drop(occupied);
+    let result = tokio::time::timeout(Duration::from_secs(3), request).await.unwrap();
+    assert_eq!(result.unwrap_err(), stale);
+}
