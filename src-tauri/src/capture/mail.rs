@@ -450,7 +450,7 @@ pub fn clean_text(s: &str) -> String {
     // s[from..to] 里全是「属性: 值」，或（@media）全是这样的规则
     fn css(s: &str, pair: &HashMap<usize, usize>, mut from: usize, to: usize, depth: u8) -> bool {
         if !s[from..to].contains('{') {
-            return s[from..to].split(';').map(str::trim).filter(|p| !p.is_empty())
+            return bare(&s[from..to]).split(';').map(str::trim).filter(|p| !p.is_empty())
                 .all(|p| p.split_once(':').is_some_and(|(k, _)| { let k = k.trim_end(); !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphabetic() || b == b'-') }));
         }
         while let Some(a) = s[from..to].find('{').map(|k| from + k) {
@@ -461,17 +461,39 @@ pub fn clean_text(s: &str) -> String {
         }
         s[from..to].trim().is_empty()
     }
-    // 选择器从哪开始：从 { 往前，到不会出现在选择器里的字或空行为止；还很长（前面接着英文正文）就从第一个 . # @ * : 开头的词算起
+    // 选择器从哪开始：有 @media 这类就从它起；否则从 { 往前，一个词一个词地认（. # @ * : 开头，或 HTML 标签名），碰到别的字就停——前面紧贴着的英文正文不带走
+    const AT: &[&str] = &["media", "font-face", "viewport", "-ms-viewport", "import", "supports", "keyframes", "-webkit-keyframes", "page", "charset"];
+    const TAG: &[&str] = &["html", "body", "a", "p", "td", "th", "tr", "table", "tbody", "div", "span", "img", "h1", "h2", "h3", "h4", "h5", "h6", "u", "ul", "ol", "li", "strong", "b", "i", "em", "center", "blockquote", "font", "button", "input", "sup", "sub"];
     fn selector(s: &str, lo: usize, a: usize) -> usize {
-        let b = s.as_bytes();
+        let seg = &s[lo..a];
+        let at = seg.rmatch_indices('@').find(|(k, _)| (*k == 0 || seg.as_bytes()[k - 1].is_ascii_whitespace()) && AT.iter().any(|x| seg[k + 1..].starts_with(x)));
+        if let Some((k, _)) = at {
+            return lo + k;
+        }
         let mut i = a;
-        while i > lo && (b[i - 1].is_ascii_alphanumeric() || b" .#:,>*+~@()[]=\"'_%/-\t\r\n".contains(&b[i - 1])) && !s[lo..i].ends_with("\n\n") {
-            i -= 1;
+        loop {
+            let t = s[lo..i].trim_end();
+            if let Some(k) = t.ends_with("*/").then(|| t.rfind("/*")).flatten() {
+                i = lo + k;
+                continue;
+            }
+            let from = t.char_indices().rev().find(|(_, c)| c.is_whitespace()).map_or(0, |(k, c)| k + c.len_utf8());
+            let word = &t[from..];
+            let base = word.split(['.', '#', ':', '[', ',', '>', '+', '~']).next().unwrap_or("").to_ascii_lowercase();
+            if word.is_empty() || !(TAG.contains(&base.as_str()) || (word != "..." && word.starts_with(['.', '#', '*', ':', '>', '+', '~', '[', ',']))) {
+                return i;
+            }
+            i = lo + from;
         }
-        if s[i..a].trim().len() <= 80 {
-            return i;
+    }
+    // 声明之间的注释不算数
+    fn bare(s: &str) -> String {
+        let (mut out, mut rest) = (String::new(), s);
+        while let Some((a, b)) = rest.split_once("/*") {
+            out.push_str(a);
+            rest = b.split_once("*/").map_or("", |x| x.1);
         }
-        (i..a).find(|&k| b".#@*:".contains(&b[k]) && (k == i || b[k - 1].is_ascii_whitespace())).unwrap_or(a)
+        out + rest
     }
     let (mut cuts, mut i, mut lo) = (vec![], 0, 0);
     while let Some(a) = s[i..].find('{').map(|k| i + k) {
@@ -490,7 +512,9 @@ pub fn clean_text(s: &str) -> String {
     let styled = |c: &&(usize, usize)| ["color", "font", "margin", "padding", "width", "height", "display", "text-", "background", "border", "content:"].iter().any(|k| s[c.0..c.1].contains(k));
     if cuts.iter().filter(styled).count() >= 3 {
         for (a, b) in cuts {
-            out.push_str(&s[p..a]);
+            if p == 0 || !s[p..a].trim().is_empty() {
+                out.push_str(&s[p..a]);
+            }
             p = b;
         }
     }
@@ -981,6 +1005,8 @@ mod tests {
         let css = "@viewport {width: device-width; zoom: auto;} :root { color-scheme: light dark; } @media (max-width: 480px) { .a, td > b { color: #fff !important; } .c{margin:0} } body { background-color: #ffffff; }";
         assert_eq!(clean_text(&format!("{css} 你好，订单已发货")), "你好，订单已发货");
         assert_eq!(clean_text(&format!("Save $125/month today. {css}")), "Save $125/month today.");
+        let css = "img { border: 0; /*display: block;*/ margin: 0; } a:hover, .x { color: red; } /* note */ .y > td{padding:0} sup, sub { font-size: 75%; }";
+        assert_eq!(clean_text(&format!("Hello John... {css} See you.")), "Hello John...  See you.");
         let code = "示例：fn main() { println!(\"a: b\"); } 和 {name: 小明}";
         assert_eq!(clean_text(code), code, "零星的花括号不动");
         let js = "const a = {x: 1}; const b = {y: 2}; const c = {z: 3}; function f() {}";
