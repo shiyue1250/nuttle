@@ -16,8 +16,10 @@ use crate::store::{self, now};
 const SCAN_DAYS: i64 = 30;
 /// 一次模型调用送多少条
 const BATCH: usize = 40;
-/// 同时只整理一份（两次打开分享页不重复花额度）；用 Drop 放开，请求中途断开也会放（同 M018 群的今天）
+/// 同时只整理一份（两次打开分享页不重复花额度）；放后台跑（同群问答），一批一批存，界面每几秒取一次列表
 static BUSY: AtomicBool = AtomicBool::new(false);
+/// 上一次后台整理的错误（成功一次就清掉）
+static LAST_ERR: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 struct Busy;
 impl Drop for Busy {
     fn drop(&mut self) {
@@ -67,8 +69,8 @@ fn candidate(d: &Value) -> Option<(String, String, String, String)> {
 }
 
 /// 把关注的群最近 SCAN_DAYS 天的分享并进表：新的插一行（类别空着等模型），已有的补上新出现的消息。类别、标题、说明不动。
-/// 扫消息用只读连接 `read`，写表才用 `db`（全局库锁）：扫 30 天的消息不挡采集写入（的原则）
-pub fn sync(read: &Connection, db: &Connection) -> rusqlite::Result<()> {
+/// 扫消息、比对都用只读连接 `read`；有新的才调 `write` 拿全局库锁：扫 30 天的消息不挡采集写入
+pub fn sync<W: std::ops::Deref<Target = Connection>>(read: &Connection, write: impl FnOnce() -> W) -> rusqlite::Result<()> {
     let chats = crate::follows::list(read);
     if chats.is_empty() {
         return Ok(());
@@ -85,34 +87,36 @@ pub fn sync(read: &Connection, db: &Connection) -> rusqlite::Result<()> {
         ),
         rusqlite::params_from_iter(args),
     )?;
-    let tx = db.unchecked_transaction()?;
+    // 键 → (链接, 卡片标题, 来源, 消息, 有没有新的)
+    let mut todo: HashMap<String, (String, String, String, Vec<Value>, bool)> = HashMap::new();
     for r in rows {
         let d: Value = r.get("data").and_then(Value::as_str).and_then(|s| serde_json::from_str(s).ok()).unwrap_or(Value::Null);
         let Some((key, url, card, source)) = candidate(&d) else { continue };
         let id = r.get("id").and_then(Value::as_str).unwrap_or("");
-        let ts = d["create_time"].as_i64().unwrap_or(0);
-        let m = json!({ "id": id, "chat_id": d["chat_id"], "from": d["nickname"], "ts": ts, "text": cut(d["content"].as_str().unwrap_or(""), 300) });
-        let old: Option<String> = tx.query_row("SELECT msgs FROM shares WHERE key=?1", [&key], |r| r.get(0)).ok();
-        match old {
-            None => {
-                tx.execute(
-                    "INSERT INTO shares (key, url, host, card, source, msgs, first_ts, last_ts, updated) VALUES (?1,?2,?3,?4,?5,?6,?7,?7,?8)",
-                    params![key, url, if url.is_empty() { String::new() } else { host(&url) }, card, source, json!([m]).to_string(), ts, now()],
-                )?;
-            }
-            Some(s) => {
-                let mut ms: Vec<Value> = serde_json::from_str(&s).unwrap_or_default();
-                if ms.iter().any(|x| x["id"] == id) {
-                    continue;
-                }
-                ms.push(m);
-                ms.sort_by_key(|x| x["ts"].as_i64().unwrap_or(0));
-                tx.execute(
-                    "UPDATE shares SET msgs=?2, first_ts=MIN(first_ts,?3), last_ts=MAX(last_ts,?3), updated=?4 WHERE key=?1",
-                    params![key, json!(ms).to_string(), ts, now()],
-                )?;
-            }
+        let e = todo.entry(key).or_insert_with_key(|key| {
+            let old: Option<String> = read.query_row("SELECT msgs FROM shares WHERE key=?1", [key], |r| r.get(0)).ok();
+            (url, card, source, old.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default(), false)
+        });
+        if e.3.iter().any(|x| x["id"] == id) {
+            continue;
         }
+        e.3.push(json!({ "id": id, "chat_id": d["chat_id"], "from": d["nickname"], "ts": d["create_time"].as_i64().unwrap_or(0), "text": cut(d["content"].as_str().unwrap_or(""), 300) }));
+        e.4 = true;
+    }
+    todo.retain(|_, e| e.4);
+    if todo.is_empty() {
+        return Ok(());
+    }
+    let ts = |m: Option<&Value>| m.and_then(|m| m["ts"].as_i64()).unwrap_or(0);
+    let db = write();
+    let tx = db.unchecked_transaction()?;
+    for (key, (url, card, source, mut ms, _)) in todo {
+        ms.sort_by_key(|m| ts(Some(m)));
+        tx.execute(
+            "INSERT INTO shares (key, url, host, card, source, msgs, first_ts, last_ts, updated) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
+             ON CONFLICT(key) DO UPDATE SET msgs=excluded.msgs, first_ts=MIN(first_ts,excluded.first_ts), last_ts=MAX(last_ts,excluded.last_ts), updated=excluded.updated",
+            params![key, url, if url.is_empty() { String::new() } else { host(&url) }, card, source, json!(ms).to_string(), ts(ms.first()), ts(ms.last()), now()],
+        )?;
     }
     tx.commit()
 }
@@ -122,12 +126,22 @@ pub fn pending(db: &Connection) -> i64 {
     store::count(db, "SELECT COUNT(*) FROM shares WHERE category=''", []).unwrap_or(0)
 }
 
-/// 用户的模型给还没看过的分类、写标题与说明、建议主题；分批，一批失败就停、已做的留着
-pub async fn annotate(app: &store::Shared, cfg: &crate::llm::Cfg, en: bool) -> Result<usize, String> {
+/// 后台整理；已经在跑就不再起。返回这次有没有起
+pub fn spawn(app: &store::Shared, cfg: crate::llm::Cfg, en: bool, origin: &'static str) -> bool {
     if BUSY.swap(true, Ordering::Relaxed) {
-        return Ok(0);
+        return false;
     }
-    let _busy = Busy;
+    let a = app.clone();
+    tokio::spawn(async move {
+        let _busy = Busy;
+        let r = crate::tasks::track(&a, "shares", origin, "", "整理群里的分享", annotate(&a, &cfg, en), |n| format!("整理了 {n} 条分享")).await;
+        *LAST_ERR.lock().unwrap_or_else(|e| e.into_inner()) = r.err().unwrap_or_default();
+    });
+    true
+}
+
+/// 用户的模型给还没看过的分类、写标题与说明、建议主题；分批，一批失败就停、已做的留着
+async fn annotate(app: &store::Shared, cfg: &crate::llm::Cfg, en: bool) -> Result<usize, String> {
     let (todo, topics) = {
         let db = app.db();
         let todo = store::rows(&db, "SELECT key, url, card, source, msgs FROM shares WHERE category='' ORDER BY last_ts DESC", []).map_err(|e| e.to_string())?;
@@ -222,7 +236,8 @@ pub fn list(db: &Connection, chat: Option<&str>, since: i64) -> rusqlite::Result
         v.into_iter().take(5).map(|(name, n)| json!({ "name": name, "count": n })).collect::<Vec<_>>()
     };
     let msgs: usize = items.iter().map(|i| i["msgs"].as_array().map_or(0, Vec::len)).sum();
-    Ok(json!({ "items": items, "msgs": msgs, "promo": promo, "pending": pending(db), "people": top(people), "sources": top(sources) }))
+    let error = LAST_ERR.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    Ok(json!({ "items": items, "msgs": msgs, "promo": promo, "pending": pending(db), "running": BUSY.load(Ordering::Relaxed), "error": error, "people": top(people), "sources": top(sources) }))
 }
 
 #[cfg(test)]
@@ -253,8 +268,8 @@ mod tests {
         ins("g1:3", json!({ "chat_id": "g1@chatroom", "type": "文本", "content": "我的 https://nuttle.dev/", "nickname": "我", "self": true, "create_time": t }));
         ins("x:1", json!({ "chat_id": "other@chatroom", "type": "文本", "content": "https://a.cn", "nickname": "外人", "create_time": t }));
         ins("g1:4", json!({ "chat_id": "g1@chatroom", "type": "文本", "content": "注册 https://x.cn/?code=1", "nickname": "推", "create_time": t }));
-        sync(&db, &db).unwrap();
-        sync(&db, &db).unwrap();
+        sync(&db, || &*db).unwrap();
+        sync(&db, || -> &Connection { panic!("没有新的就不该拿库锁") }).unwrap();
         assert_eq!(store::count(&db, "SELECT COUNT(*) FROM shares", []).unwrap(), 3, "同一链接两个群并一条；自己发的、没关注的群不收；重复同步不重复");
         assert_eq!(pending(&db), 3);
         db.execute("UPDATE shares SET category='promo' WHERE url LIKE '%code=1%'", []).unwrap();

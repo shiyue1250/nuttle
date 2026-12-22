@@ -849,7 +849,7 @@ pub(super) async fn api_sync_run(State(app): State<Shared>) -> R {
 pub(super) async fn api_objects(State(app): State<Shared>, Query(q): Q) -> R {
     blocking(move || {
         crate::objects::ensure(&app).map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
-        let db = app.db();
+        let db = app.reader().map_err(ie)?;
         match q.get("ref") {
             Some(r) => crate::objects::one(&db, &app.data, r).map(j).map_err(|e| err(StatusCode::NOT_FOUND, e)),
             None => Ok(j(crate::objects::list(&db))),
@@ -1751,7 +1751,8 @@ pub(super) async fn api_live_summary(State(app): State<Shared>, Json(b): Json<Va
 
 /// 聊天里的语音：解出来给播放器（WAV）
 pub(super) async fn api_wechat_local_voice(State(app): State<Shared>, Query(q): Q) -> Response {
-    match voice_wav(&app, q.get("id").and_then(|v| v.parse().ok()).unwrap_or(0)).await {
+    let Some(id) = q.get("id").and_then(|v| v.parse().ok()) else { return (StatusCode::BAD_REQUEST, "缺少 id").into_response() };
+    match voice_wav(&app, id).await {
         Ok(b) => ([(header::CONTENT_TYPE, "audio/wav"), (header::CACHE_CONTROL, "no-store")], b).into_response(),
         Err(e) => (StatusCode::NOT_FOUND, e).into_response(),
     }
@@ -2074,6 +2075,11 @@ pub(super) fn product_sources(db: &rusqlite::Connection) -> rusqlite::Result<Vec
     // 来源清单：商品表和通用表的都列出来，前端一个下拉切换
     let cards = source_cards(db);
     let display = |src: &str| cards.get(src).and_then(|c| crate::registry::card_display(c));
+    // 自己登记的规则没有卡名：用登记时写的说明（括号里的补充不要），总好过露出接口地址
+    let noted = |src: &str| {
+        let note: Option<String> = db.query_row("SELECT note FROM mappings WHERE pattern=?1", [src], |r| r.get(0)).ok().flatten();
+        note.and_then(|n| n.split(['（', '(']).next().map(str::trim).filter(|n| !n.is_empty()).map(String::from))
+    };
     let mut sources: Vec<Obj> = rows(db, "SELECT COALESCE(source,'') AS name, COUNT(*) AS n FROM products GROUP BY name", [])?
         .into_iter()
         .map(|mut s| {
@@ -2092,7 +2098,8 @@ pub(super) fn product_sources(db: &rusqlite::Connection) -> rusqlite::Result<Vec
             .map(|mut s| {
                 // 市场卡产出的实体用「平台 · 类型」做显示名，旧的按规则名
                 let (p, e) = (s["platform"].as_str().unwrap_or(""), s["entity"].as_str().unwrap_or(""));
-                let label = if p != "local" && !p.is_empty() { format!("{p} · {e}") } else { s["name"].as_str().unwrap_or("").to_string() };
+                let rule = s["name"].as_str().unwrap_or("");
+                let label = if p != "local" && !p.is_empty() { format!("{p} · {e}") } else { noted(rule).unwrap_or_else(|| rule.to_string()) };
                 // 有卡名就用卡名（如「视频号视频」）
                 let d = display(s["name"].as_str().unwrap_or(""));
                 s.insert("label".into(), d.as_ref().and_then(|d| d["name"].as_str()).map(|n| json!(n)).unwrap_or(json!(label)));
@@ -2390,15 +2397,19 @@ pub(super) fn products(app: &Shared, q: &HashMap<String, String>) -> R {
             filters.push(store::Filt { field: "_keys".into(), op: "eq".into(), value: json!(by_project.get(&pid).cloned().unwrap_or_default()) });
         }
         let total =store::count_entities_by(&db, "", "", &set, keyword, get("tag"), &filters).map_err(ie)?;
+        // 列表不带正文排版：25 篇公众号文章光 html 和 blocks 就占 1.35 MB 里的 0.95 MB，只有详情用得到。卡把它们列成列的照给
+        let shown = display(src).and_then(|d| d["columns"].as_array().cloned()).unwrap_or_default();
+        let heavy = |k: &str| matches!(k, "html" | "blocks") && !shown.iter().any(|c| c == k);
         let items: Vec<Obj> = store::query_entities_by(&db, "", "", &set, keyword, get("tag"), &filters, sort, desc, size, offset)
             .map_err(ie)?
             .into_iter()
             .map(|r| {
                 let mut it = Obj::new();
                 if let Some(f) = r.get("fields").and_then(Value::as_object) {
-                    it.extend(f.iter().filter(|(k,_)|!k.starts_with("__")).map(|(k, v)| (k.clone(), v.clone())));
+                    it.extend(f.iter().filter(|(k, _)| !k.starts_with("__") && !heavy(k)).map(|(k, v)| (k.clone(), v.clone())));
                 }
-                for k in ["platform", "kind", "id", "tags"] {
+                // last_seen：默认就按它排，界面要写得出「多久前记下」
+                for k in ["platform", "kind", "id", "tags", "last_seen"] {
                     it.insert(format!("__{k}"), r.get(k).cloned().unwrap_or(Value::Null));
                 }
                 it
@@ -2496,5 +2507,15 @@ mod remote_media_tests {
         assert_eq!((r["remote_id"].clone(), r["remote_state"].clone(), r["remote_file"].clone()), (json!(54), json!("done"), json!(true)));
         assert_eq!(r["preview_url"], "https://cdn/x.mp4", "平台的绝对地址照留");
         assert!(v["item"]["live"].get("file_url").is_none() && v["item"]["cover"] == "https://img/c.jpg", "{v}");
+    }
+
+    #[test]
+    fn own_rule_is_named_by_its_note() {
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        store::init_schema(&db).unwrap();
+        db.execute_batch("INSERT INTO mappings (pattern,item_path,fields,note,created) VALUES ('api/hot','','{}','热门列表（示例）',0);
+            INSERT INTO entities(platform,kind,id,source,data,first_seen,last_seen) VALUES ('local','api/hot','a','api/hot','{}',1,1),('local','api/raw','b','api/raw','{}',1,1);").unwrap();
+        let names: Vec<Value> = product_sources(&db).unwrap().iter().map(|s| s["label"].clone()).collect();
+        assert!(names.contains(&json!("热门列表")) && names.contains(&json!("api/raw")), "{names:?}");
     }
 }

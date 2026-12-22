@@ -113,7 +113,7 @@ async fn slot(app: &Shared) -> Slot {
 pub fn card_of(r: &store::Obj) -> Value {
     let g = |k: &str| r.get(k).cloned().unwrap_or(Value::Null);
     let k = kind(g("kind").as_str().unwrap_or(""));
-    // 「只提醒」询问卡的可选回答（05 八之一 3：每类只问一次「以后自动做吗？」）；手机照这个画胶囊，点哪个就把那几个字当回答
+    // 「先询问」询问卡的可选回答（05 八之一 3：每类只问一次「以后自动做吗？」）；手机照这个画胶囊，点哪个就把那几个字当回答
     let ask = g("status") == "waiting" && g("origin") == "auto" && g("kind") != "custom";
     json!({ "id": g("id"), "kind": g("kind"), "kind_name": k.map(|k| k.name), "kind_name_en": k.map(|k| k.name_en), "bot": k.map(|k| k.bot),
         "origin": g("origin"), "target": g("target"), "title": g("title"), "status": g("status"), "summary": g("summary"), "question": g("question"),
@@ -188,6 +188,17 @@ fn live(db: &Connection, kind: &str, target: &str) -> Option<i64> {
     db.query_row("SELECT id FROM bot_tasks WHERE kind = ?1 AND target = ?2 AND status IN ('queued','running') ORDER BY id DESC LIMIT 1", params![kind, target], |r| r.get(0)).ok()
 }
 
+/// 做到一半整个被丢掉（页面关了请求断开、执行里崩了）：记成没做完，不一直停在「在跑」
+struct Unfinished<'a>(&'a Shared, i64);
+impl Drop for Unfinished<'_> {
+    fn drop(&mut self) {
+        if self.1 > 0 {
+            finish(&self.0.db(), self.1, "failed", "中途断开，没有做完", None, None);
+            emit(self.0, self.1);
+        }
+    }
+}
+
 /// 登记并执行一个流程（返回原流程的结果，调用方照旧用）。`origin`：chat / auto / ui；`sum` 从结果写一句摘要。
 /// 已经在某个任务里（嵌套，如简报前先更新知识）：不另建任务，token 记到外层。
 /// 同对象同类已在排 / 在跑（attach）：不另建行；照跑（各流程自己有防重、调用方要这次的结果），但照样排执行位、重活拿锁，不绕过上限
@@ -215,6 +226,7 @@ pub async fn track<T, E: std::fmt::Display>(
         }
     };
     emit(app, id);
+    let mut open = Unfinished(app, id);
     let cancel = cancel_flag(id);
     let _slot = slot(app).await;
     let _heavy = if k.heavy { Some(HEAVY.lock().await) } else { None };
@@ -226,6 +238,7 @@ pub async fn track<T, E: std::fmt::Display>(
         Err(_) if cancel.load(Ordering::Relaxed) => ("dropped", "已取消".to_string()),
         Err(e) => ("failed", e.to_string()),
     };
+    open.1 = 0;
     finish(&app.db(), id, st, &s, None, None);
     emit(app, id);
     reply_if_chat(app, id);
@@ -575,13 +588,7 @@ fn dispatch(app: &Shared, a: &Value) -> Result<Value, String> {
         }
         "kb" => { crate::kb::spawn(app, cfg, en, "chat")?; Ok(json!({ "ok": true, "message": "已交给「知识更新」" })) }
         "qa" => Ok(json!({ "ok": crate::qa::spawn(app, cfg, en, "chat"), "message": "已交给「群里的问答」（已在整理时并到那一次）" })),
-        "shares" => {
-            let a2 = app.clone();
-            tokio::spawn(async move {
-                let _ = track(&a2, "shares", "chat", "", "整理群里的分享", crate::shares::annotate(&a2, &cfg, en), |n| format!("整理了 {n} 条分享")).await;
-            });
-            Ok(json!({ "ok": true, "message": "已交给「分享沉淀」" }))
-        }
+        "shares" => Ok(json!({ "ok": crate::shares::spawn(app, cfg, en, "chat"), "message": "已交给「分享沉淀」（已在整理时并到那一次）" })),
         _ => {
             if brief.is_empty() {
                 return Err("brief 不能为空：写清要做什么".into());
@@ -763,6 +770,10 @@ mod tests {
         assert!(h.await.unwrap().is_err());
         assert_eq!(card(&a.db(), id).unwrap()["status"], "dropped");
         assert_eq!(cancel(&a, id).unwrap_err().0, 409, "已结束的不能再取消");
+        // 请求中途断开：整个 future 被丢掉，记成没做完，不留在「在跑」
+        let cut = tokio::time::timeout(std::time::Duration::from_millis(80), track(&a, "live", "ui", "r1", "总结直播", std::future::pending::<Result<(), String>>(), |_| String::new())).await;
+        assert!(cut.is_err());
+        assert_eq!(list(&a.db(), None, 1).unwrap()["items"][0]["status"], "failed", "断开的不能停在在跑");
         // 三档：ask 只挂一张询问卡、不跑；回答「自动」后改成 auto
         set_mode(&a.db(), &json!({ "kind": "qa", "mode": "ask" })).unwrap();
         assert!(!gate(&a, "qa", "整理 3 个群"));

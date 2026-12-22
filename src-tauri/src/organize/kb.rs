@@ -692,12 +692,28 @@ pub fn skip_before(db: &Connection, t: i64) -> rusqlite::Result<()> {
 /// 下一次编译只编到这一刻（攒多了分几天跑）；begin 用掉就清空
 pub static UPTO: Mutex<Option<i64>> = Mutex::new(None);
 
-/// 攒了多少没编：条数、总字数、从哪一刻起
+/// 攒了多少没编：条数、总字数、从哪一刻起。只用来选怎么跑、估 token，直接在库里数这段时间新进来的；
+/// 不像真编译那样把每条连评论拼成树（攒了 50 天、12 万条时要 8 秒，点「更新」干等）。
+/// 口径同 fresh_units：有字的才算、单条最多算 2000 字、微信只数关注 / 参与的会话、邮件只数往来信、聊天和直播里更早发的不算；
+/// 没有对应内容的资源不数、同一条存过几处不去重（真实库 118,098 对 118,117）
 pub fn backlog(db: &Connection) -> Result<(usize, usize, i64), String> {
     let t = now();
     let since = config(db)["last_until"].as_i64().filter(|x| *x > 0).unwrap_or(t - FIRST_BACK);
-    let units = fresh_units(db, since, t)?;
-    Ok((units.len(), units.iter().map(|u| text_of(u).chars().count()).sum(), since))
+    let (n, chars): (i64, i64) = db
+        .query_row(
+            "SELECT COUNT(*), COALESCE(SUM(MIN(n, 2000)), 0) FROM (
+               SELECT LENGTH(COALESCE(data ->> '$.title', '')) + LENGTH(COALESCE(data ->> '$.content', data ->> '$.desc', '')) AS n
+               FROM entities WHERE first_seen >= ?1 AND first_seen < ?2
+                 AND NOT (platform = 'wechat-local' AND kind IN ('chat', 'message') AND COALESCE(data ->> '$.chat_id', id) NOT IN (SELECT value FROM json_each(?3)))
+                 AND NOT (platform = 'mail' AND COALESCE(data ->> '$.category', 'personal') <> 'personal')
+                 AND NOT (kind IN ('message', 'live_comment', 'live_speech', 'live_member') AND COALESCE(CAST(data ->> '$.create_time' AS INTEGER), ?1) < ?1)
+               UNION ALL SELECT LENGTH(title) FROM products WHERE first_seen >= ?1 AND first_seen < ?2
+             ) WHERE n > 0",
+            params![since, t, json!(crate::follows::read_list(db)).to_string()],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(ie)?;
+    Ok((n as usize, chars as usize, since))
 }
 
 pub fn begin(db: &Connection, model: &str) -> Result<(i64, Arc<AtomicBool>), String> {
@@ -1527,6 +1543,32 @@ mod tests {
         ];
         let ids: Vec<String> = skip_ignored(units, &["keep@chatroom".to_string()]).iter().map(|v| v["ref"]["id"].as_str().unwrap_or("").to_string()).collect();
         assert_eq!(ids, ["keep@chatroom", "keep@chatroom:1", "p1", "c1"]);
+    }
+
+    /// 攒了多少（库里直接数）和真正要编的条数一样：旧的、没关注的会话、补读进来的老消息都不算
+    #[test]
+    fn backlog_counts_what_compile_reads() {
+        let (_rm, a) = app("backlog");
+        let db = a.db();
+        let t = now();
+        set_config(&db, "last_until", json!(t - 1000)).unwrap();
+        crate::follows::set(&db, &json!({ "wechat": ["keep@chatroom"] })).unwrap();
+        let put = |p: &str, k: &str, id: &str, d: Value, at: i64| {
+            db.execute("INSERT INTO entities (platform, kind, id, source, card, data, first_seen, last_seen) VALUES (?1,?2,?3,'t',?1 || '/' || ?2,?4,?5,?5)", params![p, k, id, d.to_string(), at]).unwrap();
+        };
+        put("reddit", "post", "p1", json!({ "title": "标题", "content": "正文" }), t - 10);
+        put("reddit", "post", "old", json!({ "title": "旧的", "content": "正文" }), t - 5000);
+        put("reddit", "comment", "c1", json!({ "id": "c1", "post_id": "p1", "content": "评论" }), t - 10);
+        for chat in ["keep@chatroom", "gone@chatroom"] {
+            put("wechat-local", "chat", chat, json!({ "title": "群" }), t - 10);
+            for (i, sent) in [(1, t - 10), (2, t - 9000)] {
+                put("wechat-local", "message", &format!("{chat}:{i}"), json!({ "id": format!("{chat}:{i}"), "chat_id": chat, "content": "一句话", "create_time": sent }), t - 10);
+            }
+        }
+        let units = fresh_units(&db, t - 1000, t + 1).unwrap();
+        let (n, chars, since) = backlog(&db).unwrap();
+        assert_eq!((n, since), (units.len(), t - 1000), "{units:?}");
+        assert!(chars > 0);
     }
 
     /// TC-KB-18：「其他」记进主题（群消息记它所在的会话）、判不对后不再记；从主题发起分析的范围

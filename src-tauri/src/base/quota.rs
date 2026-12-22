@@ -493,30 +493,58 @@ fn codex_windows(v: &Value) -> Vec<Value> {
     out
 }
 
-/// 手机要的一份；probe = 先单独读一次 Claude 额度
-pub async fn report(app: &Shared, probe: bool) -> Value {
-    let probe_err = if probe { probe_claude(app).await.err() } else { None };
-    let (tokens, codex_tok, agy_tok) = tokio::task::spawn_blocking(|| (claude_tokens(&claude_root(), now()), codex_tokens(&codex_root(), now()), agy_tokens(&agy_root(), now()))).await.unwrap_or((Value::Null, Value::Null, Value::Null));
-    // 读 Codex / Antigravity 额度各要起一次进程（Codex 实测 3~5 秒）：5 分钟内用上次的，打开用量抽屉（probe）时才重读
-    static CODEX_Q: Mutex<Option<(Value, i64)>> = Mutex::new(None);
-    static AGY_Q: Mutex<Option<(Value, i64)>> = Mutex::new(None);
-    let kept = |slot: &Mutex<Option<(Value, i64)>>| slot.lock().unwrap_or_else(|p| p.into_inner()).clone().filter(|x| !probe && now() - x.1 < 300).map(|x| x.0);
-    let keep = |slot: &Mutex<Option<(Value, i64)>>, v: &Value| *slot.lock().unwrap_or_else(|p| p.into_inner()) = Some((v.clone(), now()));
-    let (codex, agy) = tokio::join!(
-        async { match kept(&CODEX_Q) { Some(v) => v, None => { let v = codex_quota().await; keep(&CODEX_Q, &v); v } } },
-        async { match kept(&AGY_Q) { Some(v) => v, None => { let v = agy_quota().await; keep(&AGY_Q, &v); v } } },
+/// 额度多久算旧（秒）
+const QUOTA_TTL: i64 = 300;
+
+/// Codex 与 Antigravity 的额度，各要起一次进程（实测 3~5 秒）。5 分钟内用上次的；过期了：
+/// wait = 等读完再回；否则先回上次的、后台重读（第三项 true），界面不为它空等
+async fn quotas(wait: bool) -> (Value, Value, bool) {
+    static KEPT: Mutex<Option<(Value, Value, i64)>> = Mutex::new(None);
+    static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    fn kept() -> Option<(Value, Value, i64)> {
+        KEPT.lock().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+    let fresh = || kept().is_some_and(|k| now() - k.2 < QUOTA_TTL);
+    async fn read() {
+        let _one = ONE.lock().await; // 几处同时来要，只起一遍进程
+        if kept().is_some_and(|k| now() - k.2 < QUOTA_TTL) {
+            return;
+        }
+        let (codex, agy) = tokio::join!(codex_quota(), agy_quota());
+        *KEPT.lock().unwrap_or_else(|p| p.into_inner()) = Some((codex, agy, now()));
+    }
+    let mut pending = !fresh();
+    if pending && wait {
+        read().await;
+        pending = false;
+    }
+    if pending {
+        tokio::spawn(read());
+    }
+    let (codex, agy, _) = kept().unwrap_or_default();
+    (codex, agy, pending)
+}
+
+/// 手机要的一份；probe = 额度过期的先读一次（Claude 要单独起一次最小的调用）。
+/// wait = 等各家额度读完（手机只问一次）；电脑上先回记录里的用量，`pending` 表示额度随后就有
+pub async fn report(app: &Shared, probe: bool, wait: bool) -> Value {
+    let noted = store::with_db(app, |db| claude_quota(db)["at"].as_i64().unwrap_or(0)).await;
+    let (probe_err, toks, (codex, agy, pending)) = tokio::join!(
+        async { if probe && now() - noted >= QUOTA_TTL { probe_claude(app).await.err() } else { None } },
+        tokio::task::spawn_blocking(|| (claude_tokens(&claude_root(), now()), codex_tokens(&codex_root(), now()), agy_tokens(&agy_root(), now()))),
+        quotas(probe || wait),
     );
-    let cq = claude_quota(&app.db());
-    let mut agents = agent_list(&cq, &tokens, probe_err.as_deref(), &codex, &codex_tok, &agy, &agy_tok);
+    let (tokens, codex_tok, agy_tok) = toks.unwrap_or((Value::Null, Value::Null, Value::Null));
     // 囤囤鼠自己调模型（Bot、数据处理都算「囤囤鼠」一项）与业务统计
-    let (own, biz) = {
-        let db = app.db();
-        crate::llm::flush_usage(&db);
-        (own_llm(&db, now()), biz(&db, now()))
-    };
+    let (cq, own, biz) = store::with_db(app, |db| {
+        crate::llm::flush_usage(db);
+        (claude_quota(db), own_llm(db, now()), biz(db, now()))
+    })
+    .await;
+    let mut agents = agent_list(&cq, &tokens, probe_err.as_deref(), &codex, &codex_tok, &agy, &agy_tok);
     agents.extend(own);
     // claude / codex 两段留给构建 11、12 的 App；新 App 读 agents（——加一家只往列表里加一项）
-    json!({ "t": "usage", "claude": { "quota": cq, "tokens": tokens, "error": probe_err }, "codex": { "quota": codex, "tokens": codex_tok }, "agents": agents, "biz": biz, "at": now() })
+    json!({ "t": "usage", "claude": { "quota": cq, "tokens": tokens, "error": probe_err }, "codex": { "quota": codex, "tokens": codex_tok }, "agents": agents, "biz": biz, "pending": pending, "at": now() })
 }
 
 /// 近 7 天每天的起点（本地日历，旧的在前）
@@ -604,8 +632,9 @@ fn agent_list(cq: &Value, ctok: &Value, probe_err: Option<&str>, xq: &Value, xto
         let quota = if cwin.is_empty() { Value::Null } else { json!({ "windows": cwin, "at": cq["at"] }) };
         v.push(json!({ "id": "claude", "name": "Claude Code", "quota": quota, "tokens": ctok, "error": probe_err, "probe": true }));
     }
-    let not_installed = xq["error"].as_str().is_some_and(|e| e.contains("没装"));
-    if used(xtok) || !not_installed {
+    // 额度还没读回来（Null）时只看有没有用过：没装的电脑上不先冒出一项再撤掉
+    let absent = xq.is_null() || xq["error"].as_str().is_some_and(|e| e.contains("没装"));
+    if used(xtok) || !absent {
         v.push(json!({ "id": "codex", "name": "Codex", "quota": xq, "tokens": xtok }));
     }
     // 有记录或读得到额度才列（没装的电脑上两样都没有）
@@ -701,6 +730,7 @@ mod tests {
         let none = json!({ "week": { "in": 0, "out": 0, "read": 0 } });
         let list = agent_list(&json!({ "five_hour": { "pct": 18.0, "resets": 1 }, "at": 5 }), &v, None, &json!({ "error": "这台电脑上没装 Codex" }), &none, &Value::Null, &none);
         assert_eq!(list.len(), 1, "没装 Codex、也没记录：不列");
+        assert!(agent_list(&Value::Null, &none, None, &Value::Null, &none, &Value::Null, &none).is_empty(), "额度还没读回来、也没用过：先不列");
         assert_eq!(list[0]["quota"]["windows"][0]["label"], "5 小时");
         let list = agent_list(&Value::Null, &none, None, &json!({ "windows": [{ "label": "7 天", "pct": 57.0 }] }), &none, &json!({ "windows": [{ "label": "5 小时", "pct": 10.0 }] }), &none);
         assert_eq!(list.iter().map(|a| a["id"].as_str().unwrap()).collect::<Vec<_>>(), ["codex", "antigravity"], "Claude 没记录也没额度：不列");

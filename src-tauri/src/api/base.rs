@@ -1557,6 +1557,9 @@ pub(super) async fn api_media(State(app): State<Shared>, Query(q): Q) -> R {
     blocking(move || {
         let path = q.get("path").cloned().unwrap_or_default();
         let host = q.get("host").cloned().unwrap_or_default();
+        if path.is_empty() {
+            return Err(err(StatusCode::BAD_REQUEST, "缺少 path"));
+        }
         if host.is_empty() {
             return Ok(j(json!({ "items": store::media_for(&app, "", &path).map_err(ie)? })));
         }

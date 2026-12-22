@@ -13,11 +13,11 @@ use std::path::Path;
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
 
-use crate::store::{self, now, Shared};
+use crate::store::{self, Shared};
 
 pub const TYPES: [&str; 4] = ["topic", "project", "thing", "chat"];
-/// 只有采集进来的内容在变时，最快多久重算一次（事物的提及要扫全表）
-const STALE: i64 = 600;
+/// 文字补写、不动「最近看到」的，在这么久以内仍会重看。ponytail: 更晚补写的，等这个事物的写法变了、整库重扫时才算上
+const LATE: i64 = 3600;
 
 /// `类型:编号` → (类型, 编号)。主题 / 项目 / 事物的编号是数字，会话是「平台/会话 id」
 pub fn parse(r: &str) -> Option<(&str, &str)> {
@@ -67,33 +67,82 @@ fn signature(db: &Connection) -> String {
     .unwrap_or_default()
 }
 
-/// 关联表跟上：对象的表变了就重算；只有采集在变的，最多每 STALE 秒重算一次。事物的提及在只读连接上算，写的时候才拿库锁
+/// 关联表跟上。主题、项目、指定的出处每次整份重写（一千来条）；事物被谁提到只看上次以后新进来的，
+/// 写法变了、新确认的那几个才翻整库——原来每次全部重扫，17 万条要 12 秒，打开「事物」就等这么久。
+/// 在只读连接上算，写的时候才拿库锁；同时来几个只算一次
 pub fn ensure(app: &Shared) -> Result<(), String> {
-    let (sig, last) = {
-        let db = app.db();
-        (signature(&db), store::setting(&db, "obj_links", "|0"))
-    };
-    let (old_sig, at) = last.rsplit_once('|').map(|(s, t)| (s.to_string(), t.parse::<i64>().unwrap_or(0))).unwrap_or_default();
-    if sig == old_sig && now() - at < STALE {
-        return Ok(());
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(p) = plan(&*app.reader().map_err(|e| e.to_string())?)? else { return Ok(()) };
+    apply(&app.db(), p).map_err(|e| e.to_string())
+}
+
+/// 这次要写的
+struct Plan {
+    /// 新的状态（设置 obj_links）：对象的表的指纹、每个事物的写法、看到哪一条、删过几条
+    state: Value,
+    /// 写法没变的事物：被谁提到接着用，只补重看过的
+    keep: Value,
+    /// 从哪里起重看过：rowid 在它之后，或最近看到不早于它
+    from: (i64, i64),
+    /// 上次以后删过实体
+    gone: bool,
+    rows: Vec<Row>,
+}
+
+/// 跟上要写什么；什么都没变就是 None
+fn plan(db: &Connection) -> Result<Option<Plan>, String> {
+    let old: Value = serde_json::from_str(&store::setting(db, "obj_links", "")).unwrap_or(Value::Null);
+    let forms = crate::things::forms(db)?;
+    let (max, last): (i64, i64) = db
+        .query_row("SELECT (SELECT COALESCE(MAX(rowid), 0) FROM entities), (SELECT COALESCE(MAX(last_seen), 0) FROM entities)", [], |r| Ok((r.get(0)?, r.get(1)?)))
+        .map_err(|e| e.to_string())?;
+    let state = json!({ "sig": signature(db), "forms": forms, "max": max, "last": last, "gone": store::setting(db, "entities_gone", "0") });
+    if state == old {
+        return Ok(None);
     }
-    let rd = app.reader().map_err(|e| e.to_string())?;
-    let rows = collect(&rd)?;
-    let db = app.db();
-    let tx = db.unchecked_transaction().map_err(|e| e.to_string())?;
-    tx.execute("DELETE FROM obj_links", []).map_err(|e| e.to_string())?;
+    let (same, fresh): (BTreeMap<_, _>, BTreeMap<_, _>) = forms.into_iter().partition(|(id, f)| old["forms"][id.to_string()] == json!(f));
+    let from = (old["max"].as_i64().unwrap_or(0), old["last"].as_i64().unwrap_or(0) - LATE);
+    let mut rows = collect(db)?;
+    for (forms, after) in [(&same, Some(from)), (&fresh, None)] {
+        let found = crate::things::mentions(db, forms, after)?;
+        rows.extend(found.into_iter().map(|(id, p, k, i, ts)| (format!("thing:{id}"), p, k, i, "ai".to_string(), ts)));
+    }
+    Ok(Some(Plan { gone: state["gone"] != old["gone"], keep: json!(same.keys().collect::<Vec<_>>()), state, from, rows }))
+}
+
+fn apply(db: &Connection, p: Plan) -> rusqlite::Result<()> {
+    let tx = db.unchecked_transaction()?;
+    tx.execute(
+        "DELETE FROM obj_links WHERE by <> 'ai' OR obj NOT LIKE 'thing:%' OR CAST(substr(obj, 7) AS INTEGER) NOT IN (SELECT value FROM json_each(?1))
+            OR (platform, kind, id) IN (SELECT platform, kind, id FROM entities WHERE rowid > ?2 OR last_seen >= ?3)",
+        params![p.keep.to_string(), p.from.0, p.from.1],
+    )?;
+    if p.gone {
+        tx.execute("DELETE FROM obj_links WHERE NOT EXISTS (SELECT 1 FROM entities e WHERE e.platform = obj_links.platform AND e.kind = obj_links.kind AND e.id = obj_links.id)", [])?;
+    }
     {
-        let mut ins = tx.prepare("INSERT OR IGNORE INTO obj_links (obj, platform, kind, id, by, ts) VALUES (?1,?2,?3,?4,?5,?6)").map_err(|e| e.to_string())?;
-        for (o, p, k, i, by, ts) in &rows {
-            ins.execute(params![o, p, k, i, by, ts]).map_err(|e| e.to_string())?;
+        // 指定的出处盖过自动认出来的
+        let mut ins = tx.prepare("INSERT INTO obj_links (obj, platform, kind, id, by, ts) VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT DO UPDATE SET by = 'human' WHERE excluded.by = 'human'")?;
+        for (o, p, k, i, by, ts) in &p.rows {
+            ins.execute(params![o, p, k, i, by, ts])?;
         }
     }
-    store::set_setting(&tx, "obj_links", &format!("{sig}|{}", now())).map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())
+    store::set_setting(&tx, "obj_links", &p.state.to_string())?;
+    tx.commit()
+}
+
+/// 自检用：在同一个连接上跟上一次
+#[cfg(test)]
+pub fn sync(db: &Connection) {
+    if let Some(p) = plan(db).unwrap() {
+        apply(db, p).unwrap();
+    }
 }
 
 type Row = (String, String, String, String, String, i64);
 
+/// 主题、项目、事物里指定的出处（事物被提到的另算，见 plan）
 fn collect(db: &Connection) -> Result<Vec<Row>, String> {
     let q = |sql: &str| -> Result<Vec<Row>, String> {
         db.prepare(sql)
@@ -105,7 +154,6 @@ fn collect(db: &Connection) -> Result<Vec<Row>, String> {
         "SELECT 'project:' || i.project_id, e.platform, e.kind, e.ref_id, e.by, e.msg_ts FROM work_events e JOIN work_items i ON i.id = e.item_id
          WHERE i.project_id IS NOT NULL AND e.platform IS NOT NULL AND e.kind IS NOT NULL AND e.ref_id IS NOT NULL",
     )?);
-    // Manual anchors take precedence over automatically inferred mentions.
     let mut links = db.prepare("SELECT s.thing_id,s.platform,s.kind,s.id,COALESCE(e.last_seen,s.created)
         FROM thing_sources s JOIN things t ON s.thing_id=t.id
         JOIN entities e ON e.platform=s.platform AND e.kind=s.kind AND e.id=s.id
@@ -114,9 +162,6 @@ fn collect(db: &Connection) -> Result<Vec<Row>, String> {
         r.get(1)?,r.get(2)?,r.get(3)?,"human".into(),r.get(4)?))).map_err(|e|e.to_string())?;
     for row in sources {
         out.push(row.map_err(|e|e.to_string())?);
-    }
-    for (id, p, k, i, ts) in crate::things::mentions_all(db)? {
-        out.push((format!("thing:{id}"), p, k, i, "ai".into(), ts));
     }
     Ok(out)
 }
@@ -366,5 +411,23 @@ mod tests {
         assert!(parse("people:1").is_none() && parse("chat:x").is_none() && parse("topic:a").is_none());
         assert_eq!(list(&db).as_array().unwrap().len(), 5);
         assert_eq!(thing_counts(&db)[&1].values().sum::<usize>(), 4);
+        // 新进一条、删一条、改得不提了一条、加一个写法、指定一个出处：接着算的（时间隔得远，旧的不会重看）和从头算的一样
+        let links = || store::rows(&db, "SELECT * FROM obj_links ORDER BY obj, platform, kind, id", []).unwrap();
+        for sql in [
+            "INSERT INTO entities (platform, kind, id, source, data, last_seen) VALUES ('x','post','n1','t','{\"content\":\"又用上 Claude Code\"}',100000)",
+            "DELETE FROM entities WHERE id='a3'",
+            "UPDATE entities SET data='{\"content\":\"不提了\",\"chat_id\":\"g1@chatroom\"}', last_seen=100001 WHERE id='m1'",
+            "INSERT INTO thing_aliases (thing_id, norm, alias, confirmed, by, created) VALUES (1,'做菜','做菜',1,'human',2)",
+            "INSERT INTO thing_sources (thing_id, platform, kind, id, created) VALUES (1,'wechat-local','message','m2',3)",
+        ] {
+            db.execute(sql, []).unwrap();
+            sync(&db);
+            let step = links();
+            store::set_setting(&db, "obj_links", "").unwrap();
+            sync(&db);
+            assert_eq!(step, links(), "{sql}");
+        }
+        assert_eq!(thing_counts(&db)[&1].values().sum::<usize>(), 5, "a1、a2（新写法）、m2（指定）、m3、n1");
+        assert!(plan(&db).unwrap().is_none(), "什么都没变就不算");
     }
 }

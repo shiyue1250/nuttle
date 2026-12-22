@@ -266,10 +266,11 @@ pub async fn load(app: &crate::store::Shared, username: &str, ask: Ask, cfg: Opt
     let cut_before = if total > MAX_MSGS { first_sent } else if read_full { msgs.first().and_then(|m| m["ts"].as_i64()) } else { None };
     let covered = json!({ "from": first_sent, "to": msgs.last().map(|m| m["ts"].clone()), "cut_before": cut_before });
     let title = format!("整理「{gname}」的今天");
+    let due = total > 0 && stale(&old, total, &want);
     let go = match ask {
         Ask::Force => true,
         Ask::Chat => stale(&old, total, &want),
-        Ask::View { auto } => auto && stale(&old, total, &want) && crate::tasks::gate(app, "group_today", &title),
+        Ask::View { auto } => auto && due && crate::tasks::gate(app, "group_today", &title),
     };
     if let Some((cfg, en)) = cfg.filter(|_| go && total > 0) {
         let origin = match ask { Ask::Force => "ui", Ask::Chat => "chat", Ask::View { .. } => "auto" };
@@ -284,6 +285,8 @@ pub async fn load(app: &crate::store::Shared, username: &str, ask: Ask, cfg: Opt
     }
     let mut v = old.unwrap_or_else(|| json!({}));
     v["now_total"] = json!(total);
+    // 界面先拿存着的显示，该重整时再要一次 auto=1
+    v["stale"] = json!(due);
     v["name"] = json!(gname);
     v["covered"] = covered;
     v["reused"] = json!(ask == Ask::Chat && v["topics"].is_array());

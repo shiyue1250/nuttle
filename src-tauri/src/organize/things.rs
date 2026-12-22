@@ -1,7 +1,7 @@
 //! 事物（跨平台关联二期）：
 //! 一个工具 / 模型 / 产品 / 作品在各平台被提到的内容放在一起看。来源 = 知识编译顺带建议（不另开模型调用），
 //! 进「待你拍板」由用户确认或拆开；确认过的别名用在统一检索（展开）、知识页事物页签、MCP。不收人，不做跨平台认人。
-//! 匹配不落表：按确认过的别名现查标题 / 正文 / 描述 / 文字四个字段。
+//! 被谁提到：按确认过的别名认标题 / 正文 / 描述 / 文字四个字段，结果在对象层关联表里（objects::ensure 增量跟上）。
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -15,8 +15,6 @@ const KINDS: [&str; 4] = ["tool", "model", "product", "work"];
 /// 一次建议最多收几个事物、一个事物最多几个别名
 const SUGGEST_MAX: usize = 30;
 const ALIAS_MAX: usize = 8;
-/// 现查时最多看多少条候选
-const SCAN: i64 = 3000;
 /// 详情每个平台最多列几条
 const PER_PLATFORM: usize = 30;
 
@@ -328,44 +326,38 @@ fn mentions_in_low(low: &str, alias_norm: &str) -> bool {
 
 const TEXT: &str = "(coalesce(json_extract(data,'$.title'),'') || char(10) || coalesce(json_extract(data,'$.content'),'') || char(10) || coalesce(json_extract(data,'$.desc'),'') || char(10) || coalesce(json_extract(data,'$.text'),''))";
 
-/// 提到这些写法的内容（标题 / 正文 / 描述 / 文字），新的在前
-fn matches(db: &Connection, forms: &[String]) -> Result<Vec<store::Obj>, String> {
-    let ns: Vec<String> = forms.iter().map(|f| norm(f)).filter(|n| usable(n)).collect();
-    if ns.is_empty() {
-        return Ok(vec![]);
+/// 每个确认过的事物的写法（比较形式，太短太泛的不算）
+pub fn forms(db: &Connection) -> Result<BTreeMap<i64, Vec<String>>, String> {
+    let rows: Vec<(i64, String)> = db
+        .prepare("SELECT t.id, a.norm FROM things t JOIN thing_aliases a ON a.thing_id = t.id WHERE t.state='confirmed' AND a.confirmed=1 ORDER BY t.id, a.norm")
+        .and_then(|mut s| s.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
+        .map_err(ie)?;
+    let mut m: BTreeMap<i64, Vec<String>> = BTreeMap::new();
+    for (id, n) in rows.into_iter().filter(|(_, n)| usable(n)) {
+        m.entry(id).or_default().push(n);
     }
-    let ors = (1..=ns.len()).map(|i| format!("t LIKE ?{i} ESCAPE '\\'")).collect::<Vec<_>>().join(" OR ");
-    let sql = format!("SELECT platform, kind, id, last_seen, t, data FROM (SELECT platform, kind, id, last_seen, data, {TEXT} AS t FROM entities) WHERE {ors} ORDER BY last_seen DESC, platform, kind, id LIMIT {SCAN}");
-    let likes: Vec<String> = ns.iter().map(|n| format!("%{}%", n.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"))).collect();
-    let rows = store::rows(db, &sql, rusqlite::params_from_iter(likes.iter())).map_err(ie)?;
-    Ok(rows.into_iter().filter(|r| r.get("t").and_then(Value::as_str).is_some_and(|t| ns.iter().any(|n| mentions_in(t, n)))).collect())
+    Ok(m)
 }
 
-
-/// 全部确认过的事物一次扫完（关联表重算用）：[(事物, 平台, 类型, id, 最后看到)]。
-/// 原来每个事物各扫一遍 entities（各带 LIKE），15 个事物约 2.5 秒，点一次「追踪」就要等这么久；
-/// 只扫一遍、在这里比对：SQLite 的 LIKE 对中文很慢（真实库 3.2 万条、30 个写法：LIKE 2.6 秒，只取正文 0.5 秒）。每个事物仍只留最近 SCAN 条
-pub fn mentions_all(db: &Connection) -> Result<Vec<(i64, String, String, String, i64)>, String> {
-    let ids: Vec<i64> = db.prepare("SELECT id FROM things WHERE state='confirmed'").and_then(|mut s| s.query_map([], |r| r.get(0))?.collect()).map_err(ie)?;
-    let forms: Vec<(i64, Vec<String>)> = ids.into_iter().map(|id| (id, confirmed_forms(db, id).iter().map(|f| norm(f)).filter(|n| usable(n)).collect::<Vec<_>>())).filter(|(_, f)| !f.is_empty()).collect();
+/// 提到这些事物的内容（标题 / 正文 / 描述 / 文字）：[(事物, 平台, 类型, id, 最后看到)]。
+/// `after` 有值时只看 rowid 在它之后、或最近看到不早于它的；没有就是整库扫一遍，在这里比对：
+/// SQLite 的 LIKE 对中文很慢（真实库 3.2 万条、30 个写法：LIKE 2.6 秒，只取正文 0.5 秒）
+pub fn mentions(db: &Connection, forms: &BTreeMap<i64, Vec<String>>, after: Option<(i64, i64)>) -> Result<Vec<(i64, String, String, String, i64)>, String> {
     if forms.is_empty() {
         return Ok(vec![]);
     }
-    let sql = format!("SELECT platform, kind, id, last_seen, {TEXT} FROM entities ORDER BY last_seen DESC");
+    let sql = format!("SELECT platform, kind, id, COALESCE(last_seen, 0), {TEXT} FROM entities {}", if after.is_some() { "WHERE rowid > ?1 OR last_seen >= ?2" } else { "" });
     let mut st = db.prepare(&sql).map_err(ie)?;
-    let mut rows = st.query([]).map_err(ie)?;
-    let mut left: Vec<i64> = vec![SCAN; forms.len()];
+    let mut rows = match after {
+        Some(a) => st.query([a.0, a.1]),
+        None => st.query([]),
+    }
+    .map_err(ie)?;
     let mut out = vec![];
     while let Some(r) = rows.next().map_err(ie)? {
         let t = r.get::<_, String>(4).map_err(ie)?.to_lowercase();
-        for (k, (id, ns)) in forms.iter().enumerate() {
-            if left[k] > 0 && ns.iter().any(|n| mentions_in_low(&t, n)) {
-                left[k] -= 1;
-                out.push((*id, r.get(0).map_err(ie)?, r.get(1).map_err(ie)?, r.get(2).map_err(ie)?, r.get::<_, Option<i64>>(3).map_err(ie)?.unwrap_or(0)));
-            }
-        }
-        if left.iter().all(|n| *n == 0) {
-            break;
+        for id in forms.iter().filter(|(_, ns)| ns.iter().any(|n| mentions_in_low(&t, n))).map(|x| *x.0) {
+            out.push((id, r.get(0).map_err(ie)?, r.get(1).map_err(ie)?, r.get(2).map_err(ie)?, r.get(3).map_err(ie)?));
         }
     }
     Ok(out)
@@ -436,7 +428,8 @@ pub fn list(db: &Connection) -> Result<Value, String> {
     Ok(json!(out))
 }
 
-/// 一个事物：别名（含等你拍板的）、按平台分组的内容
+/// 一个事物：别名（含等你拍板的）、按平台分组的内容。被提到的读关联表，调用方先 objects::ensure
+/// （原来每次按别名把整库翻一遍，真实库 3 秒）
 pub fn one(db: &Connection, id: i64) -> Result<Value, String> {
     let (name, kind, state, maturity): (String, String, String, i64) = db
         .query_row("SELECT name, kind, state, maturity FROM things WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
@@ -446,39 +439,36 @@ pub fn one(db: &Connection, id: i64) -> Result<Value, String> {
         .prepare("SELECT norm, by FROM thing_aliases WHERE thing_id=?1")
         .and_then(|mut s| s.query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
         .map_err(ie)?;
-    let mut ms = store::rows(db, "SELECT e.platform,e.kind,e.id,e.last_seen,e.data,1 AS pinned
-          FROM thing_sources s JOIN entities e ON e.platform=s.platform AND e.kind=s.kind AND e.id=s.id
-          WHERE s.thing_id=?1 ORDER BY s.created DESC,s.platform,s.kind,s.id", [id]).map_err(ie)?;
-    let identity = |x: &store::Obj| ["platform","kind","id"].map(|k| x.get(k).and_then(Value::as_str).unwrap_or("").to_owned());
-    let fixed: HashSet<_>=ms.iter().map(identity).collect();
-    ms.extend(matches(db, &als.iter().filter(|a| a.2).map(|a| a.1.clone()).collect::<Vec<_>>())?
-        .into_iter().filter(|x|!fixed.contains(&identity(x))));
+    // 指定的出处排前面，别的按最近看到；正文只取每个平台要列出来的那几条
+    let ms = store::rows(db, "SELECT l.platform, l.kind, l.id, octet_length(e.data) AS size, s.created AS pinned
+          FROM obj_links l JOIN entities e ON e.platform=l.platform AND e.kind=l.kind AND e.id=l.id
+          LEFT JOIN thing_sources s ON s.thing_id=?1 AND s.platform=l.platform AND s.kind=l.kind AND s.id=l.id
+          WHERE l.obj='thing:' || ?1 ORDER BY s.created DESC NULLS LAST, l.ts DESC, l.platform, l.kind, l.id", [id]).map_err(ie)?;
     let cases=cases_of(db,id,&all_cases(db));
-    // Include references beyond the per-platform display limit. Do not ignore
-    // two changes in a single second or an edit that keeps the same row count.
+    // 列不下的也算进版本：键和大小（正文只算列出来的），改过一条就对不上
     use sha2::{Digest,Sha256};
     let mut version=Sha256::new();
     version.update(serde_json::to_vec(&(id,&name,&kind,&state,maturity,&als,&cases)).map_err(ie)?);
-    for row in &ms {
-        for key in ["platform","kind","id","data","pinned"] {
-            if let Some(s)=row.get(key) {
-                version.update(serde_json::to_vec(s).map_err(ie)?);
-            }
-            version.update([0]);
+    let mut groups: BTreeMap<String, (usize, Vec<Value>)> = BTreeMap::new();
+    let mut body = db.prepare("SELECT data, last_seen FROM entities WHERE platform=?1 AND kind=?2 AND id=?3").map_err(ie)?;
+    for r in &ms {
+        let [p, k, i] = ["platform", "kind", "id"].map(|x| r[x].as_str().unwrap_or(""));
+        let pinned = !r["pinned"].is_null();
+        version.update(serde_json::to_vec(&(p, k, i, &r["size"], pinned)).map_err(ie)?);
+        let (n, items) = groups.entry(p.to_string()).or_default();
+        *n += 1;
+        if items.len() >= PER_PLATFORM {
+            continue;
         }
+        let Some((data, seen)) = body.query_row([p, k, i], |x| Ok((x.get::<_, String>(0)?, x.get::<_, Option<i64>>(1)?))).optional().map_err(ie)? else { continue };
+        version.update(&data);
+        let fields: Value = serde_json::from_str(&data).unwrap_or(Value::Null);
+        let mut it = crate::api::find_item(&json!({ "platform": p, "kind": k, "id": i, "last_seen": seen, "fields": fields }));
+        if pinned {it["pinned"]=json!(true);}
+        items.push(it);
     }
     let revision=hex::encode(version.finalize());
-    let mut groups: BTreeMap<String, Vec<Value>> = BTreeMap::new();
-    for r in &ms {
-        let mut r = r.clone();
-        if let Some(d) = r.remove("data").and_then(|d| d.as_str().and_then(|s| serde_json::from_str::<Value>(s).ok())) {
-            r.insert("fields".into(), d);
-        }
-        let mut it = crate::api::find_item(&Value::Object(r.clone()));
-        if r.contains_key("pinned") {it["pinned"]=json!(true);}
-        groups.entry(it["platform"].as_str().unwrap_or("").to_string()).or_default().push(it);
-    }
-    let mut gs: Vec<Value> = groups.into_iter().map(|(p, v)| json!({ "platform": p, "count": v.len(), "items": v.into_iter().take(PER_PLATFORM).collect::<Vec<_>>() })).collect();
+    let mut gs: Vec<Value> = groups.into_iter().map(|(p, (n, v))| json!({ "platform": p, "count": n, "items": v })).collect();
     gs.sort_by_key(|g| std::cmp::Reverse(g["count"].as_u64().unwrap_or(0)));
     Ok(json!({ "id": id, "name": name, "kind": kind, "state": state, "mentions": ms.len(), "maturity": maturity, "cases": cases, "revision": revision,
                "aliases": als.iter().map(|a| json!({ "alias": a.1, "confirmed": a.2, "by": by.get(&a.0) })).collect::<Vec<_>>(), "groups": gs }))
@@ -495,11 +485,10 @@ pub fn find_by_name(db: &Connection, name: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    // 只给本模块测试用的辅助（从正式代码挪进来）
-    /// 统一对象层：这个事物被提到的内容（平台, 类型, id, 最后看到）
-    pub fn mentions(db: &Connection, id: i64) -> Result<Vec<(String, String, String, i64)>, String> {
-        let s = |r: &store::Obj, k: &str| r.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-        Ok(matches(db, &confirmed_forms(db, id))?.iter().map(|r| (s(r, "platform"), s(r, "kind"), s(r, "id"), r.get("last_seen").and_then(Value::as_i64).unwrap_or(0))).collect())
+    /// 先让关联表跟上再读（应用里由接口调 objects::ensure）
+    fn one(db: &Connection, id: i64) -> Result<Value, String> {
+        crate::objects::sync(db);
+        super::one(db, id)
     }
 
     #[test]
@@ -559,15 +548,11 @@ mod tests {
         let mut e = expand(&db, "cc");
         e.sort();
         assert_eq!(e, ["CC", "Claude Code"], "搜任一别名展开成全部");
-        // 列表：三条提到（x、微信、公众号），ads 不算 CC 之类的误命中。列表读对象层关联表（应用里由 objects::ensure 填），这里照它的算法填
-        // 一次扫完全部（关联表实际用的）与逐个扫结果一样
-        let one_by_one: Vec<_> = mentions(&db, id).unwrap().into_iter().map(|(p, k, i, ts)| (id, p, k, i, ts)).collect();
-        assert_eq!(mentions_all(&db).unwrap(), one_by_one);
-        for (p, k, i, ts) in mentions(&db, id).unwrap() {
-            db.execute("INSERT INTO obj_links (obj, platform, kind, id, by, ts) VALUES (?1,?2,?3,?4,'ai',?5)", params![format!("thing:{id}"), p, k, i, ts]).unwrap();
-        }
+        // 三条提到（x、微信、公众号），ads 不算 CC 之类的误命中；列表与详情一样，详情新的在前
+        let t = one(&db, id).unwrap();
         let l = list(&db).unwrap();
         assert_eq!((l[0]["mentions"].as_u64(), l[0]["platforms"].as_object().unwrap().len()), (Some(3), 3));
+        assert_eq!((t["mentions"].as_u64(), t["groups"].as_array().unwrap().len()), (Some(3), 3));
         // 又建议 CC = Claude = Claude Code：Claude 进等你拍板；拆开后不再合并
         suggest(&db, &[json!({ "name": "Claude", "kind": "model", "aliases": ["CC"] })], "ai").unwrap();
         assert_eq!(pending(&db, 100)[0]["aliases"], json!(["Claude"]));

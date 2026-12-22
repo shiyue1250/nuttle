@@ -214,7 +214,7 @@ fn reader_bounds_both_sides_of_a_timestamp_tie() {
     assert_eq!(reader_context(&db,"p","45",&row).unwrap(),json!([]));
 }
 
-/// 同上，`skip` 里的子实体类型只给条数（`captured`）、不给内容（`items` 空、`skipped: true`）；
+/// 同上，`skip` 里的子实体类型只给条数（`captured`）、不给内容（`items` 只有定位的那一条，没有就空；`skipped: true`）；
 /// `newer`（秒）：其余子实体只给这之后新进来或更新过的（`delta: true`，`captured` 仍是总数），界面按 id 合并——
 /// 直播评论 / 进场 3 秒一轮只取新的几条，和视频号一样实时（原来整份重取，只好放慢到 10 秒）。
 /// 直播详情开着时每分钟重取，一场抖音直播上万条弹幕与进场只在切到那个页签时才要（每次 4.4 MB、开发版 4 秒）
@@ -266,8 +266,15 @@ pub fn thread_skip(app: &Shared, platform: &str, kind: &str, id: &str, skip: &[&
         };
         if skip.contains(&ckind) {
             let n = count()?;
+            // 定位的那一条照给：打开一条群消息只要这一句，不用把整个群（几千条、8 MB）读出来
+            let at = focus.as_str().and_then(|f| entity(&db, platform, ckind, f).map(|(mut v, _)| {
+                v["__kind"] = json!(ckind);
+                v["id"] = json!(f);
+                v["__tags"] = json!(store::entity_tags(&db, platform, ckind, f).unwrap_or_default());
+                v
+            }));
             children.push(json!({ "card": c["id"], "kind": ckind, "name": c["locales"]["zh"]["name"], "name_en": c["locales"]["en"]["name"],
-                "captured": n, "items": [], "orphans": [], "skipped": true }));
+                "captured": n, "items": at.into_iter().collect::<Vec<_>>(), "orphans": [], "skipped": true }));
             continue;
         }
         let mut stmt = db.prepare(&format!("{sql} AND last_seen >= ?5")).map_err(|e| e.to_string())?;
@@ -298,14 +305,18 @@ pub fn thread_skip(app: &Shared, platform: &str, kind: &str, id: &str, skip: &[&
             .collect();
         let captured = if newer.is_some() { count()? as usize } else { items.len() };
         let (tree, orphans) = build_tree(items, rel);
-        children.push(json!({
+        let mut child = json!({
             "card": c["id"], "kind": ckind, "name": c["locales"]["zh"]["name"], "name_en": c["locales"]["en"]["name"],
             "captured": captured, "replies_captured": tree.iter().map(|t| t["replies"].as_array().map_or(0, Vec::len)).sum::<usize>(),
             "total": rel["parent"]["count_field"].as_str().map(|f| data[f].clone()).unwrap_or(Value::Null),
-            "items": tree, "orphans": orphans, "delta": newer.is_some(),
-        }));
+            "delta": newer.is_some(),
+        });
+        // 挪进去，不放进 json!（它会把整份再复制一遍；一场直播上万条评论）
+        child["items"] = Value::Array(tree);
+        child["orphans"] = Value::Array(orphans);
+        children.push(child);
     }
-    Ok(json!({
+    let mut out = json!({
         "platform": platform, "kind": kind, "id": id, "focus": focus, "card": card,
         "item": data, "display": crate::registry::card_display(&card),
         "tags": store::entity_tags(&db, platform, &kind, &id).map_err(|e| e.to_string())?,
@@ -314,8 +325,9 @@ pub fn thread_skip(app: &Shared, platform: &str, kind: &str, id: &str, skip: &[&
         "lives": lives_for(&db, &parent_card, &data),
         // 也出现在：同一条在别处也存过——收藏、群里转发、读过的公众号文章
         "also": also,
-        "children": children,
-    }))
+    });
+    out["children"] = Value::Array(children);
+    Ok(out)
 }
 
 /// 卡的 `resource.match`：{资源侧: 实体字段}，取第一条。资源侧是 `title`（同标题，视频号），
@@ -490,6 +502,13 @@ mod tests {
         assert_eq!(q["kind"], "chat");
         assert_eq!(q["focus"], "m1");
         assert_eq!(q["children"][0]["items"][0]["id"], "m1");
+        // 只要条数时仍给定位的那一条；打开会话本身就一条也不给
+        add("message", "m2", json!({"chat_id":"c1","content":"another","create_time":43}));
+        let q = thread_skip(&app, "wechat-local", "message", "m1", &["message"], None).unwrap();
+        let c = &q["children"][0];
+        assert_eq!((c["captured"].as_i64(), c["items"].as_array().unwrap().len(), c["items"][0]["content"].as_str(), c["skipped"].as_bool()), (Some(2), 1, Some("quoted words"), Some(true)));
+        let q = thread_skip(&app, "wechat-local", "chat", "c1", &["message"], None).unwrap();
+        assert_eq!((q["children"][0]["captured"].as_i64(), q["children"][0]["items"].as_array().unwrap().len()), (Some(2), 0));
     }
 
     #[test]

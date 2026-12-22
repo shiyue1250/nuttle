@@ -1091,7 +1091,7 @@ pub async fn from_phone(app: &Shared, p: &str, m: &Value) -> Result<Option<Value
         }
         Some("bot.decide") => crate::bot_chat::decide(app, m["ok"] == true, false).await.map(|_| None).map_err(bot_fail),
         // 用量卡片：probe = 先单独读一次 Claude 额度（会用掉一点额度）
-        Some("usage") => Ok(Some(crate::quota::report(app, m["probe"] == true).await)),
+        Some("usage") => Ok(Some(crate::quota::report(app, m["probe"] == true, true).await)),
         Some("hello") => Ok(None),
         _ => Err(("bad", "没办成，请更新 App".into())),
     }

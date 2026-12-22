@@ -187,7 +187,7 @@ fn ready(app: &Shared, start: i64) -> bool {
         }
         (crate::llm::config(&db).ok().filter(|c| crate::llm::consented(&db, c)), store::setting(&db, "ui_lang", "zh") == "en")
     };
-    // 测试里没有运行时：不开更新。「任务怎么跑」里「知识更新」没开自动：不更新，简报照拼
+    // 测试里没有运行时：不开更新。「自动任务」里「知识更新」没开自动：不更新，简报照拼
     match (cfg, tokio::runtime::Handle::try_current()) {
         (Some(cfg), Ok(_)) if crate::tasks::gate(app, "kb", "出简报前更新知识") => match crate::kb::spawn(app, cfg, en, "auto") {
             Ok(_) => false,
@@ -646,7 +646,7 @@ fn watch_tick(app: &Shared) {
     if crate::insights::busy() {
         return;
     }
-    // 有到点的才问「任务怎么跑」里「洞察」那一档（gate 自己拿库锁，先放掉这里的）
+    // 有到点的才问「自动任务」里「洞察」那一档（gate 自己拿库锁，先放掉这里的）
     let due = {
         let db = app.db();
         let c = config(&db);
@@ -713,7 +713,7 @@ pub async fn run(app: Shared) {
                 if !due(&c, f, Local::now()) && c["pending"][f].is_null() {
                     continue;
                 }
-                // 「任务怎么跑」里「简报」没开自动：到点也不出（手动出的不受影响）
+                // 「自动任务」里「简报」没开自动：到点也不出（手动出的不受影响）
                 if !crate::tasks::gate(&a, "digest", "到点出简报") {
                     continue;
                 }

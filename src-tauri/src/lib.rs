@@ -165,6 +165,13 @@ fn background(app: &store::Shared) {
         let _ = shotq::reset(&db);
         parts::base_backfill(&db, &qa.data.join("shots"));
     });
+    // 事物被谁提到：升级后第一次要翻整库，等界面起来后在后台先跟上，打开「事物」就不用等
+    let oa = app.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+        let r = tokio::task::spawn_blocking(move || objects::ensure(&oa)).await;
+        if let Ok(Err(e)) = r { crate::elog!("[nuttle] 对象关联没跟上：{e}"); }
+    });
     // 使用统计：按天汇总各功能用了几次，每天最多发一次；设置「通用」可关
     tokio::spawn(usage::run(app.clone()));
     // 微信收藏：开关开着就在启动时读一次；没密钥、没装微信只记日志

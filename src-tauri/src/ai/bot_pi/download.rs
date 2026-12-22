@@ -136,8 +136,7 @@ mod transfer_tests {
     use axum::{Router,routing::get,body::Body,http::{HeaderMap,Response,StatusCode}};
     struct Temp(PathBuf);
     impl Drop for Temp{fn drop(&mut self){let _=fs::remove_dir_all(&self.0);}}
-    fn temp()->Temp{let p=std::env::temp_dir().join(format!("nuttle-transfer-{}-{}",std::process::id(),hex::encode(crate_random())));fs::create_dir(&p).unwrap();Temp(p)}
-    fn crate_random()->[u8;16]{use std::time::{SystemTime,UNIX_EPOCH};SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos().to_le_bytes()}
+    fn temp()->Temp{let p=std::env::temp_dir().join(format!("nuttle-transfer-{}-{}",std::process::id(),hex::encode(crate::carry::random::<16>())));fs::create_dir(&p).unwrap();Temp(p)}
     fn policy()->Policy{Policy{idle:Duration::from_millis(100),connect:Duration::from_secs(1),attempts:3,backoff:Duration::from_millis(1)}}
     struct Source{pkg:Value,hits:Arc<AtomicUsize>,ranges:Arc<Mutex<Vec<u64>>>,mode:Arc<AtomicUsize>,task:tokio::task::JoinHandle<()>}
     impl Drop for Source{fn drop(&mut self){self.task.abort();}}

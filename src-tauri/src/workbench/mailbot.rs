@@ -312,7 +312,7 @@ pub async fn run(app: Shared) {
                 let db = a.db();
                 crate::mail::enabled(&db) && due(&config(&db), Local::now())
             };
-            // 「任务怎么跑」里「邮件简报」没开自动：到点也不出（「立即生成」不受影响）
+            // 「自动任务」里「邮件简报」没开自动：到点也不出（「立即生成」不受影响）
             if go && crate::tasks::gate(&a, "mail", "到点出邮件简报") {
                 match run_once(&a, "auto") {
                     Ok(r) => crate::slog!("[nuttle] 邮件简报：{}", r["message"].as_str().unwrap_or("")),

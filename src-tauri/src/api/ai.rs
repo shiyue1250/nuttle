@@ -236,12 +236,12 @@ pub(super) async fn api_mcp_servers_save(State(app): State<Shared>, Json(b): Jso
 }
 
 /// 电脑端用量：与手机用量同一份（quota::report），只算本机。
-/// probe=1 时先单独读一次 Claude 额度（抽屉打开时用；设置行的摘要不读，免得每次进设置都起进程）
+/// probe=1 时等各家额度读完（抽屉打开时用）；不带时先回记录里的用量，额度过期就在后台重读、回 pending
 pub(super) async fn api_ai_usage(State(app): State<Shared>, Query(q): Q) -> R {
     if q.get("lite").is_some_and(|v| v == "1") {
         return Ok(j(store::with_db(&app, crate::quota::own_usage).await));
     }
-    Ok(j(crate::quota::report(&app, q.get("probe").is_some_and(|v| v == "1")).await))
+    Ok(j(crate::quota::report(&app, q.get("probe").is_some_and(|v| v == "1"), false).await))
 }
 
 /// OAuth 登录：{id} → 发现授权服务、注册客户端、在浏览器打开授权页；回 {url}（打不开浏览器时界面可以自己开）
@@ -690,7 +690,7 @@ pub(super) async fn api_me(State(app): State<Shared>, Query(q): Q) -> R {
     blocking(move || {
         let range = if q.get("range").map(String::as_str) == Some("today") { "today" } else { "week" };
         let r = crate::me::raw(&app, range);
-        let db = app.db();
+        let db = app.reader().map_err(ie)?;
         Ok(j(json!({ "time": crate::me::time(&db, range, &r), "portrait": crate::me::stored(&db), "can": crate::me::can(&db) })))
     })
     .await

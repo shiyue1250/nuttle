@@ -812,14 +812,20 @@ pub(crate) mod tests {
             let u = url.clone();
             tokio::spawn(async move { crate::carry::live_session(&app, &u, "t", &id).await });
         }
+        linked(&a).await;
+        linked(&b).await;
+        Pair(a, b, ida, idb, da, db)
+    }
+
+    /// 等到看得见对面在线：自己这头连上时，对面那条可能还没登记进中转，慢机器上直接问会答「不在线」
+    async fn linked(app: &Shared) {
         for _ in 0..180 {
-            if super::hub(|h| h.contains_key(&a.data.display().to_string()) && h.contains_key(&b.data.display().to_string())) {
-                break;
+            if view_live(app).await["devices"][0]["online"] == true {
+                return;
             }
             tokio::time::sleep(Duration::from_millis(40)).await;
         }
-        assert_eq!(view_live(&a).await["devices"][0]["online"], true);
-        Pair(a, b, ida, idb, da, db)
+        panic!("对面一直没上线：{}", view_live(app).await);
     }
 
     fn text(v: &Value) -> String {
@@ -851,17 +857,9 @@ pub(crate) mod tests {
             let u = url.clone();
             tokio::spawn(async move { crate::carry::live_session(&app, &u, "t", &id).await });
         }
-        // 两台都连上（发送口登记好）再开始
-        for _ in 0..100 {
-            if super::hub(|h| h.len() >= 2) {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-
-        // 0. 谁在线：B 看得到 A 在线
-        let v = view_live(&b).await;
-        assert_eq!(v["devices"][0]["online"], true, "{v}");
+        // 0. 谁在线：两台互相看得到
+        linked(&a).await;
+        linked(&b).await;
         // 1. 没允许：回一句话，A 的「待处理」里有一条申请（再来一次不重复）
         let (_, r) = call(&b, "办公室 Mac", "stats", json!({})).await.unwrap();
         assert!(text(&r).contains("还没允许"), "{r}");

@@ -571,7 +571,7 @@ pub async fn install(app: &Shared, args: &Value, en: bool) -> Result<String, Str
         let local = repo.starts_with("local:");
         m.insert(id.clone(), json!({
             "name": cand.v["name"], "cmd": id, "cat": it["cat"].as_str().filter(|x| !x.trim().is_empty()).unwrap_or(if en { "Other" } else { "其他" }),
-            "desc": it["desc"].as_str().filter(|x| !x.trim().is_empty()).or(cand.v["desc"].as_str()).unwrap_or("").chars().take(60).collect::<String>(),
+            "desc": one_line(it["desc"].as_str().filter(|x| !x.trim().is_empty()).or(cand.v["desc"].as_str()).unwrap_or("")),
             "note": it["note"].as_str().unwrap_or("").chars().take(8).collect::<String>(),
             "on": true, "main": main, "subs": subs, "scripts": cand.v["scripts"], "files": files.len(),
             "script_files":files.keys().filter(|p|ext(p)=="py").collect::<Vec<_>>(),
@@ -792,6 +792,12 @@ pub fn for_agent(db: &Connection, data: &Path, name: &str) -> Value {
     json!({ "name": v["name"], "dir": at(&id), "main": main, "text": md, "secrets_dir": secrets_dir(data).to_string_lossy(), "secrets": secret_names(data) })
 }
 
+/// 技能的一句说明：最多 60 字（每个启用的技能都进系统提示），被截断的补省略号；对已存的旧说明再跑一遍结果不变
+fn one_line(s: &str) -> String {
+    let t: String = s.trim().chars().take(60).collect();
+    if t.chars().count() < 60 || t.ends_with(['。', '.', '！', '!', '…']) { t } else { t + "…" }
+}
+
 /// 系统提示里那几行：启用的技能，一行一个
 pub fn prompt_lines(db: &Connection) -> String {
     let lines: Vec<String> = all(db).iter().filter(|(id, v)| !id.starts_with("builtin:") && v["on"] != false)
@@ -808,6 +814,7 @@ pub fn list(db: &Connection, en: bool) -> Value {
     let mut items: Vec<Value> = m.iter().filter(|(id, _)| !id.starts_with("builtin:")).map(|(id, v)| {
         let mut x = v.clone();
         x["id"] = json!(id);
+        x["desc"] = json!(one_line(v["desc"].as_str().unwrap_or("")));
         x
     }).collect();
     items.sort_by(|a, b| a["cat"].as_str().cmp(&b["cat"].as_str()).then(a["at"].as_i64().cmp(&b["at"].as_i64())));
@@ -1264,6 +1271,8 @@ mod tests {
         set_profile(&app.db(), "# 身份\n囤囤鼠官方号").unwrap();
         assert!(builtin_on(&app.db(), "profile") && profile_prompt(&app.db()).unwrap().contains("囤囤鼠官方号"));
         assert_eq!(list(&app.db(), false)["items"].as_array().unwrap().iter().find(|x| x["id"] == "builtin:profile").unwrap()["desc"], "囤囤鼠官方号");
+        let long = one_line(&"字".repeat(80));
+        assert_eq!((long.chars().count(), long.ends_with('…'), one_line(&long) == long, one_line("短句")), (61, true, true, "短句".into()));
         set_on(&app.db(), "builtin:profile", false).unwrap();
         assert!(profile_prompt(&app.db()).is_none() && profile(&app.db()) == "# 身份\n囤囤鼠官方号");
         assert!(set_profile(&app.db(), &"字".repeat(PROFILE_MAX + 1)).is_err());

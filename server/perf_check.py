@@ -26,12 +26,15 @@ SKIP = {
     '/api/img': '本机图片缓存的单个文件',
     '/api/wechat-local/img': '解密微信图片（单张文件）',
     '/api/wechat-local/video': '微信视频文件',
+    '/api/events': '推送通道，一直开着，不会答完',
+    '/api/follows/remote': '问另一台电脑（走网络）',
     '/': '页面本身', '/vendor/driver.js': '静态文件', '/vendor/driver.css': '静态文件', '/i18n-en.js': '静态文件',
 }
 # 超预算但修不了的（规范第四节「修不了写明原因」）：单独列出，不算失败
 SLOW_OK = {
     '/api/search': '搜响应内容要把全部原始正文（约 400 MB）读一遍，光读就 0.6 s；要更快只能建全文索引（约正文 3 倍大），不值。'
                    '界面：至少 2 个字、停 400 ms 才搜，搜的时候输入框标进行中，新的一次中止上一次',
+    '/api/find': '⌘K 搜全部内容要把正文（约 200 MB）读一遍，光读就 0.3 秒；全文索引认不了两个字的中文词，不值',
 }
 
 
@@ -87,10 +90,11 @@ def main():
     home, _, _ = call('/api/home')
     picks = []
     for g in ((home or {}).get('recent_entities') or [])[:6]:
-        picks.append({'platform': g.get('platform'), 'kind': g.get('kind'), 'id': g.get('id')})
+        picks.append({'platform': g.get('key'), 'kind': g.get('kind'), 'id': g.get('id')})
     for p in picks:
         if p['platform']:
-            cases.append(('/api/thread', f"详情 {p['platform']}/{p['kind']}", '/api/thread?' + urllib.parse.urlencode(p), None))
+            # 本机微信的会话界面只要条数（消息在对话框里看），和界面同样的取法
+            cases.append(('/api/thread', f"详情 {p['platform']}/{p['kind']}", '/api/thread?' + urllib.parse.urlencode({**p, **({'skip': 'message'} if p['platform'] == 'wechat-local' else {})}), None))
             cases.append(('/api/kb/links', '详情的分类', '/api/kb/links?' + urllib.parse.urlencode(p), None))
             cases.append(('/api/versions', '详情的旧版本', '/api/versions?' + urllib.parse.urlencode(p), None))
     # 原始记录：最热的 5 个接口

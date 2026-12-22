@@ -135,7 +135,8 @@ CREATE TABLE IF NOT EXISTS entities (
   PRIMARY KEY (platform, kind, id)
 );
 CREATE INDEX IF NOT EXISTS idx_ent_src  ON entities(source, last_seen, first_seen, platform, kind);
-CREATE INDEX IF NOT EXISTS idx_ent_kind   ON entities(platform, kind);
+-- 只按类型查的（直播场次、会话、聊天消息）：没有它要翻整张表，22 场直播读 0.35 秒
+CREATE INDEX IF NOT EXISTS idx_ent_k      ON entities(kind);
 -- 首页按平台 / 类型 / 时间的统计只读这个索引：data 列排在两个时间前面，不走索引就得把每行的正文一起读出来
 CREATE INDEX IF NOT EXISTS idx_ent_time   ON entities(platform, kind, first_seen, last_seen);
 
@@ -668,6 +669,11 @@ CREATE TABLE IF NOT EXISTS bot_subs (
   last     TEXT,
   created  INTEGER NOT NULL
 );
+-- 删过几条实体（跟删除同一个事务）：数据游标和对象层关联表靠它看出删过，不用把 17 万条再数一遍
+CREATE TRIGGER IF NOT EXISTS entities_gone AFTER DELETE ON entities
+BEGIN
+  INSERT INTO settings (k, v) VALUES ('entities_gone', '1') ON CONFLICT (k) DO UPDATE SET v = CAST(v AS INTEGER) + 1;
+END;
 -- Only observed viewer counts. Position is on the recording timeline.
 CREATE TABLE IF NOT EXISTS live_audience (
   platform TEXT NOT NULL, live_id TEXT NOT NULL, minute INTEGER NOT NULL,
@@ -1000,10 +1006,11 @@ pub fn read_outside<T>(db: &Mutex<Connection>, f: impl FnOnce(&Connection) -> T)
 }
 
 /// 数据游标：实体、资源、商品、收藏、映射卡的条数 / 最大 rowid / 最近看到——进了新数据、删了、又被看到都会变。
-/// 只走索引，真实库 5~17 ms；取不到就给当前时间（缓存当作已变）
+/// 实体不数条数（每次有写入，只读连接的页缓存就作废，要把整张索引重读一遍），删过几条看触发器 entities_gone 记的数。
+/// 取不到就给当前时间（缓存当作已变）
 pub fn data_cursor(db: &Connection) -> String {
     db.query_row(
-        "SELECT (SELECT COUNT(*) || ':' || COALESCE(MAX(rowid),0) || ':' || COALESCE(MAX(last_seen),0) FROM entities)
+        "SELECT COALESCE((SELECT v FROM settings WHERE k='entities_gone'), '0') || ':' || (SELECT COALESCE(MAX(rowid),0) FROM entities) || ':' || (SELECT COALESCE(MAX(last_seen),0) FROM entities)
            || '/' || (SELECT COUNT(*) || ':' || COALESCE(MAX(rowid),0) || ':' || COALESCE(MAX(last_seen),0) FROM resources)
            || '/' || (SELECT COUNT(*) || ':' || COALESCE(MAX(last_seen),0) FROM products)
            || '/' || (SELECT COUNT(*) FROM entity_tags) || '/' || (SELECT COUNT(*) || ':' || COALESCE(MAX(rowid),0) FROM mappings)",
@@ -1289,6 +1296,8 @@ pub fn open(data: PathBuf) -> Result<App, Box<dyn std::error::Error>> {
         "DROP INDEX IF EXISTS idx_raw_ts",
         // 数据游标（data_cursor）每几秒取一次最近看到的时间：没有这条要翻完整张索引（22 万条 65~120 ms）
         "CREATE INDEX IF NOT EXISTS idx_ent_last ON entities(last_seen)",
+        // (平台, 类型) 就是 idx_ent_time 的前两列，重复的一条
+        "DROP INDEX IF EXISTS idx_ent_kind",
     ] {
         db.execute(sql, [])?;
     }

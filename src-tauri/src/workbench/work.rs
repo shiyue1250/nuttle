@@ -475,7 +475,7 @@ fn items_where(db: &Connection, w: &str, p: impl rusqlite::Params, events: usize
         .map(|mut r| {
             let id = r.get("id").and_then(Value::as_i64).unwrap_or(0);
             let ev = store::rows(db, &format!("SELECT * FROM work_events WHERE item_id=?1 ORDER BY msg_ts DESC, id DESC LIMIT {events}"), [id])?;
-            r.insert("events".into(), json!(ev));
+            r.insert("events".into(), Value::Array(ev.into_iter().map(Value::Object).collect()));
             // 交给 AI 的会话：卡片上一行灰字「AI 在做 · 等你批准」「AI 做完了 · 2 个会话」
             let (n, live, wait): (i64, i64, i64) = if !given.contains(&id) { (0, 0, 0) } else { db.query_row(
                 "SELECT COUNT(*), COALESCE(SUM(st IN ('running','waiting')),0), COALESCE(SUM((SELECT COUNT(*) FROM agent_asks a WHERE a.session=s.id AND a.result IS NULL)>0),0) FROM agent_sessions s WHERE item_id=?1",
@@ -1140,7 +1140,8 @@ pub fn today(db: &Connection) -> Result<Value, String> {
     let recent = now() - 7 * 86400;
     let items = items_where(db, &format!("dismissed=0 AND (status NOT IN ('accepted','done','resolved','dropped','noted') OR updated >= ?1) AND {ACTIVE}"), [recent], 20).map_err(ie)?;
     let projects: Vec<Value> = projects(db).map_err(ie)?.into_iter().filter(|p| p["status"] == "active").map(|p| json!({ "id": p["id"], "name": p["name"], "convos": p["convos"], "progress": p["progress"] })).collect();
-    Ok(json!({ "items": items, "projects": projects }))
+    // 挪进去，不放进 json!（会把几百条事项连经过再复制一遍）
+    Ok(Value::Object([("items".to_string(), Value::Array(items)), ("projects".to_string(), Value::Array(projects))].into_iter().collect()))
 }
 
 /// 交回结果：人在这台点了确认——事项改成交付了的状态（需求 已交付、待办 已完成、卡点 已解决），
@@ -1745,7 +1746,7 @@ pub fn spawn(app: &Shared, p: &str, c: &str, auto: bool) -> Result<bool, String>
         let cfg = crate::llm::config(&db)?;
         (cfg, store::setting(&db, "ui_lang", "zh") == "en", cv["since"].as_i64().unwrap_or(0), cv["cursor"].as_i64().unwrap_or(0))
     };
-    // 自己跑的（后台每小时、打开会话时）听「任务怎么跑」里「项目跟进」那一档；人点的照跑
+    // 自己跑的（后台每小时、打开会话时）听「自动任务」里「项目跟进」那一档；人点的照跑
     if auto && !crate::tasks::gate(app, "work", "跟进群里的新消息") {
         return Ok(false);
     }

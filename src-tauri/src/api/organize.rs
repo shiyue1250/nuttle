@@ -277,7 +277,7 @@ pub(crate) fn spawn_builtin(app: &Shared, id: i64, cfg: crate::llm::Cfg, en: boo
 
 /// 知识首页：我会的、我在跟的、更新状态、重复的能力、正在评估的需求
 pub(super) async fn api_know(State(app): State<Shared>) -> R {
-    blocking(move || Ok(j(crate::know::home(&app.db())))).await
+    blocking(move || Ok(j(crate::know::home(&*app.reader().map_err(ie)?)))).await
 }
 
 /// 贴进来一句：问题出做法，需求交给 Bot 评估；force = question / need（判断错了时改）
@@ -574,7 +574,11 @@ fn review_error(message: String) -> Response {
 
 pub(super) async fn api_things_one(State(app): State<Shared>, Query(q): Q) -> R {
     let id = q.get("id").and_then(|s| s.parse().ok()).ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 id"))?;
-    blocking(move || crate::things::one(&*app.reader().map_err(ie)?, id).map(j).map_err(|e| err(StatusCode::NOT_FOUND, e))).await
+    blocking(move || {
+        crate::objects::ensure(&app).map_err(ie)?;
+        crate::things::one(&*app.reader().map_err(ie)?, id).map(j).map_err(|e| err(StatusCode::NOT_FOUND, e))
+    })
+    .await
 }
 
 pub(super) async fn api_things_decide(State(app): State<Shared>, Json(b): Json<Value>) -> R {
@@ -612,20 +616,22 @@ pub(super) async fn group_today(app: Shared, username: String, force: bool, cfg:
     crate::group_today::load(&app, &username, ask, cfg).await.map(j).map_err(|(c, e)| err(StatusCode::from_u16(c).unwrap_or(StatusCode::BAD_REQUEST), e))
 }
 
-/// 分享沉淀。GET：先把关注的群最近的分享并进表；auto=1 且已登录、模型确认过、有没整理的时顺手整理（约半分钟）；
+/// 分享沉淀。GET：先把关注的群最近的分享并进表；auto=1 且已登录、模型确认过、有没整理的时在后台整理（界面看 running 每几秒再取）；
 /// chat + since 给群的「今天」用。POST：用户点「整理」，照常过登录与发送确认
 pub(super) async fn api_shares(State(app): State<Shared>, Query(q): Q) -> R {
-    let a = app.clone();
     let auto = q.get("auto").is_some_and(|v| v == "1");
-    blocking(move || crate::shares::sync(&*a.reader().map_err(ie)?, &a.db()).map(|_| j(json!(null))).map_err(ie)).await?;
-    let pick = {
-        let db = app.db();
-        (auto && crate::shares::pending(&db) > 0)
+    let a = app.clone();
+    let cfg = tokio::task::spawn_blocking(move || {
+        let db = a.reader().map_err(ie)?;
+        crate::shares::sync(&db, || a.db()).map_err(ie)?;
+        Ok::<_, Response>((auto && crate::shares::pending(&db) > 0)
             .then(|| crate::llm::config(&db).ok().filter(|c| crate::llm::consented(&db, c)).map(|c| (c, store::setting(&db, "ui_lang", "zh") == "en")))
-            .flatten()
-    };
-    if let Some((cfg, en)) = pick.filter(|_| crate::tasks::gate(&app, "shares", "整理群里的分享")) {
-        crate::tasks::track(&app, "shares", "auto", "", "整理群里的分享", crate::shares::annotate(&app, &cfg, en), |n| format!("整理了 {n} 条分享")).await.map_err(|e| err(StatusCode::BAD_GATEWAY, e))?;
+            .flatten())
+    })
+    .await
+    .map_err(ie)??;
+    if let Some((cfg, en)) = cfg.filter(|_| crate::tasks::gate(&app, "shares", "整理群里的分享")) {
+        crate::shares::spawn(&app, cfg, en, "auto");
     }
     let (chat, since) = (q.get("chat").cloned(), q.get("since").and_then(|s| s.parse().ok()).unwrap_or(0));
     // 列表走只读连接，不占全局库锁
@@ -664,18 +670,18 @@ pub(super) async fn api_qa_run(State(app): State<Shared>, Json(b): Json<Value>) 
 pub(super) async fn api_shares_run(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     let a = app.clone();
     let (cfg, en) = tokio::task::spawn_blocking(move || {
-        crate::shares::sync(&*a.reader().map_err(ie)?, &a.db()).map_err(ie)?;
+        crate::shares::sync(&*a.reader().map_err(ie)?, || a.db()).map_err(ie)?;
         kb_model(&a, &b)
     })
     .await
     .map_err(ie)??;
-    crate::tasks::track(&app, "shares", "ui", "", "整理群里的分享", crate::shares::annotate(&app, &cfg, en), |n| format!("整理了 {n} 条分享")).await.map_err(|e| err(StatusCode::BAD_GATEWAY, e))?;
+    crate::shares::spawn(&app, cfg, en, "ui");
     blocking(move || Ok(j(crate::shares::list(&*app.reader().map_err(ie)?, None, 0).map_err(ie)?))).await
 }
 
 /// 群里说过话的人（「关注的人」+ 勾选用）：库里存过的这个群的消息按人数条数，再补上本机缓存里最近说过话、库里还没有的
 pub(super) async fn api_group_members(State(app): State<Shared>, Query(q): Q) -> R {
-    let u = q.get("username").cloned().unwrap_or_default();
+    let u = q.get("username").filter(|u| !u.is_empty()).cloned().ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 username"))?;
     blocking(move || {
         let mut ms = crate::work::members(&app.db(), "wechat-local", &u);
         let dir = store::setting(&app.db(), "wechat_local_dir", "");

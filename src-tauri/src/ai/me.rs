@@ -83,16 +83,28 @@ pub fn spans(stamps: &[i64], a: i64) -> Value {
 /// 这段时间各项目目录的 git 提交：[(时间, 标题)] 与新加的设计稿（docs/html 下的 .html）数
 fn commits(dirs: &[String], a: i64) -> (Vec<(i64, String)>, usize) {
     let (mut out, mut designs) = (vec![], HashSet::new());
-    for d in dirs.iter().filter(|d| Path::new(d).join(".git").exists()) {
-        let mut c = std::process::Command::new("git");
-        c.args(["-C", d, "log", "--all", &format!("--since=@{a}"), "--format=\u{1}%ct\t%s", "--name-status"]);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-        }
-        let Ok(o) = c.output() else { continue };
-        for l in String::from_utf8_lossy(&o.stdout).lines() {
+    // 几个项目同时问：一个 git 进程 40~120 ms，挨个等要半秒
+    let logs: Vec<(&String, Vec<u8>)> = std::thread::scope(|s| {
+        let runs: Vec<_> = dirs
+            .iter()
+            .filter(|d| Path::new(d).join(".git").exists())
+            .map(|d| {
+                s.spawn(move || {
+                    let mut c = std::process::Command::new("git");
+                    c.args(["-C", d, "log", "--all", &format!("--since=@{a}"), "--format=\u{1}%ct\t%s", "--name-status"]);
+                    #[cfg(windows)]
+                    {
+                        use std::os::windows::process::CommandExt;
+                        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+                    }
+                    c.output().ok().map(|o| (d, o.stdout))
+                })
+            })
+            .collect();
+        runs.into_iter().filter_map(|r| r.join().ok().flatten()).collect()
+    });
+    for (d, o) in logs {
+        for l in String::from_utf8_lossy(&o).lines() {
             if let Some(x) = l.strip_prefix('\u{1}') {
                 let (t, s) = x.split_once('\t').unwrap_or((x, ""));
                 out.push((t.parse().unwrap_or(0), s.to_string()));
@@ -188,7 +200,7 @@ pub fn time(db: &Connection, range: &str, r: &Raw) -> Value {
     if pj > 0 {
         who.push(json!({ "k": "pm", "name": "接活的人", "why": format!("跟进 {pj} 个项目{}", if needs > 0 { format!("，记下 {needs} 条需求") } else { String::new() }) }));
     }
-    let said = n(db, "SELECT COUNT(*) FROM entities WHERE platform='wechat-local' AND kind='message' AND json_extract(data,'$.self')=1 AND CAST(json_extract(data,'$.create_time') AS INTEGER) >= ?1", [a]);
+    let said = n(db, "SELECT COUNT(*) FROM entities WHERE platform='wechat-local' AND kind='message' AND first_seen >= ?1 - 86400 AND json_extract(data,'$.self')=1 AND CAST(json_extract(data,'$.create_time') AS INTEGER) >= ?1", [a]);
     if said > 0 {
         who.push(json!({ "k": "talk", "name": "群里回话的人", "why": format!("在微信里发了 {said} 条") }));
     }
@@ -226,7 +238,7 @@ pub fn stored(db: &Connection) -> Option<Value> {
 
 /// 画像屏出不出现：配了模型、登录了、本人发言够数
 pub fn can(db: &Connection) -> bool {
-    crate::llm::bot_cfg(db).is_ok() && n(db, "SELECT COUNT(*) FROM entities WHERE platform='wechat-local' AND kind='message' AND json_extract(data,'$.self')=1", []) >= MIN_MSGS
+    crate::llm::bot_cfg(db).is_ok() && n(db, "SELECT COUNT(*) FROM (SELECT 1 FROM entities WHERE platform='wechat-local' AND kind='message' AND json_extract(data,'$.self')=1 LIMIT ?1)", [MIN_MSGS]) >= MIN_MSGS
 }
 
 /// 去掉空白与标点后比较（原话里常有换行、表情码）
