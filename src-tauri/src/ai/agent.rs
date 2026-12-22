@@ -1748,6 +1748,10 @@ fn codex_answers(answers: &Value) -> Value {
 
 // ── 起进程与读输出 ──
 
+/// 免批准的囤囤鼠自己的动作：交回给人确认、更新这个会话的待办、写项目交接页。都只改囤囤鼠里给人看的内容，
+/// 不碰文件；「每步都问」的项目里原来更新一次待办就弹一次确认，没人点会话就一直停着（2026-12-22 实测）
+const OWN_TOOLS: [&str; 3] = ["hand_back", "update_plan", "update_handoff"];
+
 async fn spawn(app: &Shared, session: &str) -> Result<(), String> {
     let (agent, dir, mode, native) = agent_of(&app.db(), session).ok_or("这个会话已经不在了")?;
     let sp = spec(&agent).ok_or_else(|| format!("电脑上没有 {agent} 这家 AI 了"))?;
@@ -1756,7 +1760,11 @@ async fn spawn(app: &Shared, session: &str) -> Result<(), String> {
         Kind::Codex => {
             // 同 Claude：带上本机囤囤鼠 MCP，hand_back 免批准（不免的话 Codex 先发 mcpServer/elicitation/request，
             // 囤囤鼠回不支持 = 当作拒绝，交不回；Windows 实测）。值不加引号：-c 解析不成 TOML 就当字符串，免得过 cmd 转义
-            c.args(["-c".to_string(), format!("mcp_servers.nuttle.url=http://127.0.0.1:{}/mcp?session={session}", crate::PORT), "-c".into(), "mcp_servers.nuttle.tools.hand_back.approval_mode=approve".into(), "app-server".into()]);
+            c.args(["-c".to_string(), format!("mcp_servers.nuttle.url=http://127.0.0.1:{}/mcp?session={session}", crate::PORT)]);
+            for t in OWN_TOOLS {
+                c.args(["-c".to_string(), format!("mcp_servers.nuttle.tools.{t}.approval_mode=approve")]);
+            }
+            c.arg("app-server");
         }
         Kind::Claude => {
             c.args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-prompt-tool", "stdio", "--permission-mode"]);
@@ -1765,7 +1773,7 @@ async fn spawn(app: &Shared, session: &str) -> Result<(), String> {
             // 带上本机囤囤鼠 MCP：派来的活做完要调 hand_back 交回（手机主线，实测别的项目里没有它就交不回）。
             // hand_back 只是交给人确认，不用再问一次
             // 两个参数都收多个值，用 = 写法免得吞掉后面的参数
-            c.args([format!(r#"--mcp-config={{"mcpServers":{{"nuttle":{{"type":"http","url":"http://127.0.0.1:{}/mcp?session={session}"}}}}}}"#, crate::PORT), "--allowedTools=mcp__nuttle__hand_back".into()]);
+            c.args([format!(r#"--mcp-config={{"mcpServers":{{"nuttle":{{"type":"http","url":"http://127.0.0.1:{}/mcp?session={session}"}}}}}}"#, crate::PORT), format!("--allowedTools={}", OWN_TOOLS.map(|t| format!("mcp__nuttle__{t}")).join(","))]);
             if let Some(n) = &native {
                 c.args(["--resume", n]);
             }
