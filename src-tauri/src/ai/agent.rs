@@ -2431,11 +2431,16 @@ fn settle_plan(app: &Shared, session: &str, kind: &str) {
         let list: Vec<String> = cur.iter().enumerate().filter(|(_, i)| plan_open(i)).map(|(n, i)| format!("{}. {}", n + 1, i["text"].as_str().unwrap_or(""))).collect();
         let msg = format!("{SETTLE} 待办里这几项还没有结果。用 update_plan 的 set 按编号逐项标成 done（做完了）、cancelled（不做了）或 failed（没做成，回复里说原因），不用重做：\n{}", list.join("\n"));
         let (a, s) = (app.clone(), session.to_string());
-        tauri::async_runtime::spawn(async move {
+        let job = async move {
             if say(&a, &s, &msg, None).await.is_ok() {
                 emit(&a, &s, "plan", None, Some(json!({ "items": cur })), None);
             }
-        });
+        };
+        #[cfg(feature = "gui")]
+        tauri::async_runtime::spawn(job);
+        // 不带窗口（`nuttle mcp`）没有 tauri 的运行时，调用方已在 tokio 里
+        #[cfg(not(feature = "gui"))]
+        tokio::spawn(job);
         return;
     }
     let to = if kind == "stopped" { "cancelled" } else { "failed" };

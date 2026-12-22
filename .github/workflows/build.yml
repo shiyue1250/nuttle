@@ -24,6 +24,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+      # The cache keeps target/ folders but drops loose files, and sherpa-onnx-sys skips its download when lib/ exists
+      - name: Drop the emptied sherpa-onnx folder
+        shell: bash
+        run: rm -rf src-tauri/target/sherpa-onnx-prebuilt
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -81,6 +85,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+      # The cache keeps target/ folders but drops loose files, and sherpa-onnx-sys skips its download when lib/ exists
+      - name: Drop the emptied sherpa-onnx folder
+        shell: bash
+        run: rm -rf src-tauri/target/sherpa-onnx-prebuilt
       - uses: actions/setup-node@v4
         with:
           node-version: 22
