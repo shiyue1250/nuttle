@@ -285,9 +285,9 @@ pub(super) async fn api_tasks(State(app): State<Shared>, Query(q): Q) -> R {
     let limit = q.get("limit").and_then(|s| s.parse().ok()).unwrap_or(50i64).clamp(1, 200);
     // offset：任务抽屉按页翻；不带 offset 照旧按 before 往前取（手机、时间线）
     if let Some(off) = q.get("offset").and_then(|s| s.parse::<i64>().ok()) {
-        return blocking(move || crate::tasks::page(&app.reader().map_err(ie)?, off.max(0), limit).map(j).map_err(ie)).await;
+        return blocking(move || crate::tasks::page(&*app.reader().map_err(ie)?, off.max(0), limit).map(j).map_err(ie)).await;
     }
-    blocking(move || crate::tasks::list(&app.reader().map_err(ie)?, before, limit).map(j).map_err(ie)).await
+    blocking(move || crate::tasks::list(&*app.reader().map_err(ie)?, before, limit).map(j).map_err(ie)).await
 }
 
 pub(super) fn task_err((code, msg): (u16, String)) -> Response {
@@ -325,7 +325,7 @@ pub(super) async fn api_pieces(State(app): State<Shared>) -> R {
     blocking(move || {
         // 补登记要写库，拿全局锁（没东西可补时很快）；读几百篇正文算摘要走只读连接（曾在锁里跑 1.3 秒）
         crate::pieces::adopt_work(&app.db()).map_err(ie)?;
-        crate::pieces::list(&app.reader().map_err(ie)?).map(j).map_err(ie)
+        crate::pieces::list(&*app.reader().map_err(ie)?).map(j).map_err(ie)
     })
     .await
 }
@@ -585,7 +585,7 @@ pub(super) async fn api_partner_send(State(app): State<Shared>, Json(b): Json<Va
 /// 项目页：合并后的项目列表 + 最近的 AI 会话
 pub(super) async fn api_projects(State(app): State<Shared>) -> R {
     // 只读连接：整表汇总不占全局库锁
-    blocking(move || crate::projects::list(&app.reader().map_err(ie)?).map(j).map_err(ie)).await
+    blocking(move || crate::projects::list(&*app.reader().map_err(ie)?).map(j).map_err(ie)).await
 }
 
 /// 发现：你用 AI 干过活、还没加进来的目录（读各家本机会话记录的目录、会话数、时间；扫文件时不占库锁）

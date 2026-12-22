@@ -47,7 +47,7 @@ impl Context {
     fn load(app: &Shared) -> Result<Self> {
         let auth=crate::enterprise::session::Auth::load(app).map_err(|e|Failure::at(e.status,e.message))?;
         tokio::task::block_in_place(||{
-            if crate::team::view(&app.reader()?)["me"].as_i64()!=Some(auth.user) {return Err(Failure::at(409,"团队身份正在更新，请刷新团队"))}
+            if crate::team::view(&*app.reader()?)["me"].as_i64()!=Some(auth.user) {return Err(Failure::at(409,"团队身份正在更新，请刷新团队"))}
             Ok(())
         })?;
         let secret=crate::enterprise::session::device(app).map_err(Failure::bad)?;
@@ -63,7 +63,7 @@ impl Context {
 
 pub(super) fn rows(app:&Shared,sql:&str,args:impl rusqlite::Params)->Result<Vec<Value>> {
     tokio::task::block_in_place(|| {
-        Ok(store::rows(&app.reader()?,sql,args)?.into_iter().map(Value::Object).collect())
+        Ok(store::rows(&*app.reader()?,sql,args)?.into_iter().map(Value::Object).collect())
     })
 }
 pub(super) fn string<'a>(v:&'a Value,key:&str)->Result<&'a str> { v[key].as_str().filter(|s|!s.is_empty()).ok_or_else(||Failure::bad(format!("缺少{key}"))) }
@@ -110,7 +110,7 @@ fn forget_project(app:&Shared,ctx:&Context,team:&str,obj:&str)->Result<()> {
 fn actual_provider(app:&Shared,platform:&str)->Result<Option<String>> {
     if platform!="wechat-local"{return Ok(None)}
     tokio::task::block_in_place(||{
-        let dir=store::setting(&app.reader()?,"wechat_local_dir","");
+        let dir=store::setting(&*app.reader()?,"wechat_local_dir","");
         crate::wechat_local::provider_identity((!dir.is_empty()).then_some(dir.as_str())).map(Some).map_err(|e|Failure::at(409,e))
     })
 }
@@ -707,7 +707,7 @@ pub(crate) async fn messages_scoped(app:&Shared,q:&std::collections::HashMap<Str
         let high=q.get("high_water_seq").map(|s|s.parse::<i64>()).transpose().map_err(|_|Failure::bad("消息水位不正确"))?;
         if page<1||page>1_000_000{return Err(Failure::bad("分页不正确"))}
         let page=if q.get("latest").is_some_and(|v|v=="1"){0}else{page};
-        let mut result=tokio::task::block_in_place(|| -> Result<Value> {super::local_page(&app.reader()?,&local,page,size,high).map_err(Failure::bad)})?;
+        let mut result=tokio::task::block_in_place(|| -> Result<Value> {super::local_page(&*app.reader()?,&local,page,size,high).map_err(Failure::bad)})?;
         let known=received(app,&ctx,team,obj)?.into_iter().find(|g|g["id"]==*id&&g["version"]==local["version"]);
         result["grant"]=local_grant(app,&local,known.as_ref())?;
         return Ok(result)
@@ -867,7 +867,7 @@ mod tests {
         let upload=SERIAL.lock().await;let metadata=READ_CACHE.lock().await;
         let writer=data.app().db();
         let own=owned_local_source(data.app(),&ctx,&team,&obj,&id)?.expect("origin is available without the cloud");
-        let page=super::super::local_page(&data.app().reader()?,&own,1,50,None).map_err(Failure::bad)?;
+        let page=super::super::local_page(&*data.app().reader()?,&own,1,50,None).map_err(Failure::bad)?;
         assert_eq!(page["total"],1);assert_eq!(page["list"][0]["text"],"not yet uploaded");
         let other=Context{base:ctx.base.clone(),token:ctx.token.clone(),user:2,secret:StaticSecret::from([2;32])};
         assert!(owned_local_source(data.app(),&other,&team,&obj,&id)?.is_none());

@@ -206,7 +206,7 @@ fn check_local(root: &str) -> ResultOf<()> {
 }
 
 pub(super) fn dispatch(app: &Shared, s: &Stamp, action: &str, b: &Value) -> ResultOf<Value> {
-    let cfg = listing(&app.reader().map_err(store_error)?, s)?;
+    let cfg = listing(&*app.reader().map_err(store_error)?, s)?;
     if action == "control.folders" {
         return Ok(cfg);
     }

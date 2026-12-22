@@ -46,7 +46,7 @@ pub(super) async fn api_usage_set(State(app): State<Shared>, Json(body): Json<Va
 
 pub(super) async fn health(State(app): State<Shared>) -> R {
     blocking(move || {
-        let n = count(&app.reader().map_err(ie)?, "SELECT COUNT(*) FROM raw", []).map_err(ie)?;
+        let n = count(&*app.reader().map_err(ie)?, "SELECT COUNT(*) FROM raw", []).map_err(ie)?;
         Ok(j(json!({ "ok": true, "raw": n })))
     })
     .await
@@ -544,7 +544,7 @@ pub(super) async fn api_entity_lookup(State(app): State<Shared>, Json(body): Jso
         let s = |k: &str| body[k].as_str().unwrap_or("").to_string();
         let ids: Vec<&str> = body["ids"].as_array().map(|a| a.iter().filter_map(Value::as_str).take(100).collect()).unwrap_or_default();
         let got = rows(
-            &app.reader().map_err(ie)?,
+            &*app.reader().map_err(ie)?,
             "SELECT e.id, e.data, e.last_seen AS seen, EXISTS(SELECT 1 FROM entity_tags t WHERE t.platform=e.platform AND t.kind=e.kind AND t.id=e.id AND t.tag='收藏') AS fav \
              FROM entities e WHERE e.platform=?1 AND e.kind=?2 AND e.id IN (SELECT value FROM json_each(?3))",
             params![s("platform"), s("kind"), json!(ids).to_string()],
@@ -709,7 +709,7 @@ pub(super) async fn api_raw_delete(State(app): State<Shared>, Query(q): Q) -> R 
                     .ok_or_else(invalid)
             };
             let expected = (number("expected")?, number("through")?);
-            checked_clear(&app.reader().map_err(ie)?, target, expected, false)?;
+            checked_clear(&*app.reader().map_err(ie)?, target, expected, false)?;
             let saved = store::backup(&app, "before-clear-raw").map_err(ie)?;
             let mut db = app.db();
             let tx = db
@@ -774,7 +774,7 @@ pub(super) async fn api_export(State(app): State<Shared>, Json(body): Json<Value
 
         if kind == "csv" {
             let recs = rows(
-                &app.reader().map_err(ie)?,
+                &*app.reader().map_err(ie)?,
                 "SELECT id,title,short_title,shop,price,commission,commission_rate,month_sales,\
                  cumulative_sales,stock,shop_rating,cover,first_seen,last_seen \
                  FROM products ORDER BY COALESCE(commission,0) DESC",
@@ -799,7 +799,7 @@ pub(super) async fn api_export(State(app): State<Shared>, Json(body): Json<Value
             // 实体 CSV：字段并集 + 标签 + 备注两列，人的判断跟着数据走
             let src = body["source"].as_str().unwrap_or("");
             let set = source_set(&app, src);
-            let ents = store::query_entities(&app.reader().map_err(ie)?, "", "", &set, "", "", "", true, 100_000, 0).map_err(ie)?;
+            let ents = store::query_entities(&*app.reader().map_err(ie)?, "", "", &set, "", "", "", true, 100_000, 0).map_err(ie)?;
             let mut cols: Vec<String> = vec!["platform".into(), "kind".into(), "id".into()];
             for e in &ents {
                 for k in e["fields"].as_object().map(|o| o.keys()).into_iter().flatten() {

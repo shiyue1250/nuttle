@@ -600,7 +600,7 @@ pub(super) async fn api_agent_session(State(app): State<Shared>, Query(q): Q) ->
         let before = q.get("before").and_then(|b| b.parse().ok());
         let limit = q.get("limit").and_then(|b| b.parse().ok()).unwrap_or(100);
         crate::llm::flush_usage(&app.db());   // 今天用了多少 token 要算上还没写进库的
-        crate::agent::hist(&app.reader().map_err(ie)?, &id, before, limit).map(j).ok_or_else(|| err(StatusCode::NOT_FOUND, "没有这个会话"))
+        crate::agent::hist(&*app.reader().map_err(ie)?, &id, before, limit).map(j).ok_or_else(|| err(StatusCode::NOT_FOUND, "没有这个会话"))
     }).await
 }
 

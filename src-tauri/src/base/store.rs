@@ -2767,12 +2767,12 @@ pub fn reparse_paths(db: &Connection, patterns: &[String]) -> rusqlite::Result<V
 /// 原来整段持锁——命中少的接口要把原始记录全扫一遍——期间采集写入与所有按钮都停住）
 pub fn reparse_paths_shared(app: &App, patterns: &[String]) -> rusqlite::Result<Value> {
     let (cond, args) = path_cond(patterns);
-    reparse_batches(&app.reader()?, || app.db(), &cond, &args)
+    reparse_batches(&*app.reader()?, || app.db(), &cond, &args)
 }
 
 /// 补了解析规则后，用历史原始记录全量重跑一遍；同 reparse_paths_shared 只在写每一批时拿锁
 pub fn reparse_shared(app: &App) -> rusqlite::Result<Value> {
-    reparse_batches(&app.reader()?, || app.db(), "1", &[])
+    reparse_batches(&*app.reader()?, || app.db(), "1", &[])
 }
 
 fn reparse_where(db: &Connection, cond: &str, args: &[String]) -> rusqlite::Result<Value> {

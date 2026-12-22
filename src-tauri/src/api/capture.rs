@@ -1673,7 +1673,7 @@ pub(super) async fn api_live_summary_get(State(app): State<Shared>, Query(q): Q)
     // moments：每分钟成交 / 评论 / 进场，总结页签「成交时刻」画图用（只读连接、阻塞线程）
     blocking(move || {
         let id = q.get("id").map(String::as_str).unwrap_or("");
-        let mo = crate::live::moments(&app.reader().map_err(ie)?, id);
+        let mo = crate::live::moments(&*app.reader().map_err(ie)?, id);
         Ok(j(json!({ "text": crate::live::saved_summary(&app.data, id), "report": crate::live::saved_report(&app.data, id), "moments": mo })))
     })
     .await

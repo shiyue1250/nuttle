@@ -362,7 +362,7 @@ pub fn refresh(app: &Shared) -> Result<Value, String> {
         store::set_setting(&db, "wechat_chats_cache", &body).map_err(|e| e.to_string())?;
     }
     // 汇总要半秒：只读连接上算，不占全局库锁（同 /api/follows）
-    Ok(status(&app.reader().map_err(|e| e.to_string())?))
+    Ok(status(&*app.reader().map_err(|e| e.to_string())?))
 }
 
 /// 后台：有关注、开着本机数据时，每 30 分钟刷新一次

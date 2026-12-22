@@ -135,7 +135,7 @@ pub(super) async fn api_kb_topic_delete(State(app): State<Shared>, Query(q): Q) 
 pub(super) async fn api_kb_topic(State(app): State<Shared>, Query(q): Q) -> R {
     blocking(move || {
         let id = q.get("id").and_then(|s| s.parse().ok()).ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 id"))?;
-        crate::kb::topic_page(&app.reader().map_err(ie)?, id).map(j).map_err(|e| err(StatusCode::NOT_FOUND, e))
+        crate::kb::topic_page(&*app.reader().map_err(ie)?, id).map(j).map_err(|e| err(StatusCode::NOT_FOUND, e))
     })
     .await
 }
@@ -144,7 +144,7 @@ pub(super) async fn api_kb_claims(State(app): State<Shared>, Query(q): Q) -> R {
     blocking(move || {
         let ids: Vec<i64> = q.get("ids").map(|s| s.split(',').filter_map(|x| x.trim().parse().ok()).collect()).unwrap_or_default();
         if ids.is_empty() { return Err(err(StatusCode::BAD_REQUEST, "缺少 ids")); }
-        crate::kb::claims_by_ids(&app.reader().map_err(ie)?, &ids).map(|c| j(json!({ "claims": c }))).map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+        crate::kb::claims_by_ids(&*app.reader().map_err(ie)?, &ids).map(|c| j(json!({ "claims": c }))).map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
     })
     .await
 }
@@ -235,7 +235,7 @@ pub(super) async fn api_kb_suggest(State(app): State<Shared>, Json(b): Json<Valu
 /// 知识页导出成 Markdown，存到导出目录
 pub(super) async fn api_kb_export(State(app): State<Shared>) -> R {
     blocking(move || {
-        let md = crate::kb::to_markdown(&app.reader().map_err(ie)?).map_err(ie)?;
+        let md = crate::kb::to_markdown(&*app.reader().map_err(ie)?).map_err(ie)?;
         std::fs::create_dir_all(&app.exports).map_err(ie)?;
         let file = app.exports.join(format!("知识-{}.md", store::stamp()));
         std::fs::write(&file, md).map_err(ie)?;
@@ -250,7 +250,7 @@ pub(super) async fn api_kb_analyze(State(app): State<Shared>, Json(b): Json<Valu
         let topic = b["topic_id"].as_i64().ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 topic_id"))?;
         let scenario = b["scenario"].as_str().unwrap_or("");
         let (name, scope) = crate::kb::analyze_scope(&app.db(), topic).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
-        let n = crate::insights::count(&app.reader().map_err(ie)?, &scope).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+        let n = crate::insights::count(&*app.reader().map_err(ie)?, &scope).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
         let en = store::setting(&app.db(), "ui_lang", "zh") == "en";
         let sc = crate::insights::SCENARIOS.iter().find(|s| s.id == scenario).ok_or_else(|| err(StatusCode::BAD_REQUEST, "未知的做法"))?;
         let id = crate::insights::create(&app.db(), scenario, &scope, &format!("{} · {name}", sc.title[en as usize]), n).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
@@ -492,7 +492,7 @@ pub(super) async fn api_parts_frame(State(app): State<Shared>, Query(q): Q) -> a
 pub(super) async fn api_parts_export(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     let (p, k, id) = part_ref(&b)?;
     blocking(move || {
-        let csv = crate::parts::csv(&app.reader().map_err(ie)?, &p, &k, &id).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+        let csv = crate::parts::csv(&*app.reader().map_err(ie)?, &p, &k, &id).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
         std::fs::create_dir_all(&app.exports).map_err(ie)?;
         let file = app.exports.join(format!("拆解-{}.csv", store::stamp()));
         std::fs::write(&file, csv).map_err(ie)?;
@@ -555,7 +555,7 @@ pub(super) async fn api_insight_stop(State(app): State<Shared>, Json(b): Json<Va
 pub(super) async fn api_things(State(app): State<Shared>) -> R {
     blocking(move || {
         crate::objects::ensure(&app).map_err(ie)?;
-        crate::things::list(&app.reader().map_err(ie)?).map(j).map_err(ie)
+        crate::things::list(&*app.reader().map_err(ie)?).map(j).map_err(ie)
     })
     .await
 }
@@ -574,7 +574,7 @@ fn review_error(message: String) -> Response {
 
 pub(super) async fn api_things_one(State(app): State<Shared>, Query(q): Q) -> R {
     let id = q.get("id").and_then(|s| s.parse().ok()).ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 id"))?;
-    blocking(move || crate::things::one(&app.reader().map_err(ie)?, id).map(j).map_err(|e| err(StatusCode::NOT_FOUND, e))).await
+    blocking(move || crate::things::one(&*app.reader().map_err(ie)?, id).map(j).map_err(|e| err(StatusCode::NOT_FOUND, e))).await
 }
 
 pub(super) async fn api_things_decide(State(app): State<Shared>, Json(b): Json<Value>) -> R {
@@ -617,7 +617,7 @@ pub(super) async fn group_today(app: Shared, username: String, force: bool, cfg:
 pub(super) async fn api_shares(State(app): State<Shared>, Query(q): Q) -> R {
     let a = app.clone();
     let auto = q.get("auto").is_some_and(|v| v == "1");
-    blocking(move || crate::shares::sync(&a.reader().map_err(ie)?, &a.db()).map(|_| j(json!(null))).map_err(ie)).await?;
+    blocking(move || crate::shares::sync(&*a.reader().map_err(ie)?, &a.db()).map(|_| j(json!(null))).map_err(ie)).await?;
     let pick = {
         let db = app.db();
         (auto && crate::shares::pending(&db) > 0)
@@ -629,7 +629,7 @@ pub(super) async fn api_shares(State(app): State<Shared>, Query(q): Q) -> R {
     }
     let (chat, since) = (q.get("chat").cloned(), q.get("since").and_then(|s| s.parse().ok()).unwrap_or(0));
     // 列表走只读连接，不占全局库锁
-    blocking(move || Ok(j(crate::shares::list(&app.reader().map_err(ie)?, chat.as_deref(), since).map_err(ie)?))).await
+    blocking(move || Ok(j(crate::shares::list(&*app.reader().map_err(ie)?, chat.as_deref(), since).map_err(ie)?))).await
 }
 
 /// 群里的问答。GET：auto=1 且已登录、模型确认过、有新消息时在后台整理（第一次可能十几分钟，界面看 running 每几秒再取）；
@@ -651,26 +651,26 @@ pub(super) async fn api_qa(State(app): State<Shared>, Query(q): Q) -> R {
         crate::qa::spawn(&app, cfg, en, "auto");
     }
     let (chat, since) = (q.get("chat").cloned(), q.get("since").and_then(|s| s.parse().ok()).unwrap_or(0));
-    blocking(move || Ok(j(crate::qa::list(&app.reader().map_err(ie)?, chat.as_deref(), since).map_err(ie)?))).await
+    blocking(move || Ok(j(crate::qa::list(&*app.reader().map_err(ie)?, chat.as_deref(), since).map_err(ie)?))).await
 }
 
 pub(super) async fn api_qa_run(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     let a = app.clone();
     let (cfg, en) = tokio::task::spawn_blocking(move || kb_model(&a, &b)).await.map_err(ie)??;
     crate::qa::spawn(&app, cfg, en, "ui");
-    blocking(move || Ok(j(crate::qa::list(&app.reader().map_err(ie)?, None, 0).map_err(ie)?))).await
+    blocking(move || Ok(j(crate::qa::list(&*app.reader().map_err(ie)?, None, 0).map_err(ie)?))).await
 }
 
 pub(super) async fn api_shares_run(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     let a = app.clone();
     let (cfg, en) = tokio::task::spawn_blocking(move || {
-        crate::shares::sync(&a.reader().map_err(ie)?, &a.db()).map_err(ie)?;
+        crate::shares::sync(&*a.reader().map_err(ie)?, &a.db()).map_err(ie)?;
         kb_model(&a, &b)
     })
     .await
     .map_err(ie)??;
     crate::tasks::track(&app, "shares", "ui", "", "整理群里的分享", crate::shares::annotate(&app, &cfg, en), |n| format!("整理了 {n} 条分享")).await.map_err(|e| err(StatusCode::BAD_GATEWAY, e))?;
-    blocking(move || Ok(j(crate::shares::list(&app.reader().map_err(ie)?, None, 0).map_err(ie)?))).await
+    blocking(move || Ok(j(crate::shares::list(&*app.reader().map_err(ie)?, None, 0).map_err(ie)?))).await
 }
 
 /// 群里说过话的人（「关注的人」+ 勾选用）：库里存过的这个群的消息按人数条数，再补上本机缓存里最近说过话、库里还没有的
