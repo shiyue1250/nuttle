@@ -62,7 +62,7 @@ async fn get_json(url: &str) -> Option<Value> {
 
 /// POST，回 (状态码, JSON)；对方回的不是 JSON 时给 Null
 async fn post(url: &str, ctype: &str, body: String) -> Result<(u16, Value), String> {
-    let r = http()?.post(url).header("Content-Type", ctype).header("Accept", "application/json").body(body).send().await.map_err(|e| format!("连不上授权服务：{e}"))?;
+    let r = http()?.post(url).header("Content-Type", ctype).header("Accept", "application/json").body(body).send().await.map_err(|e| format!("连不上授权服务：{}", crate::downloads::net_why(e)))?;
     let st = r.status().as_u16();
     Ok((st, serde_json::from_slice(&r.bytes().await.map_err(ie)?).unwrap_or(Value::Null)))
 }

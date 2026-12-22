@@ -213,7 +213,7 @@ async fn fetch_file(dir: &std::path::Path, tok: &str, stem: &str) -> Result<std:
     let part = dir.join(format!(".{tok}.part"));
     let mut f = std::fs::File::create(&part).map_err(|e| e.to_string())?;
     let done = async {
-        while let Some(c) = resp.chunk().await.map_err(|e| format!("下载中断：{e}"))? {
+        while let Some(c) = resp.chunk().await.map_err(|e| format!("下载中断：{}", crate::downloads::net_why(e)))? {
             f.write_all(&c).map_err(|e| e.to_string())?;
         }
         f.sync_all().map_err(|e| e.to_string())

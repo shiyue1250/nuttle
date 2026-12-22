@@ -220,7 +220,7 @@ pub async fn poll(app: &Shared, id: i64) -> Result<Value, String> {
     match v["output"]["task_status"].as_str().unwrap_or("") {
         "SUCCEEDED" => {
             let url = v["output"]["video_url"].as_str().ok_or("任务成功但没有视频地址")?;
-            let bytes = client.get(url).send().await.and_then(|r| r.error_for_status()).map_err(|e| format!("下载失败：{}", e.without_url()))?.bytes().await.map_err(ie)?;
+            let bytes = client.get(url).send().await.and_then(|r| r.error_for_status()).map_err(|e| format!("下载失败：{}", crate::downloads::net_why(e)))?.bytes().await.map_err(ie)?;
             let dir = app.data.join("gen").join(j["piece_id"].to_string());
             // 异步写盘，不占着运行时线程
             tokio::fs::create_dir_all(&dir).await.map_err(ie)?;

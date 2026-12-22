@@ -90,7 +90,7 @@ fn client() -> reqwest::Client {
 
 /// 飞书接口统一返回 {code, msg, data}；code 非 0 是业务错误
 async fn call(req: reqwest::RequestBuilder) -> Result<Value, String> {
-    let r = req.send().await.map_err(|e| format!("无法连接飞书：{e}"))?;
+    let r = req.send().await.map_err(|e| format!("无法连接飞书：{}", crate::downloads::net_why(e)))?;
     let status = r.status();
     let v: Value = r.json().await.map_err(|e| format!("飞书返回的不是 JSON（{status}）：{e}"))?;
     if v["code"].as_i64().unwrap_or(-1) != 0 {

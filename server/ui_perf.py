@@ -49,7 +49,7 @@ INJECT = r"""
   new PerformanceObserver(l => l.getEntries().forEach(e => window.__lt.push({ s: e.startTime, d: e.duration }))).observe({ type: 'longtask', buffered: true });
   const SEL = 'button, [onclick], a[href^="#"], .track, summary, [role=button], [role=tab], input[type=checkbox], input[type=radio], tr.clickrow';
   const ok = el => {
-    if (el.closest('#langSeg') || el.matches('a[href^="http"], a[href^="/api"], a[download], [onclick*="win("]')) return false;
+    if (el.matches('a[href^="http"], a[href^="/api"], a[download], [onclick*="win("]')) return false;
     if (el.disabled || el.closest('[hidden], .page:not(.act), dialog:not([open])')) return false;
     // 收起的折叠区里的东西看不见（Chrome 只是不画，仍算得出位置）；折叠区自己的标题除外
     for (let d = el.closest('details:not([open])'); d; d = d.parentElement?.closest('details:not([open])'))

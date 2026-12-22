@@ -490,6 +490,23 @@ fn refused(url: &str, status: u16) -> Option<String> {
     Some(format!("{EXPIRED}（服务器返回 {status}）：回到{plat}重新打开这条内容并刷新一下，等它重新记下后再点「重试」"))
 }
 
+/// 网络错误换成能看懂的一句，原文（去掉带签名的网址）进日志
+pub(crate) fn net_why(e: reqwest::Error) -> String {
+    let s = if let Some(code) = e.status() {
+        format!("服务器返回 {}", code.as_u16())
+    } else if e.is_timeout() {
+        "连接超时".into()
+    } else if e.is_connect() {
+        "网络不通，请检查网络或代理".into()
+    } else if e.is_body() || e.is_decode() {
+        "连接断开，没有收完".into()
+    } else {
+        "网络请求没有成功".into()
+    };
+    crate::elog!("[nuttle] 网络：{s}（{}）", e.without_url());
+    s
+}
+
 /// 流式下载到 .part；默认带浏览器 UA 和站点 Referer（与 res-downloader 一致），插件给的请求头优先
 pub(crate) async fn fetch(app: &Shared, did: i64, input: &Value, part: &Path) -> Result<(), String> {
     let url = input["url"].as_str().unwrap_or("");
@@ -508,8 +525,7 @@ pub(crate) async fn fetch(app: &Shared, did: i64, input: &Value, part: &Path) ->
             req = req.header(k.as_str(), v);
         }
     }
-    // 报错里不带网址（带着签名，又长又看不懂）
-    let mut resp = req.send().await.map_err(|e| format!("下载失败：{}", e.without_url()))?;
+    let mut resp = req.send().await.map_err(|e| format!("下载失败：{}", net_why(e)))?;
     if let Some(e) = refused(url, resp.status().as_u16()) {
         return Err(e);
     }
@@ -517,7 +533,7 @@ pub(crate) async fn fetch(app: &Shared, did: i64, input: &Value, part: &Path) ->
     tokio::task::block_in_place(|| update(app, did, "state='downloading', total=?1", &[&total]));
     let mut f = std::fs::File::create(part).map_err(|e| e.to_string())?;
     let mut n: u64 = 0;
-    while let Some(c) = resp.chunk().await.map_err(|e| format!("下载中断：{e}"))? {
+    while let Some(c) = resp.chunk().await.map_err(|e| format!("下载中断：{}", net_why(e)))? {
         f.write_all(&c).map_err(|e| e.to_string())?;
         n += c.len() as u64;
         live().lock().unwrap_or_else(|x| x.into_inner()).insert(did, n);

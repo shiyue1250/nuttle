@@ -24,7 +24,7 @@ fn cache_path(data: &Path) -> PathBuf {
 
 async fn get(url: &str, max: usize, secs: u64) -> Result<Vec<u8>, String> {
     let client = reqwest::Client::builder().timeout(Duration::from_secs(secs)).build().map_err(|e| e.to_string())?;
-    let r = client.get(url).send().await.and_then(|r| r.error_for_status()).map_err(|e| format!("{url}: {e}"))?;
+    let r = client.get(url).send().await.and_then(|r| r.error_for_status()).map_err(crate::downloads::net_why)?;
     // 按流读、超了就停：原来整块读进内存再比大小
     crate::connector::read_capped(r, max).await?.ok_or_else(|| format!("{url}: 超过 {} MiB", max >> 20))
 }

@@ -86,7 +86,7 @@ async fn public_url(url: &str) -> bool {
 /// 按流读响应，超过 max 就停（原来整块读进内存再比大小）。超了返回 None
 pub(crate) async fn read_capped(mut res: reqwest::Response, max: usize) -> Result<Option<Vec<u8>>, String> {
     let mut buf = vec![];
-    while let Some(c) = res.chunk().await.map_err(|e| e.without_url().to_string())? {
+    while let Some(c) = res.chunk().await.map_err(crate::downloads::net_why)? {
         if buf.len() + c.len() > max {
             return Ok(None);
         }

@@ -103,7 +103,7 @@ async fn latest(c: &reqwest::Client, repo: &str, asset: &str) -> Result<(String,
 
 async fn fetch_checked(c: &reqwest::Client, url: &str, sha: &str) -> Result<Vec<u8>, String> {
     use sha2::{Digest, Sha256};
-    let b = c.get(url).send().await.and_then(|r| r.error_for_status()).map_err(|e| format!("组件下载失败（{e}）"))?.bytes().await.map_err(|e| format!("组件下载中断（{e}）"))?;
+    let b = c.get(url).send().await.and_then(|r| r.error_for_status()).map_err(|e| format!("组件下载失败：{}", crate::downloads::net_why(e)))?.bytes().await.map_err(|e| format!("组件下载中断：{}", crate::downloads::net_why(e)))?;
     let got: String = Sha256::digest(&b).iter().map(|x| format!("{x:02x}")).collect();
     if got != sha {
         return Err(format!("组件校验不通过（{url}），不安装"));

@@ -97,11 +97,11 @@ fn mark(db: &Connection, url: &str, ok: bool, err: &str) {
 /// 取文章页（不走系统代理：采集开着时系统代理就是自己，证书也不在 rustls 的信任列表里）
 async fn fetch(url: &str) -> Result<String, String> {
     let c = reqwest::Client::builder().no_proxy().user_agent(UA).timeout(Duration::from_secs(25)).build().map_err(|e| e.to_string())?;
-    let r = c.get(url).send().await.map_err(|e| format!("无法打开文章页：{e}"))?;
+    let r = c.get(url).send().await.map_err(|e| format!("无法打开文章页：{}", crate::downloads::net_why(e)))?;
     if !r.status().is_success() {
         return Err(format!("文章页返回 {}", r.status().as_u16()));
     }
-    let h = r.text().await.map_err(|e| format!("文章页读取不完整：{e}"))?;
+    let h = r.text().await.map_err(|e| format!("文章页读取不完整：{}", crate::downloads::net_why(e)))?;
     if h.contains("环境异常") || h.contains("secitptpage") {
         return Err("微信要求验证，需在微信中打开一次".into());
     }

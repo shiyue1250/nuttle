@@ -53,7 +53,12 @@ fn open(db: &Connection, ns: &str, d: &Value) -> ResultOf<Value> {
     output["latest"] = briefs::load(db, ns)?["runs"][0]["id"].clone();
     Ok(output)
 }
+/// 简报的文字跟界面语言走
+fn english(db: &Connection) -> bool {
+    crate::store::setting(db, "ui_lang", "zh") == "en"
+}
 fn daily(db: &Connection, level: i64, at: i64) -> ResultOf<(String, String)> {
+    let en = english(db);
     let mut q = db.prepare(
         "SELECT kind,status,count(*) FROM work_items
         WHERE dismissed=0 AND (kind='need' AND status NOT IN ('accepted','dropped')
@@ -76,17 +81,22 @@ fn daily(db: &Connection, level: i64, at: i64) -> ResultOf<(String, String)> {
         }] += n;
     }
     let [review, doing, raised, stuck] = counts;
-    let mut body = format!("{review} 项待验收，{} 项待跟进。", doing + raised + stuck);
+    let open = doing + raised + stuck;
+    let mut body = if en {
+        format!("{review} awaiting review, {open} to follow up.")
+    } else {
+        format!("{review} 项待验收，{open} 项待跟进。")
+    };
     if level > 0 {
         let day = chrono::DateTime::from_timestamp(at, 0)
             .ok_or_else(missing)?
             .with_timezone(&chrono::Local);
-        write!(
-            body,
-            "\n{} · 进行中 {doing} 项，待开始 {raised} 项，当前卡点 {stuck} 项。",
-            day.format("%Y-%m-%d")
-        )
-        .ok();
+        let day = day.format("%Y-%m-%d");
+        if en {
+            write!(body, "\n{day} · {doing} in progress, {raised} not started, {stuck} blocked.").ok();
+        } else {
+            write!(body, "\n{day} · 进行中 {doing} 项，待开始 {raised} 项，当前卡点 {stuck} 项。").ok();
+        }
     }
     if level == 2 {
         let mut items = db.prepare(
@@ -94,7 +104,11 @@ fn daily(db: &Connection, level: i64, at: i64) -> ResultOf<(String, String)> {
         (kind='need' AND status NOT IN ('accepted','dropped') OR kind='block' AND status='open')
         ORDER BY updated DESC,id DESC LIMIT 100",
         )?;
-        body.push_str("\n\n内部附件 · 最近更新的事项（最多 100 项）");
+        body.push_str(if en {
+            "\n\nInternal attachment · recently updated items (up to 100)"
+        } else {
+            "\n\n内部附件 · 最近更新的事项（最多 100 项）"
+        });
         for it in items.query_map([], |r| {
             Ok((
                 r.get::<_, String>(0)?,
@@ -109,9 +123,11 @@ fn daily(db: &Connection, level: i64, at: i64) -> ResultOf<(String, String)> {
             }
         }
     }
-    Ok(("今日工作简报".into(), body))
+    let title = if en { "Today's work brief" } else { "今日工作简报" };
+    Ok((title.into(), body))
 }
 fn historical(db: &Connection, ns: &str, run: i64, level: i64) -> ResultOf<(String, String)> {
+    let en = english(db);
     let d = briefs::load(db, ns)?;
     let brief = briefs::recall(db, &d, run)?;
     let rows = brief["items"].as_array().ok_or_else(missing)?;
@@ -131,19 +147,27 @@ fn historical(db: &Connection, ns: &str, run: i64, level: i64) -> ResultOf<(Stri
         .filter_map(|r| r["group"].as_i64())
         .collect::<BTreeSet<_>>();
     // Group names, authors, text and source ids have no public designation.
-    let mut body = format!(
-        "涉及 {} 组来源，共整理 {} 条记录。",
-        groups.len(),
-        rows.len()
-    );
+    let mut body = if en {
+        format!("{} records from {} sources.", rows.len(), groups.len())
+    } else {
+        format!("涉及 {} 组来源，共整理 {} 条记录。", groups.len(), rows.len())
+    };
     if level > 0 {
         for (i, g) in groups.iter().enumerate() {
             let count = rows.iter().filter(|r| r["group"] == *g).count();
-            write!(body, "\n来源 {} · {count} 条新增记录", i + 1).ok();
+            if en {
+                write!(body, "\nSource {} · {count} new records", i + 1).ok();
+            } else {
+                write!(body, "\n来源 {} · {count} 条新增记录", i + 1).ok();
+            }
         }
     }
     if level == 2 {
-        body.push_str("\n\n内部附件 · 成员原话（每条最多 600 字）");
+        body.push_str(if en {
+            "\n\nInternal attachment · original messages (up to 600 characters each)"
+        } else {
+            "\n\n内部附件 · 成员原话（每条最多 600 字）"
+        });
         for r in rows {
             let t = chrono::DateTime::from_timestamp(r["time"].as_i64().unwrap_or_default(), 0)
                 .unwrap_or_default()
@@ -158,10 +182,8 @@ fn historical(db: &Connection, ns: &str, run: i64, level: i64) -> ResultOf<(Stri
             .ok();
         }
     }
-    Ok((
-        format!("每日工作简报 · {}", local.format("%Y-%m-%d %H:%M")),
-        body,
-    ))
+    let title = if en { "Daily work brief" } else { "每日工作简报" };
+    Ok((format!("{title} · {}", local.format("%Y-%m-%d %H:%M")), body))
 }
 fn source(b: &Value) -> ResultOf<&str> {
     match string(b, "source") {
@@ -887,6 +909,12 @@ mod tests {
         let mut d = settings(&app.db(), &ns).unwrap();
         let public = preview(&app.db(), &ns, &d, &b, now).unwrap();
         assert!(!public.display.to_string().contains("PRIVATE"));
+        // 英文界面出英文简报
+        crate::store::set_setting(&app.db(), "ui_lang", "en").unwrap();
+        let english = preview(&app.db(), &ns, &d, &b, now).unwrap();
+        crate::store::set_setting(&app.db(), "ui_lang", "zh").unwrap();
+        assert!(string(&english.display, "title").starts_with("Daily work brief"));
+        assert!(string(&english.display, "body").contains("records from"));
         b["scope"] = json!(2);
         let private = preview(&app.db(), &ns, &d, &b, now).unwrap();
         assert!(private.display.to_string().contains("PRIVATE text"));

@@ -758,6 +758,9 @@ async fn round_with(app:&Shared,ctx:&Context)->Result<()> {
         if let Err(failure)=result {
             tokio::task::block_in_place(|| app.db().execute("UPDATE team_source_local SET last_error=?1,state=CASE WHEN ?4=403 THEN 'paused' ELSE state END WHERE id=?2 AND owner=?3",params![failure.message,local["id"].as_str(),ctx.user,failure.status]))?;
             errors.push(failure.message);
+        } else if local["last_error"].is_string()&&!local["pending_state"].is_string() {
+            // 这一轮通了就清掉旧报错：原来只在发出新消息时才清，断一次网又没新消息，提示就一直挂着
+            tokio::task::block_in_place(|| app.db().execute("UPDATE team_source_local SET last_error=NULL WHERE id=?1 AND owner=?2 AND state='active' AND binding_lost=0",params![local["id"].as_str(),ctx.user]))?;
         }
     }
     for project in rows(app,"SELECT * FROM team_source_watch WHERE user_id=?1 AND enabled=1",[ctx.user])? {

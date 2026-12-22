@@ -385,7 +385,7 @@ fn client() -> Result<reqwest::Client, String> {
 }
 
 async fn gh(c: &reqwest::Client, path: &str) -> Result<Value, String> {
-    let r = c.get(format!("https://api.github.com{path}")).header("accept", "application/vnd.github+json").send().await.map_err(|e| format!("连不上 GitHub：{e}"))?;
+    let r = c.get(format!("https://api.github.com{path}")).header("accept", "application/vnd.github+json").send().await.map_err(|e| format!("连不上 GitHub：{}", crate::downloads::net_why(e)))?;
     let st = r.status();
     if st.as_u16() == 403 || st.as_u16() == 429 {
         return Err("GitHub 限了查询次数，过一小时再试".into());
@@ -400,7 +400,7 @@ async fn gh(c: &reqwest::Client, path: &str) -> Result<Value, String> {
 }
 
 async fn raw(c: &reqwest::Client, repo: &str, rf: &str, path: &str) -> Result<String, String> {
-    let r = c.get(format!("https://raw.githubusercontent.com/{repo}/{rf}/{path}")).send().await.map_err(|e| format!("下载失败：{e}"))?;
+    let r = c.get(format!("https://raw.githubusercontent.com/{repo}/{rf}/{path}")).send().await.map_err(|e| format!("下载失败：{}", crate::downloads::net_why(e)))?;
     if !r.status().is_success() {
         return Err(format!("{path} 下载失败（{}）", r.status()));
     }

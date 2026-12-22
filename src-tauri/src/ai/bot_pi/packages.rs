@@ -91,9 +91,9 @@ pub async fn discover(q:&str,page:i64,size:i64)->Result<Value,String>{
     if q.chars().count()>100{return Err("搜索最多100字".into())}
     let page=page.max(1);let size=size.clamp(1,50);
     let url=reqwest::Url::parse_with_params("https://registry.npmjs.org/-/v1/search",[("text",format!("keywords:pi-package {q}")),("size",size.to_string()),("from",((page-1).saturating_mul(size)).to_string())]).map_err(|e|e.to_string())?;
-    let response=reqwest::Client::builder().timeout(std::time::Duration::from_secs(40)).build().map_err(|e|e.to_string())?.get(url).send().await.map_err(|e|format!("Pi包目录读取失败：{e}"))?.error_for_status().map_err(|e|e.to_string())?;
+    let response=reqwest::Client::builder().timeout(std::time::Duration::from_secs(40)).build().map_err(|e|e.to_string())?.get(url).send().await.and_then(|r|r.error_for_status()).map_err(|e|format!("Pi 包目录读取失败：{}",crate::downloads::net_why(e)))?;
     if response.content_length().is_some_and(|n|n>2*1024*1024){return Err("包目录响应过大".into())}
-    let b=response.bytes().await.map_err(|e|e.to_string())?;if b.len()>2*1024*1024{return Err("包目录响应过大".into())}
+    let b=response.bytes().await.map_err(crate::downloads::net_why)?;if b.len()>2*1024*1024{return Err("包目录响应过大".into())}
     let v:Value=serde_json::from_slice(&b).map_err(|e|e.to_string())?;
     let list:Vec<Value>=v["objects"].as_array().ok_or("包目录格式不正确")?.iter().filter_map(|v|{let p=&v["package"];let name=p["name"].as_str()?;let version=p["version"].as_str()?;Some(json!({"name":name,"version":version,"description":p["description"],"source":format!("npm:{name}@{version}"),"url":format!("https://www.npmjs.com/package/{name}")}))}).collect();
     Ok(json!({"list":list,"total":v["total"],"page":page,"size":size,"catalog":"https://pi.dev/packages"}))

@@ -40,7 +40,7 @@ pub fn open_store() -> Result<(), String> {
 pub async fn install(data: std::path::PathBuf) -> Result<(), String> {
     use sha2::{Digest, Sha256};
     let c = reqwest::Client::builder().connect_timeout(std::time::Duration::from_secs(20)).timeout(std::time::Duration::from_secs(600)).build().map_err(|e| e.to_string())?;
-    let r = c.get(format!("{}{BUNDLE_PATH}", crate::service::base())).send().await.map_err(|e| format!("下载失败：{e}"))?;
+    let r = c.get(format!("{}{BUNDLE_PATH}", crate::service::base())).send().await.map_err(|e| format!("下载失败：{}", crate::downloads::net_why(e)))?;
     if !r.status().is_success() {
         return Err(format!("下载失败：HTTP {}", r.status().as_u16()));
     }

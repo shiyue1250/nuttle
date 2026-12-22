@@ -619,7 +619,7 @@ pub async fn comments(app: &Shared, id: &str) -> Result<Value, String> {
     if base.contains("://127.0.0.1") || base.contains("://localhost") {
         c = c.no_proxy();
     }
-    let r = c.build().map_err(|e| e.to_string())?.get(format!("{base}/s/{id}/comments")).send().await.map_err(|e| format!("连不上官网：{e}"))?;
+    let r = c.build().map_err(|e| e.to_string())?.get(format!("{base}/s/{id}/comments")).send().await.map_err(|e| format!("连不上官网：{}", crate::downloads::net_why(e)))?;
     // 404 = 分享没了或被举报隐藏（M107）：报出来，不当成「没有新评论」
     if r.status() == reqwest::StatusCode::NOT_FOUND {
         return Err("网页打不开了（被删除，或被举报后隐藏）".into());

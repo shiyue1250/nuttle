@@ -175,7 +175,7 @@ pub async fn walk(s: &Server, skip: impl Fn(&str) -> bool) -> Result<Vec<Item>, 
 /// 下载一个文件到临时位置（扩展名照原样，取正文用），返回路径
 pub async fn fetch(s: &Server, href: &str, to: &std::path::Path) -> Result<(), String> {
     let c = client()?;
-    let r = c.get(href).basic_auth(&s.user, Some(&s.pass)).send().await.and_then(|r| r.error_for_status()).map_err(|e| format!("下载失败：{}", e.without_url()))?;
+    let r = c.get(href).basic_auth(&s.user, Some(&s.pass)).send().await.and_then(|r| r.error_for_status()).map_err(|e| format!("下载失败：{}", crate::downloads::net_why(e)))?;
     // 按流读、超过文件转文字的上限就停：服务器自报的大小不可信
     let b = crate::connector::read_capped(r, crate::files::READ_MAX as usize).await?.ok_or("文件太大，没下载")?;
     std::fs::write(to, &b).map_err(|e| e.to_string())

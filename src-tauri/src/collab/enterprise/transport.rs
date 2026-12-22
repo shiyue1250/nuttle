@@ -22,17 +22,17 @@ pub(super) async fn request_query(base:&str,method:reqwest::Method,path:&str,tok
     let mut request=client.request(method,url);
     if let Some(token)=token {request=request.bearer_auth(token);}
     if let Some(body)=body {request=request.header("content-type","application/json").body(body.to_string());}
-    let mut response=request.send().await.map_err(|_|Failure::at(502,"无法连接企业服务，已保留本机数据"))?;
+    let mut response=request.send().await.map_err(|_|Failure::at(502,"连不上服务器，已保留本机数据"))?;
     let status=response.status().as_u16();
     if status==401 {if let Some(context)=context {super::lifecycle::notify_invalid(context);}}
     if (300..400).contains(&status){return Err(Failure::at(502,"企业服务重定向已拒绝，请核对服务根地址"))}
     if response.content_length().is_some_and(|n|n>limit as u64){return Err(Failure::at(413,"企业服务响应超过上限"))}
     let mut bytes=Vec::new();
-    while let Some(chunk)=response.chunk().await.map_err(|_|Failure::at(502,"企业服务响应中断"))? {
+    while let Some(chunk)=response.chunk().await.map_err(|_|Failure::at(502,"服务器响应中断"))? {
         if chunk.len()>limit.saturating_sub(bytes.len()){return Err(Failure::at(413,"企业服务响应超过上限"))}
         bytes.extend_from_slice(&chunk);
     }
-    let value=serde_json::from_slice(&bytes).map_err(|_|Failure::at(if status==404{503}else{502},"企业服务返回的JSON不正确，请核对服务版本"))?;
+    let value=serde_json::from_slice(&bytes).map_err(|_|Failure::at(if status==404{503}else{502},"服务器返回的内容不正确，请核对服务版本"))?;
     Ok((status,value))
 }
 pub(super) fn client(base:&str,total:Option<std::time::Duration>)->Result<(String,reqwest::Client)> {

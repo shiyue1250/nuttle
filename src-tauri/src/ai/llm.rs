@@ -661,7 +661,7 @@ pub async fn transcribe(c: &Asr, wav: &[u8]) -> Result<(String, Vec<(f64, f64, S
     if !c.key.is_empty() {
         req = req.bearer_auth(&c.key);
     }
-    let res = req.send().await.map_err(|e| format!("连不上转写服务：{}", e.without_url()))?;
+    let res = req.send().await.map_err(|e| format!("连不上转写服务：{}", crate::downloads::net_why(e)))?;
     let status = res.status();
     let text = res.text().await.map_err(|e| e.to_string())?;
     if !status.is_success() {
