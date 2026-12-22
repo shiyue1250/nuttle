@@ -435,6 +435,102 @@ fn id_list(h: &mail_parser::HeaderValue) -> Vec<String> {
     }
 }
 
+/// 有些发信方的纯文本里漏着整张样式表（1633 封真实邮件里 105 封，Ozon、Udacity、微软等）：成串的样式块（≥3 段）连同前面的选择器去掉，
+/// 正文里零星的花括号（代码、模板）不动；预览文字后面垫的看不见的占位符（U+034F、零宽、软连字符、盲文空格）一串收成一个空格
+pub fn clean_text(s: &str) -> String {
+    // 花括号配对一次扫完；嵌套只看三层：成千上万层的花括号（恶意邮件）不会递归到栈溢出
+    let (mut pair, mut open) = (HashMap::new(), vec![]);
+    for (i, b) in s.bytes().enumerate() {
+        match b {
+            b'{' => open.push(i),
+            b'}' => { open.pop().map(|a| pair.insert(a, i)); }
+            _ => {}
+        }
+    }
+    // s[from..to] 里全是「属性: 值」，或（@media）全是这样的规则
+    fn css(s: &str, pair: &HashMap<usize, usize>, mut from: usize, to: usize, depth: u8) -> bool {
+        if !s[from..to].contains('{') {
+            return s[from..to].split(';').map(str::trim).filter(|p| !p.is_empty())
+                .all(|p| p.split_once(':').is_some_and(|(k, _)| { let k = k.trim_end(); !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphabetic() || b == b'-') }));
+        }
+        while let Some(a) = s[from..to].find('{').map(|k| from + k) {
+            match pair.get(&a) {
+                Some(&b) if depth < 3 && css(s, pair, a + 1, b, depth + 1) => from = b + 1,
+                _ => return false,
+            }
+        }
+        s[from..to].trim().is_empty()
+    }
+    // 选择器从哪开始：从 { 往前，到不会出现在选择器里的字或空行为止；还很长（前面接着英文正文）就从第一个 . # @ * : 开头的词算起
+    fn selector(s: &str, lo: usize, a: usize) -> usize {
+        let b = s.as_bytes();
+        let mut i = a;
+        while i > lo && (b[i - 1].is_ascii_alphanumeric() || b" .#:,>*+~@()[]=\"'_%/-\t\r\n".contains(&b[i - 1])) && !s[lo..i].ends_with("\n\n") {
+            i -= 1;
+        }
+        if s[i..a].trim().len() <= 80 {
+            return i;
+        }
+        (i..a).find(|&k| b".#@*:".contains(&b[k]) && (k == i || b[k - 1].is_ascii_whitespace())).unwrap_or(a)
+    }
+    let (mut cuts, mut i, mut lo) = (vec![], 0, 0);
+    while let Some(a) = s[i..].find('{').map(|k| i + k) {
+        i = match pair.get(&a) {
+            Some(&b) if css(s, &pair, a + 1, b, 0) => {
+                cuts.push((selector(s, lo, a), b + 1));
+                lo = b + 1;
+                lo
+            }
+            _ => a + 1,
+        };
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut p = 0;
+    // 至少三段写着样式属性才算样式表：信里连着几个 JS 对象 / 空函数不动
+    let styled = |c: &&(usize, usize)| ["color", "font", "margin", "padding", "width", "height", "display"].iter().any(|k| s[c.0..c.1].contains(k));
+    if cuts.iter().filter(styled).count() >= 3 {
+        for (a, b) in cuts {
+            out.push_str(&s[p..a]);
+            p = b;
+        }
+    }
+    out.push_str(&s[p..]);
+    let hid = |c: char| matches!(c, '\u{34f}' | '\u{200b}'..='\u{200d}' | '\u{ad}' | '\u{2007}' | '\u{feff}' | '\u{2800}');
+    let (mut done, mut run) = (String::with_capacity(out.len()), String::new());
+    for c in out.chars().chain(['\0']) {
+        if hid(c) || c == ' ' || c == '\u{a0}' {
+            run.push(c);
+            continue;
+        }
+        if run.chars().count() >= 4 && run.chars().filter(|c| hid(*c)).count() >= 2 { done.push(' ') } else { done.push_str(&run) }
+        run.clear();
+        if c != '\0' {
+            done.push(c);
+        }
+    }
+    done.trim().to_string()
+}
+
+/// 以前收下的信补清一遍（一次就够）：只读连接上算，改的那几封一个事务写完
+fn clean_old(app: &Shared) {
+    if app.read(|db| store::setting(db, "mail_clean", "")) == "1" {
+        return;
+    }
+    let list: Vec<(String, String)> = app.read(|db| {
+        db.prepare("SELECT id, json_extract(data, '$.content') FROM entities WHERE platform = 'mail' AND kind = 'mail'")
+            .and_then(|mut st| st.query_map([], |r| Ok((r.get(0)?, r.get::<_, Option<String>>(1)?.unwrap_or_default())))?.collect::<rusqlite::Result<Vec<(String, String)>>>())
+            .unwrap_or_default()
+    }).into_iter().filter_map(|(id, t)| { let c = clean_text(&t); (c != t.trim()).then_some((id, c)) }).collect();
+    let db = app.db();
+    let Ok(tx) = db.unchecked_transaction() else { return };
+    for (id, t) in &list {
+        let _ = tx.execute("UPDATE entities SET data = json_set(data, '$.content', ?1) WHERE platform = 'mail' AND kind = 'mail' AND id = ?2", rusqlite::params![t, id]);
+    }
+    if store::set_setting(&tx, "mail_clean", "1").is_ok() && tx.commit().is_ok() && !list.is_empty() {
+        crate::elog!("[nuttle] 邮件正文补清：{} 封", list.len());
+    }
+}
+
 /// existing：按 id 查库里那封的内容指纹（没有这封 / 老记录没存指纹 = None）
 #[allow(clippy::too_many_arguments)]
 fn record(raw: &[u8], user: &str, folder: &str, key: &str, flags: Flags, data: &Path, rules: &[Value], known: &Known, existing: &dyn Fn(&str) -> Option<String>) -> Option<Value> {
@@ -462,7 +558,7 @@ fn record(raw: &[u8], user: &str, folder: &str, key: &str, flags: Flags, data: &
     if existing(&id).is_some_and(|old| old != fp) {
         id = format!("{:x}", Sha256::digest(format!("{user}\n{mid}\n{fp}").as_bytes()))[..24].to_string();
     }
-    let mut text = m.body_text(0).map(|t| t.to_string()).unwrap_or_default();
+    let mut text = m.body_text(0).map(|t| clean_text(&t)).unwrap_or_default();
     if text.chars().count() > CONTENT_MAX {
         text = text.chars().take(CONTENT_MAX).collect::<String>() + "…";
     }
@@ -797,6 +893,7 @@ pub async fn sync(app: &Shared, auto: bool, only: Option<&str>) -> Value {
 /// back = Some(天数)：不走增量，往前补拉这么多天内还没收下的信
 pub async fn sync_with(app: &Shared, auto: bool, only: Option<&str>, back: Option<i64>) -> Value {
     let list: Vec<String> = tokio::task::block_in_place(|| {
+        clean_old(app);
         let db = app.db();
         let on = !auto || store::setting(&db, "mail_on", "1") == "1";
         accounts(&db)
@@ -878,6 +975,20 @@ mod tests {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
     const EML: &str = "Message-ID: <a1@example.com>\r\nFrom: =?UTF-8?B?5byg5LiJ?= <zhang@example.com>\r\nTo: me@example.com\r\nSubject: =?GBK?B?suLK1A==?=\r\nDate: Thu, 29 Oct 2026 10:00:00 +0800\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n报价单见附件\r\n--b\r\nContent-Type: text/csv; name=\"quote.csv\"\r\nContent-Disposition: attachment; filename=\"quote.csv\"\r\n\r\na,b\r\n1,2\r\n--b--\r\n";
+
+    #[test]
+    fn cleans_leaked_css() {
+        let css = "@viewport {width: device-width; zoom: auto;} :root { color-scheme: light dark; } @media (max-width: 480px) { .a, td > b { color: #fff !important; } .c{margin:0} } body { background-color: #ffffff; }";
+        assert_eq!(clean_text(&format!("{css} 你好，订单已发货")), "你好，订单已发货");
+        assert_eq!(clean_text(&format!("Save $125/month today. {css}")), "Save $125/month today.");
+        let code = "示例：fn main() { println!(\"a: b\"); } 和 {name: 小明}";
+        assert_eq!(clean_text(code), code, "零星的花括号不动");
+        let js = "const a = {x: 1}; const b = {y: 2}; const c = {z: 3}; function f() {}";
+        assert_eq!(clean_text(js), js, "代码不动");
+        let deep = "{".repeat(200_000) + &"}".repeat(200_000);
+        assert_eq!(clean_text(&deep), deep);
+        assert_eq!(clean_text("预览\u{34f} \u{200c}\u{a0}\u{2007}\u{ad} \u{34f} \u{200c}正文  两个空格"), "预览 正文  两个空格");
+    }
 
     #[test]
     fn decodes_folder_names() {
