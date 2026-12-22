@@ -996,7 +996,7 @@ async fn mine(app: &Shared, base: &str, tok: &str, me: &StaticSecret, t: &Value,
                 }
             }
         }
-        let Some((title, body)) = projection(&app.db(), &src, nick, obj.as_deref()) else {
+        let Some((title, body)) = app.read(|db| projection(db, &src, nick, obj.as_deref())) else {
             if let Some(id) = &obj {
                 let _ = call(base, tok, "unshare", json!({ "team": team, "id": id })).await;
             }

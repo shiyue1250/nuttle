@@ -135,7 +135,7 @@ pub(super) async fn api_kb_topic_delete(State(app): State<Shared>, Query(q): Q) 
 pub(super) async fn api_kb_topic(State(app): State<Shared>, Query(q): Q) -> R {
     blocking(move || {
         let id = q.get("id").and_then(|s| s.parse().ok()).ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 id"))?;
-        crate::kb::topic_page(&app.db(), id).map(j).map_err(|e| err(StatusCode::NOT_FOUND, e))
+        crate::kb::topic_page(&app.reader().map_err(ie)?, id).map(j).map_err(|e| err(StatusCode::NOT_FOUND, e))
     })
     .await
 }
@@ -144,7 +144,7 @@ pub(super) async fn api_kb_claims(State(app): State<Shared>, Query(q): Q) -> R {
     blocking(move || {
         let ids: Vec<i64> = q.get("ids").map(|s| s.split(',').filter_map(|x| x.trim().parse().ok()).collect()).unwrap_or_default();
         if ids.is_empty() { return Err(err(StatusCode::BAD_REQUEST, "缺少 ids")); }
-        crate::kb::claims_by_ids(&app.db(), &ids).map(|c| j(json!({ "claims": c }))).map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+        crate::kb::claims_by_ids(&app.reader().map_err(ie)?, &ids).map(|c| j(json!({ "claims": c }))).map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
     })
     .await
 }

@@ -1047,7 +1047,8 @@ const LOCAL_SYNC: usize = 300_000;
 
 pub fn carry_out(app: &Shared) -> Map<String, Value> {
     let root = dir(&app.data);
-    all(&app.db()).into_iter().map(|(id, mut v)| {
+    let list = app.read(all);   // 先取出来：下面逐个读技能文件，不拿着库
+    list.into_iter().map(|(id, mut v)| {
         if let Some(o) = v.as_object_mut() {
             o.remove("used");
         }

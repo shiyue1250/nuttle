@@ -316,8 +316,7 @@ fn plain_copy_with_wal(src: &Path, tmp: &Path, keys: &WxKeys) -> Result<PathBuf,
     }
     std::fs::copy(&base, &live).map_err(|e| e.to_string())?;
     match apply_wal(src, &live, keys) {
-        Ok(0) => {}
-        Ok(n) => crate::elog!("[wx-wal] {} 合并 {} 个 WAL 活帧页", src.file_name().and_then(|s| s.to_str()).unwrap_or(""), n),
+        Ok(_) => {}
         Err(e) => crate::elog!("[wx-wal] 合并失败：{e}"),
     }
     let _ = std::fs::write(&stamp_path, &stamp);
@@ -1872,7 +1871,8 @@ pub fn sync(app: &crate::store::Shared, dir_override: Option<&str>, tmp_dir: &Pa
         let tx = db.unchecked_transaction().map_err(|e| e.to_string())?;
         for f in &fav_records {
             tx.execute(
-                "UPDATE entities SET data=json_set(data,'$.source',?1,'$.cover',?2,'$.kind_label',?3,'$.title',?4) WHERE platform='wechat-local' AND kind='favorite' AND id=?5",
+                "UPDATE entities SET data=json_set(data,'$.source',?1,'$.cover',?2,'$.kind_label',?3,'$.title',?4) WHERE platform='wechat-local' AND kind='favorite' AND id=?5
+                 AND (json_extract(data,'$.source') IS NOT ?1 OR json_extract(data,'$.cover') IS NOT ?2 OR json_extract(data,'$.kind_label') IS NOT ?3 OR json_extract(data,'$.title') IS NOT ?4)",
                 rusqlite::params![f["source"].as_str(), f["cover"].as_str(), f["kind_label"].as_str(), f["title"].as_str(), f["id"].as_str()],
             )
             .map_err(|e| e.to_string())?;

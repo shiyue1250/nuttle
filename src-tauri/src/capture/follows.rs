@@ -51,7 +51,9 @@ pub fn merge_names(base: &serde_json::Map<String, Value>, add: &serde_json::Map<
 pub fn sync_names(db: &Connection, add: &serde_json::Map<String, Value>) -> serde_json::Map<String, Value> {
     let me = crate::feedback::install_id(db);
     let m = merge_names(&names(db), add, &own_names(db, &me), &list(db));
-    let _ = store::set_setting(db, "follows_names", &Value::Object(m.clone()).to_string());
+    if m != names(db) {   // 每分钟比一次，没变不写
+        let _ = store::set_setting(db, "follows_names", &Value::Object(m.clone()).to_string());
+    }
     m
 }
 
@@ -353,10 +355,11 @@ pub fn refresh(app: &Shared) -> Result<Value, String> {
     };
     let mut r = crate::wechat_local::chats((!dir.is_empty()).then_some(dir.as_str()), &app.data.join("wechat-tmp"))?;
     r["refreshed_at"] = json!(now());
+    let body = r.to_string();   // 几百 KB，先拼好再拿库锁
     {
         let db = app.db();
         crate::wechat_local::check_chat_access(&db, generation)?;
-        store::set_setting(&db, "wechat_chats_cache", &r.to_string()).map_err(|e| e.to_string())?;
+        store::set_setting(&db, "wechat_chats_cache", &body).map_err(|e| e.to_string())?;
     }
     // 汇总要半秒：只读连接上算，不占全局库锁（同 /api/follows）
     Ok(status(&app.reader().map_err(|e| e.to_string())?))
@@ -373,11 +376,18 @@ pub async fn run(app: Shared) {
         // 实时由微信看门狗（wx_watch）推 SSE 负责；这里只做固定 5 分钟的静默兜底：
         // 看门狗漏事件 / 微信关着没文件事件 / 换账号时，也保证库里数据最终同步过来（不再让用户选间隔）。
         const FALLBACK_MIN: i64 = 5;
-        let (active, refreshed, minutes) = store::with_db(&app, |db| {
+        let read = store::with_reader(&app, |db| {
             let refreshed: i64 = serde_json::from_str::<Value>(&store::setting(db, "wechat_chats_cache", "{}")).ok().and_then(|c| c["refreshed_at"].as_i64()).unwrap_or(0);
             (!read_list(db).is_empty() && crate::wechat_local::chats_on(db), refreshed, FALLBACK_MIN)
         })
         .await;
+        let (active, refreshed, minutes) = match read {
+            Ok(v) => v,
+            Err(e) => {
+                crate::elog!("[nuttle] 关注：读设置没成：{e}");
+                continue;
+            }
+        };
         if !active {
             continue;
         }

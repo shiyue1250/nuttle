@@ -2342,7 +2342,8 @@ pub async fn schedule(app: Shared) {
     loop {
         tokio::time::sleep(std::time::Duration::from_secs(60)).await;
         let a = app.clone();
-        let (todo, weekly) = store::with_db(&app, |db| {
+        // 数每个会话的新消息要逐条解析正文（真实库一轮近一秒）：走只读连接；只有「上次出到哪周」要写
+        let read = store::with_reader(&app, |db| {
             let todo: Vec<(String, String)> = store::rows(db, "SELECT platform, chat_id FROM work_convos WHERE enabled=1 AND ?1 - COALESCE(last_run_at, 0) >= 3600", [now()])
                 .unwrap_or_default()
                 .into_iter()
@@ -2352,14 +2353,26 @@ pub async fn schedule(app: Shared) {
             let start = crate::digest::period_start("week", crate::digest::time_of(&crate::digest::config(db)), Local::now()).timestamp();
             let due = now() >= start && store::setting(db, "work_weekly_last", "0").parse::<i64>().unwrap_or(0) < start;
             let weekly: Vec<i64> = if due {
-                let _ = store::set_setting(db, "work_weekly_last", &start.to_string());
                 projects(db).unwrap_or_default().iter().filter(|p| p["status"] == "active" && p["convos"].as_array().is_some_and(|c| !c.is_empty())).filter_map(|p| p["id"].as_i64()).collect()
             } else {
                 vec![]
             };
-            (todo, weekly)
+            (todo, weekly, due.then_some(start))
         })
         .await;
+        let (todo, weekly, due) = match read {
+            Ok(v) => v,
+            Err(e) => {
+                crate::elog!("[nuttle] 在做：读新消息没成：{e}");
+                continue;
+            }
+        };
+        if let Some(start) = due {
+            if let Err(e) = store::with_db(&app, move |db| store::set_setting(db, "work_weekly_last", &start.to_string())).await {
+                crate::elog!("[nuttle] 在做：周报进度没存成，这轮不出：{e}");
+                continue;
+            }
+        }
         for (p, c) in todo {
             let a = a.clone();
             // 后台跑的记成「自动」（原来传 false，任务列表里全标成「你点的」）；上面已筛过满一小时、有新消息

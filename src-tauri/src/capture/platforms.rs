@@ -123,7 +123,7 @@ struct World {
 
 impl World {
     fn load(app: &Shared) -> Result<Self, Fail> {
-        let db = app.db();
+        let db = app.reader().map_err(fi)?;
         let packs = crate::registry::installed(&db).map_err(fi)?.iter().map(|p| (p["id"].as_str().unwrap_or("").to_string(), p["version"].as_str().unwrap_or("").to_string())).collect();
         let pack_src = index(&db)["packs"].as_array().into_iter().flatten().chain(crate::registry::bundled_index()["packs"].as_array().into_iter().flatten()).fold(HashMap::new(), |mut m, p| {
             m.entry(p["id"].as_str().unwrap_or("").to_string()).or_insert_with(|| (p["version"].as_str().unwrap_or("").to_string(), strs(&p["hosts"])));
@@ -145,7 +145,7 @@ impl World {
         let channels_stalled = db
             .query_row(
                 "SELECT CASE WHEN EXISTS (SELECT 1 FROM entities WHERE platform='weixin' AND kind='video' AND last_seen > ?1) THEN 0
-                        ELSE (SELECT count(*) FROM raw WHERE path='/res-downloader/wechat' AND ts > ?1) END",
+                        ELSE (SELECT count(*) FROM raw WHERE +path='/res-downloader/wechat' AND ts > ?1) END",   // +：按时间索引只看近一天，不按路径翻全部历史（真实库 2.6 秒 → 0.5 毫秒）
                 [store::now() - 86400],
                 |r| r.get(0),
             )
@@ -282,7 +282,7 @@ fn counts(db: &Connection) -> HashMap<String, i64> {
 pub fn carry_state(app: &Shared) -> Result<(Vec<String>, HashSet<String>), Fail> {
     let w = World::load(app)?;
     let (mut on, mut have) = (vec![], HashSet::new());
-    for p in catalog(&app.db()) {
+    for p in app.read(catalog) {
         let id = p["id"].as_str().unwrap_or("");
         for m in p["parts"].as_array().into_iter().flatten().filter(|m| m["local"].is_null()) {
             let key = format!("{id}/{}", m["id"].as_str().unwrap_or(""));
@@ -304,8 +304,7 @@ pub fn enabled_ids(app: &Shared) -> Vec<String> {
         return v.clone();
     }
     let Ok(w) = World::load(app) else { return vec![] };
-    let db = app.db();
-    let ids: Vec<String> = catalog(&db)
+    let ids: Vec<String> = app.read(catalog)
         .iter()
         .filter(|p| p["parts"].as_array().into_iter().flatten().any(|m| w.enabled(p["id"].as_str().unwrap_or(""), m)))
         .filter_map(|p| p["id"].as_str().map(str::to_string))
@@ -318,15 +317,14 @@ pub fn enabled_ids(app: &Shared) -> Vec<String> {
 pub fn list(app: &Shared) -> Result<Vec<Value>, Fail> {
     let w = World::load(app)?;
     // 大表分组计数走只读连接，不占全局库锁（慢库锁日志里单次最长 2.1 秒）
-    let c = app.reader().map(|r| counts(&r)).unwrap_or_else(|_| counts(&app.db()));
-    let db = app.db();
-    Ok(catalog(&db).iter().map(|p| state_of(&w, p, &c)).collect())
+    let c = app.read(counts);
+    Ok(app.read(catalog).iter().map(|p| state_of(&w, p, &c)).collect())
 }
 
 pub fn one(app: &Shared, id: &str) -> Result<Value, Fail> {
     let plat = find(&app.db(), id)?;
     let w = World::load(app)?;
-    let c = app.reader().map(|r| counts(&r)).unwrap_or_else(|_| counts(&app.db()));
+    let c = app.read(counts);
     Ok(state_of(&w, &plat, &c))
 }
 

@@ -14,6 +14,8 @@ pub type Shared = Arc<App>;
 
 pub struct App {
     pub db: Mutex<Connection>,
+    /// 闲着的只读连接（见 Reader）
+    readers: Arc<Mutex<Vec<Connection>>>,
     pub data: PathBuf,
     pub db_path: PathBuf,
     pub exports: PathBuf,
@@ -1024,7 +1026,54 @@ pub fn parent_fields() -> std::collections::BTreeSet<String> {
 pub fn open_reader(db_path: &Path) -> rusqlite::Result<Connection> {
     let c = Connection::open_with_flags(db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     c.busy_timeout(Duration::from_secs(3))?;
+    c.pragma_update(None, "cache_size", -16384)?;
     Ok(c)
+}
+
+/// 借来的只读连接：当 `&Connection` 用，用完自动放回去给下一次读。
+/// 每次新开一条都要重读整份表结构（真实库 8~14 ms），全应用 80 多处读都走它
+pub struct Reader {
+    c: Option<Connection>,
+    pool: Arc<Mutex<Vec<Connection>>>,
+}
+
+/// 闲着最多留几条（每条自带页缓存）
+const READERS_IDLE: usize = 4;
+
+impl std::ops::Deref for Reader {
+    type Target = Connection;
+    fn deref(&self) -> &Connection {
+        self.c.as_ref().expect("只读连接只在放回去时取走")
+    }
+}
+
+impl Drop for Reader {
+    fn drop(&mut self) {
+        let Some(c) = self.c.take() else { return };
+        let mut pool = self.pool.lock().unwrap_or_else(|e| e.into_inner());
+        // 还开着事务的不留：下一个借到它的会一直读旧数据
+        if pool.len() < READERS_IDLE && c.is_autocommit() {
+            pool.push(c);
+        }
+    }
+}
+
+/// 每 5 秒把写前日志搬回库文件，用自己的连接、不占全局库锁。
+/// 原来写满 4 MB 就由当时拿着锁的那次写入顺手搬，搬完才放锁
+pub fn checkpoint_loop(db_path: PathBuf) {
+    std::thread::spawn(move || {
+        let c = match Connection::open(&db_path) {
+            Ok(c) => c,
+            Err(e) => return crate::elog!("[nuttle] 写前日志：打不开库，改由写入时顺手搬：{e}"),
+        };
+        loop {
+            let r = c.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()));
+            if let Err(e) = &r {
+                crate::elog!("[nuttle] 写前日志没搬成，一分钟后再试：{e}");
+            }
+            std::thread::sleep(Duration::from_secs(if r.is_ok() { 5 } else { 60 }));
+        }
+    });
 }
 const LEGACY_DB: &[&str] = &["databridge.db", "localdata.db"];
 
@@ -1083,6 +1132,10 @@ pub fn open(data: PathBuf) -> Result<App, Box<dyn std::error::Error>> {
     let db_path = data.join(DB_FILE);
     let db = Connection::open(&db_path)?;
     db.pragma_update(None, "journal_mode", "WAL")?;
+    // 每次提交不等落盘（原来 FULL：每写一次等一次盘，真实库所在的盘中位 2 ms、最长 17 ms，全在库锁里）。
+    // WAL 下库文件不会因此损坏，断电最多丢最后几秒（用户 2026-12-22 定：可以接受）。
+    // 搬写前日志交给 checkpoint_loop，写入时顺手搬只作兜底（32 MB）
+    db.execute_batch("PRAGMA synchronous=NORMAL; PRAGMA cache_size=-65536; PRAGMA wal_autocheckpoint=8000;")?;
     init_schema(&db)?;
     // 老用户以前是写死在插件里只采微信，迁过来时把它种进平台表，行为不变
     // Nuttle 起，跨境三层数据源开箱即用：平台前台、卖家后台、已付费的工具网页。
@@ -1258,6 +1311,7 @@ pub fn open(data: PathBuf) -> Result<App, Box<dyn std::error::Error>> {
     crate::registry::drop_stale_recipes(&data);
     Ok(App {
         db: Mutex::new(db),
+        readers: Default::default(),
         exports: data.join("exports"),
         covers: data.join("covers"),
         backups: data.join("backups"),
@@ -1408,10 +1462,24 @@ impl Drop for Db<'_> {
 }
 
 impl App {
-    /// 只读的新连接：整表扫描的只读查询（搜原始数据、统计）走它，不占全局库锁（WAL 下也不挡写）。
-    /// 全局锁里跑整表 LIKE 会把首页轮询、后台任务全挡住
-    pub fn reader(&self) -> rusqlite::Result<Connection> {
-        open_reader(&self.db_path)
+    /// 只读连接：整表扫描的只读查询（搜原始数据、统计）走它，不占全局库锁（WAL 下也不挡写）。
+    /// 全局锁里跑整表 LIKE 会把首页轮询、后台任务全挡住。用完放回去，下次接着用
+    pub fn reader(&self) -> rusqlite::Result<Reader> {
+        let idle = self.readers.lock().unwrap_or_else(|e| e.into_inner()).pop();
+        let c = match idle {
+            Some(c) => c,
+            None => open_reader(&self.db_path)?,
+        };
+        Ok(Reader { c: Some(c), pool: self.readers.clone() })
+    }
+
+    /// 只读：优先只读连接，打不开才拿全局库锁。f 里写库会报「只读」
+    #[track_caller]
+    pub fn read<T>(&self, f: impl FnOnce(&Connection) -> T) -> T {
+        match self.reader() {
+            Ok(r) => f(&r),
+            Err(_) => f(&self.db()),
+        }
     }
 
     /// 不等锁：库被长任务占着时返回 None，调用方沿用旧值（代理在 tokio 线程上用，不能卡住全机网页）
@@ -2785,6 +2853,24 @@ mod tests {
         }));
         assert!(r.is_err(), "重入要报错，不能卡住");
         assert!(app.db().query_row("SELECT 1", [], |r| r.get::<_, i64>(0)).is_ok(), "报错后库还能用");
+    }
+
+    /// 只读连接用完放回去接着用：读得到刚写进去的；写不进去；开着事务的不留
+    #[test]
+    fn readers_are_reused_and_see_latest() {
+        let dir = std::env::temp_dir().join(format!("nuttle-reader-{}", std::process::id()));
+        let _rm = super::TempDir(dir.clone());
+        std::fs::remove_dir_all(&dir).ok();
+        let app = super::open(dir).unwrap();
+        for v in ["1", "2"] {
+            super::set_setting(&app.db(), "reader_test", v).unwrap();
+            assert_eq!(super::setting(&app.reader().unwrap(), "reader_test", ""), v);
+            assert_eq!(app.readers.lock().unwrap().len(), 1, "用完放回去，下次不再新开");
+        }
+        assert!(super::set_setting(&app.reader().unwrap(), "reader_test", "3").is_err(), "只读连接写不进去");
+        app.reader().unwrap().execute_batch("BEGIN; SELECT 1;").unwrap();
+        assert_eq!(app.readers.lock().unwrap().len(), 0, "停在旧快照上的不留");
+        assert_eq!(app.db().query_row("PRAGMA synchronous", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
     }
 
     /// 只有一条工作线程、库锁被别的线程占 300 毫秒时：异步任务里等锁不挡同一线程上的其它任务

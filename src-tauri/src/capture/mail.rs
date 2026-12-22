@@ -571,7 +571,7 @@ fn imap_date(t: i64) -> String {
 /// 按 UID 取整封信（带标记）交给映射卡，记下每封的标记；返回（入库封数，解析不了的封数）
 async fn fetch_into(app: &Shared, s: &mut Session, user: &str, folder: &str, validity: u32, uids: &[u32], marks: &mut Map<String, Value>) -> Result<(usize, usize), String> {
     let (mut n, mut bad) = (0, 0);
-    let (rules, known) = tokio::task::block_in_place(|| { let db = app.db(); (rules(&db), known(&db, user)) });
+    let (rules, known) = tokio::task::block_in_place(|| app.read(|db| (rules(db), known(db, user))));
     for chunk in uids.chunks(20) {
         let set = chunk.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
         let fetched: Vec<async_imap::types::Fetch> = s.uid_fetch(&set, "(UID FLAGS BODY.PEEK[])").await.map_err(|e| format!("取邮件失败：{e}"))?.try_collect().await.map_err(|e| format!("取邮件失败：{e}"))?;

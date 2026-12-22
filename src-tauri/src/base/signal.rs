@@ -28,8 +28,7 @@ pub fn registrable(host: &str) -> Option<String> {
 
 /// 要发的内容（也是给用户预览的内容，二者一字不差）
 pub fn payload(app: &Shared) -> Value {
-    let db = app.db();
-    let cat = crate::platforms::catalog(&db);
+    let cat = app.read(crate::platforms::catalog);
     // 平台清单里的平台包域名不算「发现」：那些是已经支持的
     let known: BTreeSet<String> = cat
         .iter()
@@ -52,14 +51,13 @@ pub fn payload(app: &Shared) -> Value {
                 .filter_map(|h| h.as_str().and_then(registrable)),
         )
         .collect();
-    let discovered: BTreeSet<String> = store::platform_list(&db)
+    let discovered: BTreeSet<String> = app.read(store::platform_list)
         .unwrap_or_default()
         .iter()
         .filter_map(|r| r.get("host").and_then(Value::as_str).and_then(registrable))
         .filter(|d| !known.contains(d))
         .take(50)
         .collect();
-    drop(db);
     let connected: Vec<Value> = crate::platforms::list(app).unwrap_or_default().into_iter().filter(|p| p["installed"] == true).map(|p| p["id"].clone()).collect();
     json!({ "install_id": install_id(&app.db()), "discovered": discovered, "connected": connected, "app_version": env!("CARGO_PKG_VERSION") })
 }

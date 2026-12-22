@@ -307,7 +307,7 @@ pub(super) async fn api_bot_chat_decide(State(app): State<Shared>, Json(b): Json
 // ── Bot 技能──
 pub(super) async fn api_bot_skills(State(app): State<Shared>, Query(q): Q) -> R {
     let en = q.get("lang").is_some_and(|l| l == "en");
-    Ok(j(store::with_db(&app, move |db| crate::bot_skills::list(db, en)).await))
+    store::with_reader(&app, move |db| crate::bot_skills::list(db, en)).await.map(j).map_err(ie)
 }
 
 /// 看原文：{path, text, files}
@@ -566,7 +566,7 @@ pub(super) async fn api_agent_media(Query(q): Q, req: axum::extract::Request) ->
 
 pub(super) async fn api_agent(State(app): State<Shared>) -> R {
     let mut v = crate::agent::view(&app).await;
-    v["crews"] = json!(crate::crew::list(&app.db()));
+    v["crews"] = json!(store::with_reader(&app, crate::crew::list).await.map_err(ie)?);
     Ok(j(v))
 }
 
@@ -599,7 +599,8 @@ pub(super) async fn api_agent_session(State(app): State<Shared>, Query(q): Q) ->
         let id = q.get("id").cloned().unwrap_or_default();
         let before = q.get("before").and_then(|b| b.parse().ok());
         let limit = q.get("limit").and_then(|b| b.parse().ok()).unwrap_or(100);
-        crate::agent::hist(&app.db(), &id, before, limit).map(j).ok_or_else(|| err(StatusCode::NOT_FOUND, "没有这个会话"))
+        crate::llm::flush_usage(&app.db());   // 今天用了多少 token 要算上还没写进库的
+        crate::agent::hist(&app.reader().map_err(ie)?, &id, before, limit).map(j).ok_or_else(|| err(StatusCode::NOT_FOUND, "没有这个会话"))
     }).await
 }
 

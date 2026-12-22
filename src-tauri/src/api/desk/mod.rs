@@ -326,9 +326,9 @@ fn dispatch(app: &Shared, s: &Stamp, action: &str, b: &Value) -> ResultOf<Value>
             rooms::dispatch(&app.db(), ns, action, b)
         }
         "load" => {
-            let db = app.db();
+            let me = crate::feedback::install_id(&app.db());   // 没有编号时要写一个，之后全是读
+            let db = app.reader().map_err(store_error)?;
             let scope = local_room(&db, ns, b)?;
-            let me = crate::feedback::install_id(&db);
             let members = all(&db, ns, "member")?;
             let crews = all(&db, ns, "crew")?;
             let jobs = jobs::summaries(&db, ns, Some(&scope))?;

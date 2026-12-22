@@ -239,9 +239,20 @@ fn collect(app: &Shared, missing: &[String], keys: bool) -> (Items, HashSet<&'st
         Some((Ok(me), Ok(c))) => Some(json!({ "name": device_name(), "pub": p(&me), "chan": p(&c) })),
         _ => None,
     };
-    // Bot 技能：元信息 + 文字文件；读文件要拿库锁，先于下面的 db 取
+    // Bot 技能：元信息 + 文字文件
     let skills = crate::bot_skills::carry_out(app);
-    let db = app.db();
+    // 名字表变了要写库，先做；之后全是读，还有几项整表读（成品带正文、逐条查原文在不在本机）：走只读连接，不占全局库锁。
+    // 只读连接打不开才退回全局锁——不能少读，少了合并会当成这台删掉了
+    let names = crate::follows::sync_names(&app.db(), &serde_json::Map::new());
+    let reader = app.reader().ok();
+    let guard;
+    let db: &Connection = match &reader {
+        Some(c) => c,
+        None => {
+            guard = app.db();
+            &guard
+        }
+    };
     let mut fresh = HashSet::new();
     let mut it = Items::new();
     it.insert("skills".into(), Value::Object(skills));
@@ -253,7 +264,7 @@ fn collect(app: &Shared, missing: &[String], keys: bool) -> (Items, HashSet<&'st
             "keywords": json_setting(&db, "follows_keywords").unwrap_or(json!([])),
             "interval": store::setting(&db, "follows_interval", ""),
             // 关注的会话在哪台电脑
-            "names": crate::follows::sync_names(&db, &serde_json::Map::new()),
+            "names": names,
         }),
     );
     // 这台没装、另一台要的模块也算进来：不然这台会把它从同步里抹掉
@@ -290,18 +301,6 @@ fn collect(app: &Shared, missing: &[String], keys: bool) -> (Items, HashSet<&'st
         ro.insert(install.clone(), m);
     }
     it.insert("roster".into(), Value::Object(ro));
-    // 下面三项整表读（成品带正文、逐条查原文在不在本机）：换只读连接，不占全局库锁（慢库锁日志里这一处每轮几百毫秒、最长 3 秒，
-    // 前台点什么都得等它）。只读连接打不开才退回全局锁——不能少读，少了合并会当成这台删掉了
-    drop(db);
-    let reader = app.reader().ok();
-    let guard;
-    let db: &Connection = match &reader {
-        Some(c) => c,
-        None => {
-            guard = app.db();
-            &guard
-        }
-    };
     // 二期：处理好的东西——收藏、知识方案、成品。原始采集不同步；
     // 在做的事项都出自微信聊天，按「微信本机读取的聊天内容默认不进云端」不同步；知识出处里微信的原话去掉，只留出处
     let rows = |sql: &str| store::rows(&db, sql, []).unwrap_or_default();

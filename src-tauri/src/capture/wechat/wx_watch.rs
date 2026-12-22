@@ -43,9 +43,15 @@ fn wal_sig(dir: &Path) -> String {
 fn on_change(app: &Shared) {
     store::set_setting(&app.db(), "wechat_local_last_change", &store::now().to_string()).ok();
     crate::events::emit("wx");
+    // 已经排着一次就不再排：群里连着来消息时每秒一次变化，原来每次都各起一个线程把会话表整份重读一遍
+    static SOON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if SOON.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
     let app2 = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(1500));
+        SOON.store(false, std::sync::atomic::Ordering::SeqCst);
         if crate::follows::refresh(&app2).is_ok() {
             crate::events::emit("wx");
         }
@@ -61,29 +67,22 @@ pub async fn run(app: Shared) {
         tokio::time::sleep(Duration::from_secs(1)).await;
         let app2 = app.clone();
         let prev = last.clone();
-        let (next, fired) = tokio::task::spawn_blocking(move || {
-            let Some(dir) = ready_dir(&app2) else { return (None, false) };
+        let next = tokio::task::spawn_blocking(move || {
+            let Some(dir) = ready_dir(&app2) else { return None };
             let cur = wal_sig(&dir);
-            let fired = match &prev {
-                Some(p) if *p != cur => {
-                    on_change(&app2);
-                    true
-                }
-                _ => false,
-            };
-            (Some(cur), fired)
+            if prev.as_ref().is_some_and(|p| *p != cur) {
+                on_change(&app2);
+            }
+            Some(cur)
         })
         .await
-        .unwrap_or((None, false));
+        .unwrap_or(None);
         if next.is_some() && !announced {
             crate::elog!("[wx-watch] 开始盯微信库（每秒 stat -wal/-db）");
             announced = true;
         }
         if next.is_none() {
             announced = false;
-        }
-        if fired {
-            crate::elog!("[wx-watch] 微信有新动态（已推送前端）");
         }
         last = next;
     }

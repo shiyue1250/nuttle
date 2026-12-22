@@ -122,7 +122,7 @@ pub async fn tick(app: &Shared) -> Result<Value, String> {
         .map_err(|e| e.to_string())??;
     let msgs = v["messages"].as_array().cloned().unwrap_or_default();
     let videos = save_finders(&app.db(), &msgs).map_err(|e| e.to_string())?;
-    let todo: Vec<String> = pending(&app.db(), &msgs).into_iter().take(PER_TICK).collect();
+    let todo: Vec<String> = app.read(|db| pending(db, &msgs)).into_iter().take(PER_TICK).collect();
     let mut got = 0;
     for (i, url) in todo.iter().enumerate() {
         if i > 0 {

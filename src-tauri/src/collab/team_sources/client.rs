@@ -535,7 +535,7 @@ async fn send_source(app:&Shared,ctx:&Context,local:&Value)->Result<()> {
         tokio::task::block_in_place(|| app.db().execute("UPDATE team_source_local SET state='paused',last_error='授权已改变，请重新读取共享范围' WHERE id=?1",[id]))?;
         return Err(Failure::at(409,"授权版本或同步状态已改变"));
     }
-    let members=tokio::task::block_in_place(|| crate::team::object(&app.db(),team,obj)).map(|p|p["meta"]["members"].clone()).unwrap_or(json!([]));
+    let members=tokio::task::block_in_place(|| app.read(|db| crate::team::object(db,team,obj))).map(|p|p["meta"]["members"].clone()).unwrap_or(json!([]));
     let audience=grant["audience"].as_array();
     let mut wraps=vec![];
     for device in state["devices"].as_array().into_iter().flatten() {

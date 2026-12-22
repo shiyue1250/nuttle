@@ -775,7 +775,8 @@ pub(crate) fn emit(app: &Shared, session: &str, kind: &str, text: Option<&str>, 
             params![at, if matches!(kind, "text" | "me") { last } else { None }, session],
         );
         // 只留最近 KEEP 条，但流式片段（delta）不占名额（实测：一段长回复就是两千多个片段，按编号裁会把这一轮的提问、待办、工具步骤全裁掉，只剩最后一段回复）
-        if kind != "delta" {
+        // 每 50 条裁一次就够：每条都裁要往回数 KEEP 条（冷的时候一次 100 毫秒，拿着库锁）
+        if kind != "delta" && id % 50 == 0 {
             let _ = db.execute("DELETE FROM agent_events WHERE session = ?1 AND id <= COALESCE((SELECT id FROM agent_events WHERE session = ?1 AND kind <> 'delta' ORDER BY id DESC LIMIT 1 OFFSET ?2), -1)", params![session, KEEP]);
         }
         id
@@ -992,8 +993,7 @@ pub fn hist(db: &Connection, session: &str, before: Option<i64>, limit: i64) -> 
     let more = events.len() as i64 > limit;
     events.truncate(limit as usize);
     events.reverse();
-    // 输入区那行数字（同 Bot）：这个会话的上下文长度、项目会话今天用了多少 token
-    crate::llm::flush_usage(db);
+    // 输入区那行数字（同 Bot）：这个会话的上下文长度、项目会话今天用了多少 token（攒着没写的由调用方先 flush_usage）
     let ctx: i64 = db.query_row("SELECT through_id FROM bot_contexts WHERE key = ?1", [format!("ctx:{session}")], |r| r.get(0)).unwrap_or(0);
     let today: i64 = db.query_row("SELECT COALESCE(SUM(input + cached + output), 0) FROM llm_usage WHERE day = ?1 AND tag = '项目Pi会话'", [chrono::Local::now().format("%Y-%m-%d").to_string()], |r| r.get(0)).unwrap_or(0);
     Some(json!({ "session": session, "events": events, "more": more, "ctx": ctx, "today": today }))
@@ -1007,12 +1007,13 @@ pub async fn from_phone(app: &Shared, p: &str, m: &Value) -> Result<Option<Value
     match m["t"].as_str() {
         Some("get") if m["what"] == "hist" => {
             let s = m["session"].as_str().unwrap_or("");
-            hist(&app.db(), s, m["before"].as_i64(), m["limit"].as_i64().unwrap_or(50))
+            crate::llm::flush_usage(&app.db());
+            app.read(|db| hist(db, s, m["before"].as_i64(), m["limit"].as_i64().unwrap_or(50))
                 .map(|mut h| {
                     h["t"] = json!("hist");
                     Some(h)
                 })
-                .ok_or(("no_session", "这个会话已经不在了".into()))
+                .ok_or(("no_session", "这个会话已经不在了".into())))
         }
         // 一览之后把还没答的请求逐个补发；回给发来的这部手机
         // 待处理卡片
@@ -1442,9 +1443,9 @@ fn hand(app: &Shared, session: &str, cid: Option<String>, text: String) {
     // 规则随消息带过去：只写在接入说明里让它自己去读，它会漏读。每个进程带一次，规则改了再带一次
     // 同一段里要求多步的活必须列待办并随做随更新（用户 2026-12-11：Gemini 干了十几步没列待办，界面上看不到进度）。这是对 AI 的要求，不是硬保证
     let dir = agent_of(&app.db(), session).map(|a| a.1).unwrap_or_default();
-    let rules = crate::bot_memory::rules_for(&app.db(), &dir);
+    let rules = app.read(|db| crate::bot_memory::rules_for(db, &dir));
     // 项目交接页：会话这次起来后的第一句带上（之后自己每轮都在改，不再重复交）
-    let handoff = crate::bot_memory::handoff(&app.db(), &dir).map(|h| format!("[Project handoff, written {} by {} in session {}. Every claim was true then but may have moved on: check branches, pull requests and board items before acting on it.]\n{}\n[end of handoff]\n\n",
+    let handoff = app.read(|db| crate::bot_memory::handoff(db, &dir)).map(|h| format!("[Project handoff, written {} by {} in session {}. Every claim was true then but may have moved on: check branches, pull requests and board items before acting on it.]\n{}\n[end of handoff]\n\n",
         chrono::DateTime::from_timestamp(h["at"].as_i64().unwrap_or(0), 0).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default(),
         h["agent"].as_str().unwrap_or(""), h["session"].as_str().unwrap_or(""), h["body"].as_str().unwrap_or(""))).unwrap_or_default();
     let mark = { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); rules.hash(&mut h); h.finish() };
@@ -2497,7 +2498,7 @@ pub async fn view(app: &Shared) -> Value {
     let mut inst = installed().await;
     // 能选的模型与强度（同手机）：读 settings 文件，放在拿库锁之前
     let mut agents: Vec<Value> = agents_list(&inst).into_iter().map(with_opts).collect();
-    let db = app.db();
+    app.read(|db| {
     let pi_state=pi::catalog(&db);inst.insert("pi".into(),if pi_state["installed"]==true{Some(crate::bot_chat::pi::runtime::VERSION.to_owned())}else{None});if pi_state["ready"]==true{agents.insert(0,pi_state);}
     let namespace=crate::bot_memory::namespace(&db).unwrap_or_default();
     let mut projects: Vec<Value> = db
@@ -2524,6 +2525,7 @@ pub async fn view(app: &Shared) -> Value {
     let bg: HashMap<String, Vec<String>> = procs(|m| m.iter().filter(|(_, p)| !p.bg.is_empty()).map(|(k, p)| (k.clone(), p.bg.clone())).collect());
     for s in &mut sessions { if let Some(b) = s["id"].as_str().and_then(|id| bg.get(id)) { s["bg"] = json!(b); } }
     json!({ "projects": projects, "installed": inst, "agents": agents, "sessions": sessions, "asks": asks })
+    })
 }
 
 fn agents_ok(agents: &Value, inst: &HashMap<String, Option<String>>,pi_ready:bool) -> Result<String, String> {

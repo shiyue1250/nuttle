@@ -253,7 +253,7 @@ pub(super) fn market_index(db: &rusqlite::Connection) -> Value {
 }
 
 pub(super) fn market_state(app: &Shared) -> R {
-    let db = app.db();
+    let db = app.reader().map_err(ie)?;
     let index = market_index(&db);
     Ok(j(json!({
         "registry_url": store::setting(&db, "registry_url", DEFAULT_REGISTRY),
@@ -1384,7 +1384,7 @@ pub(super) async fn api_wechat_chat_self(State(app): State<Shared>, Json(b): Jso
 // 微信本地库：收藏 + 聊天记录。只读本地加密库，密钥由用户粘贴，不碰微信。默认关闭。
 pub(super) async fn api_wechat_local_status(State(app): State<Shared>) -> R {
     blocking(move || {
-        let db = app.db();
+        let db = app.reader().map_err(ie)?;
         Ok(j(json!({
             // 两个模块任一开着（旧插件卡「同步」一行用）；关之前给人看会删多少
             "enabled": crate::wechat_local::chats_on(&db) || crate::wechat_local::fav_on(&db),
@@ -1452,7 +1452,7 @@ fn wx_chat_status(db: &rusqlite::Connection, mut data: Value) -> R {
 pub(super) async fn api_wechat_local_chats(State(app): State<Shared>, Query(q): Q) -> R {
     let refresh = q.get("refresh").map(|v| v == "1").unwrap_or(false);
     let generation = {
-        let db = app.db();
+        let db = app.reader().map_err(ie)?;
         let current = crate::wechat_local::chat_access(&db).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
         if !refresh {
             let cached = store::setting(&db, "wechat_chats_cache", "");
@@ -1472,12 +1472,16 @@ pub(super) async fn api_wechat_local_chats(State(app): State<Shared>, Query(q): 
     })
     .await
     .map_err(ie)?;
-    let db = app.db();
-    crate::wechat_local::check_chat_access(&db, generation).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
-    crate::wechat_local::note(&db, "chats", &r);
-    let r = r.map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
-    store::set_setting(&db, "wechat_chats_cache", &r.to_string()).map_err(ie)?;
-    wx_chat_status(&db, r)
+    let body = r.as_ref().map(Value::to_string).unwrap_or_default();   // 几百 KB，先拼好再拿库锁
+    let r = {
+        let db = app.db();
+        crate::wechat_local::check_chat_access(&db, generation).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+        crate::wechat_local::note(&db, "chats", &r);
+        let r = r.map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+        store::set_setting(&db, "wechat_chats_cache", &body).map_err(ie)?;
+        r
+    };
+    wx_chat_status(&*app.reader().map_err(ie)?, r)
 }
 
 /// 查看单个会话的消息（对话框用，带「我/对方」标记）。首次解密后缓存到文件，再看秒开；?refresh=1 重读。

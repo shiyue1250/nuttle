@@ -147,7 +147,7 @@ pub(super) async fn api_work_project(State(app): State<Shared>, Query(q): Q) -> 
         _ => return Err(err(StatusCode::BAD_REQUEST, "请选择完整的周报日期范围")),
     };
     blocking(move || {
-        let db = app.db();
+        let db = app.reader().map_err(ie)?;
         let mut page = crate::work::project_page(&db, id).map_err(wk)?;
         if let Some((since, until)) = span {
             page["weekly"] = crate::work::weekly_choices(&db, id, since, until).map_err(wk)?;
@@ -634,7 +634,7 @@ pub(super) async fn api_industry_home(State(app): State<Shared>, Query(q): Q) ->
 
 // 邮箱 Bot
 pub(super) async fn api_mailbot(State(app): State<Shared>) -> R {
-    Ok(j(store::with_db(&app, |db| crate::mailbot::view(db)).await))
+    store::with_reader(&app, crate::mailbot::view).await.map(j).map_err(ie)
 }
 
 pub(super) async fn api_mailbot_save(State(app): State<Shared>, Json(b): Json<Value>) -> R {
