@@ -294,7 +294,48 @@ pub fn broadcast(app: &Shared, msg: Value, note: Option<Value>) {
     }
 }
 
+/// 一条消息的明文上限：官网整个信封限 64 KB（加密后 base64 涨三分之一，再加信封本身与通知预览）
+const PLAIN_MAX: usize = 47_000;
+
+/// 太大的官网整条拒收，手机上看到的一直是旧的（2026-12-22 真实数据：五份周报草稿加起来就超，待处理清单更新不了；
+/// 长会话翻不开历史、1.6 万字的中文回复整条丢）。翻历史的先去掉最早几条（more：手机往上翻时再要，不丢）；
+/// 其余把长文字截短，还放不下才去掉排在最后的。手机上的推送、改稿用的是电脑里的原文，截短只影响预览
+fn fit(mut msg: Value) -> Value {
+    let big = |m: &Value| m.to_string().len() > PLAIN_MAX;
+    let list = ["events", "items", "sessions"].into_iter().find(|k| msg[*k].is_array()).unwrap_or("");
+    let left = |m: &Value| m[list].as_array().map_or(0, Vec::len);
+    let hist = msg["t"].as_str().is_some_and(|t| t.ends_with("hist"));
+    while hist && left(&msg) > 1 && big(&msg) {
+        if let Some(l) = msg[list].as_array_mut() { l.remove(0); }
+        msg["more"] = json!(true);
+    }
+    for n in [12000, 8000, 4000, 2000, 1000, 500] {
+        if !big(&msg) { return msg; }
+        shorten(&mut msg, n);
+    }
+    while left(&msg) > 1 && big(&msg) {
+        if let Some(l) = msg[list].as_array_mut() { l.pop(); }
+    }
+    msg
+}
+
+/// 超过 n 个字的文字都截到 n 个字（网址不动）
+fn shorten(v: &mut Value, n: usize) {
+    match v {
+        Value::String(s) if !s.starts_with("http") => {
+            if let Some((i, _)) = s.char_indices().nth(n) {
+                s.truncate(i);
+                s.push_str("…（完整内容在电脑上）");
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(|x| shorten(x, n)),
+        Value::Object(o) => o.values_mut().for_each(|x| shorten(x, n)),
+        _ => {}
+    }
+}
+
 fn send_n(app: &Shared, p: &str, msg: Value, note: Option<&Value>) -> Result<(), String> {
+    let msg = fit(msg);
     let k = keys_all().get(p).copied().ok_or("没有这部手机的钥匙")?;
     let s: i64 = {
         let db = app.db();
@@ -484,6 +525,28 @@ fn envelope(app: &Shared, e: &Value) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 发给手机的都放得进官网的信封：历史去掉最早的还能往上翻，草稿截短、卡片一张不少，长回复不丢
+    #[test]
+    fn messages_fit_the_relay_envelope() {
+        let sealed = |m: &Value| json!({ "v": 2, "p": "A".repeat(22), "d": "d", "s": 99999, "n": 1, "c": seal(&[1; 32], "a", m.to_string().as_bytes()), "w": seal(&[1; 32], "a", &[b'x'; 1000]) }).to_string().len();
+        let small = json!({ "t": "todo", "items": [{ "id": "a", "text": "短" }] });
+        assert_eq!(fit(small.clone()), small, "放得下的一个字不动");
+        let drafts: Vec<Value> = (0..5).map(|i| json!({ "id": format!("wd:{i}"), "text": "稿".repeat(12000), "url": format!("https://a.b/{}", "x".repeat(900)) })).collect();
+        let m = fit(json!({ "t": "todo", "items": drafts }));
+        assert!(sealed(&m) <= 64 * 1024);
+        assert_eq!(m["items"].as_array().unwrap().len(), 5, "卡片一张不少");
+        assert!(m["items"][0]["text"].as_str().unwrap().ends_with("（完整内容在电脑上）") && m["items"][0]["url"].as_str().unwrap().len() > 900, "只截文字，网址不动");
+        let ev: Vec<Value> = (0..50).map(|i| json!({ "id": i, "kind": "text", "text": "话".repeat(1000) })).collect();
+        let m = fit(json!({ "t": "hist", "events": ev, "more": false }));
+        let l = m["events"].as_array().unwrap();
+        assert!(sealed(&m) <= 64 * 1024 && m["more"] == true && l.len() > 10);
+        assert_eq!((l.last().unwrap()["id"].as_i64(), l[0]["text"].as_str().unwrap().chars().count()), (Some(49), 1000), "留最新的，正文不截");
+        let m = fit(json!({ "t": "event", "kind": "text", "text": "长".repeat(16000) }));
+        assert!(sealed(&m) <= 64 * 1024 && m["text"].as_str().unwrap().chars().count() > 12000);
+        let m = fit(json!({ "t": "todo", "items": (0..100).map(|i| json!({ "id": i, "text": "条".repeat(400) })).collect::<Vec<_>>() }));
+        assert!(sealed(&m) <= 64 * 1024 && m["items"][0]["id"] == 0, "实在放不下才去掉排在最后的");
+    }
 
     /// 配对协议的测试向量，用 Node 22 的 node:crypto 独立算出；电脑端、App、通知扩展的单测都对同一组值
     const VECTORS: &str = r#"
