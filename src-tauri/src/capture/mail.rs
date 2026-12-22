@@ -487,7 +487,7 @@ pub fn clean_text(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut p = 0;
     // 至少三段写着样式属性才算样式表：信里连着几个 JS 对象 / 空函数不动
-    let styled = |c: &&(usize, usize)| ["color", "font", "margin", "padding", "width", "height", "display"].iter().any(|k| s[c.0..c.1].contains(k));
+    let styled = |c: &&(usize, usize)| ["color", "font", "margin", "padding", "width", "height", "display", "text-", "background", "border", "content:"].iter().any(|k| s[c.0..c.1].contains(k));
     if cuts.iter().filter(styled).count() >= 3 {
         for (a, b) in cuts {
             out.push_str(&s[p..a]);
