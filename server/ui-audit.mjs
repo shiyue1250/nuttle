@@ -2,9 +2,13 @@
 // 用法：先开着囤囤鼠（开发版或测试包，8787），再 node server/ui-audit.mjs [平台/类型/编号]
 //   1280 与 400 宽各逐页（首页 / Bot / 知识 / 数据 / 下载 / 平台 / 设置）检查；给了编号再打开那条详情一起查。
 //   没有发现时输出 []，有就逐条列出元素路径、实际圆角、应有圆角。只查当前数据下看得见的元素。
+// node server/ui-audit.mjs demo [演示号,演示号]：把演示引导逐步走到底（默认 7 套全走，约 4 分钟）。
+//   改版后某一步点不到、画面里露出真实数据，界面都不会报错，只有真走一遍才知道；改过界面就跑一次。
+// 界面取磁盘上的 ui.html 与 i18n-en.js（改完不用重编就能查），数据取正在运行的囤囤鼠。
+// 只读：写请求全拦下，自动整理（auto=1）不触发，跑一遍不改用户数据、不花额度。
 // 按协作约定：Chrome 加 --no-proxy-server、用临时配置目录，跑完删掉。
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -22,12 +26,22 @@ const sock = new WebSocket(ws);
 await new Promise(r => sock.onopen = r);
 let id = 0;
 const pend = {};
-sock.onmessage = e => { const m = JSON.parse(e.data); pend[m.id]?.(m); delete pend[m.id]; };
+sock.onmessage = e => {
+  const m = JSON.parse(e.data);
+  if (m.method === 'Fetch.requestPaused') {
+    const { requestId, request: q } = m.params, disk = { '/': ['ui.html', 'text/html'], '/i18n-en.js': ['i18n-en.js', 'text/javascript'] }[new URL(q.url).pathname];
+    if (disk) return cmd('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: disk[1] + '; charset=utf-8' }], body: readFileSync(new URL(disk[0], import.meta.url)).toString('base64') });
+    return q.method === 'GET' ? cmd('Fetch.continueRequest', { requestId, ...(q.url.includes('auto=1') && { url: q.url.replace('auto=1', 'auto=0') }) })
+      : cmd('Fetch.fulfillRequest', { requestId, responseCode: 409, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: btoa('{"error":"audit"}') });
+  }
+  pend[m.id]?.(m); delete pend[m.id];
+};
 const cmd = (method, params = {}) => new Promise(r => { pend[++id] = r; sock.send(JSON.stringify({ id, method, params })); });
 const ev = async js => (await cmd('Runtime.evaluate', { expression: js, awaitPromise: true, returnByValue: true })).result?.result?.value;
 
 // 在页面里跑：P10 嵌套圆角——子元素某个角离最近一个有圆角、有底色或边框的祖先的同一个角很近（横竖内缩都 < 外圆角）时，
-// 应有圆角 = 外圆角 − 边框 − 内缩，差 2px 以上算不同心；P11 HUG——按钮 / 胶囊内容比自己宽（被挤了）
+// 应有圆角 = 外圆角 − 边框 − 内缩，差 2px 以上算不同心；
+// 胶囊和圆按实际弧度算（短边的一半封顶）；内缩超过外圆角一半的不算，两条弧已经分得开；P11 HUG——按钮 / 胶囊内容比自己宽（被挤了）
 const AUDIT = `(() => {
   const name = e => (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/).join('.') : '') || e.tagName.toLowerCase();
   const path = e => { const p = []; for (let x = e; x && p.length < 3 && x !== document.body; x = x.parentElement) p.unshift(name(x)); return p.join(' > '); };
@@ -35,10 +49,10 @@ const AUDIT = `(() => {
   const out = [];
   for (const e of document.querySelectorAll('body *')) {
     if (!vis(e)) continue;
-    const cs = getComputedStyle(e), r = parseFloat(cs.borderTopLeftRadius) || 0;
+    const arc = (x, c) => Math.min(parseFloat(c.borderTopLeftRadius) || 0, Math.min(x.offsetWidth, x.offsetHeight) / 2 || 0), cs = getComputedStyle(e), r = arc(e, cs);
     if (r > 0 && r < 500) {
       for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) {
-        const as = getComputedStyle(a), R = parseFloat(as.borderTopLeftRadius) || 0;
+        const as = getComputedStyle(a), R = arc(a, as);
         if (!(R > 0 && (as.backgroundColor !== 'rgba(0, 0, 0, 0)' || parseFloat(as.borderTopWidth) > 0))) continue;
         if (R >= 500) break;
         const er = e.getBoundingClientRect(), ar = a.getBoundingClientRect(), B = parseFloat(as.borderTopWidth) || 0;
@@ -46,7 +60,7 @@ const AUDIT = `(() => {
         const dl = er.left - ar.left, dr = ar.right - er.right, dt = er.top - ar.top, db = ar.bottom - er.bottom;
         const inset = Math.min(Math.max(dl, dt), Math.max(dr, dt), Math.max(dl, db), Math.max(dr, db)) - B;
         const want = Math.max(0, R - B - inset);
-        if (inset >= 0 && inset < R && Math.abs(want - r) >= 2) out.push({ k: 'P10 同心圆角', el: path(e), r, outer: path(a), R, B, inset: +inset.toFixed(1), want: +want.toFixed(1) });
+        if (inset >= 0 && inset <= R / 2 && Math.abs(want - r) >= 2) out.push({ k: 'P10 同心圆角', el: path(e), r, outer: path(a), R, B, inset: +inset.toFixed(1), want: +want.toFixed(1) });
         break;
       }
     }
@@ -55,6 +69,47 @@ const AUDIT = `(() => {
   }
   return out;
 })()`;
+
+await cmd('Fetch.enable', { patterns: ['http://127.0.0.1:8787/', '*/i18n-en.js*', '*/api/*'].map(urlPattern => ({ urlPattern })) });
+const end = async () => { sock.close(); chrome.kill(); await sleep(500); rmSync(prof, { recursive: true, force: true }); };
+
+// 在页面里跑：一套演示从头走到尾。真实的名字只在页面里比对，报告只说露出的是哪一类，不带内容；界面自己就有的词不算
+const REAL = `(async () => {
+  const get = p => fetch('/api/' + p).then(r => r.json()).catch(() => ({})), [pc, ag, pj, fl, kb, td, home] = await Promise.all(['pieces', 'agent', 'projects', 'follows', 'kb', 'work/today', 'home'].map(get));
+  const src = await (await fetch('/')).text(), all = [['成品', pc.items], ['会话', ag.sessions], ['目录', ag.projects], ['项目', pj.projects], ['关注', fl.items], ['主题', kb.topics], ['事项', td.items], ['周报', home.work?.drafts], ['审批', home.approvals]];
+  window.__real = all.flatMap(([k, l]) => (l || []).map(x => [String(x.title || x.name || '').trim(), k])).filter(([s]) => s.length > 3 && !src.includes(s));
+  return __real.length; })()`;
+const DEMO = id => `(async () => {
+  const W = ms => new Promise(r => setTimeout(r, ms)), out = [], t = Date.now(); let last = -1;
+  gpStart('${id}'); await W(1200);
+  for (;;) {
+    if (!gp) return [...out, '中途退出'];
+    const st = GP['${id}'].steps[gp.i], no = '第 ' + (gp.i + 1) + ' 步「' + st.t + '」';
+    if (gp.failed || Date.now() - t > 90000) return [...out, no + '走不下去'];
+    if (!gp.acting && !smp?.st.busy) {
+      if (gp.i !== last) {
+        last = gp.i; await W(350);
+        if (st.spot && !st.spot()?.getClientRects().length) out.push(no + '没有高亮目标');
+        const mine = JSON.stringify(smp?.d || {}), txt = document.body.innerText;
+        for (const k of new Set(__real.filter(([s]) => txt.includes(s) && !mine.includes(s)).map(x => x[1]))) out.push(no + '露出真实的' + k);
+      }
+      if (st.fin) break;
+      gpAct();
+    }
+    await W(150);
+  }
+  smpOff(false); await W(900); return out;
+})()`;
+if (process.argv[2] === 'demo') {
+  await cmd('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await cmd('Page.navigate', { url: 'http://127.0.0.1:8787/' });
+  await sleep(5000);
+  console.log('比对的真实名字', await ev(REAL), '个');
+  let bad = 0;
+  for (const id of process.argv[3]?.split(',') || await ev('Object.keys(GP)')) { const o = await ev(DEMO(id)); if (!o || o.length) bad++; console.log(o && !o.length ? 'PASS' : 'FAIL', id, (o || ['脚本出错']).join('；')); }
+  await end();
+  process.exit(bad ? 1 : 0);
+}
 
 const all = {};
 const add = (page, list) => { for (const o of list || []) (all[o.k + o.el] ||= { ...o, pages: [] }).pages.push(page); };
@@ -75,7 +130,4 @@ for (const [w, h] of [[1280, 860], [400, 760]]) {
   }
 }
 console.log(JSON.stringify(Object.values(all), null, 1));
-sock.close();
-chrome.kill();
-await sleep(500);
-rmSync(prof, { recursive: true, force: true });
+await end();

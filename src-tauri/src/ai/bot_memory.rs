@@ -183,9 +183,12 @@ pub(crate) fn browse(db: &Connection, view: MemoryQuery<'_>) -> Result<Value,Str
         }
     }
     let counts=db.query_row("SELECT count(*),COALESCE(sum(scope='user'),0),COALESCE(sum(scope='project'),0),COALESCE(sum(scope='experience'),0),COALESCE(sum(state='candidate'),0) FROM bot_memories WHERE namespace=?1 AND state!='deleted'",[&ns],|r|Ok(json!({"all":r.get::<_,i64>(0)?,"user":r.get::<_,i64>(1)?,"project":r.get::<_,i64>(2)?,"experience":r.get::<_,i64>(3)?,"candidate":r.get::<_,i64>(4)?}))).map_err(|e|e.to_string())?;
+    // 当前范围里每种状态几条（规则抽屉的页签），不受搜索和状态筛选影响
+    let mut st=db.prepare("SELECT state,count(*) FROM bot_memories WHERE namespace=?1 AND state!='deleted' AND (?2='[]' OR project_id IN (SELECT value FROM json_each(?2))) GROUP BY state").map_err(|e|e.to_string())?;
+    let states=st.query_map(params![ns,keys],|r|Ok((r.get::<_,String>(0)?,json!(r.get::<_,i64>(1)?)))).map_err(|e|e.to_string())?.collect::<rusqlite::Result<serde_json::Map<String,Value>>>().map_err(|e|e.to_string())?;
     let mut st=db.prepare("SELECT id,name FROM work_projects ORDER BY updated DESC,id DESC").map_err(|e|e.to_string())?;
     let projects=st.query_map([],|r|Ok(json!({"id":format!("work:{}",r.get::<_,i64>(0)?),"name":r.get::<_,String>(1)?}))).map_err(|e|e.to_string())?.collect::<rusqlite::Result<Vec<_>>>().map_err(|e|e.to_string())?;
-    Ok(json!({"list":list,"total":total,"page":page,"size":size,"counts":counts,"projects":projects}))
+    Ok(json!({"list":list,"total":total,"page":page,"size":size,"counts":counts,"states":states,"projects":projects}))
 }
 pub fn save(db:&Connection,v:&Value,explicit:bool)->Result<Value,String>{
     let ns=namespace(db)?;let content=v["content"].as_str().unwrap_or("").trim();
@@ -365,6 +368,18 @@ pub fn delete(db:&Connection,id:i64,revision:i64)->Result<Value,String>{
     tx.execute("UPDATE bot_memories SET state='deleted',revision=revision+1,updated=?1 WHERE id=?2",params![store::now(),id]).map_err(|e|e.to_string())?;
     tx.execute("DELETE FROM bot_memory_fts WHERE rowid=?1",[id]).map_err(|e|e.to_string())?;
     tx.commit().map_err(|e|e.to_string())?;Ok(json!({"ok":true}))
+}
+/// 撤销删除：回到删除前的状态（待确认 / 生效 / 停用），删除时整条记在事件里
+pub fn restore(db:&Connection,id:i64)->Result<Value,String>{
+    let ns=namespace(db)?;let tx=db.unchecked_transaction().map_err(|e|e.to_string())?;
+    let old=tx.query_row("SELECT previous FROM bot_memory_events WHERE memory_id=?1 AND namespace=?2 AND action='delete' ORDER BY id DESC LIMIT 1",params![id,ns],|r|r.get::<_,String>(0)).optional().map_err(|e|e.to_string())?.ok_or("记忆不存在")?;
+    let old:Value=serde_json::from_str(&old).map_err(|e|e.to_string())?;
+    let state=old["state"].as_str().ok_or("记忆不存在")?;
+    let n=tx.execute("UPDATE bot_memories SET state=?1,revision=revision+1,updated=?2 WHERE id=?3 AND namespace=?4 AND state='deleted'",params![state,old["updated"].as_i64(),id,ns]).map_err(|e|e.to_string())?;
+    if n!=1{return Err("记忆已修改，请刷新后重试".into())}
+    tx.execute("INSERT INTO bot_memory_fts(rowid,tokens) SELECT id,tokens FROM bot_memories WHERE id=?1",[id]).map_err(|e|e.to_string())?;
+    tx.execute("INSERT INTO bot_memory_events(memory_id,namespace,action,previous,created) VALUES(?1,?2,'restore','',?3)",params![id,ns,store::now()]).map_err(|e|e.to_string())?;
+    tx.commit().map_err(|e|e.to_string())?;Ok(json!({"id":id,"state":state}))
 }
 /// 不带关键词也返回：全局的长期约束（priority=100），以及所给项目名下全部已确认的记忆（项目规则，不看 priority）。
 /// 停用 / 重新启用一条（工作原则「停用」）：停用的保留原文与来源，不参与召回；重新启用回到 active
@@ -665,7 +680,9 @@ async fn maintain_once(app:&Shared,stamp:&Stamp,cfg:&crate::llm::Cfg)->Result<St
         assert_eq!(run("","all","",1).unwrap()["total"],0);
     }
     #[test]fn chinese_english_recall_and_explicit_pin(){let d=db();save(&d,&json!({"content":"开发版只保留一份 Windows","source":"user:1"}),true).unwrap();assert_eq!(list(&d,"开发版","",1,10).unwrap()["total"],1);assert_eq!(list(&d,"windows","",1,10).unwrap()["total"],1);assert!(recall(&d,"完全无关的问题","").unwrap().contains("只保留一份"));}
-    #[test]fn revision_delete_and_namespace_isolation(){let d=db();let id=save(&d,&json!({"content":"项目约束","source":"user:2"}),true).unwrap()["id"].as_i64().unwrap();assert!(delete(&d,id,9).is_err());d.execute("UPDATE team_namespace_active SET namespace_id='other'",[]).unwrap();assert_eq!(list(&d,"","",1,20).unwrap()["total"],0);assert!(delete(&d,id,1).is_err());d.execute("UPDATE team_namespace_active SET namespace_id='legacy-unassigned'",[]).unwrap();delete(&d,id,1).unwrap();assert_eq!(list(&d,"项目","",1,20).unwrap()["total"],0);}
+    #[test]fn revision_delete_and_namespace_isolation(){let d=db();let id=save(&d,&json!({"content":"项目约束","source":"user:2"}),true).unwrap()["id"].as_i64().unwrap();assert!(delete(&d,id,9).is_err());d.execute("UPDATE team_namespace_active SET namespace_id='other'",[]).unwrap();assert_eq!(list(&d,"","",1,20).unwrap()["total"],0);assert!(delete(&d,id,1).is_err());d.execute("UPDATE team_namespace_active SET namespace_id='legacy-unassigned'",[]).unwrap();delete(&d,id,1).unwrap();assert_eq!(list(&d,"项目","",1,20).unwrap()["total"],0);
+        // 撤销删除：状态、搜索都回来；没删的不能再撤
+        assert_eq!(restore(&d,id).unwrap()["state"],"active");assert_eq!(list(&d,"项目","",1,20).unwrap()["total"],1);assert!(restore(&d,id).is_err());}
     #[test]fn memory_categories_filter_before_pagination_and_keep_project_aliases(){
         let d=db();d.execute("ALTER TABLE agent_projects ADD COLUMN project_id INTEGER",[]).unwrap();d.execute("INSERT INTO work_projects(id,name,created,updated) VALUES(41,'测试项目',1,1)",[]).unwrap();
         for(id,dir)in [("folder-a","/fixture/a"),("folder-b","/fixture/b")]{d.execute("INSERT INTO agent_projects(id,name,dir,agents,created,project_id) VALUES(?1,'test',?2,'[]',1,41)",params![id,dir]).unwrap();}
@@ -674,6 +691,7 @@ async fn maintain_once(app:&Shared,stamp:&Stamp,cfg:&crate::llm::Cfg)->Result<St
         save(&d,&json!({"content":"项目构建约定乙","source":"user:c","scope":"project","project_id":"folder-a"}),true).unwrap();
         save(&d,&json!({"content":"构建前检查空间","source":"model:d","scope":"experience"}),false).unwrap();
         let a=list_filtered(&d,"构建","folder-b","project","active",1,1).unwrap();let b=list_filtered(&d,"构建","work:41","project","active",2,1).unwrap();assert_eq!(a["total"],2);assert_eq!(b["total"],2);assert_ne!(a["list"][0]["id"],b["list"][0]["id"]);assert_eq!(a["list"][0]["project_name"],"测试项目");assert_eq!(a["counts"],json!({"all":4,"user":1,"project":2,"experience":1,"candidate":1}));
+        assert_eq!(a["states"],json!({"active":2}));assert_eq!(list(&d,"","",1,1).unwrap()["states"],json!({"active":3,"candidate":1}));
         assert_eq!(list_filtered(&d,"空间","","experience","candidate",1,20).unwrap()["total"],1);assert!(list_filtered(&d,"","","bogus","",1,20).is_err());assert!(list_filtered(&d,"","","","deleted",1,20).is_err());
         // 纯数字的项目编号、工作目录（含子目录、反斜杠写法）都归到同一个项目
         assert_eq!(norm_project(&d,"41"),"work:41");assert_eq!(norm_project(&d,"\\fixture\\A\\src"),"folder-a");assert_eq!(norm_project(&d,"/elsewhere"),"/elsewhere");

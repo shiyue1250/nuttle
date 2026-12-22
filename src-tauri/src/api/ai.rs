@@ -118,11 +118,8 @@ pub(super) async fn api_bot_memory_save(State(app):State<Shared>,Json(b):Json<Va
         if let (Some(id), Some(state)) = (b["id"].as_i64(), b["set_state"].as_str()) {
             return crate::bot_memory::set_state(&app.db(), id, b["revision"].as_i64().unwrap_or(-1), state).map(j).map_err(|e| err(if e.contains("刷新") { StatusCode::CONFLICT } else { StatusCode::BAD_REQUEST }, e));
         }
-        // 修订存成新候选，旧版照常生效；候选被采用时旧版才停用
-        if let (Some(id), true) = (b["id"].as_i64(), b["revise"] == true) {
-            let mut v = b.clone();
-            if let Some(o) = v.as_object_mut() { o.remove("id"); o.insert("source".into(), json!(format!("revise:{id}"))); }
-            return crate::bot_memory::save(&app.db(), &v, false).map(j).map_err(|e| err(StatusCode::BAD_REQUEST, e));
+        if let (Some(id), true) = (b["id"].as_i64(), b["restore"] == true) {
+            return crate::bot_memory::restore(&app.db(), id).map(j).map_err(|e| err(StatusCode::CONFLICT, e));
         }
         if let Some(off) = b["paused"].as_bool() {
             return crate::bot_memory::set_paused(&app.db(), off).map(|_| j(json!({"paused": off}))).map_err(|e| err(StatusCode::BAD_REQUEST, e));

@@ -992,6 +992,7 @@ window.EN = {
   // 设置页分组、一行摘要、右侧抽屉
   "设置分组": "Settings sections",
   "推送与导出": "Push & export",
+  "全部合并": "Merge all",
   "通用": "General",
   "开发者": "Developer",
   "修改": "Change",
