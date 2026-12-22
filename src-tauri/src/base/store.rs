@@ -1027,6 +1027,7 @@ pub fn open_reader(db_path: &Path) -> rusqlite::Result<Connection> {
     let c = Connection::open_with_flags(db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     c.busy_timeout(Duration::from_secs(3))?;
     c.pragma_update(None, "cache_size", -16384)?;
+    c.set_prepared_statement_cache_capacity(STMTS);
     Ok(c)
 }
 
@@ -1036,6 +1037,9 @@ pub struct Reader {
     c: Option<Connection>,
     pool: Arc<Mutex<Vec<Connection>>>,
 }
+
+/// 每条连接记住多少条编译好的语句（rows 用）：逐条事项、逐个会话再查一次的地方不用每次重新编译
+const STMTS: usize = 64;
 
 /// 闲着最多留几条（每条自带页缓存）
 const READERS_IDLE: usize = 4;
@@ -1136,6 +1140,7 @@ pub fn open(data: PathBuf) -> Result<App, Box<dyn std::error::Error>> {
     // WAL 下库文件不会因此损坏，断电最多丢最后几秒（用户 2026-12-22 定：可以接受）。
     // 搬写前日志交给 checkpoint_loop，写入时顺手搬只作兜底（32 MB）
     db.execute_batch("PRAGMA synchronous=NORMAL; PRAGMA cache_size=-65536; PRAGMA wal_autocheckpoint=8000;")?;
+    db.set_prepared_statement_cache_capacity(STMTS);
     init_schema(&db)?;
     // 老用户以前是写死在插件里只采微信，迁过来时把它种进平台表，行为不变
     // Nuttle 起，跨境三层数据源开箱即用：平台前台、卖家后台、已付费的工具网页。
@@ -1282,6 +1287,8 @@ pub fn open(data: PathBuf) -> Result<App, Box<dyn std::error::Error>> {
         "CREATE INDEX IF NOT EXISTS idx_res_title ON resources(plugin, title)",
         "CREATE INDEX IF NOT EXISTS idx_raw_tsc ON raw(ts, host, path, source, bytes)",
         "DROP INDEX IF EXISTS idx_raw_ts",
+        // 数据游标（data_cursor）每几秒取一次最近看到的时间：没有这条要翻完整张索引（22 万条 65~120 ms）
+        "CREATE INDEX IF NOT EXISTS idx_ent_last ON entities(last_seen)",
     ] {
         db.execute(sql, [])?;
     }
@@ -1525,7 +1532,7 @@ fn cell(r: &Row, i: usize) -> Value {
 
 /// 查询结果转 [{列名: 值}]，对应 sniff.py 的 rows()
 pub fn rows<P: Params>(db: &Connection, sql: &str, p: P) -> rusqlite::Result<Vec<Obj>> {
-    let mut st = db.prepare(sql)?;
+    let mut st = db.prepare_cached(sql)?;
     let names: Vec<String> = st.column_names().iter().map(|s| s.to_string()).collect();
     let out = st
         .query_map(p, |r| Ok(names.iter().enumerate().map(|(i, n)| (n.clone(), cell(r, i))).collect()))?
@@ -1763,11 +1770,10 @@ pub fn mapping_list(db: &Connection) -> rusqlite::Result<Vec<Obj>> {
 
 pub fn known_patterns(db: &Connection) -> rusqlite::Result<Vec<String>> {
     let mut out: Vec<String> = BUILTIN.iter().map(|s| s.to_string()).collect();
-    out.extend(
-        mapping_list(db)?
-            .iter()
-            .filter_map(|m| m.get("pattern").and_then(Value::as_str).map(str::to_string)),
-    );
+    let mut st = db.prepare_cached("SELECT pattern FROM mappings WHERE pattern IS NOT NULL ORDER BY created DESC")?;
+    for p in st.query_map([], |r| r.get(0))? {
+        out.push(p?);
+    }
     Ok(out)
 }
 

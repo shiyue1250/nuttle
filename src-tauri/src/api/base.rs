@@ -148,14 +148,14 @@ pub(super) fn compute_raw_stats(db_path: &Path) -> rusqlite::Result<Value> {
     }))
 }
 
-pub(super) fn raw_stats(app: &Shared) -> Value {
+pub(super) fn raw_stats(app: &Shared) -> Arc<Value> {
     let path = app.db_path.clone();
     let key = format!("{}:{}", path.display(), RAW_CLEARS.load(std::sync::atomic::Ordering::Acquire));
     match RAW_STATS.get(&key, "", 5, true, move || compute_raw_stats(&path).map_err(|e| e.to_string())) {
-        Ok(v) => (*v).clone(),
+        Ok(v) => v,
         Err(e) => {
             crate::elog!("[nuttle] 统计原始数据失败：{e}");
-            Value::Null
+            Arc::new(Value::Null)
         }
     }
 }
@@ -180,7 +180,9 @@ pub(super) async fn api_state(State(app): State<Shared>, Query(q): Q) -> R {
 
 pub(super) fn state(app: &Shared, lite: bool) -> R {
     let st = raw_stats(app);
-    let mut eps: Vec<Obj> = serde_json::from_value(st["eps"].clone()).unwrap_or_default();
+    let n_eps = st["eps"].as_array().map_or(0, Vec::len);
+    // lite 不给接口清单和映射卡，也就不做：原来照样逐条处理完再丢掉，每 3 秒一轮、每轮两百多毫秒
+    let mut eps: Vec<Obj> = if lite { vec![] } else { serde_json::from_value(st["eps"].clone()).unwrap_or_default() };
     let db = app.reader().map_err(ie)?;
     let known = store::known_patterns(&db).map_err(ie)?;
     let muted = store::muted_keys(&db).map_err(ie)?;
@@ -207,7 +209,6 @@ pub(super) fn state(app: &Shared, lite: bool) -> R {
         [],
     )
     .map_err(ie)?;
-    let n_eps = eps.len();
     let mut out = json!({
         "paused": store::setting(&db, "paused", "0") == "1",
         // 拆镜头队列里视频已下好、等着拆的条数：界面有活才去领
@@ -238,7 +239,7 @@ pub(super) fn state(app: &Shared, lite: bool) -> R {
             "bytes": st["bytes"].as_i64().unwrap_or(0),
         },
         "extractors": known,
-        "mappings": store::mapping_list(&db).map_err(ie)?,
+        "mappings": if lite { Value::Null } else { json!(store::mapping_list(&db).map_err(ie)?) },
         "port": crate::PORT,
         "ext": {
             "config_ago": ago(app.last_config.load(Relaxed)),
@@ -285,7 +286,6 @@ pub(super) fn state(app: &Shared, lite: bool) -> R {
     });
     if lite {
         out["endpoints"] = json!(null);
-        out["mappings"] = json!(null);
         out["endpoints_n"] = json!(n_eps);
     }
     Ok(j(out))
@@ -345,10 +345,10 @@ pub(super) static HOME_LISTS: Swr = Swr::new(1);
 pub(super) fn home(app: &Shared) -> R {
     let day = store::today_start();
     let db = app.reader().map_err(ie)?; // 只读：整表聚合不占全局库锁（曾在锁里跑 4.7 秒）
-    // 各平台条数、最近几条、近 14 天每天新囤只跟实体 / 资源 / 商品有关：按数据游标缓存，没进新数据直接给，进了就当场重算（约 50 ms）
+    // 各平台条数、最近几条、近 14 天每天新囤只跟实体 / 资源 / 商品有关：按数据游标缓存，没进新数据直接给，进了先给上次的、后台重算（最多晚一轮轮询）
     let ver = data_cursor(&db);
     let a = app.clone();
-    let lists = HOME_LISTS.get(&day.to_string(), &ver, 300, false, move || a.reader().and_then(|db| home_lists(&db, day)).map_err(|e| e.to_string())).map_err(ie)?;
+    let lists = HOME_LISTS.get(&format!("{}:{day}", app.db_path.display()), &ver, 300, true, move || a.reader().and_then(|db| home_lists(&db, day)).map_err(|e| e.to_string())).map_err(ie)?;
     let downloads = crate::downloads::list(&db, "", 4).map_err(ie)?;
     let insight = crate::insights::home(&db).map_err(ie)?;
     // 首页「要你处理」：下载失败的任务，每条一个「重试」

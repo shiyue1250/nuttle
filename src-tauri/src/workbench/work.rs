@@ -469,17 +469,19 @@ pub fn save_project(db: &Connection, b: &Value) -> Result<i64, String> {
 
 fn items_where(db: &Connection, w: &str, p: impl rusqlite::Params, events: usize) -> rusqlite::Result<Vec<Value>> {
     let list = store::rows(db, &format!("SELECT * FROM work_items i WHERE {w} ORDER BY updated DESC"), p)?;
+    // 哪些事项交给过 AI：一次取全，没交过的（绝大多数）不用每条再翻一遍会话表
+    let given: HashSet<i64> = db.prepare_cached("SELECT DISTINCT item_id FROM agent_sessions WHERE item_id IS NOT NULL")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     list.into_iter()
         .map(|mut r| {
             let id = r.get("id").and_then(Value::as_i64).unwrap_or(0);
             let ev = store::rows(db, &format!("SELECT * FROM work_events WHERE item_id=?1 ORDER BY msg_ts DESC, id DESC LIMIT {events}"), [id])?;
             r.insert("events".into(), json!(ev));
             // 交给 AI 的会话：卡片上一行灰字「AI 在做 · 等你批准」「AI 做完了 · 2 个会话」
-            let (n, live, wait): (i64, i64, i64) = db.query_row(
+            let (n, live, wait): (i64, i64, i64) = if !given.contains(&id) { (0, 0, 0) } else { db.query_row(
                 "SELECT COUNT(*), COALESCE(SUM(st IN ('running','waiting')),0), COALESCE(SUM((SELECT COUNT(*) FROM agent_asks a WHERE a.session=s.id AND a.result IS NULL)>0),0) FROM agent_sessions s WHERE item_id=?1",
                 [id],
                 |x| Ok((x.get(0)?, x.get(1)?, x.get(2)?)),
-            )?;
+            )? };
             // 还在等的上游：卡片上一行「等 #12」
             if r.get("deps").and_then(Value::as_str).is_some_and(|d| !d.is_empty()) {
                 let w = waiting_on(db, id);
