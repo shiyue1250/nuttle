@@ -44,7 +44,7 @@
 | 目录 | 管什么 | 主要模块 |
 | --- | --- | --- |
 | `base/` | 底座，各处都用 | `store`（本地库）、`files`、`logfile`、`events`（SSE 事件）、`service`（连哪台服务器）、`updater`、`tray`、`win`、`usage`、`quota`、`export` |
-| `capture/` | 收进来 | `proxy`（本机 MITM 代理）、`plugins` / `plugin_store`（插件运行时与商店）、`registry` / `platforms`（平台包）、`connector`（声明式 HTTP 连接器）、`downloads` / `ytdlp`（资源下载）、`asr_local`（本机语音转写）、`live` / `douyin_live` / `wecom_live` / `replay`（直播与回放）、`mail`、`feishu`、`webdav`、`sync`、`browser`（让 AI 操作用户自己的浏览器） |
+| `capture/` | 收进来 | `proxy`（本机 MITM 代理）、`plugins` / `plugin_store`（插件运行时与商店）、`registry` / `platforms`（平台包）、`connector`（声明式 HTTP 连接器）、`downloads` / `ytdlp`（资源下载）、`xhs_album`（小红书专辑下载，一次一个专辑、一篇一篇来）、`asr_local`（本机语音转写）、`live` / `douyin_live` / `wecom_live` / `replay`（直播与回放）、`mail`、`feishu`、`webdav`、`sync`、`browser`（让 AI 操作用户自己的浏览器） |
 | `capture/wechat/` | 微信本机数据 | `wechat_local`（读解密后的本地库）、`wechat_chat`（聊天记录导入）、`wx_watch`（盯库文件变化）、`wxgf` / `silk`（图片与语音解码） |
 | `organize/` | 理清楚 | `kb` / `know`（知识）、`insights`（分析任务）、`digest`（简报）、`things`（事物）、`qa` / `shares` / `group_today`（群聊整理）、`parts` / `shotq`（内容拆解） |
 | `workbench/` | 真干起来 | `work`（在做）、`projects`、`tasks`（Bot 任务调度）、`pieces`（成品）、`share_links`（分享链接）、`gen` / `works`（视频生成与作品档案）、`industry`（行业包）、`demo`（演示模式） |

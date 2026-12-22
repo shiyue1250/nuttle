@@ -1128,9 +1128,26 @@ window.EN = {
   "提交": "Submit",
   "反馈已发送": "Sent — thanks for the feedback",
   "缺少平台": "Missing platform",
-  "打开原文": "Open original"
+  "打开原文": "Open original",
+  // 小红书专辑下载：没下成的原因
+  "没连上 Chrome：打开装了囤囤鼠扩展的 Chrome，再点「重试」": "Chrome isn't connected. Open the Chrome that has the Nuttle extension, then choose Retry.",
+  "小红书没登录：在 Chrome 里登录小红书，再点「重试」": "Not signed in to Xiaohongshu. Sign in there in Chrome, then choose Retry.",
+  "小红书提示访问太频繁，先停下了：过几个小时再点「重试」": "Xiaohongshu says there were too many requests, so the download stopped. Choose Retry in a few hours.",
+  "小红书暂时不让读了，先停下了：在 Chrome 里打开小红书看一眼，过几个小时再点「重试」": "Xiaohongshu isn't allowing reads for now, so the download stopped. Check Xiaohongshu in Chrome, then choose Retry in a few hours.",
+  "小红书要验证：在 Chrome 里打开小红书完成验证，再点「重试」": "Xiaohongshu asks for a verification. Complete it in Chrome, then choose Retry.",
+  "Chrome 里的小红书页面没有回应": "The Xiaohongshu page in Chrome didn't respond.",
+  "下视频要先在「来源」里打开小红书，再点「重试」": "Turn on Xiaohongshu in Sources to download videos, then choose Retry.",
+  "这个专辑没有公开，读不到": "This album isn't public.",
+  "这个专辑里没有笔记": "This album has no notes.",
+  "这个专辑里的笔记现在都看不到了": "None of the notes in this album can be viewed any more.",
+  "磁盘空间不足：剩余不到 1 GB，先停下了": "Low disk space: less than 1 GB left, so the download stopped.",
+  "应用退出时下载被中断，可以重试": "Nuttle closed during the download. Choose Retry to continue."
 };
 window.EN_RE = [
+  [/^没读到这个专辑的笔记（(.+)）：在 Chrome 里打开它看一眼，再点「重试」$/, "Couldn't read this album ($1). Check it in Chrome, then choose Retry."],
+  [/^连着 (\d+) 篇读不到，先停下了：在 Chrome 里打开小红书看一眼，再点「重试」$/, "$1 notes in a row couldn't be read, so the download stopped. Check Xiaohongshu in Chrome, then choose Retry."],
+  [/^专辑没读全，这次读到 (\d+) 篇：点「重试」接着下$/, "Only $1 notes of this album were read. Choose Retry to continue."],
+  [/^(\d+) 篇没下成（.+）：点「重试」只补这些$/, "$1 notes failed. Choose Retry to download only those."],
   [/^采到 (\d+) 次$/, "Captured $1×"],
   [/^(\d+) 个旧版本$/, "$1 earlier versions"],
   [/^设置 → MCP 服务器 → 添加 → 从 JSON 导入，粘贴上方内容。导入后无法连接时，改用「添加服务器」，类型选择可流式传输的 HTTP（streamableHttp），地址填写 (\S+)。$/, "Settings → MCP Servers → Add → Import from JSON, and paste the block above. If it doesn't connect, use Add Server instead, pick the Streamable HTTP type and enter $1 as the URL."],

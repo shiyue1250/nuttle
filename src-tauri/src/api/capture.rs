@@ -993,7 +993,8 @@ pub(super) async fn api_thread(State(app): State<Shared>, Query(q): Q) -> R {
 // 下载管理：任务入库，下载页统一查看、打开、重试、删除
 // ---------------------------------------------------------------------------
 
-/// 任务列表：state = active / done / failed / 空；附各状态条数与当前下载目录
+/// 任务列表：state = active / done / failed / album（小红书专辑）/ 空；附各状态条数与当前下载目录。
+/// 回带 state：扩展比应用新时，旧应用不认得 album、会给出全部任务，扩展靠它分辨
 pub(super) async fn api_downloads(State(app): State<Shared>, Query(q): Q) -> R {
     blocking(move || {
         let state = q.get("state").map(String::as_str).unwrap_or("");
@@ -1002,6 +1003,7 @@ pub(super) async fn api_downloads(State(app): State<Shared>, Query(q): Q) -> R {
         let mut v = crate::downloads::list(&db, state, limit).map_err(ie)?;
         v["dir"] = json!(crate::downloads::dir(&app.data, &db).to_string_lossy());
         v["paused"] = json!(crate::downloads::paused());
+        v["state"] = json!(state);
         Ok(j(v))
     })
     .await
@@ -1127,9 +1129,13 @@ pub(super) fn download_ids(db: &rusqlite::Connection, src: &str, set: &str, filt
     Ok(crate::threads::resource_ids(db, &spec, &fields).into_iter().flatten().collect())
 }
 
+/// {id, video}：再下一次；video 只对小红书专辑有用 = 视频笔记连视频一起下
 pub(super) async fn api_download_retry(State(app): State<Shared>, Json(body): Json<Value>) -> R {
     let did = body["id"].as_i64().ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 id"))?;
     let rid = store::with_db(&app, move |db| crate::downloads::get(db, did)).await.and_then(|j| j["resource_id"].as_i64()).ok_or_else(|| err(StatusCode::NOT_FOUND, "该下载任务不存在"))?;
+    if body["video"].as_bool() == Some(true) {
+        store::with_db(&app, move |db| crate::xhs_album::want_video(db, rid)).await.map_err(ie)?;
+    }
     let job = crate::downloads::start(&app, rid).await.map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
     Ok(j(json!({ "ok": true, "download": job })))
 }
@@ -1153,7 +1159,7 @@ pub(super) async fn api_download_link(State(app): State<Shared>, Json(body): Jso
             return Ok(j(json!({ "ok": true, "preview": preview })));
         }
     }
-    let job = crate::ytdlp::add_link(&app, body["url"].as_str().unwrap_or("")).await.map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+    let job = crate::ytdlp::add_link(&app, body["url"].as_str().unwrap_or(""), body["title"].as_str().unwrap_or("")).await.map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
     Ok(j(json!({ "ok": true, "download": job })))
 }
 
@@ -2089,9 +2095,10 @@ pub(super) fn product_sources(db: &rusqlite::Connection) -> rusqlite::Result<Vec
             }),
         )
         .collect();
-    // 插件识别的媒体也是来源（「资源」并进「数据」）。已经由卡对上的插件（如视频号）不单列，下载按钮在卡的行里
+    // 插件识别的媒体也是来源（「资源」并进「数据」）。已经由卡对上的插件（如视频号）不单列，下载按钮在卡的行里；
+    // 小红书专辑只是下载任务，不是采到的内容
     let linked: Vec<String> = crate::registry::all_bundled_cards().iter().filter_map(|c| c["resource"]["plugin"].as_str().map(str::to_string)).collect();
-    for mut r in rows(db, "SELECT 'resource:' || plugin AS name, plugin, COUNT(*) AS n FROM resources GROUP BY plugin", [])? {
+    for mut r in rows(db, "SELECT 'resource:' || plugin AS name, plugin, COUNT(*) AS n FROM resources WHERE plugin <> 'xhs-album' GROUP BY plugin", [])? {
         if r.get("plugin").and_then(Value::as_str).is_some_and(|p| linked.iter().any(|l| l == p)) {
             continue;
         }

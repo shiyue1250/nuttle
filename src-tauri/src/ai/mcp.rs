@@ -572,7 +572,7 @@ pub struct ListResources {
 
 #[derive(Deserialize, JsonSchema)]
 pub struct ListDownloads {
-    /// active / done / failed; empty for all
+    /// active / done / failed / album (Xiaohongshu albums); empty for all
     pub state: Option<String>,
     /// Default 50
     pub limit: Option<i64>,
@@ -2499,7 +2499,7 @@ impl McpServer {
         ok(v)
     }
 
-    #[tool(description = "List download tasks, newest first: title, state (queued / downloading / processing / done / failed), bytes, local file path and whether the file still exists, error. Filter by state. Use it to find files the user already downloaded.")]
+    #[tool(description = "List download tasks, newest first: title, state (queued / downloading / processing / done / failed), bytes, local file path and whether the file still exists, error. Filter by state. A row with album is a whole Xiaohongshu album: path is a folder (one subfolder per note with its pictures and 正文.txt), bytes / total count notes. Use it to find files the user already downloaded.")]
     fn list_downloads(&self, Parameters(p): Parameters<ListDownloads>) -> T {
         let v = crate::downloads::list(&self.app.db(), p.state.as_deref().unwrap_or(""), p.limit.unwrap_or(50)).map_err(ie)?;
         ok(v)

@@ -9,6 +9,8 @@
 //   find()          返回页面上当前要点的元素（只算已经显示出来的）
 //   label(n, again) 按钮上的字；again = 本页已经做过一次
 //   done            做完、页面上没有可点的了，给用户的下一步提示
+//   go              点了不是「逐个点开」而是做别的事，写在这里（小红书专辑的下载）
+//   tip             悬停时的话，不写就是按钮上的字
 // 点击一律一个一个来、间隔约 1 秒、单次最多 60 个，不瞬间发一堆请求（平台风控）。
 // 只点按下那一刻已有的元素；点开后新冒出来的下一层，按钮会再次出现，留给用户下一次点。
 
@@ -78,7 +80,8 @@ if (window.top === window && !window.__NUTTLE_FLOAT__ && NUTTLE_ACTIONS.length) 
 
 function nuttleFloat() {
   // 扩展重载 / 更新后，旧脚本成了孤儿（看不到新脚本的 window 标记），它的按钮还挂在页面上：按 DOM 标记清掉旧的
-  document.querySelectorAll('[data-nuttle-float]').forEach((el) => el.remove());
+  const wipe = () => document.querySelectorAll('[data-nuttle-float],.nuttle-al').forEach((el) => el.remove());
+  wipe();
   const host = document.createElement('div');
   host.setAttribute('data-nuttle-float', '');
   const root = host.attachShadow({ mode: 'closed' });
@@ -156,11 +159,12 @@ function nuttleFloat() {
 
   function scan() {
     // 扩展被重载：本脚本已是孤儿，chrome.runtime.id 变 undefined。收掉自己的按钮和监听，交给新脚本
-    if (!chrome.runtime?.id) { host.remove(); mo.disconnect(); return; }
+    if (!chrome.runtime?.id) { wipe(); mo.disconnect(); return; }
+    if (XHS) drawAlbums();
     if (busy || dragging || !host.isConnected) return;
     if (location.href !== page) { page = location.href; again = false; } // 换了一条笔记，从「展开」重新开始
     cur = null;
-    for (const a of NUTTLE_ACTIONS) {
+    for (const a of actions) {
       const els = a.find();
       if (els.length) { cur = { action: a, els }; break; }
     }
@@ -171,7 +175,7 @@ function nuttleFloat() {
     // 从无到有时闪两下，提醒用户这里有事可做
     btn.classList.toggle('new', !!cur && !shown);
     txt.textContent = label;
-    btn.title = label || 'Nuttle 囤囤鼠 · 可拖动';
+    btn.title = cur?.action.tip?.() || label || 'Nuttle 囤囤鼠 · 可拖动';
     shown = label;
     place();
   }
@@ -190,6 +194,7 @@ function nuttleFloat() {
     scan();
     if (!cur) return;
     const action = cur.action;
+    if (action.go) return action.go();
     busy = true;
     const my = ++runId;
     const els = cur.els.slice(0, NUTTLE_MAX_CLICKS);
@@ -211,6 +216,75 @@ function nuttleFloat() {
     if (action.find().length) scan();
     else tip(action.done);
   }
+
+  // ── 小红书专辑的「下载」：博主主页的专辑卡片上各一个小按钮（在「笔记・N」那一行的右端，标题再长也不挡）；打开某个专辑时就是上面的悬浮按钮。
+  //    点一下只下这一个专辑，由应用慢慢下。下到哪了向应用要：有在下的每 3 秒看一次，没有就不问 ──
+  const XHS = /(^|\.)xiaohongshu\.com$/.test(location.hostname);
+  let albums = null, askedAt = 0, albumT = 0; // 专辑编号 → 下载任务；null = 还没问到（应用没开），按钮先不出
+  const boardOf = (path) => (/^\/board\/([0-9a-f]{24})/.exec(path) || [])[1];
+  const running = (d) => d.state === 'queued' || d.state === 'downloading';
+  const tell = (msg) => new Promise((r) => { try { chrome.runtime.sendMessage(msg, (v) => r(chrome.runtime.lastError ? null : v)); } catch { r(null); } });
+  // [按钮上的字, 样子, 悬停时的话]
+  function face(id) {
+    const d = albums.get(id);
+    if (d?.state === 'queued') return ['排队中', 'on', d.title];
+    if (d?.state === 'downloading') return [d.total ? `${d.bytes}/${d.total}` : '读取中', 'on', d.path || d.title];
+    if (d?.state === 'done' && d.exists) return ['打开', '', d.path];
+    return d?.state === 'failed' ? ['重试', 'bad', d.error || ''] : ['下载', '', ''];
+  }
+  async function hitAlbum(id, title) {
+    const d = albums.get(id);
+    if (d && (running(d) || d.state === 'done') && d.exists) return tell({ action: 'ALBUM_OPEN', id: d.id });
+    if (d && running(d)) return;
+    albums.set(id, { state: 'queued', title }); scan();
+    const r = await tell({ action: 'ALBUM_GET', id, title });
+    if (!r?.download) { albums.set(id, { state: 'failed', error: r?.error || '囤囤鼠没有打开' }); return scan(); }
+    askAlbums();
+  }
+  async function askAlbums() {
+    clearTimeout(albumT); askedAt = Date.now();
+    const r = await tell({ action: 'ALBUM_LIST' });
+    if (r) { albums = new Map(r.items.map((d) => [d.album?.id, d])); scan(); }
+    if (albums && !document.hidden && [...albums.values()].some(running)) albumT = setTimeout(askAlbums, 3000);
+  }
+  function drawAlbums() {
+    const cards = document.querySelectorAll('a.board-card');
+    if (!cards.length && !boardOf(location.pathname)) return;
+    if (!albums) { if (Date.now() - askedAt > 15000) askAlbums(); return; }
+    for (const a of cards) {
+      const id = boardOf(a.pathname), box = a.querySelector('.board-info');
+      let b = a.querySelector('.nuttle-al');
+      if (!id || !box) { b?.remove(); continue; }
+      if (!b) {
+        if (!document.getElementById('nuttle-al-css')) {
+          const css = document.createElement('style');
+          css.id = 'nuttle-al-css';
+          css.textContent = `.board-card .board-info{position:relative}.nuttle-al{all:unset;box-sizing:border-box;position:absolute;right:0;bottom:-6px;z-index:2;height:26px;padding:0 12px;border-radius:13px;cursor:pointer;white-space:nowrap;
+            font:600 13px/26px "PingFang SC","Microsoft YaHei",system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#3f7a66;background:rgba(63,122,102,.12)}
+            .nuttle-al:hover{background:rgba(63,122,102,.22)}.nuttle-al.bad{color:#b5472f;background:rgba(181,71,47,.12)}
+            html[dark] .nuttle-al{color:#9fd8c3;background:rgba(159,216,195,.16)}html[dark] .nuttle-al.bad{color:#f2a08c;background:rgba(242,160,140,.16)}
+            .nuttle-al.on,html[dark] .nuttle-al.on{color:#fff;background:#3f7a66}.nuttle-al:focus-visible{outline:2px solid #9a5b13;outline-offset:2px}`;
+          document.head.appendChild(css);
+        }
+        b = document.createElement('button');
+        b.type = 'button';
+        // 卡片本身是个链接：点按钮不打开专辑。编号点的时候再认，页面会拿同一张卡片换别的专辑
+        b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); hitAlbum(boardOf(a.pathname), a.querySelector('.title')?.textContent.trim() || ''); });
+        box.appendChild(b);
+      }
+      const [text, cls, tipText] = face(id);
+      if (b.textContent !== text) b.textContent = text;
+      if (b.className !== `nuttle-al ${cls}`) b.className = `nuttle-al ${cls}`;
+      if (b.title !== tipText) b.title = tipText;
+    }
+  }
+  const actions = XHS ? [...NUTTLE_ACTIONS, {
+    find: () => (albums && boardOf(location.pathname) ? [document.body] : []),
+    label: () => { const t = face(boardOf(location.pathname))[0]; return { 下载: '下载专辑', 打开: '打开文件夹', 重试: '重试下载' }[t] || t; },
+    tip: () => face(boardOf(location.pathname))[2],
+    go: () => hitAlbum(boardOf(location.pathname), document.querySelector('.board .name')?.textContent.trim() || ''),
+  }] : NUTTLE_ACTIONS;
+  if (XHS) document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (albums) askAlbums(); else scan(); } });
 
   // ── 拖动：按住移动超过 4px 算拖；没移动就是点击。
   //    在网页边缘：随意拖，松手吸附到最近的左 / 右边缘并记住。

@@ -245,6 +245,16 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   return true;   // 异步回话
 });
 
+// 小红书页面上专辑的「下载」（float.js）：各专辑下到哪了、下载一个、打开它的文件夹。只收小红书页面发来的
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  const path = { ALBUM_LIST: '/api/downloads?state=album', ALBUM_GET: '/api/downloads/link', ALBUM_OPEN: '/api/downloads/open' }[msg?.action];
+  if (!path || !/^https:\/\/www\.xiaohongshu\.com\//.test(sender.url || sender.tab?.url || '')) return;
+  const body = msg.action === 'ALBUM_GET' ? { url: `${XHS}/board/${msg.id}`, title: String(msg.title || '') } : { id: msg.id };
+  fetch(BASE + path, msg.action === 'ALBUM_LIST' ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    .then((r) => r.json()).then((r) => reply(msg.action !== 'ALBUM_LIST' || r.state === 'album' ? r : null)).catch(() => reply(null));   // 旧应用不认得 album，会给出全部下载
+  return true;   // 异步回话
+});
+
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (msg?.action !== 'CAPTURE') return;
   ready.then(() => {
@@ -933,6 +943,94 @@ async function doCmd1(c) {
   if (tab == null) return { closed: closed ? 1 : 0, open_tabs: tabsOf(mine, c.by), done_steps: steps.length };
   return withNotes({ ...(await snap(tab, mine, c.full, c.by)), done_steps: steps.length });
 }
+// ── 小红书专辑下载（应用的 capture/xhs_album.rs 一步步来要，by = 'album'）──
+// 在用户自己登录的 Chrome 里用一个后台标签页读：先读专辑里有哪些笔记，再一篇篇读。只读，不点不填；
+// 要登录、要验证时把停在哪个网址原样交回，由应用停下。快慢也由应用管（每篇隔 8～15 秒）
+const XHS = 'https://www.xiaohongshu.com';
+async function xhsTab(url, old) {
+  const mine = await botTabs();
+  let id = mine.has(old) ? old : 0;
+  if (id) await chrome.tabs.update(id, { url }).catch(() => { id = 0; });
+  if (!id) id = (await chrome.tabs.create({ url, active: false })).id;
+  mine.set(id, { at: Date.now(), ref: 0, by: 'album' }); await saveBotTabs(mine);
+  return id;
+}
+const xhsRun = (tab, world, func, args, ms) => within(chrome.scripting.executeScript({ target: { tabId: tab }, world, func, args, injectImmediately: true }).then((r) => r[0]?.result).catch(() => null), ms, null);
+// 专辑页自己的数据（页面起来后是 Vue 的响应式对象，要拆一层）
+function pageBoard(id) {
+  const un = (x) => x?._rawValue ?? x?._value ?? x?.value ?? x, s = window.__INITIAL_STATE__?.board;
+  const d = un(s?.boardDetails) || {}, got = un(s?.boardFeedsMap)?.[id], f = got || {}, code = Number(un(s?.errorInfo)?.code) || 0;
+  const notes = [...new Map((un(f.notes) || []).filter((n) => n?.noteId).map((n) => [n.noteId, { id: n.noteId, token: n.xsecToken || '', title: n.displayTitle || '', type: n.type || '', cover: n.cover?.urlDefault || '' }])).values()];
+  return { page: location.href, name: d.name || '', owner: d.user?.nickname || '', total: d.total ?? null, more: !!un(f.hasMore), code, loaded: !!got, notes };
+}
+// 让页面去要下一页：调的是它自己翻到底时用的那个函数。不靠滚动——后台标签页不排版，滚了时灵时不灵（2026-12-22 用它的真脚本实测）。
+// false = 页面脚本还没起来；小红书不给时带回它给的状态和错误码（300013 太频繁、461 要验证…）。
+// 要验证时那个函数一直不回来（等人在弹出的框里点），所以另外盯着这个请求的状态码
+function pageMore(id) {
+  const s = document.querySelector('#app')?.__vue_app__?.config.globalProperties.$pinia?._s.get('board');
+  if (!s?.getBoardFeeds) return false;
+  return new Promise((ok) => {
+    const o = new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.name.includes('/board/note?') && e.responseStatus >= 400) done({ status: e.responseStatus }); });
+    const done = (r) => { o.disconnect(); ok(r); };
+    o.observe({ type: 'resource' });
+    s.getBoardFeeds(id).then(() => done({}), (e) => done({ status: Number(e?.status) || 0, code: Number(e?.code) || 0 }));
+  });
+}
+// 笔记页的数据写在网页源码里：同一个网站内直接取，不用把页面整个打开（打开一篇要 30 个左右的请求）
+async function pageFetchNote(url) {
+  const r = await fetch(url), t = await r.text(), at = t.indexOf('window.__INITIAL_STATE__=');
+  return { status: r.status, page: r.url, state: at < 0 ? '' : t.slice(at, t.indexOf('</script>', at)) };
+}
+function pageReadNote() {
+  const s = [...document.scripts].find((x) => x.textContent.startsWith('window.__INITIAL_STATE__='));
+  return { status: 200, page: location.href, state: s ? s.textContent : '' };
+}
+async function xhsCmd(c) {
+  if (c.action === 'close') return doCmd1(c);
+  const on = (page, id) => page.split('?')[0].includes(id);   // 还在原来那一页：被带去登录、验证、报错页时，原网址只在 ? 后面
+  if (c.action === 'album') {
+    const id = /\/board\/([0-9a-f]{24})$/.exec(c.url || '')?.[1];
+    if (!id) throw new Error('专辑网址不对');
+    const t0 = Date.now(), tab = await xhsTab(`${XHS}/board/${id}`);
+    const read = () => xhsRun(tab, 'MAIN', pageBoard, [id], 15000);
+    let b = null;
+    while (Date.now() - t0 < 60000) {   // 电脑忙的时候，后台标签页要半分多钟才起来
+      await sleep(1500);
+      b = await read() || b;
+      if (b && (b.loaded || b.code || !on(b.page, id))) break;   // 读到了（可能一篇都没有）/ 报错了 / 被带去别的页
+    }
+    if (!b) b = { page: (await chrome.tabs.get(tab)).url || '', notes: [] };
+    // 一次 30 篇，每次隔 2～4 秒。连着 2 次没多出来、或 1 分钟页面还没起来就到此为止，more 留着告诉应用没读全
+    for (let miss = 0, end = Date.now() + 60000; b.more && miss < 2 && Date.now() < end && Date.now() - t0 < 240000;) {
+      const r = await xhsRun(tab, 'MAIN', pageMore, [id], 30000);
+      if (r?.code || r?.status >= 400) { b = { ...b, ...r }; break; }
+      await sleep(2000 + Math.random() * 2000);
+      const next = await read();
+      if (next && !on(next.page, id)) { b.page = next.page; break; }
+      if (next && next.notes.length > b.notes.length) { b = next; miss = 0; end = Date.now() + 60000; } else if (r !== false) miss++;
+    }
+    return { tab, ...b };
+  }
+  const url = `${XHS}/explore/${c.ref}?xsec_token=${encodeURIComponent(c.text || '')}&xsec_source=pc_board`;
+  const mine = await botTabs();
+  let tab = mine.has(c.tab) ? c.tab : 0, r = null;
+  if (tab) {
+    mine.set(tab, { ...mine.get(tab), at: Date.now() }); await saveBotTabs(mine);
+    r = await xhsRun(tab, 'ISOLATED', pageFetchNote, [url], 25000);
+  }
+  // 标签页没了，或直接取的没带数据、又没跳去别的页：在标签页里把这一篇打开来读
+  if (!r || (!r.state && r.status === 200 && on(r.page, c.ref))) {
+    tab = await xhsTab(url, tab);
+    for (const end = Date.now() + 40000; Date.now() < end;) {
+      await sleep(1000);
+      const v = await xhsRun(tab, 'ISOLATED', pageReadNote, [], 10000);
+      if (!v || v.page === 'about:blank') continue;
+      r = v;
+      if (v.state.includes(c.ref) || !on(v.page, c.ref)) break;
+    }
+  }
+  return { tab, ...(r || { status: 200, page: '', state: '' }) };
+}
 // 点了一个会开新标签页的链接：新标签页也归 Bot（能接着操作、会被一起关掉），下一次结果里用 new_tabs 告诉模型
 chrome.tabs.onCreated.addListener(async (t) => {
   if (t.openerTabId == null) return;
@@ -966,9 +1064,10 @@ async function runCmd(c) {
   await inflight((a) => a.concat(c.id));
   // 整条指令的总时限：里面有几处等浏览器的调用没有自己的时限，卡住时原来永远不交结果（实测 Dodo 验证页点开弹层后，
   // 调用方只等到一句 timed out），还让 botBusy 一直不归零、用户自己的下载被当成 Bot 的接走。比调用方的 60 秒短，报得出原因
-  const limit = c.action === 'steps' || c.action === 'upload' ? 280 : 50;
+  const limit = ['steps', 'upload', 'album'].includes(c.action) ? 280 : 50, album = c.by === 'album';
   try {
-    const r = await within(doCmd(c), limit * 1000, null);
+    const r = await within(album ? xhsCmd(c) : doCmd(c), limit * 1000, null);
+    if (!r && album) throw new Error(`${limit} 秒没读完`);
     if (!r) { c.dead = true; botBusy = Math.max(0, botBusy - 1); botUntil = Date.now() + 3000; throw new Error(`${limit} 秒没做完，卡在「${c.at}」：页面或浏览器没有响应。先 tabs / read 看标签页还在不在，不行就 handoff 交给用户`); }
     out = { ok: true, ...r };
   } catch (e) { out = { ok: false, error: String((e && e.message) || e).slice(0, 300) }; }

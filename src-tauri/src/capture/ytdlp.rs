@@ -289,6 +289,9 @@ fn preview_format(info: &Value) -> Result<(String, u64), String> {
 
 pub async fn preview_link(app: &Shared, url: &str) -> Result<Value, String> {
     let url = checked_link(url)?;
+    if let Some(id) = crate::xhs_album::board_id(url) {
+        return crate::xhs_album::preview(app, &id).await;
+    }
     let dy = douyin_id(url);
     let (page, mut title, extension, bytes) = if let Some(id) = &dy {
         (format!("douyin:{id}:video"), String::new(), String::new(), 0)
@@ -322,9 +325,12 @@ pub async fn preview_link(app: &Shared, url: &str) -> Result<Value, String> {
 }
 
 /// 粘贴链接下载：先取信息，按页面地址建（或更新）一条资源，再照常排进下载队列。
-/// 资源记在 LINK_PLUGIN 名下；只收 http(s) 网址
-pub async fn add_link(app: &Shared, url: &str) -> Result<Value, String> {
+/// 资源记在 LINK_PLUGIN 名下；只收 http(s) 网址。小红书专辑的链接按专辑下（title = 页面上看到的专辑名，可空）
+pub async fn add_link(app: &Shared, url: &str, title: &str) -> Result<Value, String> {
     let url = checked_link(url)?;
+    if let Some(id) = crate::xhs_album::board_id(url) {
+        return crate::xhs_album::add(app, &id, title).await;
+    }
     // 抖音不给没有新鲜 cookie 的请求视频信息，组件下不了；浏览时插件已采到的就按那条资源下
     if let Some(id) = douyin_id(url) {
         let (a, gkey) = (app.clone(), format!("douyin:{id}:video"));

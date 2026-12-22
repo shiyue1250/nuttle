@@ -1,6 +1,7 @@
 //! 插件资源下载（插件系统 P3）：按插件的 createDownloadPlan（没有就用轨道自带的）下载，
 //! 再跑插件自带的 WASM 处理器（如视频号的 isaac64-prefix 解密），存到 `<数据目录>/media/<平台>/`。
 //! 现在支持：单个 http-file 输入 + plugin-wasm 处理器；HLS、多轨合并、FFmpeg 后续再做。
+//! 小红书专辑（xhs_album.rs）也是这里的一条任务：路径是文件夹，bytes / total 是篇数。
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -56,12 +57,13 @@ fn claim(db: &rusqlite::Connection, did: i64, rid: i64, pause: bool) -> rusqlite
 }
 
 /// 进行中任务的实时字节数（按任务 id）：每块都写库太重，只在内存里；其余状态都在 downloads 表
-fn live() -> &'static Mutex<HashMap<i64, u64>> {
+pub(crate) fn live() -> &'static Mutex<HashMap<i64, u64>> {
     static L: OnceLock<Mutex<HashMap<i64, u64>>> = OnceLock::new();
     L.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-const COLS: &str = "id, resource_id, plugin, title, cover, state, bytes, total, path, error, created, updated";
+const COLS: &str = "id, resource_id, plugin, title, cover, state, bytes, total, path, error, created, updated,
+    (SELECT r.data FROM resources r WHERE r.id=downloads.resource_id AND downloads.plugin='xhs-album')";
 
 fn row_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
     let id: i64 = r.get(0)?;
@@ -69,15 +71,23 @@ fn row_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
     let bytes: Option<i64> = r.get(6)?;
     let live_bytes = live().lock().unwrap_or_else(|x| x.into_inner()).get(&id).copied();
     let path: Option<String> = r.get(8)?;
-    Ok(json!({
+    let mut v = json!({
         "id": id, "resource_id": r.get::<_, Option<i64>>(1)?, "plugin": r.get::<_, Option<String>>(2)?, "title": r.get::<_, Option<String>>(3)?,
         "cover": r.get::<_, Option<String>>(4)?, "state": state, "bytes": live_bytes.map(|b| b as i64).or(bytes).unwrap_or(0),
         "total": r.get::<_, Option<i64>>(7)?, "exists": path.as_deref().is_some_and(|p| Path::new(p).exists()), "path": path,
         "error": r.get::<_, Option<String>>(9)?, "created": r.get::<_, i64>(10)?, "updated": r.get::<_, i64>(11)?,
-    }))
+    });
+    if let Some(data) = r.get::<_, Option<String>>(12)? {
+        v["album"] = crate::xhs_album::brief(&data);
+    }
+    Ok(v)
 }
 
-fn update(app: &Shared, did: i64, sets: &str, params: &[&dyn rusqlite::ToSql]) {
+/// did = 0：专辑里的一张图、一段视频，没有自己的任务行
+pub(crate) fn update(app: &Shared, did: i64, sets: &str, params: &[&dyn rusqlite::ToSql]) {
+    if did == 0 {
+        return;
+    }
     let sql = format!("UPDATE downloads SET {sets}, updated={} WHERE id={did}", crate::store::now());
     if let Err(e) = app.db().execute(&sql, params) {
         crate::elog!("[nuttle] 下载任务 {did} 状态写入失败：{e}");
@@ -95,12 +105,13 @@ pub fn get(db: &rusqlite::Connection, did: i64) -> Option<Value> {
 
 const ACTIVE: &str = "('queued','downloading','processing')";
 
-/// 下载管理列表：state = active / done / failed / 空（全部），新的在前；附各状态条数
+/// 下载管理列表：state = active / done / failed / album（小红书专辑）/ 空（全部），新的在前；附各状态条数
 pub fn list(db: &rusqlite::Connection, state: &str, limit: i64) -> rusqlite::Result<Value> {
     let filter = match state {
         "active" => format!("WHERE state IN {ACTIVE}"),
         "done" => "WHERE state='done'".into(),
         "failed" => "WHERE state='failed'".into(),
+        "album" => "WHERE plugin='xhs-album'".into(),
         _ => String::new(),
     };
     let mut st = db.prepare(&format!("SELECT {COLS} FROM downloads {filter} ORDER BY created DESC LIMIT ?1"))?;
@@ -131,7 +142,7 @@ pub fn file_of(db: &rusqlite::Connection, resource_id: i64) -> Option<(i64, Path
     (j["state"] == "done" && p.exists()).then(|| (j["id"].as_i64().unwrap_or(0), p))
 }
 
-/// 删除任务记录；delete_file 时连文件一起删
+/// 删除任务记录；delete_file 时连文件一起删。专辑在下的也能移出 = 取消：下完手上这一篇就停，下好的留着
 pub fn delete(app: &Shared, did: i64, delete_file: bool) -> Result<bool, String> {
     let Some(j) = get(&app.db(), did) else { return Ok(false) };
     if j["state"] == "queued" {
@@ -139,15 +150,19 @@ pub fn delete(app: &Shared, did: i64, delete_file: bool) -> Result<bool, String>
         return if changed == 1 { Ok(true) } else { Err("任务已开始或已移出，请刷新后重试".into()) };
     }
     // 排队的还没开始下，可以移出：轮到它时 start 里先看记录还在不在
-    if j["state"] == "downloading" || j["state"] == "processing" {
+    let running = j["state"] == "downloading" || j["state"] == "processing";
+    if running && j["album"].is_null() {
         return Err("正在下载，等它结束再删".into());
     }
-    if delete_file {
-        if let Some(p) = j["path"].as_str().filter(|p| Path::new(p).exists()) {
-            std::fs::remove_file(p).map_err(|e| format!("文件删不掉：{e}"))?;
+    if delete_file && !running {
+        if let Some(p) = j["path"].as_str().map(Path::new).filter(|p| p.exists()) {
+            // 文件夹只删专辑自己建的那一层：…/小红书专辑/<博主>/<专辑>
+            let album = p.is_dir() && !j["album"].is_null() && p.ancestors().nth(2).and_then(Path::file_name).is_some_and(|n| n == crate::xhs_album::TOP);
+            let r = if album { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) };
+            r.map_err(|e| format!("文件删不掉：{e}"))?;
         }
     }
-    let n = app.db().execute("DELETE FROM downloads WHERE id=?1 AND state IN ('failed','done')", [did]).map_err(|e| e.to_string())?;
+    let n = app.db().execute("DELETE FROM downloads WHERE id=?1 AND (state IN ('failed','done') OR plugin='xhs-album')", [did]).map_err(|e| e.to_string())?;
     if n == 0 { return Err("任务状态已改变，请刷新后重试".into()); }
     Ok(true)
 }
@@ -172,12 +187,13 @@ pub async fn start(app: &Shared, id: i64) -> Result<Value, String> {
     };
     let a = app.clone();
     tokio::spawn(async move {
+        let pool = if matches!(engine, Engine::Album) { crate::xhs_album::slot() } else { slots() };
         let mut sw = queue_switch().subscribe();
         let _permit = loop {
             if sw.wait_for(|paused| !paused).await.is_err() {
                 return;
             }
-            let Ok(permit) = slots().acquire().await else { return };
+            let Ok(permit) = pool.acquire().await else { return };
             // 等空位时可能又暂停，或被用户清掉。只领取仍在排队的这一条。
             let task = a.clone();
             match tokio::task::spawn_blocking(move || {
@@ -200,12 +216,13 @@ pub async fn start(app: &Shared, id: i64) -> Result<Value, String> {
         let r = match &engine {
             Engine::Plugin(p, plan, input) => run(&a, did, p, plan, input, &target).await.map(|_| target.clone()),
             Engine::Ytdlp(url) => run_ytdlp(&a, did, id, url, &target).await,
+            Engine::Album => crate::xhs_album::run(&a, did, id, &target).await,
         };
         let bytes = live().lock().unwrap_or_else(|x| x.into_inner()).remove(&did).unwrap_or(0) as i64;
         tokio::task::spawn_blocking(move || match r {
             Ok(path) => {
-                // yt-dlp 下的扩展名以实际格式为准，路径可能和登记时不同
-                let size = std::fs::metadata(&path).map(|m| m.len() as i64).unwrap_or(bytes);
+                // yt-dlp 下的扩展名以实际格式为准，路径可能和登记时不同。专辑是文件夹，记的是篇数
+                let size = std::fs::metadata(&path).ok().filter(|m| m.is_file()).map(|m| m.len() as i64).unwrap_or(bytes);
                 let ps = path.to_string_lossy().to_string();
                 update(&a, did, "state='done', bytes=?1, path=?2, error=NULL", &[&size, &ps]);
                 crate::shotq::on_downloaded(&a, id);
@@ -227,16 +244,17 @@ enum Queued {
     Job((i64, Engine, PathBuf)),
 }
 
-/// 怎么下：插件的下载计划（插件、计划、输入轨道），或交给视频下载组件 yt-dlp（页面地址）
+/// 怎么下：插件的下载计划（插件、计划、输入轨道），交给视频下载组件 yt-dlp（页面地址），或小红书专辑（一篇篇下）
 enum Engine {
     Plugin(std::sync::Arc<Plugin>, Value, Value),
     Ytdlp(String),
+    Album,
 }
 
 /// 这条资源已有可用的任务（在下 / 处理中 / 排队 / 已下好且文件还在）：start 直接返回它，不新建。
-/// 批量下载按它区分「新加入」与「已有」，和 queue 用同一个口径
+/// 批量下载按它区分「新加入」与「已有」，和 queue 用同一个口径。下好的专辑可以再来一次：只补新收藏的
 pub fn usable(db: &rusqlite::Connection, id: i64) -> Option<Value> {
-    job(db, id).filter(|j| j["state"] == "downloading" || j["state"] == "processing" || j["state"] == "queued" || (j["state"] == "done" && j["exists"] == true))
+    job(db, id).filter(|j| j["state"] == "downloading" || j["state"] == "processing" || j["state"] == "queued" || (j["state"] == "done" && j["exists"] == true && j["album"].is_null()))
 }
 
 fn queue(app: &Shared, id: i64) -> Result<Queued, String> {
@@ -248,8 +266,11 @@ fn queue(app: &Shared, id: i64) -> Result<Queued, String> {
         .query_row("SELECT plugin, title, cover, data FROM resources WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
         .map_err(|_| format!("资源 {id} 不存在"))?;
     let resource: Value = serde_json::from_str(&data).map_err(|e| e.to_string())?;
+    let album = plugin_id == crate::xhs_album::PLUGIN;
     // YouTube 视频与粘贴的链接交给视频下载组件，不看插件（也不要求插件还装着）
-    let (engine, ext) = if let Some(url) = crate::ytdlp::url_for(&plugin_id, &resource) {
+    let (engine, ext) = if album {
+        (Engine::Album, String::new())
+    } else if let Some(url) = crate::ytdlp::url_for(&plugin_id, &resource) {
         (Engine::Ytdlp(url), ".mp4".to_string())
     } else {
         let p = plugins::loaded().iter().find(|p| p.id == plugin_id).cloned().ok_or(format!("插件 {plugin_id} 未安装"))?;
@@ -267,7 +288,7 @@ fn queue(app: &Shared, id: i64) -> Result<Queued, String> {
     let dot = if ext.starts_with('.') { ext.clone() } else { format!(".{ext}") };
     let plain = base.join(format!("{}{dot}", file_name(&title, id)));
     // 文件名只来自标题：别的资源（同标题）登记过的文件不能认成这条的
-    if plain.is_file() && job(&app.db(), id).is_none() && !path_taken(&app.db(), &plain, id) {
+    if !album && plain.is_file() && job(&app.db(), id).is_none() && !path_taken(&app.db(), &plain, id) {
         let size = std::fs::metadata(&plain).map(|m| m.len() as i64).unwrap_or(0);
         let did: i64 = app
             .db()
@@ -279,7 +300,12 @@ fn queue(app: &Shared, id: i64) -> Result<Queued, String> {
             .map_err(|e| e.to_string())?;
         return Ok(Queued::Now(get(&app.db(), did).unwrap_or(Value::Null)));
     }
-    let target = unique(&base, &file_name(&title, id), &ext, |p| path_taken(&app.db(), p, id));
+    // 专辑的文件夹名要读到列表才知道：这里只带上次下到的那个（第一次是空的）
+    let target = if album {
+        job(&app.db(), id).and_then(|j| j["path"].as_str().map(PathBuf::from)).unwrap_or_default()
+    } else {
+        unique(&base, &file_name(&title, id), &ext, |p| path_taken(&app.db(), p, id))
+    };
     // 只在没有进行中的任务时才（重新）排队：双击 / 界面与 MCP 同时下同一资源不会起两个任务写同一个 .part
     let did: Option<i64> = app
         .db()
@@ -302,7 +328,7 @@ fn queue(app: &Shared, id: i64) -> Result<Queued, String> {
 }
 
 /// 插件给的下载计划；插件没写 createDownloadPlan 时用首个轨道
-fn plan_for(p: &Plugin, resource: &Value) -> Result<Value, String> {
+pub(crate) fn plan_for(p: &Plugin, resource: &Value) -> Result<Value, String> {
     let (plan, _) = plugins::call_hook(p, "createDownloadPlan", &[json!({ "resource": resource, "options": { "settings": p.settings } })])?;
     if plan.is_object() {
         return Ok(mux_to_merge(plan));
@@ -316,8 +342,10 @@ fn plan_for(p: &Plugin, resource: &Value) -> Result<Value, String> {
     }
     let t = resource["tracks"].get(0).ok_or("资源没有可下载的轨道（视频需在网页上播放后才能获取地址）")?;
     let id = t["id"].as_str().unwrap_or("primary");
+    // 小红书图片记下的地址带水印、会过期：换成图片服务器上的原图
+    let url = crate::xhs_album::original_jpg(t["url"].as_str().unwrap_or(""), t["width"].as_i64().unwrap_or(0)).map_or_else(|| t["url"].clone(), Value::from);
     Ok(json!({
-        "inputs": [{ "id": id, "executor": t["executor"].as_str().unwrap_or("http-file"), "url": t["url"], "headers": t["headers"], "extension": t["extension"], "processors": t["processors"] }],
+        "inputs": [{ "id": id, "executor": t["executor"].as_str().unwrap_or("http-file"), "url": url, "headers": t["headers"], "extension": t["extension"], "processors": t["processors"] }],
         "output": { "input": id, "extension": t["extension"] }
     }))
 }
@@ -338,7 +366,7 @@ fn mux_to_merge(plan: Value) -> Value {
 }
 
 /// 只接单个 http-file 输入 + plugin-wasm 处理器，或「画面 + 声音」两路 http-file 合并成 mp4；其余明确告诉用户暂不支持
-fn check_plan(p: &Plugin, plan: &Value) -> Result<Value, String> {
+pub(crate) fn check_plan(p: &Plugin, plan: &Value) -> Result<Value, String> {
     let inputs = plan["inputs"].as_array().ok_or("下载计划没有 inputs")?;
     let http = |i: &Value| i["executor"] == "http-file" && i["url"].as_str().is_some_and(|u| u.starts_with("https://") || u.starts_with("http://"));
     if inputs.len() == 2 && plan["output"]["merge"].is_array() {
@@ -369,7 +397,7 @@ fn steps(plan: &Value, input: &Value) -> Vec<Value> {
     input["processors"].as_array().into_iter().flatten().chain(plan["output"]["processors"].as_array().into_iter().flatten()).cloned().collect()
 }
 
-async fn run(app: &Shared, did: i64, p: &Arc<Plugin>, plan: &Value, input: &Value, target: &Path) -> Result<(), String> {
+pub(crate) async fn run(app: &Shared, did: i64, p: &Arc<Plugin>, plan: &Value, input: &Value, target: &Path) -> Result<(), String> {
     let dir = target.parent().ok_or("目标目录不对")?;
     std::fs::create_dir_all(dir).map_err(|e| format!("无法创建下载目录（{}）：{e}", dir.display()))?;
     let part = target.with_extension("part");
@@ -463,11 +491,16 @@ fn refused(url: &str, status: u16) -> Option<String> {
 }
 
 /// 流式下载到 .part；默认带浏览器 UA 和站点 Referer（与 res-downloader 一致），插件给的请求头优先
-async fn fetch(app: &Shared, did: i64, input: &Value, part: &Path) -> Result<(), String> {
+pub(crate) async fn fetch(app: &Shared, did: i64, input: &Value, part: &Path) -> Result<(), String> {
     let url = input["url"].as_str().unwrap_or("");
     let client = reqwest::Client::builder().connect_timeout(Duration::from_secs(20)).read_timeout(Duration::from_secs(60)).build().map_err(|e| e.to_string())?;
-    let mut req = client.get(url).header("User-Agent", UA);
-    if let Some((scheme, rest)) = url.split_once("://") {
+    // header() 是追加不是替换：插件给过的就不带默认的。两个 Referer 一起发，服务器认的是前一个，会回 403
+    let own = |k: &str| input["headers"].as_object().is_some_and(|h| h.keys().any(|x| x.eq_ignore_ascii_case(k)));
+    let mut req = client.get(url);
+    if !own("User-Agent") {
+        req = req.header("User-Agent", UA);
+    }
+    if let Some((scheme, rest)) = url.split_once("://").filter(|_| !own("Referer")) {
         req = req.header("Referer", format!("{scheme}://{}/", rest.split('/').next().unwrap_or("")));
     }
     for (k, v) in input["headers"].as_object().into_iter().flatten() {
@@ -600,10 +633,10 @@ pub fn run_wasm(p: &Plugin, step: &Value, src: &Path) -> Result<PathBuf, String>
 }
 
 /// 文件名：资源标题去掉非法字符和换行，最长 60 字；空标题用资源 id
-fn file_name(title: &str, id: i64) -> String {
+pub(crate) fn file_name(title: &str, id: i64) -> String {
     let t: String = title
         .chars()
-        .map(|c| if "\\/:*?\"<>|\r\n\t".contains(c) { ' ' } else { c })
+        .map(|c| if c.is_control() || "\\/:*?\"<>|".contains(c) { ' ' } else { c })
         .collect::<String>()
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -616,7 +649,7 @@ fn file_name(title: &str, id: i64) -> String {
 }
 
 /// 别的资源的下载记录占着这个路径（含还没落盘的排队 / 进行中任务）；自己重下沿用原名
-fn path_taken(db: &rusqlite::Connection, p: &Path, own: i64) -> bool {
+pub(crate) fn path_taken(db: &rusqlite::Connection, p: &Path, own: i64) -> bool {
     db.query_row("SELECT 1 FROM downloads WHERE path=?1 AND resource_id<>?2", rusqlite::params![p.to_string_lossy(), own], |_| Ok(())).is_ok()
 }
 

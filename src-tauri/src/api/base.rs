@@ -1516,7 +1516,15 @@ pub(super) async fn api_img(Query(q): Q) -> Response {
 /// 看图弹窗里的「下载」：平台图床的图存进下载目录（重名加编号），在访达 / 资源管理器里选中
 pub(super) async fn api_img_save(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     let u = crate::imgcache::allowed(b["u"].as_str().unwrap_or("")).ok_or_else(|| err(StatusCode::BAD_REQUEST, "这张图不能下载"))?;
-    let bytes = crate::imgcache::fetch(&u).await.map_err(|e| err(StatusCode::BAD_GATEWAY, e))?;
+    // 小红书的图存没有水印的原图；取不到再存记下的这张
+    let mut got = match crate::xhs_album::original_jpg(&u, 0) {
+        Some(o) => crate::imgcache::fetch(&o).await.inspect_err(|e| crate::elog!("[nuttle] 小红书原图没取到，改存记下的这张：{e}")),
+        None => Err(String::new()),
+    };
+    if got.is_err() {
+        got = crate::imgcache::fetch(&u).await;
+    }
+    let bytes = got.map_err(|e| err(StatusCode::BAD_GATEWAY, e))?;
     blocking(move || {
         let ext = match crate::imgcache::mime(&bytes) {
             Some("image/png") => "png",

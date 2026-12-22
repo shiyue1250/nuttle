@@ -10317,7 +10317,7 @@ body:is(.at-pr,#page-pr.act) #page-pr#page-pr:is(.has-ffThread,.has-mediaDesk){m
       <div class="pane-box full">
         <div class="dl-head">
           <form class="dl-url-bar" onsubmit="event.preventDefault();dlLink()">
-            <input id="dlUrl" placeholder="粘贴视频链接" aria-label="媒体链接" oninput="dlMessage()" autocomplete="off" spellcheck="false">
+            <input id="dlUrl" placeholder="粘贴视频或小红书专辑链接" aria-label="媒体链接" oninput="dlMessage()" autocomplete="off" spellcheck="false">
             <button type="submit" class="ghost-pill" id="dlUrlBtn" disabled>解析链接</button>
             <button type="button" class="btn-ok" id="dlQueue" onclick="dlQueueChange(this)" disabled>暂停队列</button>
           </form>
@@ -19735,7 +19735,7 @@ async function dlOriginal(id){
 }
 function dlFileInfo(d){
   const id=+d.id,show=dlDetails.has(id);
-  const link=d.resource_id>0&&resumeAllowed()?`<button class="nds-link" onclick="dlOriginal(${id})">${W('查看原帖','Source post')}</button>`:'';
+  const link=d.album?`<button class="nds-link" onclick="openUrl(${jsq(d.album.url)})">${W('打开专辑','Open album')}</button>`:d.resource_id>0&&resumeAllowed()?`<button class="nds-link" onclick="dlOriginal(${id})">${W('查看原帖','Source post')}</button>`:'';
   return `<button type="button" class="dl-show-info nds-link" onclick="dlToggleInfo(this,${id})" aria-expanded="${show}" aria-controls="dlInfo${id}">${W('来源与文件','Source and file')} ${ndsIcon('next')}</button>
     <div class="dl-extra" id="dlInfo${id}" ${show?'':'hidden'}>
       ${esc(platName(d.plugin||'')||W('未知来源','Unknown source'))} · ${esc(new Date(d.created*1000).toLocaleString(LANG==='en'?'en':'zh-CN',{hour12:false}))} ${link}
@@ -19743,17 +19743,24 @@ function dlFileInfo(d){
       ${d.error?`<div class="dl-error" translate="no">${esc(d.error)}</div>`:''}
     </div>`;
 }
+// 小红书专辑（d.album）是一个文件夹：bytes / total 是篇数；下的时候能取消，下好了能更新、补视频
+function dlNotes(d){
+  const n=d.bytes||0,t=d.total||0;
+  if(!t)return '';
+  if(d.state!=='done')return W(`${n} / ${t} 篇`,`${n} / ${t} notes`);
+  return W(`${n} 篇`,`${n} notes`)+(t>n?W(` · ${t-n} 篇已看不到`,` · ${t-n} unavailable`):'');
+}
 function dlRow(d){
-  const id=+d.id,job=d.shot,done=d.state==='done'&&d.exists,gone=d.state==='done'&&!d.exists;
+  const al=d.album,id=+d.id,job=d.shot,done=d.state==='done'&&d.exists,gone=d.state==='done'&&!d.exists;
   const working=['downloading','processing'].includes(d.state),queued=d.state==='queued';
   const shotFailed=done&&job?.state==='fail';
-  const err=shotFailed?job.err:d.state==='failed'?d.error:'';
+  const err=tr((shotFailed?job.err:d.state==='failed'&&d.error)||'');
   const bad=gone||d.state==='failed'||shotFailed;
   const pct=d.total?Math.max(0,Math.min(100,Math.floor(100*d.bytes/d.total))):0;
   const title=d.title||W('（无标题）','(untitled)'),name=String(d.path||'').split(/[\\/]/).pop();
   const media=done&&d.resource_id>0&&/\.(mp4|mov|m4v|webm|mkv)$/i.test(name)&&resumeAllowed();
   let label=({
-    queued:W('排队中','Queued'),downloading:W('下载中','Downloading'),
+    queued:W('排队中','Queued'),downloading:al&&!d.total?W('读取中','Reading'):W('下载中','Downloading'),
     processing:d.plugin==='link'||/youtube/.test(d.plugin||'')?W('合成中','Merging'):W('解密中','Decrypting'),
     done:W('已完成','Complete'),failed:W('下载失败','Download failed')
   })[d.state]||d.state;
@@ -19762,13 +19769,13 @@ function dlRow(d){
   else if(d.issue==='disk')label=W('空间不足','Low disk space');
   else if(d.issue==='component')label=W('组件缺失','Missing component');
   else if(done&&job)label=({run:W('拆镜头中','Detecting shots'),wait:W('等待拆镜头','Shots queued'),done:W('拆镜头完成','Shots ready')})[job.state]||label;
-  const size=d.total&&!done?`${fmtBytes(d.bytes||0)} / ${fmtBytes(d.total)}`:(d.bytes||d.total)?fmtBytes(d.bytes||d.total):'';
-  const detail=[done?W('下载完成','Downloaded'):platName(d.plugin||''),name,size,
+  const size=al?dlNotes(d):d.total&&!done?`${fmtBytes(d.bytes||0)} / ${fmtBytes(d.total)}`:(d.bytes||d.total)?fmtBytes(d.bytes||d.total):'';
+  const detail=[done&&!al?W('下载完成','Downloaded'):platName(d.plugin||''),al?al.owner:name,size,
     gone?W('原文件已不存在，可重新下载。','The original file is missing. Download it again.'):err].filter(Boolean);
   const act=(call,text,cls='ghost-pill row-act-sm')=>`<button type="button" class="${cls}" onclick="${call}">${text}</button>`;
   const shots=media?act(`dlStoryboard(${+d.resource_id})`,W('原片与分镜','Source and shots'),'ghost'):'';
   const retry=shotFailed?act(`dlShotRetry(${id},this)`,W('重试拆镜头','Retry shots')):act(`dlRetry(${id},this)`,W('重试','Retry'));
-  const primary=working?`<span class="dl-working"><progress max="100" ${d.total?`value="${pct}"`:''} aria-label="${esc(label)}"></progress>${d.total?pct+'%':''}</span>`:
+  const primary=working?`<span class="dl-working"><progress max="100" ${d.total?`value="${pct}"`:''} aria-label="${esc(label)}"></progress>${d.total?pct+'%':''}</span>${al?act(`dlCancelOne(${id},this)`,W('取消','Cancel')):''}`:
     queued?act(`dlCancelOne(${id},this)`,W('取消排队','Cancel queued')):
     d.issue==='component'?act('dlComponents()',W('修复组件','Fix components')):
     d.issue==='disk'&&!shotFailed?act(`dlNewDir(${id},this)`,W('更换目录并重试','Change folder and retry')):
@@ -19776,11 +19783,14 @@ function dlRow(d){
   const options=working||queued?'':wkMore(
     (bad&&d.issue?retry.replace('ghost-pill row-act-sm','ghost'):'')+
     (mdvGoodAsset(d)?act(`dlOpen(${id})`,W('用系统应用打开','Open externally'),'ghost'):'')+
-    (done?act(`dlOpen(${id},true)`,W('打开所在文件夹','Show in folder'),'ghost')+shots:'')+
+    (done&&al?act(`dlRetry(${id},this)`,W('更新','Update'),'ghost'):'')+
+    (al?.videos&&!al.video?act(`dlRetry(${id},this,true)`,W(`下载视频（${al.videos}）`,`Download videos (${al.videos})`),'ghost'):'')+
+    (al&&bad&&d.exists?act(`dlOpen(${id})`,W('打开','Open'),'ghost'):'')+
+    (done&&!al?act(`dlOpen(${id},true)`,W('打开所在文件夹','Show in folder'),'ghost')+shots:'')+
     act(`dlRemove(${id})`,W('移出列表','Remove from list'),'ghost')+
-    (done?act(`dlDelFile(${id},this)`,W('删除文件…','Delete file…'),'ghost danger-t'):''));
-  return `<article class="dl-row" data-did="${id}" data-q="${esc([title,platName(d.plugin||''),name].join(' ').toLowerCase())}">
-    <span class="fl-av" aria-hidden="true">${ndsIcon(/\.(mp4|mov|m4v|webm|mkv)$/i.test(name)?'play':'download')}</span>
+    (done||al&&d.exists?act(`dlDelFile(${id},this)`,W('删除文件…','Delete file…'),'ghost danger-t'):''));
+  return `<article class="dl-row" data-did="${id}" data-q="${esc([title,platName(d.plugin||''),name,al?.owner].join(' ').toLowerCase())}">
+    <span class="fl-av" aria-hidden="true">${ndsIcon(al?'folder':/\.(mp4|mov|m4v|webm|mkv)$/i.test(name)?'play':'download')}</span>
     <div class="dl-info"><div class="dl-title"><b translate="no" title="${esc(title)}">${esc(title)}</b>
       <span class="nds-state${bad?' bad':working||queued?' busy':''}">${esc(label)}</span></div>
       <div class="dl-reason" title="${esc(detail.join(' · '))}">${esc(detail.join(' · '))}</div>
@@ -19822,7 +19832,7 @@ async function loadDownloads(){
   $('dlQueue').textContent=dlPaused?W('继续队列','Resume queue'):W('暂停队列','Pause queue');
   $('dlStatus').textContent=dlPaused===null?W('服务待更新','Update required'):dlPaused?W('队列已暂停','Queue paused'):W('队列已开启','Queue active');
   $('dlUrlBtn').disabled=dlParsing||dlPaused===null;
-  $('dlUrl').placeholder=W('粘贴视频链接','Paste a video link');
+  $('dlUrl').placeholder=W('粘贴视频或小红书专辑链接','Paste a video or Xiaohongshu album link');
   $('dlUrl').setAttribute('aria-label',W('媒体链接','Media link'));
   $('dlQ').placeholder=W('搜索文件名、来源…','File or source…');
   $('dlQ').setAttribute('aria-label',W('搜索下载','Search downloads'));
@@ -19831,7 +19841,7 @@ async function loadDownloads(){
   if($('dlList').querySelector('details.more[open]'))return;
   dlCurrent=new Map(items.map(d=>[d.id,d]));
   const empty=mode?`<div class="nds-empty">${ndsIcon('download')}<strong>${W('没有这类下载任务','No matching downloads')}</strong></div>`:
-    ndsPanelEmpty('download',['还没有下载任务','No downloads yet'],['粘贴视频链接，确认文件后加入队列。','Paste a video link and confirm the file.'],"$('dlUrl').focus()",['输入网址','Enter a URL']);
+    ndsPanelEmpty('download',['还没有下载任务','No downloads yet'],['粘贴视频或小红书专辑链接，确认后加入队列。','Paste a video or Xiaohongshu album link and confirm.'],"$('dlUrl').focus()",['输入网址','Enter a URL']);
   const focus=document.activeElement,row=focus?.closest('#dlList .dl-row');
   const index=row?[...row.querySelectorAll('button,summary')].indexOf(focus):-1;
   put($('dlList'),items.length?items.map(dlRow).join('')+`<div id="dlNoMatch" class="nds-empty" hidden>${W('未找到匹配的文件或来源','No matching file or source')}</div>`:empty);
@@ -19852,12 +19862,12 @@ function dlFilterQ(){
   if($('dlCount'))$('dlCount').textContent=W(`${count} 条下载任务`,`${count} downloads`);
 }
 async function dlCancelOne(id,btn){
-  const item=dlCurrent.get(id);
-  if(!item||item.state!=='queued'||btn.disabled)return;
+  const item=dlCurrent.get(id),running=item?.album&&item.state==='downloading';
+  if(!item||!running&&item.state!=='queued'||btn.disabled)return;
   btn.disabled=true;
   try{
     await req('/api/downloads',{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({id})});
-    dlMessage(W('已取消排队，原始记录保留。','Removed from queue. The original record is unchanged.'));
+    dlMessage(running?W('已取消，下好的保留在文件夹里。','Cancelled. Finished notes stay in the folder.'):W('已取消排队，原始记录保留。','Removed from queue. The original record is unchanged.'));
   }catch(e){dlMessage(e.message,true);}
   finally{btn.disabled=false;loadDownloads();poll();}
 }
@@ -19886,10 +19896,11 @@ async function dlNewDir(id,btn){
   }catch(e){dlMessage(e.message,true);}
 }
 async function dlOpen(id, folder) { const r = await post('/api/downloads/open', { id, folder: !!folder }); if (r.error) toast(r.error); }
-async function dlRetry(id,btn){
+async function dlRetry(id,btn,video){
   if(btn?.disabled)return;
   if(btn)btn.disabled=true;
-  try{await postJ('/api/downloads/retry',{id});dlMessage(W('已提交重试','Retry submitted'));}
+  const ok=dlCurrent.get(id)?.state==='done';
+  try{await postJ('/api/downloads/retry',video?{id,video}:{id});dlMessage(ok?W('已加入下载队列。','Added to the queue.'):W('已提交重试','Retry submitted'));}
   catch(e){dlMessage(e.message,true,dlIssue(e.message)==='component');}
   finally{if(btn)btn.disabled=false;loadDownloads();poll();}
 }
@@ -19907,8 +19918,8 @@ function dlRemove(id) {
 }
 // 删除文件不可撤销：在这一行的「⋯」旁边确认（方案 6.3 决策树：不可撤销的单项用贴边小弹层）
 async function dlDelFile(id, el) {
-  const at = el.closest('.dl-row')?.querySelector('.more>summary') || el;
-  if (await askPop(at, { title: L(['删除该文件？', 'Delete this file?']), msg: L(['文件将从磁盘删除，无法恢复', 'The file is deleted from disk; this can’t be undone']), input: false, danger: true, ok: L(['删除文件', 'Delete file']) }) === null) return;
+  const at = el.closest('.dl-row')?.querySelector('.more>summary') || el, al = dlCurrent.get(id)?.album;
+  if (await askPop(at, { title: al ? L(['删除整个专辑文件夹？', 'Delete the whole album folder?']) : L(['删除该文件？', 'Delete this file?']), msg: L(['文件将从磁盘删除，无法恢复', 'The file is deleted from disk; this can’t be undone']), input: false, danger: true, ok: L(['删除文件', 'Delete file']) }) === null) return;
   const r = await fetch('/api/downloads', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, delete_file: true }) }).then(r => r.json()).catch(e => ({ error: e.message }));
   if (r.error) return toast(r.error);
   loadDownloads(); poll();
@@ -27493,7 +27504,7 @@ async function homeOpen(src, a, kind, id) {
 }
 // ── 简报与分析：往期简报（程序拼的）与分析（你的 AI 或你的模型处理），每条原话都能点回原文 ──
 let ins = null, inCur = null, inJob = null;
-const platName = p => { if (p === 'products') return L(['商品表', 'Product table']); if (p === 'link') return L(['粘贴链接', 'Pasted link']); const c = catOf(p); return c ? L(c.name) : p; };
+const platName = p => { if (p === 'products') return L(['商品表', 'Product table']); if (p === 'link') return L(['粘贴链接', 'Pasted link']); if (p === 'xhs-album') return L(['小红书专辑', 'Xiaohongshu album']); const c = catOf(p); return c ? L(c.name) : p; };
 // 报错带服务端原文（400 是纯文本）
 async function req(u, opt) {
   const r = await fetch(u, opt), t = await r.text();
@@ -33317,7 +33328,7 @@ function fcPageList() {
       return `<div class="fc-row fc-row3"${ok ? ` onclick="dlOpen(${d.id})" title="${L(['打开文件', 'Open file'])}"` : ''}>${lead}
         <div style="min-width:0"><div class="tt" translate="no">${esc(d.title || '')}</div>
           <div class="mt">${busy ? `<span class="stt on busy">${L(ST[d.state])}</span><span>${pct}%</span>` : d.state === 'failed' ? `<span class="stt bad" title="${esc(d.error || '')}">${L(ST.failed)}</span>`
-            : ok ? `<span>${L(['已完成', 'Done'])}${d.total ? ' · ' + fmtBytes(d.total) : ''}</span>` : `<span>${L(['文件已不存在', 'File is gone'])}</span>`}</div></div>${act}</div>`;
+            : ok ? `<span>${L(['已完成', 'Done'])}${d.album ? ' · ' + dlNotes(d) : d.total ? ' · ' + fmtBytes(d.total) : ''}</span>` : `<span>${L(['文件已不存在', 'File is gone'])}</span>`}</div></div>${act}</div>`;
     }).join('') : empty(L(['暂无下载', 'No downloads']));
   }
   return fcIns.length ? fcIns.map(j => `<div class="fc-row nocv" onclick="openIn(${j.id})"><div style="min-width:0"><div class="tt" translate="no">#${j.id} ${esc(j.title)}</div>

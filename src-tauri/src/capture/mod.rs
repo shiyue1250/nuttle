@@ -18,6 +18,7 @@ pub(crate) mod browser;
 pub(crate) mod share_target;
 pub(crate) mod downloads;
 pub(crate) mod ytdlp;
+pub(crate) mod xhs_album;
 pub(crate) mod hevc;
 pub(crate) mod flvmp4;
 pub(crate) mod mp4merge;
