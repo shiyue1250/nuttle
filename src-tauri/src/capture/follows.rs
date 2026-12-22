@@ -22,6 +22,11 @@ fn chat_cache(db: &Connection) -> Value {
     serde_json::from_str(&store::setting(db, "wechat_chats_cache", "{}")).unwrap_or(Value::Null)
 }
 
+/// 会话表里这个会话最后一条消息的时间；没有这个会话是 0。微信一有变化，看门狗 1.5 秒内就重读会话表
+pub fn last_time(db: &Connection, id: &str) -> i64 {
+    chat_cache(db)["chats"].as_array().into_iter().flatten().find(|c| c["username"] == id).and_then(|c| c["last_time"].as_i64()).unwrap_or(0)
+}
+
 /// 本机会话缓存里有的、关注着的会话：{id: {n, d: 本机}}
 fn own_names(db: &Connection, me: &str) -> serde_json::Map<String, Value> {
     let want: std::collections::HashSet<String> = list(db).into_iter().collect();
@@ -260,15 +265,10 @@ pub fn status(db: &Connection) -> Value {
     // 关键词：看过之后新采到、标题或正文含这个词的内容（任一平台）
     for k in keywords(db) {
         let seen: i64 = store::setting(db, &format!("follow_seen_kw_{k}"), "0").parse().unwrap_or(0);
-        // 一次取全部命中（几百条）再数「看过之后的」：原来条数、最新一条各扫一遍全表，一个词 4~5 秒（直播时 /api/follows 35 秒）。
-        // 走 (platform, kind, first_seen) 索引按种类先筛掉评论 / 聊天 / 直播弹幕与进场，那几万条不用读出正文
-        let w = "kind NOT IN ('comment','message','live_comment','live_member') AND instr(COALESCE(json_extract(data,'$.title'),'') || ' ' || COALESCE(json_extract(data,'$.content'),''), ?1) > 0";
-        let hits: Vec<(String, String, String, String, i64)> = db
-            .prepare(&format!("SELECT platform, kind, id, COALESCE(json_extract(data,'$.title'), json_extract(data,'$.content'), ''), first_seen FROM entities INDEXED BY idx_ent_time WHERE {w} ORDER BY first_seen DESC"))
-            .and_then(|mut s| s.query_map([&k], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.collect())
-            .unwrap_or_default();
-        let newer = hits.iter().filter(|h| h.4 > seen).count();
-        let last = hits.into_iter().next();
+        let (newer, last) = keyword_news(db, &k, seen).unwrap_or_else(|e| {
+            crate::elog!("[nuttle] 关注：找关键词没成：{e}");
+            (0, None)
+        });
         items.push(json!({ "source": "keyword", "id": k, "name": k, "unread": newer,
             "summary": last.as_ref().map(|l| l.3.chars().take(40).collect::<String>()).unwrap_or_default(), "last_time": last.as_ref().map(|l| l.4).unwrap_or(0),
             "ref": last.as_ref().map(|l| json!({ "platform": l.0, "kind": l.1, "id": l.2 })) }));
@@ -341,7 +341,7 @@ pub fn mark_seen(db: &Connection, source: &str, id: &str) -> Result<(), String> 
 }
 
 /// 重新读微信会话表（未读、摘要），更新缓存。开着「本机数据」且有关注时才读
-pub fn refresh(app: &Shared) -> Result<Value, String> {
+pub fn refresh(app: &Shared) -> Result<(), String> {
     let (generation, dir) = {
         let db = app.db();
         let generation = crate::wechat_local::chat_access(&db).map_err(|err| {
@@ -361,8 +361,7 @@ pub fn refresh(app: &Shared) -> Result<Value, String> {
         crate::wechat_local::check_chat_access(&db, generation)?;
         store::set_setting(&db, "wechat_chats_cache", &body).map_err(|e| e.to_string())?;
     }
-    // 汇总要半秒：只读连接上算，不占全局库锁（同 /api/follows）
-    Ok(status(&*app.reader().map_err(|e| e.to_string())?))
+    Ok(())
 }
 
 /// 后台：有关注、开着本机数据时，每 30 分钟刷新一次
@@ -483,6 +482,60 @@ fn ingest_cache(app: &Shared, u: &str, path: &std::path::Path) -> Result<(), Str
     store::set_setting(&db, &key, &format!("{m}:{top}")).map_err(|e| e.to_string())
 }
 
+/// 隔这么久（秒）不管变没变都重数一遍：邮件正文、语音转写这类后补的文字不动条数和 last_seen
+const RECOUNT: i64 = 600;
+/// 每个关注会话上次数出的关键词命中：(算的时间, 条数|看过的时间|关键词, 结果)
+static HITS: std::sync::LazyLock<std::sync::Mutex<HashMap<String, (i64, String, Value)>>> = std::sync::LazyLock::new(Default::default);
+
+/// 平台、种类、编号、标题、采到的时间
+type KwHit = (String, String, String, String, i64);
+/// 标题或正文含这个词的内容：看过（`seen`）之后新采到几条、最新的是哪条。
+/// 只有第一次扫全部，之后只看上次以后进来的和又被看到的：真实库 2.7 万条、70 MB 正文，原来一个词每次从头读一秒多，
+/// 微信一来消息就重算，常年占掉四分之一的 CPU。删过内容（条数对不上）或到了 RECOUNT 就重新全扫
+fn keyword_news(db: &Connection, k: &str, seen: i64) -> rusqlite::Result<(usize, Option<KwHit>)> {
+    #[derive(Default)]
+    struct Scan {
+        at: i64,
+        rows: i64,
+        max: i64,
+        last: i64,
+        hits: HashMap<i64, KwHit>,
+    }
+    static SCANS: std::sync::LazyLock<std::sync::Mutex<HashMap<String, Scan>>> = std::sync::LazyLock::new(Default::default);
+    let mut scans = SCANS.lock().unwrap_or_else(|p| p.into_inner());
+    let s = scans.entry(format!("{}\n{k}", db.path().unwrap_or(""))).or_default();
+    // 一句话取齐，几个数才是同一时刻的；取完又进来的，下次从这里接着看
+    let (rows, max, last, added): (i64, i64, i64, i64) = db.query_row(
+        "SELECT (SELECT COUNT(*) FROM entities), (SELECT COALESCE(MAX(rowid),0) FROM entities), (SELECT COALESCE(MAX(last_seen),0) FROM entities), (SELECT COUNT(*) FROM entities WHERE rowid > ?1)",
+        [if s.at == 0 { i64::MAX } else { s.max }],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+    )?;
+    let full = now() - s.at >= RECOUNT || rows != s.rows + added;
+    // 评论、聊天、直播弹幕与进场不算；全扫走 (platform, kind, first_seen) 索引先按种类筛掉，那十几万条不用读出正文
+    let kinds = "kind NOT IN ('comment','message','live_comment','live_member')";
+    let hit = "instr(COALESCE(json_extract(data,'$.title'),'') || ' ' || COALESCE(json_extract(data,'$.content'),''), ?1) > 0";
+    let (from, w) = ((s.max, s.last), if full { format!("INDEXED BY idx_ent_time WHERE {kinds} AND {hit}") } else { format!("WHERE (rowid > ?2 OR last_seen >= ?3) AND {kinds}") });
+    let args: Vec<&dyn rusqlite::ToSql> = if full { vec![&k] } else { vec![&k, &from.0, &from.1] };
+    let mut st = db.prepare(&format!("SELECT rowid, {hit}, platform, kind, id, substr(COALESCE(json_extract(data,'$.title'), json_extract(data,'$.content'), ''), 1, 40), COALESCE(first_seen, 0) FROM entities {w}"))?;
+    let mut found = st.query(args.as_slice())?;
+    if full {
+        s.hits.clear();
+    }
+    while let Some(r) = found.next()? {
+        let id: i64 = r.get(0)?;
+        if r.get(1)? {
+            s.hits.insert(id, (r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?));
+        } else {
+            s.hits.remove(&id);
+        }
+    }
+    (s.rows, s.max, s.last) = (rows, max, last);
+    if full {
+        s.at = now();
+    }
+    Ok((s.hits.values().filter(|h| h.4 > seen).count(), s.hits.values().max_by_key(|h| h.4).cloned()))
+}
+
 /// 关注的关键词在这个会话里的命中：上次在囤囤鼠里看过这个会话之后存进来的消息，按词计数，不分大小写。
 /// 返回 [{k, n}]，只列命中的词
 fn wx_hits(db: &Connection, id: &str, kws: &[String]) -> Value {
@@ -491,18 +544,26 @@ fn wx_hits(db: &Connection, id: &str, kws: &[String]) -> Value {
     }
     let seen = store::setting(db, &format!("follow_seen_wechat_{id}"), "");
     let since = seen.split_once(':').and_then(|(t, _)| t.parse::<i64>().ok()).unwrap_or(0);
+    // 没进新消息就用上次数的：原来每次把 33 个关注会话的 2.3 万条消息重读一遍。10 分钟重数一次，兜住后补的文字（语音转写）
+    let n = store::count(db, "SELECT COUNT(*) FROM entities WHERE platform='wechat-local' AND kind='message' AND json_extract(data,'$.chat_id')=?1", [id]).unwrap_or(-1);
+    let (key, sig) = (format!("{}\n{id}", db.path().unwrap_or("")), format!("{n}|{since}|{}", kws.join("\n")));
+    if let Some((_, _, v)) = HITS.lock().unwrap_or_else(|p| p.into_inner()).get(&key).filter(|(at, s, _)| *s == sig && now() - at < RECOUNT) {
+        return v.clone();
+    }
     let texts: Vec<String> = db
         .prepare("SELECT LOWER(COALESCE(json_extract(data,'$.content'),'')) FROM entities WHERE platform='wechat-local' AND kind='message' AND json_extract(data,'$.chat_id')=?1 AND CAST(json_extract(data,'$.create_time') AS INTEGER) > ?2")
         .and_then(|mut s| s.query_map(rusqlite::params![id, since], |r| r.get(0)).map(|rs| rs.filter_map(Result::ok).collect()))
         .unwrap_or_default();
-    json!(kws
+    let v = json!(kws
         .iter()
         .filter_map(|k| {
             let lk = k.to_lowercase();
             let n = texts.iter().filter(|t| t.contains(&lk)).count();
             (n > 0).then(|| json!({ "k": k, "n": n }))
         })
-        .collect::<Vec<_>>())
+        .collect::<Vec<_>>());
+    HITS.lock().unwrap_or_else(|p| p.into_inner()).insert(key, (now(), sig, v.clone()));
+    v
 }
 
 /// 打开对话框默认看最近 500 条，预热同一个缓存
@@ -661,7 +722,17 @@ mod tests {
         mark_seen(&db, "keyword", "帐篷").unwrap();
         assert!(store::setting(&db, "follow_seen_kw_帐篷", "0").parse::<i64>().unwrap() >= t);
         store::set_setting(&db, "follow_seen_kw_帐篷", &(t + 100).to_string()).unwrap();
-        assert_eq!(status(&db)["items"].as_array().unwrap().iter().find(|i| i["source"] == "keyword").unwrap()["unread"], 0);
+        let unread = |db: &Connection| status(db)["items"].as_array().unwrap().iter().find(|i| i["source"] == "keyword").unwrap()["unread"].clone();
+        assert_eq!(unread(&db), 0);
+        // 第二次起只看新进来的和又被看到的：新来的算上；改得不含这个词了、被删了都要跟着变
+        ins("p3", "post", json!({ "content": "帐篷二手转让" }), t + 200);
+        assert_eq!(unread(&db), 1, "新进来的算上");
+        db.execute("UPDATE entities SET data = ?1, last_seen = last_seen + 1 WHERE id = 'p3'", [json!({ "content": "睡袋二手转让" }).to_string()]).unwrap();
+        assert_eq!(unread(&db), 0, "改得不含这个词了");
+        ins("p4", "post", json!({ "title": "帐篷租赁" }), t + 300);
+        assert_eq!(unread(&db), 1);
+        db.execute("DELETE FROM entities WHERE id = 'p4'", []).unwrap();
+        assert_eq!(unread(&db), 0, "删掉的不再算");
     }
 
     /// 关注的关键词在会话里的命中——看过之后存进来的消息，不分大小写；没命中的词不列
@@ -680,6 +751,9 @@ mod tests {
         assert_eq!(hits(&db), json!([{ "k": "剪映", "n": 2 }, { "k": "Claude", "n": 2 }]), "按词计数、不分大小写，没命中的不列");
         store::set_setting(&db, "follow_seen_wechat_g1@chatroom", "200:3").unwrap();
         assert_eq!(hits(&db), json!([{ "k": "Claude", "n": 1 }]), "看过之后只算新进来的");
+        crate::wechat_local::ingest_msgs(&db, "g1@chatroom", "产品群", &[m(400, "周末露营")]).unwrap();
+        assert_eq!(hits(&db), json!([{ "k": "Claude", "n": 1 }, { "k": "露营", "n": 1 }]), "进了新消息就重数");
+        assert_eq!((last_time(&db, "g1@chatroom"), last_time(&db, "没有这个会话")), (300, 0));
     }
 
     #[test]

@@ -676,7 +676,14 @@ pub(super) async fn api_follows_set(State(app): State<Shared>, Json(b): Json<Val
 /// 重新读微信会话表（约十几秒，放阻塞线程）
 pub(super) async fn api_follows_refresh(State(app): State<Shared>) -> R {
     let a = app.clone();
-    tokio::task::spawn_blocking(move || crate::follows::refresh(&a)).await.map_err(ie)?.map(j).map_err(|e| err(StatusCode::BAD_REQUEST, e))
+    tokio::task::spawn_blocking(move || {
+        crate::follows::refresh(&a)?;
+        a.reader().map(|db| crate::follows::status(&db)).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(ie)?
+    .map(j)
+    .map_err(|e| err(StatusCode::BAD_REQUEST, e))
 }
 
 pub(super) async fn api_follows_author(State(app): State<Shared>, Json(b): Json<Value>) -> R {

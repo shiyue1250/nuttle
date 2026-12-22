@@ -327,6 +327,7 @@ fn plain_copy_with_wal(src: &Path, tmp: &Path, keys: &WxKeys) -> Result<PathBuf,
 /// 只在开着的时候留——关了就不该还有一份解密后的聊天记录在磁盘上
 pub fn purge_plain(data: &Path) {
     let _g = wx_lock();
+    *CONTACTS.lock().unwrap_or_else(|p| p.into_inner()) = None;
     for d in [data.join("wechat-tmp").join("plain"), data.join("wechat-chat-cache")] {
         if let Err(e) = std::fs::remove_dir_all(&d) {
             if e.kind() != std::io::ErrorKind::NotFound {
@@ -1188,9 +1189,28 @@ fn room_members(buf: &[u8]) -> Vec<(String, String)> {
         .collect()
 }
 
+type Names = std::sync::Arc<std::collections::HashMap<String, String>>;
+/// 上次读好的通讯录，和当时文件的样子。关掉「微信本机数据」时一起清
+static CONTACTS: std::sync::Mutex<Option<(String, Names)>> = std::sync::Mutex::new(None);
+/// 路径，加上库和旁边 -wal 的大小、修改时间：都一样就是同一份
+fn contact_sig(src: &Path) -> String {
+    let mut wal = src.as_os_str().to_os_string();
+    wal.push("-wal");
+    let one = |p: &Path| std::fs::metadata(p).map(|m| format!("{}:{:?}", m.len(), m.modified().ok())).unwrap_or_default();
+    format!("{}|{}|{}", src.display(), one(src), one(Path::new(&wal)))
+}
+
 /// 解密 contact.db 读「username → 显示名（备注 > 昵称 > username）」。
-fn read_contact_names(dir: &Path, tmp: &Path, keys: &WxKeys) -> Result<std::collections::HashMap<String, String>, String> {
-    let plain = plain_copy_with_wal(&dir.join("contact").join("contact.db"), tmp, keys)?;
+/// 通讯录很少变，没变就用上次读的：原来每读一次会话都把这 50 多 MB 的库连同群成员整份读一遍，常年占掉两成 CPU
+fn read_contact_names(dir: &Path, tmp: &Path, keys: &WxKeys) -> Result<Names, String> {
+    let src = dir.join("contact").join("contact.db");
+    let sig = contact_sig(&src); // 取在读之前：读的时候又变了，下次对不上会再读
+    if let Some((s, m)) = CONTACTS.lock().unwrap_or_else(|p| p.into_inner()).as_ref() {
+        if *s == sig {
+            return Ok(m.clone());
+        }
+    }
+    let plain = plain_copy_with_wal(&src, tmp, keys)?;
     let mut m = std::collections::HashMap::new();
     {
         let c = Connection::open_with_flags(&plain, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| e.to_string())?;
@@ -1230,6 +1250,8 @@ fn read_contact_names(dir: &Path, tmp: &Path, keys: &WxKeys) -> Result<std::coll
         }
     }
     let _ = std::fs::remove_file(tmp);
+    let m = Names::new(m);
+    *CONTACTS.lock().unwrap_or_else(|p| p.into_inner()) = Some((sig, m.clone()));
     Ok(m)
 }
 
@@ -2996,6 +3018,21 @@ mod tests {
         assert_eq!(sys_text("<sysmsg type=\"revokemsg\"><revokemsg>&quot;小明&quot; 撤回了一条消息</revokemsg><announcement_id>0</announcement_id></sysmsg>"), "\"小明\" 撤回了一条消息", "别的标签里的数值不拼进来");
         assert_eq!(sys_text("\"林勇\" 邀请 \"Ao\" 加入了群聊"), "\"林勇\" 邀请 \"Ao\" 加入了群聊");
         assert_eq!(msg_type(10000, &AppMsg::default()), "系统");
+    }
+
+    #[test]
+    fn contact_names_reused_until_files_change() {
+        let _g = wx_lock(); // 别的测试里的 purge_plain 会清掉它
+        let dir = std::env::temp_dir().join(format!("nuttle-wl-names-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("contact")).unwrap();
+        let src = dir.join("contact").join("contact.db");
+        std::fs::write(&src, b"x").unwrap();
+        *CONTACTS.lock().unwrap() = Some((contact_sig(&src), Names::new(std::collections::HashMap::from([("wxid_a".to_string(), "老王".to_string())]))));
+        let read = || read_contact_names(&dir, &dir.join("view.tmp"), &WxKeys::Passphrase([1; 32]));
+        assert_eq!(read().unwrap()["wxid_a"], "老王", "文件没变就用上次读的");
+        std::fs::write(dir.join("contact").join("contact.db-wal"), b"y").unwrap();
+        assert!(read().is_err(), "-wal 变了要重读（这里不是真库，所以读不出来）");
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

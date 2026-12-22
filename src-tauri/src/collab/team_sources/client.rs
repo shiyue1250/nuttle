@@ -515,6 +515,11 @@ async fn finish_state(app:&Shared,ctx:&Context,row:&Value)->Result<()> {
     Ok(())
 }
 
+/// 每个来源上次读到会话表的哪个「最后一条」、什么时候读的（来源编号#版本）
+static CAUGHT_UP: std::sync::Mutex<std::collections::BTreeMap<String,(i64,i64)>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+/// 会话里没有新消息。会话表里没有它（0）照旧读；5 分钟还是读一次，兜住同一秒又来的一条、看门狗漏掉的变化
+fn unchanged(read:Option<(i64,i64)>,last:i64,now:i64)->bool {last>0&&read.is_some_and(|(seen,at)|seen==last&&now-at<300)}
+
 async fn send_source(app:&Shared,ctx:&Context,local:&Value)->Result<()> {
     let (team,obj,id)=(string(local,"team_id")?,string(local,"object_id")?,string(local,"id")?);
     let key=own_key(ctx,local)?;
@@ -555,6 +560,9 @@ async fn send_source(app:&Shared,ctx:&Context,local:&Value)->Result<()> {
             let (pinned,actual)=crate::wechat_local::provider_directory((!dir.is_empty()).then_some(dir.as_str()))?;
             if actual!=provider {super::check_provider(&app.db(),&grant_id,owner,Some(&actual),true)?;return Err("微信来源账号已变化".into())}
             let directory=pinned.to_str().ok_or("微信目录无法读取")?;
+            // 没有新消息就不读微信库：这一轮每 5 秒跑一次，原来每次都把通讯录和最近 2000 条整份读一遍，两个来源就常年占掉三成 CPU
+            let last=app.reader().map(|db|crate::follows::last_time(&db,&chat)).map_err(|e|e.to_string())?;let mark=format!("{grant_id}#{version}");
+            if ready&&unchanged(CAUGHT_UP.lock().unwrap_or_else(|p|p.into_inner()).get(&mark).copied(),last,store::now()) {return Ok(())}
             let anchor=app.reader().and_then(|db|db.query_row("SELECT COALESCE(MAX(ts),?3) FROM wechat_message_refs WHERE chat_id=?1 AND provider_id=?2",params![chat,provider,since],|r|r.get::<_,i64>(0))).map_err(|e|e.to_string())?.max(since);
             let mut fresh=crate::wechat_local::chat_cached(&app.data,Some(directory),&chat,2000,true)?;
             let recent=fresh["messages"].as_array().cloned().unwrap_or_default();
@@ -574,6 +582,10 @@ async fn send_source(app:&Shared,ctx:&Context,local:&Value)->Result<()> {
             }
             crate::wechat_local::ingest_msgs(&app.db(),&chat,fresh["name"].as_str().unwrap_or(&chat),&messages).map_err(|e|e.to_string())?;
             app.db().execute("UPDATE team_source_local SET capture_ready=1 WHERE id=?1 AND version=?2 AND provider_id=?3 AND state='active'",params![grant_id,version,provider]).map_err(|e|e.to_string())?;
+            // 真读到了最后那条才算读完：会话表先更新、消息晚一步落库时，下一轮接着读
+            if fresh["messages"].as_array().and_then(|m|m.last()).and_then(|m|m["ts"].as_i64()).is_some_and(|ts|ts>=last) {
+                CAUGHT_UP.lock().unwrap_or_else(|p|p.into_inner()).insert(mark,(last,store::now()));
+            }
             Ok(())
         }).await.map_err(|_|Failure::at(500,"来源采集任务中断"))?.map_err(|e|Failure::at(409,e))?;
     }
@@ -843,6 +855,15 @@ mod tests {
         app.db().execute("INSERT INTO entities(platform,kind,id,source,data) VALUES ('fixture-chat','message',?1,'fixture',?2)",params![id,json!({"chat_id":chat,"create_time":ts,"content":text,"nickname":"Fixture sender","type":"文本"}).to_string()]).unwrap();
     }
     fn count(app:&Shared,table:&str)->i64{store::count(&app.db(),&format!("SELECT COUNT(*) FROM {table}"),[]).unwrap()}
+
+    #[test]
+    fn reads_wechat_only_when_the_chat_moved() {
+        assert!(!unchanged(None,100,1000),"没读过要读");
+        assert!(unchanged(Some((100,1000)),100,1299),"没有新消息");
+        assert!(!unchanged(Some((100,1000)),101,1001),"又来了一条");
+        assert!(!unchanged(Some((100,1000)),100,1300),"5 分钟兜底读一次");
+        assert!(!unchanged(Some((0,1000)),0,1001),"会话表里没有它，照旧读");
+    }
 
     #[tokio::test(flavor="multi_thread",worker_threads=2)]
     async fn local_corporate_unbind_does_not_wait_for_an_inflight_source_round()->Result<()>{
