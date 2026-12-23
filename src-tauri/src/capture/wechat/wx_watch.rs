@@ -2,7 +2,7 @@
 //!
 //! 触发用「每秒 stat 一次 db_storage/message + session 下 .db / .db-wal 的 mtime」：
 //! 微信把新消息先攒进 `-wal`（约 10 秒后才 checkpoint 到主库），而 fsevents 抓不到微信对 -wal 的 mmap 写，
-//! 所以用轻量 mtime 轮询盯 -wal，一变就读——配合 plain_copy_with_wal 合并 WAL 活帧，消息进 WAL 就能看到，
+//! 所以用轻量 mtime 轮询盯 -wal，一变就把新增的几页跟进明文库（follow_logs），消息进 WAL 就能看到，
 //! 不必等 checkpoint（实测：消息在 WAL 里躺 ~10 秒）。这点 stat 开销极小，不起进程、不连网。
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -38,9 +38,22 @@ fn wal_sig(dir: &Path) -> String {
     items.join(",")
 }
 
-/// 有新动态：先 bump + 推 SSE（关键路径最短，前端立刻重读当前会话——会话读走 plain_copy_with_wal，含 WAL 活帧）。
-/// 关注缓存刷新（读 session+contact+全列表）占全局 wx_lock 几秒，会堵住会话读——延后 1.5 秒、独立线程跑，刷完再推。
-fn on_change(app: &Shared) {
+/// 有新动态：跟进新增的几页，bump + 推 SSE，前端立刻重读当前会话。
+/// 关注缓存刷新（读 session+contact+全列表）占全局 wx_lock，会堵住会话读——延后 1.5 秒、独立线程跑，刷完再推。
+fn on_change(app: &Shared, dir: &Path) {
+    match crate::wechat_local::follow_logs(&app.data, dir) {
+        Ok(false) => return, // 微信只是把日志存回主库，没有新内容
+        Ok(true) => {}
+        // 照样往下通知：读的人会整份核对，读不了时界面上有原因。同一个原因只记一次，免得每秒一行
+        Err(e) => {
+            static LAST: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+            let mut last = LAST.lock().unwrap_or_else(|p| p.into_inner());
+            if *last != e {
+                crate::elog!("[wx-watch] 跟进新消息没成：{e}");
+                *last = e;
+            }
+        }
+    }
     store::set_setting(&app.db(), "wechat_local_last_change", &store::now().to_string()).ok();
     crate::events::emit("wx");
     // 已经排着一次就不再排：群里连着来消息时每秒一次变化，原来每次都各起一个线程把会话表整份重读一遍
@@ -70,8 +83,10 @@ pub async fn run(app: Shared) {
         let next = tokio::task::spawn_blocking(move || {
             let Some(dir) = ready_dir(&app2) else { return None };
             let cur = wal_sig(&dir);
-            if prev.as_ref().is_some_and(|p| *p != cur) {
-                on_change(&app2);
+            match prev {
+                None => crate::wechat_local::drop_live_copies(&app2.data),
+                Some(p) if p != cur => on_change(&app2, &dir),
+                _ => {}
             }
             Some(cur)
         })

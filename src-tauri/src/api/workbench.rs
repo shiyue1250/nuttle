@@ -99,11 +99,13 @@ pub(super) async fn api_work_register(State(app): State<Shared>, Json(b): Json<V
 static AT_YOU: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, (String, Value)>>> = std::sync::LazyLock::new(Default::default);
 
 /// 首页「今天」：事项 + 跟进的群里昨天到现在 @ 你的消息（消息自带的 @ 名单，引用回复过的带你回的那句，同 group_today::at_you）
-pub(super) async fn api_work_today(State(app): State<Shared>) -> R {
+/// ?have= 界面手里那份的版本号：没变就只回「@你」，事项和项目不重做
+pub(super) async fn api_work_today(State(app): State<Shared>, Query(q): Q) -> R {
     blocking(move || {
         // 只读连接：几百条事项逐条带经过，在全局库锁里组装曾占锁 2.7 秒
         let db = app.reader().map_err(ie)?;
-        let mut v = crate::work::today(&db).map_err(wk)?;
+        let ver = crate::work::today_ver(&db).map_err(wk)?;
+        let mut v = if q.get("have") == Some(&ver) { json!({}) } else { crate::work::today(&db).map_err(wk)? };
         let convos = store::rows(&db, "SELECT chat_id, name FROM work_convos WHERE platform=?1 AND enabled=1", [crate::work::PLATFORM]).map_err(ie)?;
         let dir = store::setting(&db, "wechat_local_dir", "");
         let access = crate::wechat_local::chat_access(&db).ok();
@@ -113,7 +115,7 @@ pub(super) async fn api_work_today(State(app): State<Shared>) -> R {
             .iter()
             .filter_map(|c| {
                 let id = c.get("chat_id")?.as_str()?;
-                // 消息缓存没变就用上次的：一个群 2000 条，解析加编号要两三百毫秒，首页每 20 秒取一次、9 个群就是两秒多。
+                // 消息缓存没变就用上次的：一个群 2000 条，解析加编号要两三百毫秒，首页隔十来秒取一次、9 个群就是两秒多。
                 // 授权（access）变了不算数
                 let file = std::fs::metadata(crate::wechat_local::chat_cache_path(&app.data, id, 2000)).and_then(|m| m.modified()).ok();
                 let stamp = format!("{file:?}|{:?}|{since}", access.as_ref()?);
@@ -132,6 +134,7 @@ pub(super) async fn api_work_today(State(app): State<Shared>) -> R {
             })
             .collect();
         v["at"] = json!(at);
+        v["ver"] = json!(ver);
         Ok(j(v))
     })
     .await

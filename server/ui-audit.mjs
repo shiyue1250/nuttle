@@ -4,6 +4,8 @@
 //   没有发现时输出 []，有就逐条列出元素路径、实际圆角、应有圆角。只查当前数据下看得见的元素。
 // node server/ui-audit.mjs demo [演示号,演示号]：把演示引导逐步走到底（默认 7 套全走，约 4 分钟）。
 //   改版后某一步点不到、画面里露出真实数据，界面都不会报错，只有真走一遍才知道；改过界面就跑一次。
+// node server/ui-audit.mjs idle [页,页]：每页先进一次，再各停 20 秒，按「次数 × 耗时」列出后台请求（默认 8 页，约 4 分钟）。
+//   一页合计超过 1.5 秒（约 0.075 核）算不达标：开着不动也在反复重取，界面上看不出来，只会让电脑一直热。
 // 界面取磁盘上的 ui.html 与 i18n-en.js（改完不用重编就能查），数据取正在运行的囤囤鼠。
 // 只读：写请求全拦下，自动整理（auto=1）不触发，跑一遍不改用户数据、不花额度。
 // 按协作约定：Chrome 加 --no-proxy-server、用临时配置目录，跑完删掉。
@@ -86,7 +88,7 @@ const DEMO = id => `(async () => {
   for (;;) {
     if (!gp) return [...out, '中途退出'];
     const st = GP['${id}'].steps[gp.i], no = '第 ' + (gp.i + 1) + ' 步「' + st.t + '」';
-    if (gp.failed || Date.now() - t > 90000) return [...out, no + '走不下去'];
+    if (gp.failed || Date.now() - t > 90000) return [...out, no + '走不下去：' + (gp.failed || '超过 90 秒')];
     if (!gp.acting && !smp?.st.busy) {
       if (gp.i !== last) {
         last = gp.i; await W(350);
@@ -112,9 +114,36 @@ if (process.argv[2] === 'demo') {
   process.exit(bad ? 1 : 0);
 }
 
+if (process.argv[2] === 'idle') {
+  await cmd('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await cmd('Page.navigate', { url: 'http://127.0.0.1:8787/' });
+  await sleep(5000);
+  // 先把每页进一遍：有的请求进过某页之后就在所有页面一直发
+  for (const t of await ev('PAGES')) { await ev(`tab('${t}')`); await sleep(1000); }
+  let bad = 0;
+  for (const t of process.argv[3]?.split(',') || ['ov', 'pr', 'pj', 'as', 'pc', 'bot', 'kb', 'tm']) {
+    await ev(`tab('${t}')`);
+    await sleep(4000);
+    await ev('performance.clearResourceTimings()');
+    await sleep(20000);
+    const l = await ev(`Object.values(performance.getEntriesByType('resource').filter(e => e.name.includes('/api/')).reduce((m, e) => {
+      const u = new URL(e.name).pathname, x = m[u] ||= { u, n: 0, ms: 0 }; x.n++; x.ms += Math.max(0, e.responseStart - e.requestStart); return m; }, {})).sort((a, b) => b.ms - a.ms)`);
+    const sum = l.reduce((n, x) => n + x.ms, 0);
+    if (sum > 1500) bad++;
+    console.log(sum > 1500 ? 'FAIL' : 'PASS', t, Math.round(sum) + ' ms', l.slice(0, 5).map(x => `${x.u} ×${x.n} ${Math.round(x.ms)}ms`).join('  '));
+  }
+  await end();
+  process.exit(bad ? 1 : 0);
+}
+
 const all = {};
 const add = (page, list) => { for (const o of list || []) (all[o.k + o.el] ||= { ...o, pages: [] }).pages.push(page); };
 const ref = process.argv[2];
+// 表单里的控件（含用 form="…" 挂上去的）不能和函数同名：表单上的内联处理函数会先找到控件，点「保存」没反应（企业统一登录曾因此存不了）
+const src = readFileSync(new URL('ui.html', import.meta.url), 'utf8');
+for (const [form] of src.matchAll(/<form\b[\s\S]*?<\/form>|<[a-z-]+\b[^>]*\bform="[^"]+"[^>]*>/g))
+  for (const [tag] of form.matchAll(/<(?:button|input|select|textarea|nt-select|fieldset|output)\b[^>]*>/g))
+    for (const [, n] of tag.matchAll(/\b(?:id|name)="([\w$]+)"/g)) if (src.includes(`function ${n}(`)) add('源码', [{ k: '控件与函数同名', el: '#' + n }]);
 // 宽窗口与小窗（§18 第 7 条的 1280 与 400）各走一遍
 for (const [w, h] of [[1280, 860], [400, 760]]) {
   await cmd('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });

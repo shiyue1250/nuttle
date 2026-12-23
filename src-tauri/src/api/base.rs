@@ -52,9 +52,8 @@ pub(super) async fn health(State(app): State<Shared>) -> R {
     .await
 }
 
-/// 原始数据的统计（按接口分组、总条数、总字节）要扫整张 raw 表：开发版里一次一秒多，盘忙时实测能卡两分钟。
-/// 以前在全局库锁里算，首页 3 秒一次的轮询把首页、关注检查、每日整理全挡在后面。
-/// 改成用自己的只读连接算（WAL 下不挡写，也不占全局锁）；接口直接给上次的结果，超过 5 秒才在后台重算一次
+/// 原始数据的统计（按接口分组、总条数、总字节）：用自己的只读连接算，不占全局库锁；接口直接给上次的结果，有变化才在后台重算。
+/// 整表数一遍 34 万条要 0.7~1 秒，原来每 5 秒一遍、哪个页面都在跑，开着不动也占 0.15 核——现在只数新进来的几条（见 compute_raw_stats）
 pub(super) static RAW_STATS: Swr = Swr::new(1);
 static RAW_CLEARS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -72,6 +71,11 @@ impl Swr {
     fn fresh(&self, key: &str, ver: &str, max_age: i64) -> Option<Arc<Value>> {
         let s = self.0.lock().unwrap_or_else(|p| p.into_inner());
         s.iter().find(|c| c.1 == key && c.2 == ver && now() - c.0 < max_age).map(|c| c.3.clone())
+    }
+
+    /// 上次算好的那份（不管新旧）：增量的统计接着它往下数
+    fn last(&self, key: &str) -> Option<Arc<Value>> {
+        self.0.lock().unwrap_or_else(|p| p.into_inner()).iter().find(|c| c.1 == key).map(|c| c.3.clone())
     }
 
     fn compute(&self, key: &str, ver: &str, max_age: i64, f: impl FnOnce() -> Result<Value, String>) -> Result<Arc<Value>, String> {
@@ -129,29 +133,70 @@ impl Swr {
     }
 }
 
-pub(super) fn compute_raw_stats(db_path: &Path) -> rusqlite::Result<Value> {
+/// 原始记录只增不改：有 `prev`（上次那份）就只数编号更大的几条并进去，1 毫秒内；
+/// 删过记录（触发器 raw_gone 记数）或满 10 分钟才整表重数一次
+pub(super) fn compute_raw_stats(db_path: &Path, prev: Option<Arc<Value>>) -> rusqlite::Result<Value> {
     let db = store::open_reader(db_path)?;
-    let eps = rows(
+    let n = |v: &Value| v.as_i64().unwrap_or(0);
+    let gone = store::setting(&db, "raw_gone", "0");
+    let prev = prev.filter(|p| p["gone"] == gone.as_str() && now() - n(&p["full_at"]) < 600);
+    let mut eps: Vec<Obj> = prev.as_ref().and_then(|p| serde_json::from_value(p["eps"].clone()).ok()).unwrap_or_default();
+    let had = |k: &str| prev.as_ref().map_or(0, |p| n(&p[k]));
+    let (mut raw, mut until, mut bytes) = (had("raw"), had("raw_until"), had("bytes"));
+    // 整表走只含这几列的索引；只数新的按编号取（NOT INDEXED：不写它会挑那条索引从头翻到尾）
+    let scope = if prev.is_some() { format!("NOT INDEXED WHERE id > {until}") } else { String::new() };
+    let fresh = rows(
         &db,
-        "SELECT e.*, (SELECT id FROM raw r WHERE r.host=e.host AND r.path=e.path AND r.ts=e.last_ts ORDER BY id DESC LIMIT 1) AS latest_id \
-         FROM (SELECT host, path, COUNT(*) AS hits, MAX(ts) AS last_ts, MAX(bytes) AS max_bytes, MAX(id) AS through \
-         FROM raw GROUP BY host, path) e ORDER BY e.last_ts DESC",
+        &format!(
+            "SELECT e.*, (SELECT id FROM raw r WHERE r.host=e.host AND r.path=e.path AND r.ts=e.last_ts ORDER BY id DESC LIMIT 1) AS latest_id \
+             FROM (SELECT host, path, COUNT(*) AS hits, MAX(ts) AS last_ts, MAX(bytes) AS max_bytes, MAX(id) AS through, SUM(bytes) AS bytes \
+             FROM raw {scope} GROUP BY host, path) e"
+        ),
         [],
     )?;
+    for mut e in fresh {
+        raw += n(&e["hits"]);
+        until = until.max(n(&e["through"]));
+        bytes += e.remove("bytes").as_ref().map_or(0, n);
+        let at = if prev.is_some() { eps.iter().position(|o| o["host"] == e["host"] && o["path"] == e["path"]) } else { None };
+        let Some(i) = at else {
+            eps.push(e);
+            continue;
+        };
+        let o = &eps[i];
+        e.insert("hits".into(), json!(n(&o["hits"]) + n(&e["hits"])));
+        e.insert("max_bytes".into(), json!(n(&o["max_bytes"]).max(n(&e["max_bytes"]))));
+        if n(&o["last_ts"]) > n(&e["last_ts"]) {
+            // 补进来的旧记录（多设备同步按原来的时间入库）：最近一次还是原来那条
+            e.insert("last_ts".into(), o["last_ts"].clone());
+            e.insert("latest_id".into(), o["latest_id"].clone());
+        }
+        eps[i] = e;
+    }
+    eps.sort_by_key(|e| std::cmp::Reverse(n(&e["last_ts"])));
     Ok(json!({
-        "eps": eps,
-        "raw": count(&db, "SELECT COUNT(*) FROM raw", [])?,
-        "raw_until": count(&db, "SELECT COALESCE(MAX(id),0) FROM raw", [])?,
+        "eps": eps, "raw": raw, "raw_until": until, "bytes": bytes,
         "products": count(&db, "SELECT COUNT(*) FROM products", [])?,
         "entities": count(&db, "SELECT COUNT(*) FROM entities", [])?,
-        "bytes": count(&db, "SELECT COALESCE(SUM(bytes),0) FROM raw", [])?,
+        "gone": gone,
+        "full_at": prev.as_ref().map_or_else(now, |p| n(&p["full_at"])),
     }))
 }
 
-pub(super) fn raw_stats(app: &Shared) -> Arc<Value> {
+pub(super) fn raw_stats(app: &Shared, db: &rusqlite::Connection) -> Arc<Value> {
     let path = app.db_path.clone();
     let key = format!("{}:{}", path.display(), RAW_CLEARS.load(std::sync::atomic::Ordering::Acquire));
-    match RAW_STATS.get(&key, "", 5, true, move || compute_raw_stats(&path).map_err(|e| e.to_string())) {
+    // 有新记录、删过、内容或商品条数变了才重算（都是取一行，不到 0.1 毫秒）
+    let ver: String = db
+        .query_row(
+            "SELECT COALESCE((SELECT v FROM settings WHERE k='raw_gone'), '0') || ':' || (SELECT COALESCE(MAX(id),0) FROM raw)
+               || '/' || COALESCE((SELECT v FROM settings WHERE k='entities_gone'), '0') || ':' || (SELECT COALESCE(MAX(rowid),0) FROM entities) || '/' || (SELECT COUNT(*) FROM products)",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or_else(|_| now().to_string());
+    let prev = RAW_STATS.last(&key);
+    match RAW_STATS.get(&key, &ver, 600, true, move || compute_raw_stats(&path, prev).map_err(|e| e.to_string())) {
         Ok(v) => v,
         Err(e) => {
             crate::elog!("[nuttle] 统计原始数据失败：{e}");
@@ -179,11 +224,11 @@ pub(super) async fn api_state(State(app): State<Shared>, Query(q): Q) -> R {
 }
 
 pub(super) fn state(app: &Shared, lite: bool) -> R {
-    let st = raw_stats(app);
+    let db = app.reader().map_err(ie)?;
+    let st = raw_stats(app, &db);
     let n_eps = st["eps"].as_array().map_or(0, Vec::len);
     // lite 不给接口清单和映射卡，也就不做：原来照样逐条处理完再丢掉，每 3 秒一轮、每轮两百多毫秒
     let mut eps: Vec<Obj> = if lite { vec![] } else { serde_json::from_value(st["eps"].clone()).unwrap_or_default() };
-    let db = app.reader().map_err(ie)?;
     let known = store::known_patterns(&db).map_err(ie)?;
     let muted = store::muted_keys(&db).map_err(ie)?;
     for e in &mut eps {
@@ -397,20 +442,23 @@ pub(super) fn home(app: &Shared) -> R {
 pub(super) fn home_lists(db: &rusqlite::Connection, day: i64) -> rusqlite::Result<Value> {
     // 计数：实体按平台 + 类型，商品（带货助手）归微信，插件资源按插件 + 类型
     let mut groups = rows(db, "SELECT platform AS key, 'entity' AS src, kind, COUNT(*) AS n FROM entities GROUP BY platform, kind", [])?;
+    // 「刚囤到」只列主体（帖子、笔记、一段聊天），评论和聊天里的单条消息不逐条上首页——转发 100 条就会刷屏。
+    // 每个平台 × 类型各取最近 4 条，逐组在索引 idx_ent_time 上取（合计 15 毫秒；原来对整张索引开窗排序要 300 毫秒）
+    let mut recent_ent: Vec<Obj> = vec![];
+    for g in groups.iter().filter(|g| !matches!(g["kind"].as_str(), Some("comment" | "message" | "live_comment" | "live_speech" | "live_member"))) {
+        recent_ent.extend(rows(
+            db,
+            "SELECT id, platform AS key, kind, COALESCE(json_extract(data,'$.title'), json_extract(data,'$.content'), json_extract(data,'$.name')) AS title,
+                    json_extract(data,'$.cover') AS cover, last_seen AS ts,
+                    COALESCE(json_extract(data,'$.message_count'), json_extract(data,'$.image_count')) AS n
+             FROM entities WHERE rowid IN (SELECT rowid FROM entities WHERE platform = ?1 AND kind = ?2 ORDER BY last_seen DESC LIMIT 4)",
+            [g["key"].as_str().unwrap_or(""), g["kind"].as_str().unwrap_or("")],
+        )?);
+    }
+    recent_ent.sort_by_key(|r| std::cmp::Reverse(r["ts"].as_i64().unwrap_or(0)));
     groups.extend(rows(db, "SELECT 'weixin' AS key, 'entity' AS src, 'product' AS kind, COUNT(*) AS n FROM products HAVING COUNT(*) > 0", [])?);
     // 资源只数视频 / 图片 / 音频：插件还会产出图集、正文这类辅助资源（如小红书），它们不是用户眼里的一类内容
     groups.extend(rows(db, "SELECT plugin AS key, 'resource' AS src, kind, COUNT(*) AS n FROM resources WHERE kind IN ('media.video','media.image','media.audio') GROUP BY plugin, kind", [])?);
-    // 「刚囤到」只列主体（帖子、笔记、一段聊天），评论和聊天里的单条消息不逐条上首页——转发 100 条就会刷屏
-    // 窗口只在索引 idx_ent_time 上排，选中的几条再回表取 data（连 data 一起开窗要把整表正文读一遍）
-    let recent_ent = rows(
-        db,
-        "SELECT id, platform AS key, kind, COALESCE(json_extract(data,'$.title'), json_extract(data,'$.content'), json_extract(data,'$.name')) AS title,
-                json_extract(data,'$.cover') AS cover, last_seen AS ts,
-                COALESCE(json_extract(data,'$.message_count'), json_extract(data,'$.image_count')) AS n
-         FROM entities WHERE rowid IN (SELECT rid FROM (SELECT rowid AS rid, ROW_NUMBER() OVER (PARTITION BY platform, kind ORDER BY last_seen DESC) AS rn
-               FROM entities WHERE kind NOT IN ('comment', 'message', 'live_comment', 'live_speech', 'live_member')) WHERE rn <= 4) ORDER BY last_seen DESC",
-        [],
-    )?;
     // 近 14 天每天新囤：和侧栏「我的数据」同一口径——主体内容，不含评论和聊天里的单条消息；商品算微信。
     // 原来连评论、消息一起数（14 天 11,718 条，比侧栏全部 7,107 条还多，看着像算错）
     let seen = rows(
@@ -1617,6 +1665,35 @@ pub(super) async fn api_media_download(State(app): State<Shared>, Json(body): Js
 #[cfg(test)]
 mod endpoint_scope_tests {
     use super::*;
+
+    /// 只数新进来的，结果要和整表重数一样：老接口又来、补进旧时间的、新接口、删掉一条
+    #[test]
+    fn counting_only_new_rows_gives_the_same_figures() {
+        let dir = std::env::temp_dir().join(format!("nuttle-raw-stats-{}", hex::encode(crate::carry::random::<8>())));
+        let _cleanup = store::TempDir(dir.clone());
+        let app: Shared = Arc::new(store::open(dir).unwrap());
+        let add = |ts: i64, path: &str, bytes: i64| {
+            app.db().execute("INSERT INTO raw (ts,source,host,path,url,body,bytes) VALUES (?1,'t','a.test',?2,'','',?3)", rusqlite::params![ts, path, bytes]).unwrap();
+        };
+        let check = |prev: Value, raw: i64| {
+            let (next, full) = (compute_raw_stats(&app.db_path, Some(Arc::new(prev))).unwrap(), compute_raw_stats(&app.db_path, None).unwrap());
+            for k in ["eps", "raw", "raw_until", "bytes", "products", "entities"] {
+                assert_eq!(next[k], full[k], "{k}");
+            }
+            assert_eq!(next["raw"], raw);
+            next
+        };
+        add(10, "/a", 5);
+        add(20, "/b", 7);
+        let one = compute_raw_stats(&app.db_path, None).unwrap();
+        add(30, "/a", 3);
+        add(15, "/b", 9);
+        add(40, "/c", 1);
+        let two = check(one, 5);
+        app.db().execute("DELETE FROM raw WHERE path='/a' AND ts=30", []).unwrap();
+        check(two, 4);
+    }
+
     #[test]
     fn clears_only_the_reviewed_host_path_and_version() {
         let db = rusqlite::Connection::open_in_memory().unwrap();

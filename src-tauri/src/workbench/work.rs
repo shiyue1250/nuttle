@@ -1137,11 +1137,34 @@ pub fn waiting_on(db: &Connection, id: i64) -> Vec<i64> {
 
 /// 首页「今天」：参与的会话里还没完的事项（带经过），程序按 到日子 / 对不上 / 你答应给的 分组；人建的待办也算
 pub fn today(db: &Connection) -> Result<Value, String> {
+    // 这里多读一张表、多用一列，today_ver 也要跟着加
     let recent = now() - 7 * 86400;
     let items = items_where(db, &format!("dismissed=0 AND (status NOT IN ('accepted','done','resolved','dropped','noted') OR updated >= ?1) AND {ACTIVE}"), [recent], 20).map_err(ie)?;
     let projects: Vec<Value> = projects(db).map_err(ie)?.into_iter().filter(|p| p["status"] == "active").map(|p| json!({ "id": p["id"], "name": p["name"], "convos": p["convos"], "progress": p["progress"] })).collect();
     // 挪进去，不放进 json!（会把几百条事项连经过再复制一遍）
     Ok(Value::Object([("items".to_string(), Value::Array(items)), ("projects".to_string(), Value::Array(projects))].into_iter().collect()))
+}
+
+/// 「今天」那份的版本号：首页开着时隔十来秒问一次，没变就不重做（几百条事项带经过，近 1 MB）。
+/// 排位置（rank）、先后（deps）、原话收回（quote 清空）都不动 updated，单列进来；近 7 天的窗口按天挪，所以带上日期
+pub fn today_ver(db: &Connection) -> Result<String, String> {
+    use std::hash::{Hash, Hasher};
+    let s: String = db
+        .query_row(
+            "SELECT date('now','localtime')
+              ||'/'||(SELECT COALESCE(group_concat(id||','||updated||','||COALESCE(rank,'')||','||COALESCE(deps,'')),'') FROM work_items)
+              ||'/'||(SELECT COUNT(*)||','||COALESCE(MAX(id),0)||','||COALESCE(SUM(applied),0)||','||COALESCE(SUM(LENGTH(quote)),0) FROM work_events)
+              ||'/'||(SELECT COALESCE(group_concat(id||','||updated),'') FROM work_projects)
+              ||'/'||(SELECT COALESCE(group_concat(chat_id),'') FROM work_convos WHERE enabled=1)
+              ||'/'||(SELECT COALESCE(group_concat(id||st||COALESCE(title,'')),'') FROM agent_sessions WHERE item_id IS NOT NULL)
+              ||'/'||(SELECT COALESCE(group_concat(rid),'') FROM agent_asks WHERE result IS NULL)",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(ie)?;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    s.hash(&mut h);
+    Ok(format!("{:x}", h.finish()))
 }
 
 /// 交回结果：人在这台点了确认——事项改成交付了的状态（需求 已交付、待办 已完成、卡点 已解决），
@@ -3337,6 +3360,30 @@ mod tests {
         assert_eq!((q("SELECT COUNT(*) FROM work_events WHERE item_id=1"), q("SELECT dismissed FROM work_items WHERE id=2"), q("SELECT COUNT(*) FROM work_items WHERE id=1 AND due='2026-11-18'")), (1, 1, 1));
         unmerge_item(&db, &u).unwrap();
         assert_eq!((q("SELECT COUNT(*) FROM work_events WHERE item_id=2"), q("SELECT dismissed FROM work_items WHERE id=2"), q("SELECT COUNT(*) FROM work_items WHERE id=1 AND due IS NULL")), (1, 0, 1));
+    }
+
+    /// 版本号：什么都没动就不变；改状态、只拖顺序、只改先后、收回原话都要变，漏一样界面就一直显示旧的
+    #[test]
+    fn today_ver_moves_with_every_change() {
+        let (_rm, a) = app("todayver");
+        let db = a.db();
+        db.execute("INSERT INTO work_items (id, platform, chat_id, kind, title, status, created, updated) VALUES (1, 'x', '', 'todo', '甲', 'open', 1, 1), (2, 'x', '', 'todo', '乙', 'open', 1, 1)", []).unwrap();
+        db.execute("INSERT INTO work_events (item_id, to_status, by, quote, msg_ts, created) VALUES (1, 'open', 'ai', '原话', 5, 5)", []).unwrap();
+        let mut v = today_ver(&db).unwrap();
+        assert_eq!(v, today_ver(&db).unwrap());
+        for sql in [
+            "UPDATE work_items SET status='done', updated=9 WHERE id=1",
+            "UPDATE work_items SET rank=id",
+            "UPDATE work_items SET rank=3-id",
+            "UPDATE work_items SET deps='1' WHERE id=2",
+            "UPDATE work_events SET quote=''",
+            "DELETE FROM work_events",
+        ] {
+            db.execute(sql, []).unwrap();
+            let now = today_ver(&db).unwrap();
+            assert_ne!(v, now, "{sql}");
+            v = now;
+        }
     }
 
     /// 「任务怎么跑」里「项目跟进」关掉：自己跑的不跑、不登记任务（人点的不看这一档）

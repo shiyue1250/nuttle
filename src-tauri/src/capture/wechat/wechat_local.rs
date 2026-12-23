@@ -134,23 +134,24 @@ fn page_key_derive(passphrase: &[u8; 32], salt: &[u8; 16]) -> [u8; 32] {
     k
 }
 
-/// 解主库 + 合并 -wal 活帧（plain_copy_with_wal）。在微信 4.2 上实测定案：
-/// 微信收到消息先攒进 -wal（live 帧 salt=头salt），约 10 秒后才 checkpoint 到主库——只读主库会晚这 ~10 秒。
-/// 所以读取路径（会话列表、消息分片）走 plain_copy_with_wal：增量解主库 + apply_wal 把 WAL 已提交活帧覆盖上去，
-/// 消息进 WAL 就能读到。微信的 WAL 校验是标准 SQLite（实测 apply_wal 能合并活帧）。
-/// 触发由看门狗 wx_watch 每秒 stat -wal mtime（fsevents 抓不到微信的 -wal mmap 写）→ 读→推 SSE，端到端 ~1 秒。
-/// （plain_copy 本身仍只解主库；WAL 合并在 plain_copy_with_wal 里，且只写我们自己的明文副本，绝不碰微信文件。）
-/// 增量解密：
+/// 明文库 = 主库 + 微信日志（-wal）里已提交、还没存回主库的新消息。在微信 4.2 上实测定案：
+/// 新消息先进 -wal，约 10 秒后存回主库，日志随即换一代：头上的盐加 1、从头写起，后面的旧帧还留在文件里。
+/// 所以平时只跟日志（follow_db）：新增的几页解密后写进明文库；存回主库的正是这几页，主库不用再看。
+/// 原来每次变化都把明文库整份复制一遍再叠日志，存盘后又把主库整份重读：一条消息只改 6 页（24 KB），
+/// 292 MB 的分片却读写两三遍（真实库上应用 19 小时共写 484 GB，微信来消息时占 1~2.6 核）；
+/// 复制时还丢掉了日志里新增的页，库一变长就整份读不出（malformed），最新的消息要等存盘才看得到。
+/// 触发由看门狗 wx_watch 每秒 stat -wal mtime（fsevents 抓不到微信的 -wal mmap 写）→ 跟日志 → 推 SSE，端到端 ~1 秒。
+/// 只写我们自己的明文副本，绝不碰微信文件。
+///
+/// 按主库整份核对（第一次、跟日志接不上时、不看日志的地方用）：
 /// 明文副本留在 `<wechat-tmp>/plain/`，旁边一个 `.pages` 记下源文件大小、修改时间和每页密文的指纹。
-/// 源文件没变（大小、修改时间都一样）直接用副本；变了只重新解密指纹不一样的页——新消息通常只动几页，
+/// 源文件没变（大小、修改时间都一样）直接用副本；变了只重新解密指纹不一样的页，
 /// 一片几百 MB 的聊天库从约 1 分钟降到一两秒。明文副本和 nuttle.db 一样只在本机数据目录里
 fn plain_copy(src: &Path, tmp: &Path, keys: &WxKeys) -> Result<PathBuf, String> {
-    use std::hash::{Hash, Hasher};
     use std::io::{Read, Seek, SeekFrom, Write};
-    let dir = tmp.parent().unwrap_or(tmp).join("plain");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let name = format!("{}_{}", src.parent().and_then(|p| p.file_name()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(), src.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
-    let (plain, meta) = (dir.join(&name), dir.join(format!("{name}.pages")));
+    let plain = plain_path(src, tmp);
+    let meta = beside(&plain, ".pages");
+    std::fs::create_dir_all(plain.parent().unwrap_or(tmp)).map_err(|e| e.to_string())?;
     let md = std::fs::metadata(src).map_err(|e| format!("读 {} 失败: {e}", src.display()))?;
     let len = md.len() as usize;
     if len < PAGE_SZ {
@@ -178,9 +179,7 @@ fn plain_copy(src: &Path, tmp: &Path, keys: &WxKeys) -> Result<PathBuf, String> 
         let want = PAGE_SZ.min(len - (pgno - 1) * PAGE_SZ);
         rf.read_exact(&mut page[..want]).map_err(|e| e.to_string())?;
         page[want..].fill(0);
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        page.hash(&mut h);
-        let sum = h.finish();
+        let sum = page_sum(&page);
         sums.extend(sum.to_le_bytes());
         if pgno <= have && stamp(&old, pgno + 1) == Some(sum) {
             continue;
@@ -218,109 +217,246 @@ fn wal_cksum(mut s0: u32, mut s1: u32, data: &[u8], be: bool) -> (u32, u32) {
     (s0, s1)
 }
 
-/// 把 src 库旁边 `-wal` 里「活帧」（salt=头salt=未 checkpoint）里已提交的新消息解密后覆盖写进 plain，
-/// 得到合并了 WAL 的明文库——补上微信「消息攒在 WAL ~10 秒才落主库」那段漏读（实测定案）。
-/// 累积校验把帧串成链，只取到最后一个通过校验的提交帧；盐不符/校验不过就停。WAL 帧是同样加密页，复用 decrypt_page。
-fn apply_wal(src_db: &Path, plain: &Path, keys: &WxKeys) -> Result<usize, String> {
-    use std::io::{Read, Seek, SeekFrom, Write};
-    let mut wal_name = src_db.as_os_str().to_os_string();
-    wal_name.push("-wal");
-    let data = match std::fs::read(PathBuf::from(wal_name)) {
-        Ok(d) => d,
-        Err(_) => return Ok(0),
-    };
-    if data.len() < 32 + 24 + PAGE_SZ {
-        return Ok(0);
-    }
-    let magic = u32::from_be_bytes([data[0], data[1], data[2], data[3]]);
-    if magic != 0x377f_0682 && magic != 0x377f_0683 {
-        return Ok(0);
-    }
-    let be_cksum = magic & 1 == 1;
-    let page_size = u32::from_be_bytes([data[8], data[9], data[10], data[11]]) as usize;
-    if page_size != PAGE_SZ {
-        return Ok(0);
-    }
-    let hdr_salt = data[16..24].to_vec();
-    let mut c0 = u32::from_be_bytes([data[24], data[25], data[26], data[27]]);
-    let mut c1 = u32::from_be_bytes([data[28], data[29], data[30], data[31]]);
-    let frame_sz = 24 + page_size;
-    let mut committed: Vec<(u32, usize)> = vec![];
-    let mut pending: Vec<(u32, usize)> = vec![];
-    let mut off = 32;
-    while off + frame_sz <= data.len() {
-        let fh = &data[off..off + 24];
-        if fh[8..16] != hdr_salt[..] {
-            break; // 盐不符：旧代残留帧
-        }
-        let pgno = u32::from_be_bytes([fh[0], fh[1], fh[2], fh[3]]);
-        let ntrunc = u32::from_be_bytes([fh[4], fh[5], fh[6], fh[7]]);
-        let page_off = off + 24;
-        let (n0, n1) = wal_cksum(c0, c1, &fh[0..8], be_cksum);
-        let (n0, n1) = wal_cksum(n0, n1, &data[page_off..page_off + page_size], be_cksum);
-        if n0 != u32::from_be_bytes([fh[16], fh[17], fh[18], fh[19]]) || n1 != u32::from_be_bytes([fh[20], fh[21], fh[22], fh[23]]) {
-            break; // 校验不过：半截/损坏/非标准
-        }
-        c0 = n0;
-        c1 = n1;
-        pending.push((pgno, page_off));
-        if ntrunc != 0 {
-            committed.append(&mut pending);
-        }
-        off += frame_sz;
-    }
-    if committed.is_empty() {
-        return Ok(0);
-    }
-    let mut latest: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();
-    for (pgno, po) in &committed {
-        latest.insert(*pgno, *po);
-    }
-    let mut dbsalt = [0u8; SALT_SZ];
-    std::fs::File::open(src_db).and_then(|mut f| f.read_exact(&mut dbsalt)).map_err(|e| e.to_string())?;
-    let key = keys.page_key(&dbsalt).ok_or("没有该库的密钥")?;
-    let mut wf = std::fs::OpenOptions::new().read(true).write(true).open(plain).map_err(|e| e.to_string())?;
-    let plain_pages = wf.metadata().map(|m| m.len() as usize / PAGE_SZ).unwrap_or(0);
-    let mut n = 0;
-    for (pgno, po) in &latest {
-        // 只覆盖主库已有页范围内的页（WAL 可能含超出当前明文副本的新页：增量 plain_copy 下轮会补）
-        if (*pgno as usize) > plain_pages {
-            continue;
-        }
-        let dec = decrypt_page(&key, &data[*po..*po + page_size], *pgno).ok_or("解密 WAL 页失败")?;
-        wf.seek(SeekFrom::Start((*pgno as u64 - 1) * PAGE_SZ as u64)).map_err(|e| e.to_string())?;
-        wf.write_all(&dec).map_err(|e| e.to_string())?;
-        n += 1;
-    }
-    wf.flush().map_err(|e| e.to_string())?;
-    Ok(n)
+/// 这个库的明文副本放在哪
+fn plain_path(src: &Path, tmp: &Path) -> PathBuf {
+    let part = |p: Option<&std::ffi::OsStr>| p.map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    tmp.parent().unwrap_or(tmp).join("plain").join(format!("{}_{}", part(src.parent().and_then(|p| p.file_name())), part(src.file_name())))
 }
 
-/// plain_copy 的 WAL 感知版：增量解密主库后，把 `-wal` 活帧里的新消息覆盖上去。按（主库+wal 的大小/时间）缓存。
-fn plain_copy_with_wal(src: &Path, tmp: &Path, keys: &WxKeys) -> Result<PathBuf, String> {
-    let base = plain_copy(src, tmp, keys)?;
-    let mut wal_name = src.as_os_str().to_os_string();
-    wal_name.push("-wal");
-    let wal_md = std::fs::metadata(PathBuf::from(wal_name)).ok();
-    let wal_len = wal_md.as_ref().map(|m| m.len()).unwrap_or(0);
-    if wal_len < (32 + 24 + PAGE_SZ) as u64 {
-        return Ok(base);
+/// 同一个位置、名字后面加一截：微信日志 `-wal`，明文副本的指纹 `.pages`、跟到哪里 `.at`
+fn beside(p: &Path, ext: &str) -> PathBuf {
+    let mut s = p.as_os_str().to_os_string();
+    s.push(ext);
+    s.into()
+}
+
+/// 一页密文的指纹
+fn page_sum(page: &[u8]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    page.hash(&mut h);
+    h.finish()
+}
+
+/// 库和旁边 -wal 的大小、修改时间：都一样就是没变过
+fn db_sig(src: &Path) -> String {
+    let one = |p: &Path| std::fs::metadata(p).map(|m| format!("{}:{:?}", m.len(), m.modified().ok())).unwrap_or_default();
+    format!("{}|{}", one(src), one(&beside(src, "-wal")))
+}
+
+/// 跟到了日志的哪里：这一代的盐、已并入几帧、到那一帧为止的校验和、校验和按大端还是小端算
+#[derive(Clone, Copy)]
+struct WalPos {
+    salt: [u32; 2],
+    frames: usize,
+    ck: (u32, u32),
+    be: bool,
+}
+/// 日志里的一帧：页号、这笔写完后库有几页（0 = 这笔还没完）、加密的页
+type Frame = (u32, u32, Vec<u8>);
+const FRAME_SZ: usize = 24 + PAGE_SZ;
+
+fn be32(b: &[u8], i: usize) -> u32 {
+    u32::from_be_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]])
+}
+
+/// 从 off 起读满 buf；文件没那么长返回 false
+fn read_at(f: &mut std::fs::File, off: usize, buf: &mut [u8]) -> std::io::Result<bool> {
+    use std::io::{Read, Seek, SeekFrom};
+    f.seek(SeekFrom::Start(off as u64))?;
+    match f.read_exact(buf) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => Ok(false),
+        Err(e) => Err(e),
     }
-    let nanos = |m: &std::fs::Metadata| m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos() as u64).unwrap_or(0);
-    let base_md = std::fs::metadata(&base).map_err(|e| e.to_string())?;
-    let live = PathBuf::from(format!("{}.live", base.to_string_lossy()));
-    let stamp_path = PathBuf::from(format!("{}.stamp", live.to_string_lossy()));
-    let stamp = format!("{}:{}:{}:{}", base_md.len(), nanos(&base_md), wal_len, wal_md.as_ref().map(nanos).unwrap_or(0));
-    if live.exists() && std::fs::read_to_string(&stamp_path).ok().as_deref() == Some(stamp.as_str()) {
-        return Ok(live);
+}
+
+/// 日志头 = 这一代的起点。空的、页大小不对、头正写到一半都是 None
+fn wal_start(f: &mut std::fs::File) -> std::io::Result<Option<WalPos>> {
+    let mut h = [0u8; 32];
+    if !read_at(f, 0, &mut h)? {
+        return Ok(None);
     }
-    std::fs::copy(&base, &live).map_err(|e| e.to_string())?;
-    match apply_wal(src, &live, keys) {
-        Ok(_) => {}
-        Err(e) => crate::elog!("[wx-wal] 合并失败：{e}"),
+    let (be, ck) = (be32(&h, 0) & 1 == 1, (be32(&h, 24), be32(&h, 28)));
+    let ok = (be32(&h, 0) | 1) == 0x377f_0683 && be32(&h, 8) as usize == PAGE_SZ && wal_cksum(0, 0, &h[..24], be) == ck;
+    Ok(ok.then_some(WalPos { salt: [be32(&h, 16), be32(&h, 20)], frames: 0, ck, be }))
+}
+
+/// 从 at 起沿校验链接得上的帧，到最后一次提交为止，和那时的位置。盐不符的是旧一代的，校验不过的还没写完
+fn wal_chain(f: &mut std::fs::File, at: WalPos) -> std::io::Result<(Vec<Frame>, WalPos)> {
+    let (mut got, mut pending, mut pos, mut now) = (vec![], vec![], at, at);
+    let mut d = vec![0u8; FRAME_SZ];
+    while read_at(f, 32 + now.frames * FRAME_SZ, &mut d)? && [be32(&d, 8), be32(&d, 12)] == at.salt {
+        let ck = wal_cksum(now.ck.0, now.ck.1, &d[..8], at.be);
+        let ck = wal_cksum(ck.0, ck.1, &d[24..], at.be);
+        if ck != (be32(&d, 16), be32(&d, 20)) {
+            break;
+        }
+        now = WalPos { frames: now.frames + 1, ck, ..now };
+        pending.push((be32(&d, 0), be32(&d, 4), d[24..].to_vec()));
+        if be32(&d, 4) != 0 {
+            got.append(&mut pending);
+            pos = now;
+        }
     }
-    let _ = std::fs::write(&stamp_path, &stamp);
-    Ok(live)
+    Ok((got, pos))
+}
+
+/// 从 at 接着读日志里新增的帧。None = 接不上，要按主库整份核对
+fn wal_follow(wal: &Path, at: WalPos) -> std::io::Result<Option<(Vec<Frame>, WalPos)>> {
+    let Ok(mut f) = std::fs::File::open(wal) else { return Ok(None) };
+    let Some(start) = wal_start(&mut f)? else { return Ok(None) };
+    let (mut got, mut pos) = wal_chain(&mut f, at)?;
+    if start.salt != at.salt {
+        // 日志换了代、又从头写起：隔了不止一代，或者新的已经写到 at（没看过的旧帧可能被盖掉了），就接不上
+        let mut h = [0u8; 24];
+        let covered = read_at(&mut f, 32 + at.frames * FRAME_SZ, &mut h)? && [be32(&h, 8), be32(&h, 12)] == start.salt;
+        if covered || start.salt[0] != at.salt[0].wrapping_add(1) {
+            return Ok(None);
+        }
+        let (new, now) = wal_chain(&mut f, start)?;
+        got.extend(new);
+        pos = now;
+    }
+    Ok(Some((got, pos)))
+}
+
+/// 把日志里的页解密写进明文库。指纹一起换成这一页的：存回主库的就是它，以后整份核对时不用再解
+fn write_frames(frames: &[Frame], src: &Path, plain: &Path, keys: &WxKeys) -> Result<(), String> {
+    use std::io::{Read, Seek, SeekFrom, Write};
+    let Some(total) = frames.last().map(|f| f.1) else { return Ok(()) };
+    let mut salt = [0u8; SALT_SZ];
+    std::fs::File::open(src).and_then(|mut f| f.read_exact(&mut salt)).map_err(|e| e.to_string())?;
+    let key = keys.page_key(&salt).ok_or("没有该库的密钥（salt 不匹配，可能账号不符）")?;
+    // 同一页写过几次，后面的盖前面的；超出总页数的是后来又收回去的
+    let latest: std::collections::HashMap<u32, &[u8]> = frames.iter().filter(|f| (1..=total).contains(&f.0)).map(|f| (f.0, f.2.as_slice())).collect();
+    let run = || -> std::io::Result<()> {
+        let open = |p: &Path| std::fs::OpenOptions::new().write(true).open(p);
+        let (mut db, mut sums) = (open(plain)?, open(&beside(plain, ".pages"))?);
+        sums.write_all(&[0; 16])?; // 明文库从这里起比主库新，记下的「源文件没变」作废
+        db.set_len(u64::from(total) * PAGE_SZ as u64)?;
+        for (&no, page) in &latest {
+            let dec = decrypt_page(&key, page, no).ok_or(std::io::ErrorKind::InvalidData)?;
+            db.seek(SeekFrom::Start((u64::from(no) - 1) * PAGE_SZ as u64))?;
+            db.write_all(&dec)?;
+        }
+        db.sync_data()?; // 页先落盘再改指纹：断电时指纹不能说「已经是新的」而页还是旧的
+        for (&no, page) in &latest {
+            sums.seek(SeekFrom::Start((u64::from(no) + 1) * 8))?;
+            sums.write_all(&page_sum(page).to_le_bytes())?;
+        }
+        Ok(())
+    };
+    run().map_err(|e| format!("写 {} 失败: {e}", plain.display()))
+}
+
+/// 从 at 接着读日志，把新增的页写进明文库，记下跟到了哪里。None = 接不上；Some = 有没有新内容
+fn take_log(src: &Path, plain: &Path, at: WalPos, keys: &WxKeys) -> Result<Option<bool>, String> {
+    let sig = db_sig(src); // 取在读之前：读的时候又变了，下次对不上会再读
+    let Some((frames, p)) = wal_follow(&beside(src, "-wal"), at).map_err(|e| e.to_string())? else { return Ok(None) };
+    write_frames(&frames, src, plain, keys)?;
+    let mark = format!("{sig}\n{} {} {} {} {} {}", p.salt[0], p.salt[1], p.frames, p.ck.0, p.ck.1, u8::from(p.be));
+    std::fs::write(beside(plain, ".at"), mark).map_err(|e| e.to_string())?;
+    Ok(Some(!frames.is_empty()))
+}
+
+/// 从上次的位置接着跟。None = 没读过或接不上了，要按主库整份核对；Some = 有没有新内容
+fn catch_up(src: &Path, plain: &Path, keys: &WxKeys) -> Result<Option<bool>, String> {
+    let Some((sig, at)) = read_mark(plain).filter(|_| plain.is_file() && beside(plain, ".pages").is_file()) else { return Ok(None) };
+    if sig == db_sig(src) {
+        return Ok(Some(false));
+    }
+    let news = take_log(src, plain, at, keys)?;
+    if news.is_none() {
+        let _ = std::fs::remove_file(beside(plain, ".at"));
+    }
+    Ok(news)
+}
+
+/// 明文库，含还没存回主库的新消息：接着上次的位置跟日志，接不上才按主库整份核对。bool = 有没有新内容
+fn follow_db(src: &Path, tmp: &Path, keys: &WxKeys) -> Result<(PathBuf, bool), String> {
+    let plain = plain_path(src, tmp);
+    if let Some(news) = catch_up(src, &plain, keys)? {
+        return Ok((plain, news));
+    }
+    for _ in 0..3 {
+        // 起点取在核对之前：核对的时候微信又写了、又存了盘，从这里接着跟就补得上
+        let start = std::fs::File::open(beside(src, "-wal")).ok().and_then(|mut f| wal_start(&mut f).ok().flatten());
+        plain_copy(src, tmp, keys)?;
+        let Some(at) = start else { return Ok((plain, true)) }; // 没有日志（微信关着）：主库就是全部
+        if take_log(src, &plain, at, keys)?.is_some() {
+            return Ok((plain, true));
+        }
+    }
+    Err("微信正在写入该库，稍后自动重试".into())
+}
+
+/// 跟进了新内容、还没通知界面。看门狗来看时，明文库可能已经被别的读取跟到最新了，所以谁跟进谁记上
+static NEWS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// 打开微信的一个库：明文、只读，含还没存回主库的新消息。
+/// 副本坏了就扔掉指纹和位置、从主库整份重新解：断电只写了一半、微信哪天换了写法，都能自己恢复。
+/// 每个库一次运行只重解一回——源库自己坏了，重解也没用
+fn open_db(src: &Path, tmp: &Path, keys: &WxKeys) -> Result<Connection, String> {
+    static REBUILT: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+    loop {
+        let (plain, news) = follow_db(src, tmp, keys)?;
+        NEWS.fetch_or(news, std::sync::atomic::Ordering::SeqCst);
+        let c = Connection::open_with_flags(&plain, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| e.to_string())?;
+        let Err(e) = c.query_row("SELECT COUNT(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0)) else { return Ok(c) };
+        let mut done = REBUILT.lock().unwrap_or_else(|p| p.into_inner());
+        if e.sqlite_error_code() != Some(rusqlite::ErrorCode::DatabaseCorrupt) || done.contains(&plain) {
+            return Err(e.to_string());
+        }
+        crate::elog!("[nuttle] {} 的明文副本坏了（{e}），整份重新解", src.display());
+        for ext in [".pages", ".at"] {
+            let _ = std::fs::remove_file(beside(&plain, ext));
+        }
+        done.push(plain);
+    }
+}
+
+/// `.at`：上次读时库的样子，和跟到了日志哪里
+fn read_mark(plain: &Path) -> Option<(String, WalPos)> {
+    let t = std::fs::read_to_string(beside(plain, ".at")).ok()?;
+    let (sig, pos) = t.rsplit_once('\n')?;
+    let n: Vec<u32> = pos.split(' ').filter_map(|x| x.parse().ok()).collect();
+    let [a, b, frames, c, d, be] = n[..] else { return None };
+    Some((sig.to_string(), WalPos { salt: [a, b], frames: frames as usize, ck: (c, d), be: be == 1 }))
+}
+
+/// 微信一写，就把新增的几页跟进读过的那些明文库：隔久了，日志里没看过的旧帧会被盖掉，只能整份核对。
+/// 返回有没有新内容——约 10 秒后的存盘只是把日志搬回主库，不用再通知一遍
+pub fn follow_logs(data: &Path, dir: &Path) -> Result<bool, String> {
+    let _g = wx_lock();
+    let keys = load_keys().ok_or("尚无微信密钥，需先在微信页粘贴总密钥")?;
+    let tmp = data.join("wechat-tmp").join("x");
+    let mut news = false;
+    for sub in ["message", "session"] {
+        for e in std::fs::read_dir(dir.join(sub)).into_iter().flatten().flatten() {
+            let src = e.path();
+            let plain = plain_path(&src, &tmp);
+            if beside(&plain, ".at").is_file() {
+                // 接不上的不在这里整份核对（一片几百 MB），等有人读
+                news |= catch_up(&src, &plain, &keys)?.unwrap_or(true);
+            } else if src.file_name().is_some_and(|n| n == "session.db") {
+                news = true; // 每条新消息都会改会话库；还没读过它，不知道有没有新的，照样通知
+            }
+        }
+    }
+    Ok(NEWS.swap(false, std::sync::atomic::Ordering::SeqCst) | news)
+}
+
+/// 2026-12-23 前每个明文库旁边还有一份整份复制出来的 `.live`（真实库共 2.4 GB），不再用，开着时清掉
+pub fn drop_live_copies(data: &Path) {
+    let _g = wx_lock();
+    for e in std::fs::read_dir(data.join("wechat-tmp").join("plain")).into_iter().flatten().flatten() {
+        if e.file_name().to_string_lossy().contains(".db.live") {
+            if let Err(err) = std::fs::remove_file(e.path()) {
+                crate::elog!("[nuttle] 删除 {} 失败：{err}", e.path().display());
+            }
+        }
+    }
 }
 
 /// 关掉「微信本机数据」时删掉本机的明文副本与消息缓存：增量解密要留明文聊天库，
@@ -1073,9 +1209,8 @@ pub fn chats(dir_override: Option<&str>, tmp_dir: &Path) -> Result<Value, String
     let names = read_contact_names(&dir, &tmp, &keys)?;
 
     // 会话列表：session.db 的 SessionTable，按最近活跃排序
-    let session = plain_copy_with_wal(&dir.join("session").join("session.db"), &tmp, &keys)?;
     let chats = {
-        let c = Connection::open_with_flags(&session, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| e.to_string())?;
+        let c = open_db(&dir.join("session").join("session.db"), &tmp, &keys)?;
         let mut st = c
             .prepare("SELECT username, COALESCE(summary,''), COALESCE(last_timestamp,0), COALESCE(unread_count,0) FROM SessionTable ORDER BY sort_timestamp DESC")
             .map_err(|e| e.to_string())?;
@@ -1192,12 +1327,9 @@ fn room_members(buf: &[u8]) -> Vec<(String, String)> {
 type Names = std::sync::Arc<std::collections::HashMap<String, String>>;
 /// 上次读好的通讯录，和当时文件的样子。关掉「微信本机数据」时一起清
 static CONTACTS: std::sync::Mutex<Option<(String, Names)>> = std::sync::Mutex::new(None);
-/// 路径，加上库和旁边 -wal 的大小、修改时间：都一样就是同一份
+/// 路径，加上库的样子：都一样就是同一份
 fn contact_sig(src: &Path) -> String {
-    let mut wal = src.as_os_str().to_os_string();
-    wal.push("-wal");
-    let one = |p: &Path| std::fs::metadata(p).map(|m| format!("{}:{:?}", m.len(), m.modified().ok())).unwrap_or_default();
-    format!("{}|{}|{}", src.display(), one(src), one(Path::new(&wal)))
+    format!("{}|{}", src.display(), db_sig(src))
 }
 
 /// 解密 contact.db 读「username → 显示名（备注 > 昵称 > username）」。
@@ -1210,10 +1342,9 @@ fn read_contact_names(dir: &Path, tmp: &Path, keys: &WxKeys) -> Result<Names, St
             return Ok(m.clone());
         }
     }
-    let plain = plain_copy_with_wal(&src, tmp, keys)?;
     let mut m = std::collections::HashMap::new();
     {
-        let c = Connection::open_with_flags(&plain, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| e.to_string())?;
+        let c = open_db(&src, tmp, keys)?;
         let mut st = c
             .prepare("SELECT username, COALESCE(NULLIF(remark,''), NULLIF(nick_name,''), username) FROM contact")
             .map_err(|e| e.to_string())?;
@@ -1369,13 +1500,20 @@ fn read_chats_from_shards(dir: &Path, tmp: &Path, keys: &WxKeys, usernames: &[St
     }
     shards.sort_by_key(|p| std::cmp::Reverse(std::fs::metadata(p).and_then(|m| m.modified()).ok()));
 
-    for shard in &shards {
+    for (i, shard) in shards.iter().enumerate() {
         let pending: Vec<&(String, String)> = targets.iter().filter(|(u, _)| by_user.get(u).map_or(0, |v| v.len()) < limit).collect();
         if pending.is_empty() {
             break;
         }
-        let plain = plain_copy_with_wal(shard, tmp, keys)?;
-        let c = Connection::open_with_flags(&plain, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| e.to_string())?;
+        let c = match open_db(shard, tmp, keys) {
+            Ok(c) => c,
+            // 最新的一片读不出就报错：当成读完了，会把已有的缓存盖成只剩旧消息。更早的几片跳过，别的消息照看
+            Err(e) if i > 0 => {
+                crate::elog!("[nuttle] 微信消息库 {} 读不出，跳过：{e}", shard.display());
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
         let tables: std::collections::HashSet<String> = c
             .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'Msg\\_%' ESCAPE '\\'")
             .and_then(|mut s| s.query_map([], |r| r.get::<_, String>(0)).map(|rs| rs.filter_map(|x| x.ok()).collect()))
@@ -1850,8 +1988,7 @@ pub fn chat_voice(dir_override: Option<&str>, tmp_dir: &Path, svr_id: i64) -> Re
     }
     dbs.sort();
     for db in dbs {
-        let plain = plain_copy(&db, &tmp, &keys)?;
-        let c = Connection::open_with_flags(&plain, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| e.to_string())?;
+        let c = open_db(&db, &tmp, &keys)?;
         let got: Option<Vec<u8>> = c.query_row("SELECT voice_data FROM VoiceInfo WHERE svr_id = ?1", [svr_id], |r| r.get(0)).optional().map_err(|e| format!("读语音库失败：{e}"))?;
         if let Some(b) = got {
             return Ok(crate::silk::wav(&crate::silk::decode(&b)?));
@@ -3073,6 +3210,124 @@ mod tests {
         std::fs::write(&src, [page(1, 0), page(2, 0xa2), page(3, 0xb3), page(4, 0xa4)].concat()).unwrap();
         let p3 = std::fs::read(plain_copy(&src, &tmp, &WxKeys::Passphrase(passphrase)).unwrap()).unwrap();
         assert_eq!((p3.len(), p3[PAGE_SZ + 100], p3[3 * PAGE_SZ + 100]), (4 * PAGE_SZ, 0xee, 0xa4), "变长时只解新增的页");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// 微信日志：头 + 每帧（页号, 写完后总页数, 加密的页）。和 SQLite 一样从头写，old 里后面的旧帧留着
+    fn wal_bytes(salt: [u32; 2], frames: &[Frame], old: &[u8]) -> Vec<u8> {
+        let mut out: Vec<u8> = [0x377f_0682, 3_007_000, PAGE_SZ as u32, 0, salt[0], salt[1]].iter().flat_map(|x: &u32| x.to_be_bytes()).collect();
+        let mut ck = wal_cksum(0, 0, &out, false);
+        out.extend([ck.0, ck.1].iter().flat_map(|x| x.to_be_bytes()));
+        for (no, total, page) in frames {
+            let head: Vec<u8> = [*no, *total].iter().flat_map(|x| x.to_be_bytes()).collect();
+            ck = wal_cksum(ck.0, ck.1, &head, false);
+            ck = wal_cksum(ck.0, ck.1, page, false);
+            out.extend(head);
+            out.extend([salt[0], salt[1], ck.0, ck.1].iter().flat_map(|x| x.to_be_bytes()));
+            out.extend(page);
+        }
+        out.extend(old.iter().skip(out.len()));
+        out
+    }
+
+    #[test]
+    fn new_messages_follow_the_log_without_rereading_the_database() {
+        let (passphrase, salt) = ([6u8; 32], [0x31u8; 16]);
+        let key = derive_key(&passphrase, &salt);
+        let keys = WxKeys::Passphrase(passphrase);
+        let page = |pgno: u32, fill: u8| {
+            let mut p = [fill; PAGE_SZ];
+            if pgno == 1 {
+                p[..16].copy_from_slice(SQLITE_HDR);
+            }
+            encrypt_page(&key, &p, pgno, &salt, &[pgno as u8; 16])
+        };
+        let dir = std::env::temp_dir().join(format!("nuttle-wl-log-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(dir.join("message")).unwrap();
+        let (src, tmp) = (dir.join("message").join("message_8.db"), dir.join("view.tmp"));
+        // 写好主库与日志，读一次明文库：(每页的内容, 有没有新内容)
+        let step = |main: &[Vec<u8>], log: Option<&[u8]>| {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            std::fs::write(&src, main.concat()).unwrap();
+            match log {
+                Some(b) => std::fs::write(beside(&src, "-wal"), b).unwrap(),
+                None => std::fs::remove_file(beside(&src, "-wal")).unwrap(),
+            }
+            let (plain, news) = follow_db(&src, &tmp, &keys).unwrap();
+            let b = std::fs::read(plain).unwrap();
+            (b.chunks(PAGE_SZ).map(|p| p[100]).collect::<Vec<u8>>(), news)
+        };
+        // 主库第 3 页悄悄改成 0xc3：真实里不会有，这里用来看有没有整份重读
+        let (p1, p3, peek) = (page(1, 0), page(3, 0xa3), page(3, 0xc3));
+        let mut gen: Vec<Frame> = vec![(2, 3, page(2, 0xb2))];
+        let log = wal_bytes([7, 1], &gen, &[]);
+        assert_eq!(step(&[p1.clone(), page(2, 0xa2), p3], Some(&log)), (vec![0, 0xb2, 0xa3], true), "第一次：主库整份解开，叠上日志");
+        gen.push((4, 4, page(4, 0xb4)));
+        gen.push((3, 0, page(3, 0x99)));
+        let main = [p1.clone(), page(2, 0xa2), peek.clone()];
+        assert_eq!(step(&main, Some(&wal_bytes([7, 1], &gen, &[]))), (vec![0, 0xb2, 0xa3, 0xb4], true), "只并新增的帧：库变长、没提交的不算、主库不重读");
+        gen[2] = (2, 4, page(2, 0xd2)); // 没提交的那帧被下一笔盖掉，写完就存盘换代；这一笔我们没看过
+        let old = wal_bytes([7, 1], &gen, &[]);
+        let main = [p1.clone(), page(2, 0xd2), peek.clone(), page(4, 0xb4)];
+        assert_eq!(step(&main, Some(&wal_bytes([8, 5], &[(4, 4, page(4, 0xe4))], &old))), (vec![0, 0xd2, 0xa3, 0xe4], true), "换代：先补完上一代留下的，再接新的");
+        let old = wal_bytes([8, 5], &[(4, 4, page(4, 0xe4))], &old);
+        let main = [p1.clone(), page(2, 0xd2), peek.clone(), page(4, 0xe4)];
+        assert_eq!(step(&main, Some(&wal_bytes([9, 5], &[], &old))), (vec![0, 0xd2, 0xa3, 0xe4], false), "只是存回主库：没有新内容");
+        assert_eq!(step(&main, Some(&wal_bytes([11, 5], &[], &old))), (vec![0, 0xd2, 0xc3, 0xe4], true), "隔了不止一代：按主库整份核对");
+        let main = [p1.clone(), page(2, 0xd2), page(3, 0xf3), page(4, 0xe4)];
+        assert_eq!(step(&main, Some(&wal_bytes([12, 5], &[(2, 4, page(2, 0x12))], &old))), (vec![0, 0x12, 0xf3, 0xe4], true), "没看过的旧帧可能被盖掉了：整份核对");
+        assert_eq!(step(&[p1, page(2, 0x22), peek], None), (vec![0, 0x22, 0xc3], true), "微信关了、日志没了：主库就是全部");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_real_log_reads_like_the_original_and_a_broken_copy_is_rebuilt() {
+        let dir = std::env::temp_dir().join(format!("nuttle-wl-real-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(dir.join("message")).unwrap();
+        let (real, src, tmp) = (dir.join("real.db"), dir.join("message").join("message_7.db"), dir.join("view.tmp"));
+        let (passphrase, salt) = ([8u8; 32], [0x44u8; 16]);
+        let (key, keys) = (derive_key(&passphrase, &salt), WxKeys::Passphrase(passphrase));
+        let enc = |pgno: u32, p: &[u8]| encrypt_page(&key, p.try_into().unwrap(), pgno, &salt, &[pgno as u8; 16]);
+        let db = acceptance::plain(&real).unwrap();
+        db.execute_batch("CREATE TABLE t(x TEXT); PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;").unwrap();
+        let add = |n: usize| {
+            for i in 0..n {
+                db.execute("INSERT INTO t VALUES(?1)", ["x".repeat(300 + i * 97 % 900)]).unwrap();
+            }
+        };
+        // SQLite 写的真库、真日志照微信的样子加密一份，用我们的读法读，结果要和原库一样
+        let same = |when: &str| {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            let main = std::fs::read(&real).unwrap();
+            std::fs::write(&src, main.chunks(PAGE_SZ).zip(1u32..).flat_map(|(p, n)| enc(n, p)).collect::<Vec<u8>>()).unwrap();
+            let log = std::fs::read(beside(&real, "-wal")).unwrap();
+            let gen = [be32(&log, 16), be32(&log, 20)];
+            let frames: Vec<Frame> = log[32..].chunks_exact(FRAME_SZ).take_while(|f| [be32(f, 8), be32(f, 12)] == gen).map(|f| (be32(f, 0), be32(f, 4), enc(be32(f, 0), &f[24..]))).collect();
+            let old = std::fs::read(beside(&src, "-wal")).unwrap_or_default();
+            std::fs::write(beside(&src, "-wal"), wal_bytes(gen, &frames, &old)).unwrap();
+            let sum = |c: &Connection| c.query_row("SELECT COUNT(*), COALESCE(SUM(LENGTH(x)), 0) FROM t", [], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))).unwrap();
+            assert_eq!(sum(&open_db(&src, &tmp, &keys).unwrap()), sum(&db), "{when}");
+        };
+        add(3);
+        same("第一次读");
+        add(60);
+        same("新消息让库变长、还没存回主库");
+        for _ in 0..3 {
+            db.execute_batch("PRAGMA wal_checkpoint(RESTART);").unwrap();
+            add(4);
+            same("存回主库、日志换代");
+            add(9);
+            same("同一代里又来几条");
+        }
+        db.execute("DELETE FROM t WHERE rowid % 2 = 0", []).unwrap();
+        same("删掉一半");
+        let mut broken = std::fs::read(plain_path(&src, &tmp)).unwrap();
+        broken[28..32].fill(0x7f); // 库头说的页数比文件长
+        std::fs::write(plain_path(&src, &tmp), broken).unwrap();
+        same("副本坏了自己重解");
+        drop(db);
         std::fs::remove_dir_all(&dir).ok();
     }
 

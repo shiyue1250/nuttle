@@ -674,6 +674,11 @@ CREATE TRIGGER IF NOT EXISTS entities_gone AFTER DELETE ON entities
 BEGIN
   INSERT INTO settings (k, v) VALUES ('entities_gone', '1') ON CONFLICT (k) DO UPDATE SET v = CAST(v AS INTEGER) + 1;
 END;
+-- 删过几条原始记录：接口统计平时只数新进来的，靠它知道该整表重数（api::compute_raw_stats）
+CREATE TRIGGER IF NOT EXISTS raw_gone AFTER DELETE ON raw
+BEGIN
+  INSERT INTO settings (k, v) VALUES ('raw_gone', '1') ON CONFLICT (k) DO UPDATE SET v = CAST(v AS INTEGER) + 1;
+END;
 -- Only observed viewer counts. Position is on the recording timeline.
 CREATE TABLE IF NOT EXISTS live_audience (
   platform TEXT NOT NULL, live_id TEXT NOT NULL, minute INTEGER NOT NULL,
@@ -1011,7 +1016,7 @@ pub fn read_outside<T>(db: &Mutex<Connection>, f: impl FnOnce(&Connection) -> T)
 pub fn data_cursor(db: &Connection) -> String {
     db.query_row(
         "SELECT COALESCE((SELECT v FROM settings WHERE k='entities_gone'), '0') || ':' || (SELECT COALESCE(MAX(rowid),0) FROM entities) || ':' || (SELECT COALESCE(MAX(last_seen),0) FROM entities)
-           || '/' || (SELECT COUNT(*) || ':' || COALESCE(MAX(rowid),0) || ':' || COALESCE(MAX(last_seen),0) FROM resources)
+           || '/' || (SELECT COUNT(*) FROM resources) || ':' || (SELECT COALESCE(MAX(rowid),0) FROM resources) || ':' || (SELECT COALESCE(MAX(last_seen),0) FROM resources)
            || '/' || (SELECT COUNT(*) || ':' || COALESCE(MAX(last_seen),0) FROM products)
            || '/' || (SELECT COUNT(*) FROM entity_tags) || '/' || (SELECT COUNT(*) || ':' || COALESCE(MAX(rowid),0) FROM mappings)",
         [],
@@ -1292,6 +1297,7 @@ pub fn open(data: PathBuf) -> Result<App, Box<dyn std::error::Error>> {
         "CREATE INDEX IF NOT EXISTS idx_ent_first ON entities(first_seen)",
         "CREATE INDEX IF NOT EXISTS idx_res_kind ON resources(kind, first_seen)",
         "CREATE INDEX IF NOT EXISTS idx_res_title ON resources(plugin, title)",
+        "CREATE INDEX IF NOT EXISTS idx_res_pk ON resources(plugin, kind)",
         "CREATE INDEX IF NOT EXISTS idx_raw_tsc ON raw(ts, host, path, source, bytes)",
         "DROP INDEX IF EXISTS idx_raw_ts",
         // 数据游标（data_cursor）每几秒取一次最近看到的时间：没有这条要翻完整张索引（22 万条 65~120 ms）

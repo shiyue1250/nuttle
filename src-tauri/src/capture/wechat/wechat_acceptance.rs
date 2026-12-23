@@ -16,7 +16,7 @@ fn file(path: &Path, bytes: &[u8]) -> Result<(), String> {
     std::fs::create_dir_all(path.parent().ok_or("fixture parent missing")?).map_err(err)?;
     std::fs::write(path, bytes).map_err(err)
 }
-fn plain(path: &Path) -> Result<Connection, String> {
+pub(super) fn plain(path: &Path) -> Result<Connection, String> {
     let db = Connection::open(path).map_err(err)?;
     db.execute_batch("PRAGMA page_size=4096; PRAGMA journal_mode=DELETE;").map_err(err)?;
     let mut reserve = RESERVE_SZ as i32;

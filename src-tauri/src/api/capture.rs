@@ -2080,6 +2080,26 @@ pub(super) fn product_sources(db: &rusqlite::Connection) -> rusqlite::Result<Vec
         let note: Option<String> = db.query_row("SELECT note FROM mappings WHERE pattern=?1", [src], |r| r.get(0)).ok().flatten();
         note.and_then(|n| n.split(['（', '(']).next().map(str::trim).filter(|n| !n.is_empty()).map(String::from))
     };
+    // 子实体（卡声明了 relations.parent，如各平台的评论）不单列：按平台原本的样子，评论在所属视频 / 帖子 / 文章的详情里看。
+    // 先把来源名跳着列出来，再只数要列的（5 毫秒）：评论、弹幕占了内容的九成，原来数完再丢掉要 140~310 毫秒
+    let is_child = |name: &str| cards.get(name).and_then(|c| crate::registry::bundled_card(c)).is_some_and(|c| c["relations"]["parent"].is_object());
+    let mut own: Vec<Obj> = vec![];
+    for r in rows(
+        db,
+        "WITH RECURSIVE s(name) AS (SELECT MIN(source) FROM entities UNION ALL SELECT (SELECT MIN(source) FROM entities WHERE source > s.name) FROM s WHERE s.name IS NOT NULL)
+         SELECT name FROM s WHERE name IS NOT NULL",
+        [],
+    )? {
+        let name = r["name"].as_str().unwrap_or("");
+        if !is_child(name) {
+            own.extend(rows(
+                db,
+                "SELECT ?1 AS name, COUNT(*) AS n, (SELECT platform FROM entities WHERE source = ?1 LIMIT 1) AS platform, (SELECT kind FROM entities WHERE source = ?1 LIMIT 1) AS entity
+                 FROM entities WHERE source = ?1",
+                [name],
+            )?);
+        }
+    }
     let mut sources: Vec<Obj> = rows(db, "SELECT COALESCE(source,'') AS name, COUNT(*) AS n FROM products GROUP BY name", [])?
         .into_iter()
         .map(|mut s| {
@@ -2088,13 +2108,7 @@ pub(super) fn product_sources(db: &rusqlite::Connection) -> rusqlite::Result<Vec
             s
         })
         .chain(
-            rows(
-                db,
-                "SELECT source AS name, COUNT(*) AS n, MIN(platform) AS platform, MIN(kind) AS entity \
-                 FROM entities GROUP BY name",
-                [],
-            )?
-            .into_iter()
+            own.into_iter()
             .map(|mut s| {
                 // 市场卡产出的实体用「平台 · 类型」做显示名，旧的按规则名
                 let (p, e) = (s["platform"].as_str().unwrap_or(""), s["entity"].as_str().unwrap_or(""));
@@ -2154,9 +2168,6 @@ pub(super) fn product_sources(db: &rusqlite::Connection) -> rusqlite::Result<Vec
         merged.push(s);
     }
     let mut sources = merged;
-    // 子实体（卡声明了 relations.parent，如各平台的评论）不单列：按平台原本的样子，评论在所属视频 / 帖子 / 文章的详情里看
-    let is_child = |name: &str| cards.get(name).and_then(|c| crate::registry::bundled_card(c)).is_some_and(|c| c["relations"]["parent"].is_object());
-    sources.retain(|s| !s.get("name").and_then(Value::as_str).is_some_and(is_child));
     sources.sort_by_key(|s| -s.get("n").and_then(Value::as_i64).unwrap_or(0));
     Ok(sources)
 }

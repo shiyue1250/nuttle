@@ -181,7 +181,7 @@ code,pre,.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .lv-sum .v6-g{margin:var(--sp-4) 0 var(--sp-2);padding-top:var(--sp-3);border-top:1px solid var(--line);font-weight:600;font-size:var(--fs-md);color:var(--fg)}
 .lv-sum .v6-g:first-child{margin-top:0;padding-top:0;border-top:0}
 .lv-sum .v6-i{margin:var(--sp-3) 0 var(--sp-1);font-weight:600}
-.lv-sum button.at{padding:0 4px;border:0;background:var(--accent-soft);box-shadow:none;color:var(--accent);font-family:var(--mono);font-size:var(--fs-xs);font-variant-numeric:tabular-nums;border-radius:4px}
+.lv-sum button.at{min-height:24px;padding:0 4px;border:0;background:var(--accent-soft);box-shadow:none;color:var(--accent);font-family:var(--mono);font-size:var(--fs-xs);font-variant-numeric:tabular-nums;border-radius:4px}
 /* 设置：一行一项 */
 .set-list{display:flex;flex-direction:column}
 .set-row{display:flex;align-items:center;gap:var(--sp-3);padding:14px 20px;border-top:1px solid var(--line);flex-wrap:wrap}
@@ -467,7 +467,7 @@ h1,h2,h3,.hf-t,.in-sum h2{text-wrap:balance}
 .mk-more>.mk-grid,.mk-more>.pf-grid{margin-top:var(--sp-3)}
 .mk-card.off{background:color-mix(in srgb,var(--panel) 55%,var(--bg));box-shadow:none}
 .mk-card.off .mk-icon{background:var(--panel2);color:var(--mute)}
-.mk-card.off .mk-name,.mk-card.off .mk-desc,.mk-card.off .mk-rows{opacity:.65}
+.mk-card.off :is(.mk-name,.mk-desc){color:var(--mute)}
 /* 状态标签：圆点 + 文字，颜色即语义 —— 绿 = 启用 / 正常，灰 = 停用，琥珀 = 需要注意，红 = 出错；进行中圆点呼吸 */
 .stt{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-xs);font-weight:600;line-height:1;padding:5px 10px;
   border-radius:var(--r-pill);background:var(--panel2);color:var(--dim);white-space:nowrap}
@@ -974,7 +974,7 @@ dialog[open]::backdrop{opacity:1;transition-duration:var(--t-mid);transition-tim
 @starting-style{dialog[open]::backdrop{opacity:0}}
 .dhd{display:flex;align-items:center;gap:var(--sp-3);padding:15px 20px;border-bottom:1px solid var(--line)}
 /* 抽屉标题里的字与问号同一中线 */
-.dhd>b{display:flex;align-items:center;gap:6px;min-width:0;font-size:18px;font-weight:600;line-height:1.35}   /* 抽屉标题 = 抽屉里第 1 级 */
+.dhd>b{display:flex;align-items:center;gap:6px;min-width:0;font-size:18px;font-weight:600;line-height:1.35}.dhd>b.ell{display:block}   /* 抽屉标题 = 抽屉里第 1 级 */
 .dm-mode{padding:2px 10px;border-radius:999px;background:var(--ai-soft);color:var(--ai-ink);font-size:var(--fs-xs);font-weight:600}
 .talk-it{padding:10px 0;border-bottom:1px solid var(--line)}.talk-it b{font-size:var(--fs-sm)}.talk-it p{margin:4px 0 0;color:var(--dim);font-size:var(--fs-sm);line-height:1.7}
 .dbd{padding:16px 20px;max-height:66vh;overflow:auto}
@@ -1315,13 +1315,10 @@ body.smp-p5 .sc-main>.sc-grp:not(#scAi,#scLook){visibility:hidden}body.smp-p5 .s
 .pr-bars button:disabled{cursor:default}
 .pr-bars button:disabled i{background:var(--line)}
 .pr-chips .chip{gap:6px}
-.pr-chips .chip a{cursor:pointer;color:var(--mute)}
-/* 作者 / 号可点：点了按它筛同平台全部内容；只筛一个作者时筛选条下一行给它的编号 */
+.pr-chips{align-items:center}.pr-chips .chip a{cursor:pointer;color:var(--mute);min-width:24px;min-height:24px;margin-right:-6px;display:grid;place-items:center}
+/* 作者 / 号可点：点了按它筛同平台全部内容；只筛一个作者时筛选条末尾可复制它的编号 */
 .pr-acc{color:inherit;cursor:pointer;border-bottom:1px dotted currentColor}
 .pr-acc:hover,.pr-acc:focus-visible{color:var(--accent);border-bottom-style:solid}
-.pr-ref{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 16px 0;font-size:var(--fs-xs);color:var(--mute)}
-.pr-ref b{color:var(--fg);font-weight:600}
-.pr-ref code{padding:2px 8px;border-radius:6px;background:var(--accent-soft);color:var(--accent);font-size:var(--fs-xs);word-break:break-all}
 /* 收藏 */
 .fav{display:inline;border:none;border-radius:0;background:none;box-shadow:none;padding:0 4px;height:auto;min-height:0;font-size:var(--fs-md);line-height:1;color:var(--mute);cursor:pointer}
 .fav.on{color:var(--warn)}
@@ -1496,9 +1493,9 @@ body.smp-p5 .sc-main>.sc-grp:not(#scAi,#scLook){visibility:hidden}body.smp-p5 .s
 .mw-hd{flex-wrap:wrap;gap:8px 12px}
 .mw-nav{display:inline-flex;align-items:center;gap:6px}.mw-nav b{font-family:var(--mono);font-size:var(--fs-sm);font-weight:600}
 .mw-one{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;background:var(--ai-soft);border-radius:10px;padding:12px 16px;font-size:15px;line-height:1.7}
-.mw-one small{flex-basis:100%;font-size:12px;font-weight:600;color:var(--ai-ink)}.mw-one span{flex:1;min-width:0}.mw-one a{font-size:var(--fs-xs);color:var(--ai-ink);cursor:pointer}
+.mw-one small{flex-basis:100%;font-size:12px;font-weight:600;color:var(--ai-ink)}.mw-one span{flex:1;min-width:0}.mw-one a{display:inline-flex;align-items:center;min-height:24px;font-size:var(--fs-xs);color:var(--ai-ink);cursor:pointer}
 .mw-one.prog{background:var(--panel2)}.mw-one.prog small{color:var(--mute)}
-.mw-add{margin:0}.mw-add a{font-size:var(--fs-xs);color:var(--accent);cursor:pointer}
+.mw-add{margin:0}.mw-add a{display:inline-flex;align-items:center;min-height:24px;font-size:var(--fs-xs);color:var(--accent);cursor:pointer}
 .mw-note{background:color-mix(in srgb,var(--warn) 12%,transparent);color:var(--warn);border-radius:10px;padding:8px 16px;font-size:var(--fs-xs);margin-bottom:16px}
 .mw-kcap{display:grid;grid-template-columns:3fr 16px 2fr;gap:8px;font-size:12px;color:var(--mute);margin:16px 0 6px}.mw-kcap i{font-style:normal}
 .mw-kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 16px repeat(2,minmax(0,1fr));gap:8px}
@@ -1514,7 +1511,7 @@ body.smp-p5 .sc-main>.sc-grp:not(#scAi,#scLook){visibility:hidden}body.smp-p5 .s
 .mw-sec li .t{flex:1;min-width:0}.mw-sec li .m{color:var(--mute);font-size:12px;flex:none;text-align:right}
 .mw-more>summary{color:var(--accent);font-size:var(--fs-xs);padding-top:8px;cursor:pointer;list-style:none}.mw-more>summary::-webkit-details-marker{display:none}.mw-more .c,.mw-more[open] .o{display:none}.mw-more[open] .c{display:inline}
 .mw-r{display:flex;gap:8px;align-items:baseline;padding:8px 0;border-top:1px solid var(--line);font-size:var(--fs-xs)}.pj-ch+.mw-r{border-top:0}
-.mw-r .t{flex:1;min-width:0}.mw-r .m{color:var(--mute);font-size:12px;flex:none}.mw-r .m.miss{color:var(--mute);opacity:.75}
+.mw-r .t{flex:1;min-width:0}.mw-r .m{color:var(--mute);font-size:12px;flex:none}
 .mw-h{cursor:pointer;margin:0 -8px;padding:8px;border-radius:6px}.mw-h .t{font-family:var(--mono)}.mw-h:hover{background:var(--panel2)}.mw-h.act{background:var(--accent-soft)}.mw-h.act .t{color:var(--accent);font-weight:600}
 .mw-blank{text-align:center;padding:40px 16px}.mw-blank b{display:block;font-size:var(--fs-md);margin-bottom:8px}.mw-blank p{max-width:460px;margin:0 auto 16px}
 #mwBody .wk-doc{margin-top:16px}
@@ -5637,8 +5634,9 @@ dialog.drawer.tm-adm::backdrop{background:transparent;backdrop-filter:none}
 .pc-find-n{font-size:12px;color:var(--ink-3);min-width:0}.pc-find-n:empty{display:none}
 ::highlight(pcf){background:color-mix(in srgb,var(--warn) 30%,transparent)}
 ::highlight(pcf1){background:var(--warn);color:var(--accent-fg)}
+#pcSaved .warn{color:var(--warn);font-weight:600}#pcSaved .olink{color:var(--brand)}
 .pc-verbar .pc-open{display:inline-flex;align-items:center;min-height:24px}
-.pc-verbar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;max-width:680px;margin:0 auto 12px;padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--warn) 14%,transparent);font-size:13px;color:var(--ink-2)}
+.pc-verbar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:0 0 12px;padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--warn) 14%,transparent);font-size:13px;color:var(--ink-2)}
 .pc-pics-g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .pc-pics-g .media-thumb{width:auto;height:auto;aspect-ratio:1;border-radius:9px}
 .pc-read .pc-side details>div{padding:5px 0 5px 14px;line-height:1.5}
@@ -6583,13 +6581,13 @@ body:is(.at-pr,#page-pr.act) #page-pr{margin:0 0 12px;gap:0}
 #pjBody #pjSes>.pj-sch{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:65px;padding:15px 18px;margin:0;border-bottom:1px solid var(--line)}
 #pjBody #pjSes>.pj-sch>b,:is(#ndsSessionList,#ndsBotRecent) header strong{font-size:var(--nds-h3);color:var(--ink);font-weight:600}
 #pjBody #pjSes>.sec-link{padding:15px 18px}#pjBody #pjSes>.pj-sch-ft{min-height:44px;padding:6px 10px}#pjBody #pjSes>.pj-sch-ft .sec-link{min-height:32px;font-size:var(--nds-small);font-weight:500}
-#pjBody #pjSes .as-row,:is(#ndsSessionList,#ndsBotRecent) .as-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;padding:11px 18px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);cursor:pointer}
-#pjBody #pjSes .as-row b,:is(#ndsSessionList,#ndsBotRecent) .as-row b{grid-column:1/2;grid-row:1;min-width:0;display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:var(--nds-body);font-weight:600}
+#pjBody #pjSes .as-row,:is(#ndsSessionList,#ndsBotRecent,#fuAi) .as-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;padding:11px 18px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);cursor:pointer}
+#pjBody #pjSes .as-row b,:is(#ndsSessionList,#ndsBotRecent,#fuAi) .as-row b{grid-column:1/2;grid-row:1;min-width:0;display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:var(--nds-body);font-weight:600}
 :is(#pjSes,#ndsSessionList,#ndsBotRecent) .as-row .as-av{display:none}
-:is(#pjSes,#ndsSessionList,#ndsBotRecent) .as-row .f-st{grid-column:2;grid-row:1;max-width:9em;border-radius:6px;font-size:var(--nds-mini);font-weight:500}
+:is(#pjSes,#ndsSessionList,#ndsBotRecent,#fuAi) .as-row .f-st{grid-column:2;grid-row:1;max-width:9em;border-radius:6px;font-size:var(--nds-mini);font-weight:500}
 :is(#pjSes,#ndsSessionList,#ndsBotRecent) .as-row .f-st:not(:is(.ok,.warn,.hot)){display:none}
-#pjBody #pjSes .as-row small,:is(#ndsSessionList,#ndsBotRecent) .as-row small{grid-column:1/-1;grid-row:2;font-size:var(--nds-small);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-m)}
-#pjBody #pjSes .as-row:hover,:is(#ndsSessionList,#ndsBotRecent) .as-row:hover{background:var(--nds-hover)}
+#pjBody #pjSes .as-row small,:is(#ndsSessionList,#ndsBotRecent,#fuAi) .as-row small{grid-column:1/-1;grid-row:2;font-size:var(--nds-small);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-m)}
+#pjBody #pjSes .as-row:hover,:is(#ndsSessionList,#ndsBotRecent,#fuAi) .as-row:hover{background:var(--nds-hover)}
 #pjBody .nds-start h2{margin:0;font-size:var(--nds-h2);font-weight:600;color:var(--ink)}
 #pjBody .nds-start p{margin:0;line-height:1.7}
 #pjBody .nds-start .acts{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:12px}
@@ -6857,7 +6855,7 @@ body[data-peek] :is(#asRail,#btTk):focus{outline:none}
 :root[data-nds] #wfPanel #wfBar>button:hover{color:var(--brand);background:var(--nds-hover)}
 :root[data-nds] #wfPanel :is(.ghost-pill,.btn-ok),:root[data-nds] #abilityPanel :is(.ghost-pill,.btn-ok){height:auto;line-height:1.35;font-size:var(--nds-ui);min-height:var(--nds-compact);white-space:normal;word-break:keep-all;flex-shrink:0;max-width:100%;text-align:center;padding:7px 12px}
 :root[data-nds] #wfPanel .ghost-pill{background:var(--surface);border:1px solid var(--line-2);color:var(--ink-2)}
-:root[data-nds] #wfPanel .ghost-pill:is(.act,[aria-current="true"]){color:var(--brand);background:var(--brand-soft);border-color:transparent}
+:root[data-nds] :is(#wfPanel,#abilityPanel) .ghost-pill:is(.act,[aria-pressed="true"],[aria-current="true"]){color:var(--brand);background:var(--brand-soft);border-color:transparent}
 :root[data-nds] #wfPanel #wfMain{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(330px,1fr);gap:16px;flex:1 1 auto;min-height:0;padding:0 var(--nds-pad) 18px;overflow:hidden}
 :root[data-nds] #wfPanel #wfMain:is([data-page=market],[data-page=groups],[data-page=rule]){grid-template-columns:minmax(330px,1fr) minmax(0,1.44fr)}
 :root[data-nds] #wfPanel #wfMain .wf-pane{display:flex;flex-direction:column;gap:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-xl);min-width:0;min-height:0;overflow:hidden}
@@ -8861,7 +8859,7 @@ button.crew-who{cursor:pointer}button.crew-who:hover{color:var(--brand);text-dec
 .brief-pair :is(h2,h3) svg{color:var(--brand);width:19px;height:19px}
 .brief-pair :is(p,small){color:var(--ink-m);margin:0;font-size:var(--nds-small);overflow-wrap:anywhere}
 .brief-pair p{margin-top:12px}
-.brief-pair .brief-problem{color:var(--nds-alert)}
+:root[data-nds] :is(.brief-problem,.sub[role=alert]){color:var(--nds-alert)}
 .brief-block{padding-top:20px;margin-top:20px;border-top:1px solid var(--line)}
 .brief-line{justify-content:space-between;flex-wrap:wrap}
 .brief-pair :is(nt-select,input[type=time],.pj-search){min-width:0;max-width:100%;border:1px solid var(--line-2);border-radius:var(--nds-round);background:var(--surface);color:var(--ink);font:inherit;height:38px;padding:0 10px;font-size:var(--nds-small)}
@@ -9129,7 +9127,6 @@ button.crew-who{cursor:pointer}button.crew-who:hover{color:var(--brand);text-dec
 #page-kb :is(#kbThingsView,#knReview){height:100%;min-height:0;min-width:0}
 #page-kb .review-work :is(.brief-paper,.brief-side){overflow-wrap:anywhere}
 .review-work .brief-paper p{font-size:var(--nds-ui);line-height:1.75;color:var(--ink)}
-.review-work .brief-paper .brief-problem{color:var(--nds-alert)}
 .review-work .brief-paper h2{font-size:var(--nds-h2)}
 .review-work :is(.ghost-pill,.btn-ok){height:var(--nds-compact);gap:7px;padding:0 11px;border-radius:var(--nds-round);font-size:var(--nds-ui);display:inline-flex;align-items:center;justify-content:center}
 :root[data-nds] .review-work footer :is(.ghost-pill,.btn-ok){height:var(--nds-btn);flex:1}
@@ -9340,7 +9337,7 @@ button.crew-who{cursor:pointer}button.crew-who:hover{color:var(--brand);text-dec
 #outSide .out-file{font-size:var(--nds-mini);user-select:text}
 #outTest{margin:18px 0 12px;width:100%}
 #outSide details{margin-top:16px}
-#outSide summary{cursor:pointer}
+#outSide summary,#tmDocSheet .team-compare>summary{cursor:pointer;min-height:24px;align-content:center}
 #ndsActions[data-kind=report] #ndsActionTools{justify-content:flex-end}
 @media(max-width:1120px){
   #outForm,#outSide{padding:20px}
@@ -9534,6 +9531,7 @@ body:is(.at-pr,#page-pr.act) #page-pr#page-pr:is(.has-ffThread,.has-mediaDesk){m
 #svcPanel .svc-mark .nds-glyph{width:19px;height:19px}
 #svcPanel .svc-pill{display:inline-flex;line-height:1.5;background:var(--brand-soft);color:var(--brand);border-radius:7px;padding:4px 8px;font-size:var(--nds-small);font-weight:600}
 #svcPanel .svc-pill.warn{background:var(--acorn-soft);color:var(--acorn)}
+#svcPanel button.danger,#svcPanel button.danger:hover{background:var(--alert-soft);color:var(--alert);border-color:transparent}
 #svcPanel .svc-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;min-width:0;max-width:100%}
 #svcPanel :is(.ghost-pill,.btn-ok,.nds-link){font-size:var(--nds-ui);line-height:1.5;min-width:0;max-width:100%;min-height:36px;
   height:auto;white-space:normal;overflow-wrap:anywhere;border-radius:var(--nds-round);padding:6px 12px;box-shadow:none}
@@ -10092,7 +10090,6 @@ body:is(.at-pr,#page-pr.act) #page-pr#page-pr:is(.has-ffThread,.has-mediaDesk){m
           <!-- 勾选后才出现：已选 N 条 · 下载选中 · 拆镜头 · 取消；下载选中不弹确认，结果用提示条报开始 / 跳过 / 失败数 -->
           <div class="batch-bar pr-selbar" id="prSelBar" hidden><div class="batch-bar-l"><button type="button" class="chk-btn on" title="选中本页" aria-label="选中本页" onclick="prPickPage(true)">✓</button><b id="prSelN" aria-live="polite"></b></div><div class="batch-bar-r"><button class="ghost-pill" id="btnDlSel" onclick="dlSelected(this)">下载选中</button><button class="ghost-pill" id="btnSqSel" onclick="sqSelected()">批量拆镜头</button><button class="ghost-pill" id="prStar" onclick="prReview('star')">收藏</button><button class="ghost-pill" id="prUnstar" onclick="prReview('unstar')">取消收藏</button><button class="ghost-pill" id="prLink" onclick="prReview('link')">加入项目</button><button class="ghost-pill" id="prUnlink" onclick="prReview('unlink')">移除引用</button><button class="ghost-pill" id="prExport" onclick="prReview('export')">批量导出</button><button class="sec-link" onclick="prResetSelection();render();prSelLabel()">取消</button></div></div>
           <div class="pr-chips" id="prChips" hidden></div>
-          <div class="pr-ref" id="prRef" hidden></div>
           <div id="ndsRecords">
 <div class="nds-empty" id="ndsNoRecords" hidden></div>
 <div id="prFeed">
@@ -10447,7 +10444,7 @@ body:is(.at-pr,#page-pr.act) #page-pr#page-pr:is(.has-ffThread,.has-mediaDesk){m
             <div class="set-row"><span class="set-k">原始接口 <button type="button" class="qm" data-tip="各网站的原始接口数据，用于接入新平台" data-tip-en="Raw endpoint data per site, for adding new platforms">?</button></span><span class="set-v"></span>
               <button class="mini" onclick="tab('ep')">打开</button></div>
             <div class="set-row" id="rowSig"><span class="set-k">平台需求信号 <button type="button" class="qm" data-tip="每天发送已开启发现的主域名与平台数；不含路径、内容、账号" data-tip-en="Sent daily: discovered domains and platform count; no paths, content or accounts">?</button></span><span class="set-v sub" id="sigSum"></span><span id="sigAct"></span></div>
-            <div class="set-row" id="rowDevEx" style="align-items:flex-start" hidden><span class="set-k" style="padding-top:6px">清单外的插件</span>
+            <div class="set-row" id="rowDevEx" style="align-items:flex-start" hidden><span class="set-k" style="padding-top:6px;align-self:start">清单外的插件</span>
               <div style="flex:1;min-width:0;padding-top:6px"><div class="mk-grid" id="devExtras"></div></div></div>
           </div></div>
         <footer id="ndsApplyBar" hidden>
@@ -10993,7 +10990,7 @@ body:is(.at-pr,#page-pr.act) #page-pr#page-pr:is(.has-ffThread,.has-mediaDesk){m
       <div id="entSsoInfo" hidden><p class="sub" id="entSsoStatus" role="status"></p><button type="button" class="mini" onclick="entSsoCancel()">取消本次登录</button></div>
       <p class="sub" id="entDescription">连接后仅切换团队服务。个人项目、原始采集和语音模型设置保留在本机。</p>
     </form></details><p class="sub" id="entError" role="alert"></p></section><section id="entIdentityPane" hidden></section>
-  </div><div class="dft" id="entConnectFoot" hidden><button class="pri" id="entSubmit" form="entForm" type="submit">下一步</button></div><div class="dft" id="entIdentityFoot" hidden><button class="mini" onclick="entIdentityBack()">返回连接</button><button class="pri" id="entIdentitySave" form="entIdentityForm" type="submit">保存设置</button></div>
+  </div><div class="dft" id="entConnectFoot" hidden><button class="pri" id="entSubmit" form="entForm" type="submit">下一步</button></div><div class="dft" id="entIdentityFoot" hidden><button class="mini" onclick="entIdentityBack()">返回连接</button><button class="pri" id="entIdentitySubmit" form="entIdentityForm" type="submit">保存设置</button></div>
 </dialog>
 <dialog id="drTmSources" class="drawer" aria-label="共享范围"><div class="dhd"><b id="tsScopeTitle"></b><span class="grow"></span><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drTmSources')">✕</button></div><div class="dbd dr-b" id="tsScopeBody"></div><p id="tsScopeError" role="alert"></p><div class="dft" id="tsScopeFoot"></div></dialog>
 <dialog id="drTmTransfers" class="drawer" aria-label="项目归属确认"><div class="dhd"><b id="tmTransferTitle"></b><span class="grow"></span><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drTmTransfers')">✕</button></div><div class="dbd dr-b tm-rows" id="tmTransferBody"></div><div class="dft" id="tmTransferFoot"></div></dialog>
@@ -11111,12 +11108,21 @@ const EN = { ...window.EN,
 const EN_KEYS = Object.keys(EN).sort((a, b) => b.length - a.length);
 const PUNCT = [['，', ', '], ['。', '. '], ['：', ': '], ['；', '; '], ['、', ', '], ['？', '? '], ['！', '! '],
                ['「', '“'], ['」', '”'], ['（', ' ('], ['）', ') '], ['——', '—']];
+// 整句命中（词条、句式、报错）才算；没命中回 undefined
+function trWhole(s) {
+  if (EN[s] !== undefined) return EN[s];
+  for (const [re, to] of EN_RE) if (re.test(s)) return s.replace(re, to);
+  const e = errTr(s);
+  if (e !== undefined && (e === errEN[s] || !CJK.test(e))) return e;
+}
 function trLine(t) {
   const s = t.trim();
   if (!CJK.test(s)) return t;
-  let out = EN[s];
-  if (out === undefined) for (const [re, to] of EN_RE) if (re.test(s)) { out = s.replace(re, to); break; }
-  if (out === undefined) { const e = errTr(s); if (e !== undefined && (e === errEN[s] || !CJK.test(e))) out = e; }
+  let out = trWhole(s);
+  if (out === undefined && s.includes(' · ')) {   // 「3 分钟前 · 报错」这类一行几段的：每段都整句命中才用
+    const p = s.split(' · ').map(x => CJK.test(x) ? trWhole(x) : x);
+    if (p.every(x => x !== undefined && !CJK.test(x))) out = p.join(' · ');
+  }
   if (out === undefined) {   // 拼接出来的文案：按片段从长到短替换
     out = s;
     for (const k of EN_KEYS) if (out.includes(k)) out = out.split(k).join(' ' + EN[k] + ' ');
@@ -11214,7 +11220,8 @@ if (LANG === 'en') {
 }
 async function setLang(l) {
   if (l === LANG) return;
-  await post('/api/settings', { ui_lang: l });
+  const r = await post('/api/settings', { ui_lang: l });
+  if (r.error) return toast('✗ ' + r.error);
   try { localStorage.setItem('ui_lang', l); const grp=document.querySelector('.sc-main>.sc-grp.cur');sessionStorage.setItem('scGrp',grp?.id||'');sessionStorage.setItem('scDetail',grp?.dataset.pref||''); } catch {}
   location.reload();
 }
@@ -11454,13 +11461,15 @@ function keyAct(e, el) {
   e.preventDefault();
   if (!e.repeat) el.click();
 }
+// 状态行里的报错标红；之后再写普通文字（textContent）会整个换掉，不用另外还原颜色
+const errIn = (el, msg) => { el.innerHTML = `<span class="danger-t">${esc(msg)}</span>`; };
 const esc = s => (s ?? '').toString().replace(/[&<>"']/g,
   c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // 内联事件里的字符串参数：属性值先被 HTML 解码再当 JS 执行，'${esc(x)}' 里的 &#39; 会还原成 ' 截断字符串。
 // 用 JSON 字面量再整体 esc，解码后正好是合法的 JS 字符串
 const jsq = v => esc(JSON.stringify(String(v ?? '')));
 // 外链一律交给系统浏览器（桌面窗口里 target=_blank 会开内嵌小窗）
-const openUrl = u => post('/api/open-url', { url: u });
+const openUrl = u => postT('/api/open-url', { url: u });
 // 没接 openUrl 的外链（成品正文是后端生成的 HTML，里面是普通 <a href>）：成品正文里的能嵌就在成品页里打开，
 // 其他一律交给系统浏览器。主窗口本身不会被跳走（lib.rs on_navigation 兜底）
 document.addEventListener('click', e => {
@@ -11491,8 +11500,10 @@ const oneLang = s => {
 };
 // 显示的报错随界面语言变，按内容判断是哪种错时用后端原文
 const rawErr = e => e?.raw ?? e?.message ?? String(e ?? '');
-const post = (u, b) => fetch(u, { method:'POST',
+const post = (u, b, method = 'POST') => fetch(u, { method,
   headers:{'content-type':'application/json'}, body:JSON.stringify(b||{}) }).then(r=>r.json()).then(r => { if (typeof r?.error === 'string') { r.raw = r.error; r.error = oneLang(r.error); } return r; }).catch(e => ({ error: L(['请求没发出去：', 'Request failed: ']) + (e.message || e) }));
+// 别处不看结果的写操作（打开文件夹、撤销、停止…）用它：没成就把原因说出来
+const postT = (u, b, method) => post(u, b, method).then(r => { if (r?.error) toast('✗ ' + r.error); return r; });
 // 点下去当帧就有反馈：开关、星标先翻过去，之后照常按服务端的真实状态重画（没改成也就翻回来了）；
 // 别的按钮发出的写请求没回来时标 aria-busy（样式见 button[aria-busy]），这次点击引出的写请求全部回来才恢复
 let clickEl = null, writes = 0, wseq = 0, wlast = 0, busyT = 0;
@@ -11939,7 +11950,7 @@ function entIdentityEnabled(busy = false) {
   const enabled = $('entIdEnabled'); if (!enabled) return;
   for (const el of $('entIdentityForm').querySelectorAll('input,textarea,nt-select')) el.disabled = busy || (el !== enabled && !el.readOnly && !enabled.checked);
 }
-function entIdentityBusy(value) { for (const el of $('entIdentityPane').querySelectorAll('input,textarea,nt-select,button')) el.disabled = value; $('entIdentitySave').disabled = value; entIdentityEnabled(value); }
+function entIdentityBusy(value) { for (const el of $('entIdentityPane').querySelectorAll('input,textarea,nt-select,button')) el.disabled = value; $('entIdentitySubmit').disabled = value; entIdentityEnabled(value); }
 async function entIdentityOpen(page = 1, protocol = entIdentity?.protocol || 'oidc') {
   if (entBusy || entSso) return;
   const sequence = ++entIdentitySeq; entBusySet(true);
@@ -11948,7 +11959,7 @@ async function entIdentityOpen(page = 1, protocol = entIdentity?.protocol || 'oi
     if (sequence !== entIdentitySeq || !$('drEnterprise').open) return;
     entIdentity = {...result,protocol}; const c = result.config, users = protocol==='saml'?{...result.users,list:result.users.list.map(u=>({...u,sso_subject:u.saml_subject}))}:result.users;
     $('entConnectPane').hidden = true; $('entConnectFoot').hidden = true; $('entIdentityPane').hidden = false; $('entIdentityFoot').hidden = false;
-    $('entIdentityFoot').querySelector('.mini').textContent = L(['返回连接','Back to connections']); $('entIdentitySave').textContent = L(['保存设置','Save settings']);
+    $('entIdentityFoot').querySelector('.mini').textContent = L(['返回连接','Back to connections']); $('entIdentitySubmit').textContent = L(['保存设置','Save settings']);
     $('entIdentityFoot').querySelector('.mini').onclick = () => drBack('drEnterprise', entIdentityBack);
     put($('entIdentityPane'), `<h3>${L(['统一身份设置','Single sign-on settings'])}</h3>${entIdentityModes(protocol)}${protocol==='saml'?entSamlForm(c):`<form id="entIdentityForm" class="lgf" novalidate onsubmit="event.preventDefault();entIdentitySave()">
       <label><input id="entIdEnabled" type="checkbox" ${c.enabled?'checked':''} onchange="entIdentityEnabled()"> ${L(['开启企业统一登录','Enable enterprise single sign-on'])}</label>
@@ -12169,7 +12180,7 @@ function cyPair(p) {
   const dlg = $('dlgPair'), ask = p?.asks?.[0], key = ask ? 'a' + ask.id + ask.code : p?.code ? 'c' + p.code : p?.waiting ? 'w' + (p.online > 0 ? 1 : 0) : '';
   if (!key) {
     if (dlg.open) { dlg.close(); if (cyPairShown.startsWith('c')) toast(L(['配对完成', 'Paired'])); }
-    cyPairShown = ''; if (!$('cyBox').hidden) cyLoad();
+    cyPairShown = ''; if (view === 'sc' && !$('cyBox').hidden) cyLoad();   // 每 3 秒一轮，只有设置页看得到
     return;
   }
   if (key === cyPairShown || key === cyPairSkip) return;
@@ -12326,7 +12337,7 @@ const MENU_POP = ':scope>.more-pop,:scope>.fl-menu,:scope>.flt-pop';
 const menuPlace = (d, enter) => { const pop = d.open && d.querySelector(MENU_POP), s = d.querySelector(':scope>summary'); if (!pop || !s) return; placeMenu(pop, s);
   // 每次打开重放一次出场：新内核里 details 的内容靠 content-visibility 显示、不重新生成盒子，CSS 动画只在加载时跑过一次（实测）
   if (enter && !d._entered) { d._entered = true; pop.style.animation = 'none'; void pop.offsetWidth; pop.style.animation = ''; } };
-document.addEventListener('click', e => { const d = e.target.closest?.('summary')?.parentElement; if (d instanceof HTMLDetailsElement && d.querySelector(MENU_POP)) requestAnimationFrame(() => menuPlace(d, true)); }, true);
+document.addEventListener('click', e => { const d = e.target.closest?.('summary')?.parentElement; if (!(d instanceof HTMLDetailsElement)) return; if (d.querySelector(MENU_POP)) requestAnimationFrame(() => menuPlace(d, true)); else d._by = true; }, true);
 document.addEventListener('toggle', e => { if (!(e.target instanceof HTMLDetailsElement)) return; if (e.target.open) menuPlace(e.target, true); else e.target._entered = false; }, true);
 let menuRaf = 0;
 const menuFollow = e => { if (e?.target?.closest?.('.more-pop,.fl-menu,.flt-pop') || menuRaf) return; menuRaf = requestAnimationFrame(() => { menuRaf = 0; document.querySelectorAll('details[open]').forEach(menuPlace); }); };
@@ -12491,14 +12502,24 @@ async function platAct(btn) {
 let indTick = 0;
 // 3 秒一轮，上一轮还没走完（机器忙、接口慢）就跳过这一轮，不叠请求（叠满浏览器对本机的 6 个连接，整个界面不更新）
 let pollBusy = false;
-async function poll() {
+let pollAsked = false;   // 点了什么要刷新：下一轮不省
+// 首页、「刚记下」定时那一轮要不要重取：点了什么、进了新记录、有下载在跑、或隔够了 every（原来开着不动也每 3 秒整份取一次）
+const pollSeen = {};
+function pollDue(k, every) {
+  const s = state.stats || {}, sig = [s.raw, s.entities, s.products, state.resources].join(), x = pollSeen[k];
+  if (x?.sig === sig && !smp && !pollAsked && !state.downloads_active && Date.now() - x.at < every) return false;
+  pollSeen[k] = { sig, at: Date.now() };
+  return true;
+}
+async function poll(auto) {
+  if (!auto) pollAsked = true;
   if (pollBusy) return;
   if (document.hidden && ++pollHid % 4) return;   // 窗口藏着：12 秒一轮（通知、拆镜头排队还要它），露出来马上补一轮
   pollBusy = true;
   try { await pollOnce(); } finally { pollBusy = false; }
 }
 let pollN = 0, pollHid = 0;
-document.addEventListener('visibilitychange', () => { if (!document.hidden && state) poll(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && state) { poll(); wxLive(); } });
 async function pollOnce() {
   if (view === 'ov' && ind && !ind.demo && !document.hidden && ++indTick % 10 === 0) indHome();
   if (drvTour && drvOn()) return;   // 多步导览进行中不重绘，否则高亮框对不上被换掉的元素；单个提示不影响刷新
@@ -12520,7 +12541,7 @@ async function pollOnce() {
     cyPair(state.carry_pair);   // 多端同步配对：验证码弹到最前面
     liveRec(state.live_rec);   // 正在记录的视频号直播
     liveVideoOn = !!state.live_video;   // 同时录画面
-    if (view === 'ov' || fcMQ.matches) loadHome();
+    if (view === 'ov' || fcMQ.matches) { if (pollDue('ov', 10000)) loadHome(); }
     else {
       if (view === 'pr' && Date.now() - homeAt > 60000) loadHome();   // 数据页顶上的近 14 天带（一分钟一次）
       if (Date.now() - flAt > 60000) loadFollows();   // 不在首页时侧栏「首页」角标也要跟上
@@ -12548,7 +12569,9 @@ async function pollOnce() {
       else if (state.wx_last_change !== wxLastChange) { wxLastChange = state.wx_last_change; wxLive(); }
     }
     if (view === 'mk' && !market && !mkRead && !mkIssue) loadMarket();
-    if (view === 'pr') await loadPr();
+    const pr = view === 'pr' && pollDue('pr', 30000);
+    pollAsked = false;
+    if (pr) await loadPr();
     render();
     if (dlgThread.open) refreshThread();
     if (dlgIn.open && (inJob?.status === 'waiting' || (inJob?.run && !inJob.run.error))) openIn(inCur, true);   // 等 Agent 交回 / 模型跑完
@@ -12809,9 +12832,9 @@ const togglePlatform = (host, enabled) => platformPost({ host, enabled });
 // 移除发现的网站（原来点了直接删、没有任何提示）：后端只删这一行设置，撤销按原样加回
 async function delPlatform(host) {
   const p = (state.platforms || []).find(x => x.host === host);
-  await fetch('/api/platform', { method:'DELETE',
-    headers:{'content-type':'application/json'}, body:JSON.stringify({ host }) });
+  const r = await post('/api/platform', { host }, 'DELETE');
   poll();
+  if (r.error) return toast('✗ ' + r.error);
   toast(L(['已移除', 'Removed']), p && { label: L(['撤销', 'Undo']), run: () => platformPost({ host, label: p.label || '', enabled: !!p.enabled }) });
 }
 
@@ -13250,12 +13273,10 @@ function prDay(t, text) {
 function renderChips() {
   const lbl = colLabels && (colLabels[LANG === 'en' ? 'en' : 'zh'] || colLabels.zh) || {};
   $('prChips').hidden = !prFilters.length;
-  put($('prChips'), prFilters.map((f, i) => f.from?`<button type="button" class="ghost-pill" onclick="prDropFilter(${i})">${ndsIcon('back')}${esc(f.text)}</button>`:`<span class="chip" translate="no">${esc(f.author ? (f.author === 'weixin-mp' ? L(['公众号', 'Account']) : L(['作者', 'Author'])) : f.field === '_keys' ? W('原话','Source') : f.field === '_first_seen' ? L(['新囤', 'Kept']) : lbl[f.field] || f.field)}：${esc(f.text)} <a onclick="prDropFilter(${i})" role="button" tabindex="0" onkeydown="keyAct(event,this)">✕</a></span>`).join('')
-    + (prFilters.length > 1 ? `<a class="sub" style="cursor:pointer;align-self:center" onclick="prFilters=[];pagePr=1;loadPr()" role="button" tabindex="0" onkeydown="keyAct(event,this)">清除全部</a>` : ''));
   const a = prFilters.length === 1 && prFilters[0].author ? prFilters[0] : null, ref = a && `nuttle:${a.author}/author/${a.value}`;
-  $('prRef').hidden = !a;
-  put($('prRef'), !a ? '' : `<b translate="no">${esc(a.text)}</b><span>${L([`囤了 ${prTotal} ${a.kind === 'article' ? '篇' : '条'}`, `${prTotal} kept`])}</span><code translate="no">${esc(ref)}</code>`
-    + `<button class="mini" data-ref="${esc(`「${a.text}」${ref}`)}" onclick="refCopy(this)">${L(['复制', 'Copy'])}</button><span>${L([`贴给 AI，它就能读到这个${a.author === 'weixin-mp' ? '号' : '作者'}的全部内容`, 'Paste it to your AI to read everything from them'])}</span>`);
+  put($('prChips'), prFilters.map((f, i) => f.from?`<button type="button" class="ghost-pill" onclick="prDropFilter(${i})">${ndsIcon('back')}${esc(f.text)}</button>`:`<span class="chip" translate="no">${esc(f.author ? (f.author === 'weixin-mp' ? L(['公众号', 'Account']) : L(['作者', 'Author'])) : f.field === '_keys' ? W('原话','Source') : f.field === '_first_seen' ? L(['新囤', 'Kept']) : lbl[f.field] || f.field)}：${esc(f.text)} <a onclick="prDropFilter(${i})" role="button" tabindex="0" onkeydown="keyAct(event,this)">✕</a></span>`).join('')
+    + (prFilters.length > 1 ? `<a class="sub" style="cursor:pointer;align-self:center" onclick="prFilters=[];pagePr=1;loadPr()" role="button" tabindex="0" onkeydown="keyAct(event,this)">清除全部</a>` : '')
+    + (a ? `<button class="mini" data-ref="${esc(`「${a.text}」${ref}`)}" title="${esc(ref)}" onclick="refCopy(this)">${W('复制引用编号','Copy reference')}</button>` : ''));
 }
 // 筛选弹层：文字列 = 包含 + 常见值（带条数）；数字 / 时长 = 最小、最大；时间 = 起止日期
 async function prFilterOpen(ev, c) {
@@ -13546,7 +13567,7 @@ async function signalRow() {
   const s = await req('/api/signal').catch(() => null);
   if (!s) return;
   const on = s.consent === 'yes';
-  put($('sigAct'), dvaSw(on, `post('/api/signal',{consent:${!on}}).catch(e => toast(e.message)).then(signalRow)`));
+  put($('sigAct'), dvaSw(on, `postT('/api/signal',{consent:${!on}}).then(signalRow)`));
 }
 // again：平台页每次重画时调（只重画清单之外的插件），不再取信号（原来展开后每 3 秒取一次 /api/signal）
 function devOpen(again) {
@@ -14025,8 +14046,8 @@ async function mkInstall(id) {
 async function mkToggle(id, enabled) {
   const it = mkFind(id);
   for (const c of it.comps.filter(c => c.inst)) {
-    if (c.kind === 'plugin') await post('/api/plugins/toggle', { id: c.id, enabled });
-    else for (const host of (market.available || []).find(p => p.id === c.id)?.hosts || []) await post('/api/platform', { host, enabled });
+    if (c.kind === 'plugin') await postT('/api/plugins/toggle', { id: c.id, enabled });
+    else for (const host of (market.available || []).find(p => p.id === c.id)?.hosts || []) await postT('/api/platform', { host, enabled });
   }
   await poll(); loadMarket();
 }
@@ -14034,17 +14055,15 @@ async function mkUninstall(id) {
   const it = mkFind(id);
   if (await ask({ title: `卸载「${L(it.name)}」？`, msg: '已采集的数据与已下载的视频均保留。', input: false, ok: '卸载', danger: true }) === null) return;
   mkBusy = id; renderMarket();
+  let bad = '';
   try {
     for (const c of it.comps.filter(c => c.inst)) {
-      if (c.kind === 'plugin') await fetch('/api/plugins', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: c.id }) });
-      else {
-        await post('/api/market/uninstall', { id: c.id });
-        for (const host of (market.available || []).find(p => p.id === c.id)?.hosts || [])
-          await fetch('/api/platform', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ host }) });
-      }
+      const calls = c.kind === 'plugin' ? [['/api/plugins', { id: c.id }, 'DELETE']]
+        : [['/api/market/uninstall', { id: c.id }], ...((market.available || []).find(p => p.id === c.id)?.hosts || []).map(host => ['/api/platform', { host }, 'DELETE'])];
+      for (const a of calls) bad ||= (await post(...a)).error || '';
     }
   } finally { mkBusy = ''; }
-  toast(`已卸载「${L(it.name)}」`);
+  toast(bad ? '✗ ' + bad : `已卸载「${L(it.name)}」`);
   await loadMarket(); poll();
 }
 // 「数据」表里点行（不点按钮）打开详情
@@ -14200,10 +14219,11 @@ async function openThread(q, pre, current = () => true, unavailable) {
     // 本机采集未连接时，仍可核对已经保留的那一条。不会用会话的操作修改消息。
     r={platform:r.platform,kind:'message',id:r.focus,item:m,children:[],tags:m.__tags||[],also:r.also||[]};
   }
+  const other = !th || th.id !== r.id || th.kind !== r.kind || th.platform !== r.platform;
   th = r; thSort = 'hot';
   if (cite) thCite = { ...cite, key: `${r.platform}/${r.kind}/${r.id}` };
   renderThread();
-  if (!dlgThread.open) dlgThread.showModal();
+  if (!dlgThread.open) dlgThread.showModal(); else if (other) dlgThread.querySelector('.th').scrollTop = 0;
   if (r.focus && !q.keepScroll) setTimeout(() => document.getElementById('cm-' + r.focus)?.scrollIntoView({ block: 'center' }), 60);
 }
 const thTime = v => v ? new Date(+v * 1000).toLocaleString(LANG === 'en' ? 'en' : 'zh-CN', { hour12: false }).replace(/:\d\d$/, '') : '';
@@ -14501,7 +14521,7 @@ function thAtts(r) {
   return `<div class="th-atts">${as.map(a => {
     const ext = (String(a.name || '').split('.').pop() || '').slice(0, 4).toUpperCase(), st = TH_ATT[a.text_state];
     const meta = [fmtBytes(+a.size || 0), st ? L(st) + (a.text_state === 'ok' ? L([` · ${(a.text || '').length.toLocaleString()} 字`, ` · ${(a.text || '').length.toLocaleString()} chars`]) : '') : ''].filter(Boolean).join(' · ');
-    const row = `<span class="th-at-ic">${esc(ext || '附')}</span><span class="th-at-m"><b translate="no">${esc(a.name || '')}</b><small>${esc(meta)}</small></span>${a.file ? `<button class="mini ghost" onclick="event.preventDefault();event.stopPropagation();post('/api/open',{path:${jsq(a.file)}})">${L(['打开所在文件夹', 'Show in folder'])}</button>` : ''}`;
+    const row = `<span class="th-at-ic">${esc(ext || '附')}</span><span class="th-at-m"><b translate="no">${esc(a.name || '')}</b><small>${esc(meta)}</small></span>${a.file ? `<button class="mini ghost" onclick="event.preventDefault();event.stopPropagation();postT('/api/open',{path:${jsq(a.file)}})">${L(['打开所在文件夹', 'Show in folder'])}</button>` : ''}`;
     return a.text_state === 'ok' && a.text ? `<details class="th-at"><summary>${row}</summary><pre translate="no">${esc(a.text)}</pre></details>` : `<div class="th-at">${row}</div>`;
   }).join('')}</div>`;
 }
@@ -14930,7 +14950,7 @@ function lvShareHtml() {
   }
   const cs = getComputedStyle(document.documentElement), vars = [...new Set(css.match(/--[\w-]+/g) || [])];
   const root = vars.map(v => `${v}:${cs.getPropertyValue(v).trim()}`).filter(x => !x.endsWith(':')).join(';');
-  return doc.replace('</main>', () => `<style>.nt-share{${root};background:var(--panel);color:var(--fg);font-size:var(--fs-sm);line-height:1.7}\n${css}</style><div class="nt-share card">${box.outerHTML}</div></main>`);
+  return doc.replace('</main>', () => `<style>.nt-share{${root};background:var(--panel);color:var(--fg);font-size:var(--fs-sm);line-height:1.7}.nt-share :is(ul,ol){padding-left:1.6em}\n${css}</style><div class="nt-share card">${box.outerHTML}</div></main>`);
 }
 async function lvShareSave(id) {
   const html = lvShareHtml();
@@ -15520,11 +15540,21 @@ function okMark(btn, text) {
 // 内容没变就不重写。上次写下的首尾两个节点都不在了，说明中间被别处直接改写过（innerHTML 的「正在读取…」），要重画，不然会一直停在那句上
 function putSame(el, html) { return el._h === html && (!html || el._a?.parentNode === el || el._z?.parentNode === el); }
 function putMark(el, html) { el._h = html; el._a = el.firstChild; el._z = el.lastChild; }
+// 人点开 / 收起过的折叠块，后台重画后照旧：先按标题整句认，再按去掉数字的标题认；同名的几块数目没变才按次序对上
+function foldKeep(old, now) {
+  const key = (d, loose) => d.className + (d.querySelector(':scope>summary')?.textContent || '').replace(loose ? /[\d\s.,]+/g : /\s+/g, '');
+  for (const o of old) if (o._by) for (const loose of [false, true]) {
+    const k = key(o, loose), a = old.filter(d => key(d, loose) === k), b = now.filter(d => key(d, loose) === k);
+    if (a.length === b.length) { const d = b[a.indexOf(o)]; d.open = o.open; d._by = true; break; }
+  }
+}
 function put(el, html) {
   if (putSame(el, html)) return;
   // 后台刷新时正开着的菜单（⋯、筛选）换到新画的同一个上接着开；人点出来的重画不管，菜单照常收起
-  const M = ':is(.more-pop,.fl-menu,.flt-pop)', open = window.event?.type !== 'click' && el.querySelector('details[open]>' + M)?.innerHTML;
+  const M = ':is(.more-pop,.fl-menu,.flt-pop)', quiet = window.event?.type !== 'click', open = quiet && el.querySelector('details[open]>' + M)?.innerHTML;
+  const folds = quiet ? [...el.querySelectorAll('details')] : [];
   el.innerHTML = html; putMark(el, html);
+  if (folds.some(d => d._by)) foldKeep(folds, [...el.querySelectorAll('details')]);
   const pop = open && [...el.querySelectorAll('details>' + M)].find(p => p.innerHTML === open);
   if (pop) { const d = pop.parentNode; d._entered = true; pop.style.animation = 'none'; d.open = true; menuPlace(d); }
 }
@@ -17802,7 +17832,7 @@ function wfGroupPane(d){
   const left=wfPane(`<h2>${W('会话内的工作组','Groups in this chat')} ${tmTip(['切换工作组会保留各组的流程草案，清空未提交的资料和分工；工作组不授予访问权限','Switching keeps each group’s workflow drafts and clears unsubmitted inputs and assignments; groups grant no access'])}</h2>${options}
     <label>${W('新组名称','New group name')}<input id="wfGroupName" maxlength="60"></label>`,btn(W('新建工作组','Create group'),'createGroup',!b.draft));
   const right=wfPane(`<h2>${esc(ndsGroupName(g))}</h2><h3>${W('流程版本','Workflow versions')}</h3>
-    ${versions.slice().reverse().map(({v,n})=>`<article><b>V${n+1} · ${esc(v.name)}</b><p class="sub">${esc(v.goal)}</p><div class="wf-row">${btn(W('查看步骤','View steps'),'readVersion:'+n)}${btn(W('试跑','Plan'),'use:'+n)}${btn(W('编辑副本','Edit copy'),'version:'+n)}${btn(W('换组复用','Reuse in group'),'copy:'+n,false,b.groups.length<2)}</div></article><hr>`).join('')||`<p>${W('还没有保存的版本','No saved versions')}</p>`}
+    ${versions.slice().reverse().map(({v,n})=>`<article><b>V${n+1} · ${esc(v.name)}</b><p class="sub">${esc(v.goal)}</p><div class="wf-row">${btn(W('查看步骤','View steps'),'readVersion:'+n)}${btn(W('试跑','Plan'),'use:'+n)}${btn(W('编辑副本','Edit copy'),'version:'+n)}${btn(W('换组复用','Reuse in group'),'copy:'+n,false,b.groups.length<2)}</div></article>`).join('')||`<p>${W('还没有保存的版本','No saved versions')}</p>`}
     <h3>${W('角色与负责人','Roles and owners')} · ${g.roles.length}</h3>
     ${g.roles.map((t,i)=>`<div class="nds-flow-owner"><label><b>${esc(t.role)}</b><input data-owner="${i}" maxlength="100" value="${esc(t.owner)}"></label>${btn(W('移除角色','Remove role'),'dropRole:'+i)}</div>`).join('')}
     <label>${W('添加角色','Add role')}<input id="wfRole" maxlength="80"></label><label>${W('负责人','Owner')}<input id="wfOwner" maxlength="100"></label>
@@ -17818,7 +17848,7 @@ function wfCopyPane(d){
     <label>${W('目标工作组','Destination')}<nt-select id="wfTarget">${b.groups.map((x,i)=>x===wfGroup(b)?'':`<option value="${i}" ${g===x?'selected':''}>${esc(x.name)}</option>`).join('')}</nt-select></label>
     <p class="wf-note">${W('仅复制流程结构、手填要求和技能引用。逐条核对业务信息，并在新组重选资料。原文摘录、原组适配、成员、试跑材料、结果及授权均不复制。','Copy only the structure, written instructions and skill references. Check for sensitive details. Excerpts, overrides, members, test data, results and approvals stay here. Select sources in the new group.')}</p>
     ${roles.map((role,i)=>`<label>${esc(role)} → ${W('目标角色','Target role')}<nt-select data-map="${i}"><option value="">${W('选择','Choose')}</option>${g.roles.map((x,n)=>`<option value="${n}">${esc(x.role)} · ${esc(x.owner)}</option>`).join('')}${g.roles.some(t=>t.role===role)?'':`<option value="new">${W('新建','Create')} · ${esc(role)}</option>`}</nt-select></label>`).join('')}`,btn(W('返回','Back'),'tab:groups')),
-    wfPane(`<h3>${W('核对将复制的内容','Review copied content')}</h3><pre>${esc(v.goal+'\n'+v.criteria)}</pre>${v.steps.map(x=>`<article><b>${esc(x.role)} · ${esc(x.name)}</b><pre>${esc(x.body)}</pre><p>${esc(x.output)}</p><small>${esc(wfRefs(x).map(t=>t.name||t.id).join(' · '))}</small></article><hr>`).join('')}`,btn(W('确认并生成独立草案','Confirm independent draft'),'duplicate',true))];
+    wfPane(`<h3>${W('核对将复制的内容','Review copied content')}</h3><pre>${esc(v.goal+'\n'+v.criteria)}</pre>${v.steps.map(x=>`<article><b>${esc(x.role)} · ${esc(x.name)}</b><pre>${esc(x.body)}</pre><p>${esc(x.output)}</p><small>${esc(wfRefs(x).map(t=>t.name||t.id).join(' · '))}</small></article>`).join('')}`,btn(W('确认并生成独立草案','Confirm independent draft'),'duplicate',true))];
 }
 // Per-group text revisions. Never install, rewrite or execute a skill package.
 const wfHistory=(g,id)=>g.rules.find(x=>x.id===id)?.history||[];
@@ -17913,7 +17943,7 @@ function wfVersionPane(d){
     ${wfChanges(base.text,text)}<small>${W('本组固定','Pinned')} · ${esc(base.digest?.slice(0,12)||'—')}</small><pre>${esc(old)}</pre>
     <h3>${W('可用原版','Available original')} · ${esc(ref.digest.slice(0,12))}</h3><pre>${esc(text)}</pre>
     <h3>${W('本组原版历史','Group revision history')}</h3>
-    ${past.length?`<details><summary>${W('查看试用记录','Test history')} · ${past.length}</summary>${past.slice().reverse().map(t=>`<p>${esc(t.op)} · ${esc(t.model)}</p><small>${esc(t.target.slice(0,12))} · ${dsUsage(t.usage)}</small><pre>${esc(t.answer||W('无可用结果','No result'))}</pre>`).join('')}</details>`:''}
+    ${past.length?`<details><summary>${W('查看试用记录','Test history')} · ${past.length}</summary>${past.slice().reverse().map(t=>`<p title="${esc(t.op)}">${esc(new Date(t.at).toLocaleString())} · ${esc(t.model)}</p><small>${esc(t.target.slice(0,12))} · ${dsUsage(t.usage)}</small><pre>${esc(t.answer||W('无可用结果','No result'))}</pre>`).join('')}</details>`:''}
     ${revs.map((x,i)=>`<details><summary>#${i+1} · ${esc(x.digest.slice(0,12))} · ${esc(new Date(x.at).toLocaleString())}</summary><pre>${esc(x.text)}</pre>
     <p>${esc(wfRulesText([x.settings||{}]))}</p>${(x.steps||[]).map(t=>`<pre>${esc(t.after)}</pre>`).join('')}
     ${btn(W('回滚到此版','Roll back'),'rollback:'+i,false,lock||i===revs.length-1)}</details>`).reverse().join('')}`,btn(W('返回技能','Back to skill'),'backRule')),
@@ -17921,10 +17951,10 @@ function wfVersionPane(d){
       ${changed?`<p class="wf-note">${W('原版为纯文本，需逐项核对可能重叠的设置。导入步骤须手动核对新版内容。仅影响本组后续轮次。','Review overlaps in the original text. Check imported steps against the new version. Changes affect only future runs in this group.')}</p>
       ${fields}${parts}<label>${W('试用资料 · 仅用脱敏样例','Redacted test input')}<textarea data-choice="sample" ${lock?'disabled':''}>${esc(draft.sample||'')}</textarea></label>`:W('本组没有待采用的新原版。','No new original for this group.')}
       ${draft.preview?`<div id="wfTestPreview"><h3>${W('批准前核对','Review request')} · ${esc(draft.model)}</h3><pre>${esc(draft.preview)}</pre></div>`:''}
-      ${trial?`<article><small>${esc(trial.op)} · ${esc(trial.model)}</small><p>${trial.status==='done'?W('试用结果待验收','Review the result'):trial.status==='failed'?W('未执行','Not started'):W('回执待核对，勿重复提交','Check receipt before retrying')}</p>
+      ${trial?`<article><small title="${esc(trial.op)}">${esc(new Date(trial.at).toLocaleString())} · ${esc(trial.model)}</small><p>${trial.status==='done'?W('试用结果待验收','Review the result'):trial.status==='failed'?W('未执行','Not started'):W('回执待核对，勿重复提交','Check receipt before retrying')}</p>
         <details><summary>${W('核对本次请求','Inspect request')}</summary><pre>${esc(trial.text)}</pre></details><pre>${esc(trial.answer||'')}</pre></article>`:''}`,
       lock?btn(W('核对回执','Check receipt'),'checkUpgrade',true)+btn(W('结束核对','End check'),'endUpgrade'):
-      changed?(draft.preview?btn(W('批准本次试用','Approve test'),'testUpgrade',true):btn(W('预览试用','Preview test'),'previewUpgrade'))+
+      changed?(draft.preview?btn(W('批准本次试用','Approve test'),'testUpgrade',true):btn(W('预览试用','Preview test'),'previewUpgrade',trial?.status!=='done'))+
       (trial?.status==='done'?btn(W('验收并仅升级本组','Accept for this group'),'confirmUpgrade',true,!draft.valid):''):'')];
 }
 function wfUpgradeData(d){
@@ -18028,15 +18058,15 @@ function wfRulePane(d){
   const pin=wfPin(g,ref.id),base=wfBase(b,g,ref.id),changed=base.digest&&base.digest!==ref.digest;
   const used=wfVersions(b,g).filter(({v})=>v.steps.some(x=>wfRefs(x).some(t=>t.id===ref.id)));
   return [wfPane(`<h2>${esc(ref.name)}</h2><p>${W('当前原版','Current original')} · ${esc(ref.digest.slice(0,12))}</p><pre>${esc(text)}</pre>
-    <h3>${W('生效范围','Affected versions')}</h3>${used.map(({v,n})=>'V'+(n+1)+' · '+esc(v.name)).join(' / ')||'—'}<h3>${W('其他工作组','Other groups')}</h3>
+    <h3>${W('生效范围','Affected versions')}</h3>${used.map(({v,n})=>'V'+(n+1)+' · '+esc(v.name)).join(' / ')||'—'}${b.groups.length>1?`<h3>${W('其他工作组','Other groups')}</h3>`:''}
     ${b.groups.filter(t=>t!==g).map(t=>`<p>${esc(t.name)} · ${esc(wfRulesText([t.rules.find(r=>r.id===ref.id)?.history.at(-1)].filter(x=>x&&!x.removed))||W('原版','Original'))}</p>`).join('')}`,btn(W('返回工作组','Groups'),'tab:groups')+btn(changed?W('核对原版更新','Review update'):W('原版历史','Original history'),'updates',!!changed)+(!pin&&!changed?btn(W('固定当前原版','Pin original'),'pin'):'') ),
     wfPane(`<h2>${esc(ndsGroupName(g))}</h2>
     <p>${W('本组版本','Group revision')} · ${esc(base.digest?.slice(0,12)||'—')} ${changed?W('有可用更新，试用验收后生效','Update available after review'):''}</p>
     ${changed?`<details><summary>${W('查看本组现用正文','Inspect pinned text')}</summary><pre>${esc(base.text||W('旧版正文未保存','Previous text unavailable'))}</pre></details>`:''}
     <p class="wf-note">${W('原版保持不变，不增加工具或权限。步骤冲突时需核对并修订。','Resolve conflicting requirements before running. No new access or tools.')}</p>
     ${['language','requirement','delivery'].map((k,i)=>`<label>${[W('语言','Language'),W('处理要求','Instructions'),W('默认交付','Default deliverable')][i]}<textarea id="wfRule${i}" maxlength="4000">${esc(last?.[k]||'')}</textarea></label>`).join('')}
-    <h3>${W('适配历史','Revision history')}</h3>${history.map((x,i)=>`<article><pre>${esc(wfRulesText([x])||W('原版','Original'))}</pre>${btn(W('恢复此版','Restore'),'restore:'+i,false,x.digest!==(base.digest||ref.digest)||i===history.length-1)}</article>`).reverse().join('')}`,
-    btn(W('保存本组适配','Save settings'),'adapt',true)+btn(W('移除适配','Remove'),'unadapt',false,!last||last.removed))];
+    ${history.length?`<h3>${W('适配历史','Revision history')}</h3>`:''}${history.map((x,i)=>`<article><pre>${esc(wfRulesText([x])||W('原版','Original'))}</pre>${btn(W('恢复此版','Restore'),'restore:'+i,false,x.digest!==(base.digest||ref.digest)||i===history.length-1)}</article>`).reverse().join('')}`,
+    btn(W('保存本组适配','Save settings'),'adapt',!changed)+btn(W('移除适配','Remove'),'unadapt',false,!last||last.removed))];
 }
 async function wfGroupAction(d,cmd,n){
   const b=d.book,g=wfGroup(b),read=id=>$(id).value.trim();
@@ -18745,7 +18775,7 @@ function wfRunView(d){
   const locked=a&&['pending','unknown'].includes(a.state),review=a?.state==='review';
   const limit=wfRunLimit(r),request=!r.ended&&wfReady(r,s)&&!locked&&!review&&a?.state!=='accepted';
   const history=r.attempts.filter(x=>x.step===s.id).map((x,n)=>`<details ${x===a?'open':''}><summary>V${n+1} · ${esc(x.role)} · ${esc(new Date(x.at).toLocaleString())}</summary>
-    <small>${esc(x.op)} · ${esc(x.model||r.model)}</small><p class="sub">${W('上游版本','Inputs')} · ${esc(x.inputs.join(', ')||'—')}</p>
+    <small title="${esc(x.op)}">${esc(x.model||r.model)}</small><p class="sub">${W('上游版本','Inputs')} · ${esc(x.inputs.join(', ')||'—')}</p>
     <pre>${esc(x.text||x.error||wfState(r,s))}</pre>
     <small>${dsUsage(x.usage)}</small>
     ${wfReviewInfo(x)}${x.note?`<p class="wf-note">${esc(x.note)}</p>`:''}</details>`).reverse().join('');
@@ -20006,12 +20036,15 @@ let wxStatus = null, wxChatData = [], wxConvoU = '', wxBad = false, wxLastChange
 // 微信有新动态时刷新界面：打开着会话 → 静默重读追加新消息；在会话列表 → 刷新；关注角标跟上。
 // 一两秒一次：上一轮还没回来就只记一笔，回来后再刷一次（同 loadFollows）
 let wxLiveP = null, wxLiveAgain = false;
+let wxFlT = 0;
 function wxLive() {
+  if (document.hidden) return;   // 窗口藏着不取，露出来补一次（visibilitychange）
+  wxFlT ||= setTimeout(() => { wxFlT = 0; loadFollows(); }, 5000);   // 关注的未读：群里连着来消息时合成一次取
   if (wxLiveP) { wxLiveAgain = true; return; }
   wxLiveP = Promise.all([
-    wxConvoU && $('wxConvoView') && !$('wxConvoView').hidden ? wxConvoLoad(true, true)
-      : $('wxListView') && !$('wxListView').hidden && wxStatus?.chats ? wxChats(true) : null,
-    typeof loadFollows === 'function' ? loadFollows() : null,
+    // 微信页没打开就不取。会话表由后台看门狗读好存着（一次几秒），这里取存着的那份，不再让后端重读
+    !wxShown() ? null : wxConvoU && $('wxConvoView') && !$('wxConvoView').hidden ? wxConvoLoad(true, true)
+      : $('wxListView') && !$('wxListView').hidden && wxStatus?.chats ? wxChats(false, true) : null,
   ]).catch(() => {}).finally(() => { wxLiveP = null; if (wxLiveAgain) { wxLiveAgain = false; wxLive(); } });
 }
 // SSE 真推：后台看门狗一检测到微信新动态就推 'wx' 事件，这里立刻刷新，不等 3 秒轮询。断线浏览器自动重连，期间有轮询兜底。
@@ -20039,7 +20072,7 @@ function wxLocalPanel(){
   $('wxLocalBadge').dataset.warn=String(wxListError||!!s?.last_error?.msg||!!s?.fda_missing);
   $('wxForgetKey').hidden=!s?.key_saved||!!smp;
   $('wxConfigHelp').hidden=!s?.chats||!!smp;
-  $('wxImportPick').hidden=!s?.chats;
+  $('wxImportPick').hidden=!s?.chats||wxBad;
   $('wxImportPick').disabled=!ready||wxBad||wxImporting||(!count&&!$('wxIncludeFav').checked);
   $('wxImportPick').textContent=wxImporting?W('读入中…','Importing…'):W('读入所选','Import selected')+(count?' ('+count+')':'');
   $('wxFolderPick').title=W('选择本机微信数据目录','Choose the local data folder');
@@ -20165,7 +20198,7 @@ async function wxLoad(){
   wxLocalPanel();
   return s;
 }
-async function wxChats(refresh){
+async function wxChats(refresh,keep){   // keep：后台来的更新，已加载的条数不收回
   if(!wxStatus?.chats||!wxStatus.key_saved||wxStatus.fda_missing)return;
   const seq=++wxRequest,identity=wxIdentity(wxStatus);
   if(refresh){$('wxRefreshList').disabled=true;$('wxAllChats').textContent=W('更新中…','Updating…');}
@@ -20178,7 +20211,7 @@ async function wxChats(refresh){
   for(const name of wxPicked)if(!ids.has(name))wxPicked.delete(name);
   wxListSub=wxListError?W('无法加载会话','Failed to load chats'):W(wxChatData.length+' 个会话',wxChatData.length+' chats');
   if(!$('wxView').classList.contains('convo'))$('wxHdSub').textContent=wxListSub;
-  wxChatFilter(!refresh);
+  wxChatFilter(!refresh&&!keep);
 }
 function wxChatFilter(reset=true){
   if(reset)wxMaximum=100;
@@ -20199,7 +20232,7 @@ function wxChatFilter(reset=true){
       <button class="wx-chat" type="button" onclick="wxOpenConvo(${jsq(c.username)})">
         <span class="fl-av" style="--h:${flHue(name)}" aria-hidden="true" translate="no">${esc(flInit(name))}</span>
         <span class="wx-chat-b"><span class="wx-chat-n" translate="no" title="${esc(c.sys?c.username:name)}">${esc(name)}</span>
-          <span class="wx-chat-s">${[group?W('群聊','Group'):W('会话','Chat'),amount,wxEmo(esc(c.summary||''))].filter(Boolean).join(' · ')}</span></span>
+          <span class="wx-chat-s" translate="no">${[group?W('群聊','Group'):W('会话','Chat'),amount,wxEmo(esc(c.summary||''))].filter(Boolean).join(' · ')}</span></span>
         <span class="wx-entry-state"><time>${c.last_time?esc(wxShortT(c.last_time)):''}</time>
           <span class="lvl-badge" data-saved="${saved}">${saved?W('已读入','Saved'):W('未读入','Not imported')}</span></span>
       </button>
@@ -20235,8 +20268,7 @@ let wxPasting = false;
 function wxPasteBox(err) {
   if ($('wxView')) $('wxView').classList.remove('convo');
   $('wxKeyBar').hidden = false;
-  $('wxKeyBar').innerHTML = `<span>${esc(wxStatusLabel())}</span>`
-    + ` <input id="wxPassIn" class="wx-pass-in" type="password" placeholder="${L(['粘贴取钥工具取到的总密钥', 'Paste the master key from your key tool'])}" autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown="if(event.key==='Enter')wxPaste()">`
+  $('wxKeyBar').innerHTML = `<input id="wxPassIn" class="wx-pass-in" type="password" placeholder="${L(['粘贴取钥工具取到的总密钥', 'Paste the master key from your key tool'])}" autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown="if(event.key==='Enter')wxPaste()">`
     + ` <button class="mini pri" onclick="wxPaste()">${L(['保存', 'Save'])}</button>`
     + (err ? ` <span class="sub" style="color:var(--danger)">${esc(err)}</span>` : '');
 }
@@ -20251,7 +20283,7 @@ function wxRenderBar() {
   if (bad) {
     // FDA 失效是系统权限，给「去授权」直达系统设置；否则给粘贴框：外部取钥器取到一把总密钥，粘进来即可。
     if (fda) {
-      $('wxKeyBar').innerHTML = `<span style="color:var(--danger)">${L(['数据读取失败', 'Data read failed'])}</span> <button class="wx-link" onclick="post('/api/wechat-local/fda', {})">${L(['去授权', 'Grant access'])}</button>`;
+      $('wxKeyBar').innerHTML = `<span style="color:var(--danger)">${L(['数据读取失败', 'Data read failed'])}</span> <button class="wx-link" onclick="postT('/api/wechat-local/fda', {})">${L(['去授权', 'Grant access'])}</button>`;
     } else {
       if ($('wxPassIn')) return; // 粘贴框已在（且可能正在输入）：别重渲染清掉已输入内容
       wxPasteBox();
@@ -20757,7 +20789,7 @@ async function mdvExport(){
           choice.disabled=share.disabled=false;
         }catch(e){
           if(!live())return;
-          choice.disabled=share.disabled=save.disabled=false;$('mdvExportNote').textContent=e.message;
+          choice.disabled=share.disabled=save.disabled=false;errIn($('mdvExportNote'),e.message);
         }
       });
       save.className='ghost-pill';save.id='mdvSaveReport';
@@ -20782,7 +20814,7 @@ async function mdvExport(){
             projectOnly:true,dirty:true});
           tmDocFormShow(draft);$('tmDocOwner').focus();
         }catch(e){
-          if(live()){share.disabled=save.disabled=choice.disabled=false;$('mdvExportNote').textContent=e.message;}
+          if(live()){share.disabled=save.disabled=choice.disabled=false;errIn($('mdvExportNote'),e.message);}
           else toast(e.message);
         }
       });
@@ -21310,7 +21342,7 @@ function ffFilter(q,more=false){
         ${ndsIcon('next')}</button>`).join('')+ (r.more?pubButton(W('查看更多','More'),"ffFilter($('ffSearch').value,true)",'nds-link'):''):
         `<p role="status">${W('未找到群聊','No groups found')}</p>`;
       stream.scrollTop=top;
-    }catch(e){if(ffLive(d)&&seq===d.seq)$('ffStream').textContent=e.message;}
+    }catch(e){if(ffLive(d)&&seq===d.seq)errIn($('ffStream'),e.message);}
   },q?180:0);
 }
 function ffBack(){
@@ -21812,9 +21844,9 @@ async function wkRel(rel) {
   const u = wkU, prev = wk?.relation, c = (wxChatData || []).find(x => x.username === u);
   const r = await post('/api/work/convo', { platform: WK_P, chat_id: u, relation: rel, days: wkDays, name: c?.name || $('wxHdTitle').textContent });
   if (r.error) return toast('✗ ' + r.error);
-  if (rel === 'participate') await post('/api/work/convo/update', { platform: WK_P, chat_id: u });
+  if (rel === 'participate') await postT('/api/work/convo/update', { platform: WK_P, chat_id: u });
   else if (prev === 'participate') toast(rel === 'watch' ? L(['已改为关注，事项保留', 'Switched to Follow; items kept']) : L(['已改为不处理，事项保留', 'Switched to Ignore; items kept']),
-    { label: L(['撤销', 'Undo']), run: () => post('/api/work/convo', { platform: WK_P, chat_id: u, relation: 'participate' }).then(() => { wkLoad(u); poll(); }) });
+    { label: L(['撤销', 'Undo']), run: () => postT('/api/work/convo', { platform: WK_P, chat_id: u, relation: 'participate' }).then(() => { wkLoad(u); poll(); }) });
   wkLoad(u); poll();
 }
 async function wkUpdate() {
@@ -22137,7 +22169,7 @@ async function loadBots() {
   mb = m; tk = t; tkErr = !t;
   bots = { jobs: ins?.jobs || [] };
   clearTimeout(tkTimer);
-  if ((tk?.items || []).some(c => ['queued', 'running'].includes(c.status))) tkTimer = setTimeout(tkRefresh, 4000);   // 有在排 / 在跑的：Bot 页开着时每 4 秒刷新，跑完就停
+  if ((tk?.items || []).some(c => ['queued', 'running'].includes(c.status))) tkTimer = setTimeout(tkTick, 4000);   // 有在排 / 在跑的：Bot 页开着时每 4 秒看一次任务表，跑完就停
   await bcLoad();
   if (sample === smp && generation === teamPageGeneration) renderBots();
 }
@@ -22168,6 +22200,17 @@ async function tkWorkResult(target, id, drawer) {
     wxGoto(chat);
     $('wxView').classList.add('wk-open');
   } catch (e) { if (here()) toast(L(['无法打开任务结果：', 'Could not open task result: ']) + e.message); }
+}
+// 只取任务表；有哪一项开始或跑完了才整页重取（邮件简报、插件清单、模型配置不会自己变，原来每 4 秒跟着取一遍）
+async function tkTick() {
+  if (view !== 'bot') return;
+  const sample = smp, generation = teamPageGeneration, on = () => (tk?.items || []).filter(c => ['queued', 'running'].includes(c.status)).map(c => c.id + c.status).join();
+  const was = on(), t = await req('/api/tasks?limit=200').catch(() => null);
+  if (sample !== smp || generation !== teamPageGeneration || view !== 'bot') return;
+  if (t) tk = t;
+  if (on() !== was) return tkRefresh();
+  tkTimer = setTimeout(tkTick, 4000);
+  renderBots();
 }
 async function tkRefresh() {
   if (!$('page-bot')?.classList.contains('act')) return;
@@ -22303,7 +22346,7 @@ function tkDetailHtml(c, leave) {
     <div class="tk-sec2">${L(['结果', 'Result'])}</div><div class="tk-res" translate="no">${artifactLinks(esc(res))}</div>${more||acts?`<div class="tk-acts">${more}${acts}</div>`:''}<div class="tk-sec2">${L(['经过', 'Steps'])}</div>${steps.map(([s, x]) => `<div class="tk-step"><span>${t(s)}</span><span>${x}</span></div>`).join('')}${c.kind==='custom'?`<details ontoggle="if(this.open)tkPiTrace(${id},this.querySelector('[data-trace]'))"><summary>${L(['执行过程','Execution history'])}</summary><div data-trace></div></details>`:''}`;
 }
 let piTraceSeq=0;
-async function tkPiTrace(id,el){if(!el)return;const seq=++piTraceSeq;el.textContent=L(['正在读取执行过程…','Loading execution history…']);try{const runs=await req('/api/bot/runs?task_id='+id);if(seq!==piTraceSeq||!el.isConnected)return;if(!runs.list.length){el.textContent=L(['这项任务没有Pi执行记录。','No Pi execution record for this task.']);return;}const last=runs.list[0];const detail=await req('/api/bot/runs?run_id='+encodeURIComponent(last.run_id));if(seq!==piTraceSeq||!el.isConnected)return;const r=detail.list[0];put(el,`<p class="sub">${esc(r.project_name||L(['无项目任务','Task without a project']))} · ${esc(r.model)}</p>${(r.trace||[]).map(v=>`<div class="tk-step"><small>${esc(v.tool||v.role)}</small><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(v.text)}</pre></div>`).join('')}`);}catch(e){if(seq===piTraceSeq&&el.isConnected)el.textContent=e.message;}}
+async function tkPiTrace(id,el){if(!el)return;const seq=++piTraceSeq;el.textContent=L(['正在读取执行过程…','Loading execution history…']);try{const runs=await req('/api/bot/runs?task_id='+id);if(seq!==piTraceSeq||!el.isConnected)return;if(!runs.list.length){el.textContent=L(['这项任务没有Pi执行记录。','No Pi execution record for this task.']);return;}const last=runs.list[0];const detail=await req('/api/bot/runs?run_id='+encodeURIComponent(last.run_id));if(seq!==piTraceSeq||!el.isConnected)return;const r=detail.list[0];put(el,`<p class="sub">${esc(r.project_name||L(['无项目任务','Task without a project']))} · ${esc(r.model)}</p>${(r.trace||[]).map(v=>`<div class="tk-step"><small>${esc(v.tool||v.role)}</small><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(v.text)}</pre></div>`).join('')}`);}catch(e){if(seq===piTraceSeq&&el.isConnected)errIn(el,e.message);}}
 // 项目个人笔记（CLARITY-R2，接口）：看板页头「笔记」→ 右侧抽屉，同一栏写 / 读 / 改 / 删；只给自己看。
 // 没记下的草稿按项目留在内存里（关抽屉、换项目都还在）；改 / 删带上读到时的 updated，别处改过就 409、重读，不覆盖
 const nt = { pid: null, list: null, err: '', edit: null, eb: null, draft: {}, busy: {}, gen: 0 };
@@ -22879,16 +22922,18 @@ let bcLimit = 200;   // 往上翻到头时可以再取更早的（对话记录�
 let bcOlder = false;   // 「新对话」之前的记录默认不显示，点「更早的对话」才带出来
 async function bcEarlier() { const at = feedAt($('bcFeed'), 1); if (!bcOlder) bcOlder = true; else bcLimit += 400; await bcLoad(); renderBots(); feedTo($('bcFeed'), at); }
 let bcPend = null;
-async function bcLoad() {
+// quick：定时看后端忙完没有，只取对话（插件、模型不会自己变）
+async function bcLoad(quick) {
   const sample = smp, generation = teamPageGeneration;
-  const data = await Promise.all(['/api/bot/chat?limit=' + bcLimit, '/api/mcp-servers', '/api/llm', '/api/llm/more'].map(u => req(u).catch(() => null)));
+  const data = await Promise.all(['/api/bot/chat?limit=' + bcLimit, ...(quick && bcMore ? [] : ['/api/mcp-servers', '/api/llm', '/api/llm/more'])].map(u => req(u).catch(() => null)));
   if (smp !== sample || generation !== teamPageGeneration) return;
-  [bc, bcExt, bcLlm, bcMore] = data;
+  bc = data[0];
+  if (data.length > 1) [, bcExt, bcLlm, bcMore] = data;
   // 别处发起的（另一个窗口、手机、接口）：界面只看不管，每 3 秒问一次，后端忙完就关掉「正在囤…」；自己发的由发送流程开关
   // 自己刚发、后端还没存下的那句：这次取回来的记录里没有就补上（从首页「交给 Bot」过来时，进页面的取数会把先画的这句盖掉）
   if (bcPend && bc?.items && !bc.items.some(x => x.role === 'user' && x.at >= bcPend.at - 2 && x.msg?.content === bcPend.msg.content)) bc.items.push(bcPend);
   if (bc?.busy && !bcBusy) bcRemote = true;
-  if (bc?.busy) { bcBusy = true; if (bcRemote) { clearTimeout(bcRemoteT); bcRemoteT = setTimeout(() => view === 'bot' && bcLoad().then(renderBots), 3000); } }
+  if (bc?.busy) { bcBusy = true; if (bcRemote) { clearTimeout(bcRemoteT); bcRemoteT = setTimeout(() => view === 'bot' && bcLoad(true).then(renderBots), 3000); } }
   else if (bcRemote) { bcRemote = false; bcBusy = false; }
   if (!sk) skLoad().then(() => view === 'bot' && renderBots());   // 技能名（回答上的标签、「/」列表）
 }
@@ -23484,7 +23529,7 @@ function sdkReset(){++sdkGeneration;++sdkPollSeq;sdkData=sdkResult=sdkQuestion=s
 const sdkAuthUrl=e=>(e.event||e).url||(e.event||e).verificationUri||'';
 function sdkShowQuestion(run_id,q,auth){sdkQuestion={...q,run_id};const title=esc(q.title||L(['Pi 插件','Pi plugin']));const authUrl=auth&&sdkAuthUrl(auth);put($('sdkQuestion'),`<h3>${title}</h3>${q.message?`<p>${esc(q.message)}</p>`:''}${authUrl?`<p>${auth.userCode?`<b translate="no">${esc(auth.userCode)}</b> `:''}${extLink(authUrl,L(['在浏览器中打开登录页 ↗','Open the sign-in page in the browser ↗']))}</p>`:''}${q.method==='select'?`<nt-select id="sdkAnswerValue">${(q.options||[]).map((v,i)=>`<option value="${esc(v)}">${esc(q.labels?.[i]||v)}</option>`).join('')}</nt-select>`:q.method==='confirm'?'':q.method==='editor'?`<textarea id="sdkAnswerValue" rows="8">${esc(q.prefill||'')}</textarea>`:`<input id="sdkAnswerValue" type="${q.secret?'password':'text'}" placeholder="${esc(q.placeholder||'')}" autocomplete="off">`}<p class="sub" id="sdkAnswerError"></p><div class="pa-ft"><button type="button" class="mini" onclick="sdkAnswer(true)">${L(['取消','Cancel'])}</button><button type="submit" class="mini pri">${L(['确定','Confirm'])}</button></div>`);$('dlgPiInteraction').showModal();$('sdkAnswerValue')?.focus();}
 $('dlgPiInteraction').addEventListener('cancel',e=>{e.preventDefault();void sdkAnswer(true)});
-async function sdkAnswer(cancelled){if(!sdkQuestion||!sdkData)return;const q=sdkQuestion,g=sdkGeneration;const form=$('sdkQuestion');form.querySelectorAll('button').forEach(e=>e.disabled=true);try{await postJ('/api/bot/pi/interaction',{...sdkScope(),action:'answer',run_id:q.run_id,request_id:q.id,arguments:{cancelled,confirmed:!cancelled,value:$('sdkAnswerValue')?.value}});if(g!==sdkGeneration||sdkQuestion?.id!==q.id)return;sdkQuestion=null;$('dlgPiInteraction').close();put(form,'');await sdkPoll();}catch(e){if(g===sdkGeneration&&sdkQuestion?.id===q.id){const el=$('sdkAnswerError');if(el)el.textContent=e.message;form.querySelectorAll('button').forEach(e=>e.disabled=false);}}}
+async function sdkAnswer(cancelled){if(!sdkQuestion||!sdkData)return;const q=sdkQuestion,g=sdkGeneration;const form=$('sdkQuestion');form.querySelectorAll('button').forEach(e=>e.disabled=true);try{await postJ('/api/bot/pi/interaction',{...sdkScope(),action:'answer',run_id:q.run_id,request_id:q.id,arguments:{cancelled,confirmed:!cancelled,value:$('sdkAnswerValue')?.value}});if(g!==sdkGeneration||sdkQuestion?.id!==q.id)return;sdkQuestion=null;$('dlgPiInteraction').close();put(form,'');await sdkPoll();}catch(e){if(g===sdkGeneration&&sdkQuestion?.id===q.id){const el=$('sdkAnswerError');if(el)errIn(el,e.message);form.querySelectorAll('button').forEach(e=>e.disabled=false);}}}
 async function sdkCall(operation,args={},run=''){if(!sdkData||(sdkBusy&&!['abort','abort_compaction','cancel_login','abort_retry'].includes(operation)))return;if(sdkPendingJob&&!run&&!['abort','abort_compaction','cancel_login','abort_retry'].includes(operation)){sdkError=L(['当前管理操作正在进行，请查看下方进度','A management operation is still running. See its progress below.']);sdkRender();return;}sdkBusy=true;sdkError='';const g=sdkGeneration;try{const liveRun=run||(sdkData.list||[]).find(r=>r.active&&(sdkTarget?r.session===sdkTarget:r.task_id===0))?.run_id;const action=liveRun?'control':sdkTarget?'project':'start';const value=await postJ('/api/bot/pi',{...sdkScope(),action,run_id:liveRun,session_id:sdkTarget,operation,arguments:args});if(g!==sdkGeneration)return;sdkResult=value;if(value?.run_id)sdkPendingJob={id:value.run_id,operation};if(value?.artifact?.id)bcArtifactOpen(value.artifact.id);await sdkPoll();}catch(e){if(g===sdkGeneration)sdkError=e.message;}finally{if(g===sdkGeneration){sdkBusy=false;sdkRender();}}}
 async function sdkSave(){if(!sdkData||sdkBusy)return;const g=sdkGeneration;sdkBusy=true;try{const config=JSON.parse($('sdkConfig').value);sdkDraft=$('sdkConfig').value;const value=await postJ('/api/bot/pi',{...sdkScope(),action:'save',revision:sdkData.revision,config});if(g!==sdkGeneration)return;sdkData=value;sdkDraft=null;sdkError='';await sdkPoll();toast(L(['已保存，下次运行生效','Saved for the next run']));}catch(e){if(g===sdkGeneration)sdkError=e.message;}finally{if(g===sdkGeneration){sdkBusy=false;sdkRender()}}}
 function sdkRender(){if(!$('drPiHost').open)return;const tabs=[['runs',L(['运行与会话','Runs and sessions'])],['config',L(['设置与连接','Settings'])]];let body=`<div class="seg">${tabs.map(([k,n])=>`<button class="${sdkTab===k?'act':''}" onclick="sdkTab='${k}';sdkRender()">${n}</button>`).join('')}</div>${sdkError?`<p class="err">${esc(sdkError)}</p>`:''}`;
@@ -23527,7 +23572,7 @@ async function sdkAdvanced(){try{const args=JSON.parse($('sdkArguments').value||
 function sdkInsertCommand(name){const el=sdkTarget===ses?.sid?$('asTx'):$('bcIn');if(!el)return toast(L(['请先打开对应对话','Open the conversation first']));drClose('drPiHost');el.value='/'+name+' ';el.focus();el.dispatchEvent(new Event('input'));}
 async function sdkSetting(kind,enabled){if(!sdkData||sdkBusy)return;let config;try{config=JSON.parse(sdkDraft??JSON.stringify(sdkData.config||{}));if(kind==='historyMaintenance')config.historyMaintenance=enabled;else{config.settings||={};config.settings[kind]={...(config.settings[kind]||{}),enabled};}sdkDraft=JSON.stringify(config,null,2);$('sdkConfig').value=sdkDraft;await sdkSave()}catch(e){sdkError=e.message;sdkRender()}}
 async function sdkLoadResources(){const g=sdkGeneration;try{const v=await req('/api/bot/pi?resources=1');if(g!==sdkGeneration||!sdkData||v.namespace!==sdkData.namespace||v.epoch!==sdkData.epoch)return;sdkResources=v.choices||[];if($('drPiHost').open&&sdkTab==='config'&&!sdkDraft)sdkRender();}catch{}}
-function sdkResourceHtml(){if(!sdkResources.length)return '';return `<details><summary>${L(['插件资源','Package resources'])}</summary>${sdkResources.map((r,i)=>`<label class="sk-row"><input type="checkbox" ${!sdkData.config?.resources?.[r.kind]||sdkData.config.resources[r.kind].includes(r.key)||sdkData.config.resources[r.kind].includes(r.path)?'checked':''} onchange="sdkResource(${i},this.checked)"><span>${esc(r.package||'')} · ${esc(({extensions:'扩展',skills:'技能',prompts:'提示模板',themes:'终端主题'})[r.kind]||r.kind)} · ${esc(r.name)}</span></label>`).join('')}</details>`;}
+function sdkResourceHtml(){if(!sdkResources.length)return '';return `<details><summary>${L(['插件资源','Package resources'])}</summary>${sdkResources.map((r,i)=>`<label class="sk-row"><input type="checkbox" ${!sdkData.config?.resources?.[r.kind]||sdkData.config.resources[r.kind].includes(r.key)||sdkData.config.resources[r.kind].includes(r.path)?'checked':''} onchange="sdkResource(${i},this.checked)"><span>${esc(r.package||'')} · ${esc(L(({extensions:['扩展','Extension'],skills:['技能','Skill'],prompts:['提示模板','Prompt'],themes:['终端主题','Terminal theme']})[r.kind]||[r.kind,r.kind]))} · ${esc(r.name)}</span></label>`).join('')}</details>`;}
 async function sdkResource(index,enabled){if(!sdkData||sdkBusy)return;const r=sdkResources[index];if(!r)return;try{const config=JSON.parse(sdkDraft??JSON.stringify(sdkData.config||{}));config.resources||={};const selected=new Set(config.resources[r.kind]||sdkResources.filter(v=>v.kind===r.kind).map(v=>v.key));selected.delete(r.path);enabled?selected.add(r.key):selected.delete(r.key);config.resources[r.kind]=[...selected];sdkDraft=JSON.stringify(config,null,2);$('sdkConfig').value=sdkDraft;await sdkSave();}catch(e){sdkError=e.message;sdkRender()}}
 // 有在跑的、停在 Bot / 会话页、开着管理抽屉：2 秒一次；其余只为等插件提问，6 秒一次；窗口藏着再慢些
 let sdkN=0;
@@ -24473,7 +24518,7 @@ function mwHist(s, cur) {
   for (const o of wkMine || []) if (o.since) set.add(mwMon(o.since + 3600));
   return `<section class="card pj-c"><div class="pj-ch"><b>${L(['历次周报', 'Reports'])}</b></div>` + [...set].sort((a, b) => b - a).slice(0, 8).map(w => {
     const os = mwOuts(w);
-    return `<div class="mw-r mw-h${w === s ? ' act' : ''}" role="button" tabindex="0" onclick="mwGo(${w})" onkeydown="keyAct(event,this)"><span class="t">${mwSpan(w)}</span><span class="m${os.length || w === cur ? '' : ' miss'}">${os.length ? mwStt(os[0]) + (os.length > 1 ? L([` · ${os.length} 版`, ` · ${os.length} versions`]) : '') : w === cur ? L(['本周', 'This week']) : L(['未生成', 'Not written'])}</span></div>`;
+    return `<div class="mw-r mw-h${w === s ? ' act' : ''}" role="button" tabindex="0" onclick="mwGo(${w})" onkeydown="keyAct(event,this)"><span class="t">${mwSpan(w)}</span><span class="m">${os.length ? mwStt(os[0]) + (os.length > 1 ? L([` · ${os.length} 版`, ` · ${os.length} versions`]) : '') : w === cur ? L(['本周', 'This week']) : L(['未生成', 'Not written'])}</span></div>`;
   }).join('') + '</section>';
 }
 async function mwGen(btn) {
@@ -24520,7 +24565,7 @@ async function wkPjSave(b) {
 }
 // ── 群聊跟进：首页一屏一个场景（今天 / 关注 / 项目看板），
 // 看板三列、卡片详情、核对、登记、汇报。全部从事项与经过算，只写程序能确定的事实；不调模型 ──
-let fuData = null, fuAt = 0, fuBusy = false;
+let fuData = null, fuAt = 0, mbAt = 0, fuBusy = false;
 const FU_DONE = ['accepted', 'done', 'resolved', 'dropped', 'noted'];
 const fuDay0 = (d = new Date()) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
 const fuYmd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -24602,13 +24647,15 @@ const fuAtRows = (at, chat, bare) => (at || []).filter(c => !chat || c.chat_id =
   .sort((a, b) => !!a.re - !!b.re || b.ts - a.ts)
   .map(m => fuRow({ t: esc(m.text || ''), sm: esc(bare ? [m.who, m.name].filter(Boolean).join(' · ') : m.who || ''), st: fuRel(m.ts, true), faded: !!m.re, act: bare ? '' : L(['去群里 ›', 'Open ›']), go: `wxGoto(${jsq(m.chat)},${m.ts},${jsq((m.text || '').slice(0, 20))})`, open: `wxGoto(${jsq(m.chat)},${m.ts},${jsq((m.text || '').slice(0, 20))})` }));
 async function fuLoad(force) {
-  if (!force && (fuBusy || (fuData && Date.now() - fuAt < 20000))) return fuData;
+  if (!force && (fuBusy || (fuData && Date.now() - fuAt < 10000))) return fuData;
   const request = fuBusy = {}, sample = smp, generation = teamPageGeneration;
+  // 定时那一轮带上手里那份的版本号：没变后端只回「@你」，不重发全部事项（带经过近 1 MB）；邮件一天出一份，一分钟看一次
+  const have = !force && fuData?.ver, mail = force || !mb || Date.now() - mbAt > 60000;
   try {
-    const [r, m] = await Promise.all([fetch('/api/work/today').then(x => x.json()).catch(() => null), req('/api/mailbot').catch(() => null)]);
+    const [r, m] = await Promise.all([fetch('/api/work/today' + (have ? '?have=' + have : '')).then(x => x.json()).catch(() => null), mail ? req('/api/mailbot').catch(() => null) : null]);
     if (fuBusy !== request || sample !== smp || generation !== teamPageGeneration) return fuData;
-    if (r && !r.error) { fuData = r; fuAt = Date.now(); ndsPendingCount(r); }
-    if (m) mb = m;   // 等你回的邮件进「今天」
+    if (r && !r.error) { fuData = r.items ? r : { ...fuData, ...r }; fuAt = Date.now(); ndsPendingCount(fuData); }
+    if (m) { mb = m; mbAt = Date.now(); }   // 等你回的邮件进「今天」
     if (!pj) req('/api/projects').then(x => { if (sample === smp && generation === teamPageGeneration) pj = x; }).catch(() => {});   // 卡片上「交给 AI 做」要知道项目接没接目录
   } finally { if (fuBusy === request) fuBusy = false; }
   if (view === 'ov') nwRender();
@@ -24627,7 +24674,7 @@ async function bdReorder(pid, ids) {
   const pg = bdPg[pid];
   ids.forEach((id, i) => { const it = pg?.items.find(x => x.id === id); if (it) it.rank = i + 1; });
   for (const el of document.querySelectorAll('.bd-host')) if (el.querySelector('.bd') && pg) bdRender(el, pid, 'wk');
-  await Promise.all(ids.map((id, i) => post('/api/work/item', { id, rank: i + 1 })));
+  await Promise.all(ids.map((id, i) => postT('/api/work/item', { id, rank: i + 1 })));
 }
 async function fuSet(id, b, quiet) {
   if (id < 0) return tmBdSet(id, b);
@@ -25503,7 +25550,7 @@ async function resumeShow(onlyJobs=false) {
     const [data,recent] = await Promise.all([resumeRead(),ctx?dsApi(ctx,'recent'):null]);
     if (seq !== resumeSeq || !$('resumeDialog').open || (ctx&&!dsValid(ctx))) return;
     resumeData = ctx?dsHomeRows(ctx,data,recent):data; resumeList();
-  } catch (e) { if (seq === resumeSeq && $('resumeDialog').open && (!ctx||dsValid(ctx))) $('resumeRows').textContent = e.message; }
+  } catch (e) { if (seq === resumeSeq && $('resumeDialog').open && (!ctx||dsValid(ctx))) errIn($('resumeRows'), e.message); }
 }
 $('resumeDialog').addEventListener('close',()=>{
   if($('resumeDialog').open)return;
@@ -26076,7 +26123,7 @@ async function tdEndAll(el) {
   if (!was.length || !await askPop(el, { input: false, title: L([`结束这 ${was.length} 条过期提醒？`, `End these ${was.length} expired reminders?`]), ok: L(['全部结束', 'End all']) })) return;
   let n = 0;
   for (const [id] of was) { const r = await post('/api/work/item', { id, status: 'done' }); if (r.error) { toast('✗ ' + r.error); break; } n++; }
-  if (n) toast(L([`已结束 ${n} 条`, `Ended ${n}`]), { label: L(['撤销', 'Undo']), run: async () => { for (const [id, st] of was.slice(0, n)) await post('/api/work/item', { id, status: st }); fuRefresh(); } });
+  if (n) toast(L([`已结束 ${n} 条`, `Ended ${n}`]), { label: L(['撤销', 'Undo']), run: async () => { for (const [id, st] of was.slice(0, n)) await postT('/api/work/item', { id, status: st }); fuRefresh(); } });
   fuRefresh();
 }
 // 等待对方：这一页回答「谁欠我什么」——按人分组（件数多的在前，写最久等了几天）；三周以上没动静的收进最后一组「久未回应」。
@@ -26631,7 +26678,7 @@ async function fuPjRename(btn, pid) {
 async function fuPjDone(pid) {
   const r = await post('/api/work/projects', { id: pid, status: 'done' });
   if (r.error) return toast('✗ ' + r.error);
-  toast(L(['已不再跟进，项目移到「已完成」', 'Moved to Done']), { label: L(['撤销', 'Undo']), run: () => post('/api/work/projects', { id: pid, status: 'active' }).then(fuRefresh) });
+  toast(L(['已不再跟进，项目移到「已完成」', 'Moved to Done']), { label: L(['撤销', 'Undo']), run: () => postT('/api/work/projects', { id: pid, status: 'active' }).then(fuRefresh) });
   fuRefresh();
 }
 
@@ -26651,7 +26698,7 @@ function fuDup(it) {
 async function fuMerge(id, other) {
   const r = await post('/api/work/item', { id, merge: other });
   if (r.error) return toast('✗ ' + r.error);
-  toast(L(['已合并', 'Merged']), { label: L(['撤销', 'Undo']), run: async () => { await post('/api/work/item', { id, unmerge: r.undo }); fuRefresh(); } });
+  toast(L(['已合并', 'Merged']), { label: L(['撤销', 'Undo']), run: async () => { await postT('/api/work/item', { id, unmerge: r.undo }); fuRefresh(); } });
   await fuRefresh(); if (fuCur === id && $('drFuCard').open) fuCard(id);
 }
 function fuDupNo(id, other) { localStorage.setItem('fuNotDup', JSON.stringify([...fuNotDup(), [id, other].sort().join('-')].slice(-200))); fuCard(id); }
@@ -26810,6 +26857,7 @@ function fuCard(id) {
   if (id < 0) return tmBdOpen(id);
   const it = fuFind(id);
   if (!it) return;
+  if (fuCur !== id) $('fuCardB').scrollTop = 0;
   fuCur = id;
   if ($('drFu').open) drClose('drFu');
   const ev = [...(it.events || [])].sort((a, b) => a.msg_ts - b.msg_ts || a.id - b.id), pend = fuChk(it) ? fuEv(it) : null;
@@ -27023,7 +27071,7 @@ async function fuFollow() {
     const a = await post('/api/work/projects', { id: r.id, add_convo: { platform: WK_P, chat_id: u } });
     if (a.error) return toast('✗ ' + a.error);
   }
-  await post('/api/work/convo/update', { platform: WK_P, chat_id: u });
+  await postT('/api/work/convo/update', { platform: WK_P, chat_id: u });
   wkPjs = null; fuLoad(true); wkLoad(u); poll();
 }
 function wxFlash(i) {
@@ -27258,16 +27306,16 @@ let homeAt = 0, homeBusy = false; // 上一次首页数据还没回来就不再�
 async function loadHome() {
   // 关注卡跟着轮询最多 20 秒刷一次（要扫内容表）；关注 / 取消 / 看过等操作会直接调 loadFollows
   if (Date.now() - flAt > 20000) loadFollows();
-  fuLoad();   // 「今天」与看板，自己按 20 秒节流
+  fuLoad();   // 「今天」与看板，自己按 10 秒节流
   dsHomeTick();
   if (homeBusy) return;
   const current = homeBusy = {}, sample = smp, generation = teamPageGeneration;
   homeAt = Date.now();
   try {
-    const data = await fetch('/api/home').then(r => r.json()).catch(() => null);
-    if (homeBusy!==current || sample!==smp || generation!==teamPageGeneration) return;
+    const data = await req('/api/home').catch(() => null);   // 没取到就留着上一份
+    if (!data || homeBusy!==current || sample!==smp || generation!==teamPageGeneration) return;
     home = data;
-    if (home) renderHome();
+    renderHome();
   } finally { if (homeBusy===current) homeBusy = false; }
 }
 // 实体的平台 / 资源的插件 → 市场目录里的平台
@@ -29005,7 +29053,7 @@ function knAnswer() {
     + `<div class="kn-dis"><b>${L(['相关项目经验', 'Related project experience'])}</b><div>${a.abilities?.length ? a.abilities.map(x => `<a class="f-go" onclick="knAbility(${x.id})" translate="no" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(x.name)}</a>`).join('、') : L(['没有相关的项目经验', 'No related project experience'])}</div></div>`
     + `<div class="kn-acts"><button class="mini" onclick="knWrite()">${L(['拿它写一篇', 'Write a piece from it'])}</button><button class="mini" onclick="$('knView').querySelector('textarea').focus()">${L(['接着问', 'Ask more'])}</button><span class="grow"></span><span class="sub">${L(['有用吗？', 'Useful?'])}</span><a class="f-go" onclick="knRate(1,this)" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['有用', 'Yes'])}</a><a class="f-go" onclick="knRate(0,this)" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['没用', 'No'])}</a></div></div>`);
 }
-function knRate(ok, el) { fetch('/api/usage', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ page: ok ? 'know-useful' : 'know-useless' }) }).catch(() => {}); el.parentNode.querySelectorAll('a').forEach(x => x.remove()); el.parentNode.insertAdjacentHTML('beforeend', `<span class="sub">${L(['记下了', 'Noted'])}</span>`); }
+function knRate(ok, el) { fetch('/api/usage', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ page: ok ? 'know-useful' : 'know-useless' }) }).catch(() => {}); const box = el.parentNode; box.querySelectorAll('a,.sub').forEach(x => x.remove()); box.insertAdjacentHTML('beforeend', `<span class="sub">${L(['已记录', 'Noted'])}</span>`); }
 // 拿它写一篇：做法存成一篇成品草稿
 async function knWrite() {
   const a = kn.ans, body = `${a.q}\n\n${(a.steps || []).map((s, i) => `${i + 1}. ${s.text}`).join('\n')}`;
@@ -29418,11 +29466,11 @@ function renderKb() {
     : `<span title="${esc(L([`归入 ${r.linked} 条，新方案 ${r.claims_new}，更新 ${r.claims_changed}${r.dropped ? `，另有 ${r.dropped} 条方案的原话与原文不符，已丢弃` : ''}`,
       `${r.linked} filed, ${r.claims_new} new, ${r.claims_changed} updated${r.dropped ? `, ${r.dropped} dropped (quotes didn't match the source)` : ''}`]))}">${L([`更新于 ${fmtAgo(r.finished || r.created)}`, `Updated ${fmtAgo(r.finished || r.created)}`])}${r.status === 'stopped' ? L([' · 中途停止', ' · stopped']) : ''}</span>`;
   // 页头一行：什么时候更新的 + 一个主按钮 + ⋯（新建主题、让 AI 建议、导出、定时更新都在里面）
-  kn.menu = `<div class="sub" style="padding:4px 10px">${last}</div>` + (run ? `<button class="ghost" onclick="post('/api/kb/stop',{}).then(loadKb)">${L(['停止更新', 'Stop update'])}</button>` : `<button class="ghost" onclick="knUpdate()"${kb.topics.length ? '' : ' disabled'}>${L(['现在更新', 'Update now'])}</button>`)
+  kn.menu = `<div class="sub" style="padding:4px 10px">${last}</div>` + (run ? `<button class="ghost" onclick="postT('/api/kb/stop',{}).then(loadKb)">${L(['停止更新', 'Stop update'])}</button>` : `<button class="ghost" onclick="knUpdate()"${kb.topics.length ? '' : ' disabled'}>${L(['现在更新', 'Update now'])}</button>`)
     + `<button class="ghost" onclick="kbEdit()">${L(['新建主题', 'New topic'])}</button>`;
   if(kn.v==='topics'&&kbPg?.topic?.id===kbSel&&kbSel)renderKbTopic();
   if(!kb.topics.length)$('kbReview').hidden=true;
-  put($('kbBar'), `${kn.v === 'topics' ? `<span class="sub">${last}</span>` : ''}${run ? `<button class="mini" onclick="post('/api/kb/stop',{}).then(loadKb)">${L(['停止更新', 'Stop update'])}</button>` : ''}
+  put($('kbBar'), `${kn.v === 'topics' ? `<span class="sub">${last}</span>` : ''}${run ? `<button class="mini" onclick="postT('/api/kb/stop',{}).then(loadKb)">${L(['停止更新', 'Stop update'])}</button>` : ''}
     ${wkMore(`${!smp?`<button class="ghost" onclick="ndsInsightGo('home')">${W('项目经验','Project experience')}</button>`:''}${run ? '' : `<button class="ghost" onclick="knUpdate()"${kb.topics.length ? '' : ' disabled'}>${L(['现在更新', 'Update now'])}</button>`}<button class="ghost" onclick="kbEdit()">${L(['新建主题', 'New topic'])}</button><button class="ghost" onclick="kbSuggest()">${L(['AI 建议主题', 'Suggest topics'])}</button>`
       + (kb.topics.length ? `<button class="ghost" onclick="kbExport(this)">${L(['导出 Markdown', 'Export Markdown'])}</button>` : '')
       )}
@@ -29686,7 +29734,7 @@ async function kbAnalyze(topic, scenario) {
   briefShowArchive();
 }
 async function kbUnlink(tid, p, k, i) {
-  await post('/api/kb/link', { topic_id: tid, platform: p, kind: k, id: i, on: false });
+  await postT('/api/kb/link', { topic_id: tid, platform: p, kind: k, id: i, on: false });
   loadKbTopic(); loadKb();
 }
 async function kbDel(id) {
@@ -30496,7 +30544,7 @@ function pjRender() {
   $('pjActN').textContent = L([`进行中 ${act.length}`, `${act.length} active`]);
   // 还没有项目（没用起来的时候，右下角的问号谁会注意到？要有一个强的指引）：不画空表格和 0 的圆环，页面正中给第一个决定
   if (!ps.length && !smp && !pjQ) return put($('pjBody'), `<section class="pane-split pj-split"><div class="pane-box nds-start"><div class="nds-empty">${ndsIcon('boxes')}<h2>${L(['暂无项目', 'No projects yet'])}</h2><p>${L(['将工作目录、群聊与知识归入同一项目，交由 AI 持续推进。', 'Put a folder, chats and knowledge into one project and let the AI keep it moving.'])}</p><div class="acts"><button class="mini pri" onclick="gpStart('g1')">${L(['体验示例项目', 'Try the sample project'])}</button><button class="mini" data-tour="pj-new" onclick="pjNew(this)">${L(['新建项目', 'New project'])}</button></div>${pjFound?.length ? `<p><a class="f-go" onclick="pjFoundOpen()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L([`发现 ${pjFound.length} 个已用过 AI 的本机目录 ›`, `${pjFound.length} folders already used with AI ›`])}</a></p>` : ''}</div></div><aside class="pane-box pj-ses" id="pjSes">${pjSesHtml()}</aside></section>`);
-  if (!wkPjs) wkPjsLoad().then(() => view === 'pj' && pjRender());
+  if (!wkPjs && !pjRender.busy) pjRender.busy = wkPjsLoad().then(() => { pjRender.busy = null; if (wkPjs && view === 'pj') pjRender(); });   // 没取到就等下一次刷新，不在这里接着取
   const tb = pjTb();
   // 未归属：未完的，过期在前，预览 3 条；点一条开这条事项，「全部 ›」进未归属列表
   const today = new Date().toLocaleDateString('sv');
@@ -31086,7 +31134,7 @@ async function pjGrpPick(btn) {
     if (a.error) { btn.disabled = false; return toast('✗ ' + a.error); }
     const b = await post('/api/work/projects', { id: pjGrpPid, add_convo: { platform: WK_P, chat_id: c.username } });
     if (b.error) { btn.disabled = false; return toast('✗ ' + b.error); }
-    post('/api/work/convo/update', { platform: WK_P, chat_id: c.username }).then(() => { if (view === 'pj') loadPj(); });
+    postT('/api/work/convo/update', { platform: WK_P, chat_id: c.username }).then(() => { if (view === 'pj') loadPj(); });
   }
   dlgPjGrp.close();
   toast(L([`已绑定 ${pick.length} 个，正在整理最近 30 天的消息`, `Linked ${pick.length}; organizing the last 30 days`]));
@@ -31108,8 +31156,8 @@ async function pjGrpUnbind(pid, chat, name, el) {
   if (await askPop(el, { title: L([`解绑「${name}」？`, `Unlink “${name}”?`]), msg: other ? L(['只从这个项目摘掉；另一个项目还挂着它，群照常整理', 'Removed from this project only; another project still uses it']) : L(['群里的新消息不再整理；已经整理出的条目留在这个项目里', 'New messages are no longer organized; existing items stay in this project']), input: false, ok: L(['解绑', 'Unlink']) }) === null) return;
   const r = await post('/api/work/projects', { id: pid, remove_convo: { platform: WK_P, chat_id: chat } });
   if (r.error) return toast('✗ ' + r.error);
-  if (!other) await post('/api/work/convo', { platform: WK_P, chat_id: chat, enabled: false });
-  toast(L(['已解绑', 'Unlinked']));
+  const off = other ? {} : await post('/api/work/convo', { platform: WK_P, chat_id: chat, enabled: false });
+  toast(off.error ? '✗ ' + off.error : L(['已解绑', 'Unlinked']));
   await loadPj(); if (view === 'wk') loadWk();
   if (dlgPjCv.open) pjCvOpen(pid);
 }
@@ -31635,8 +31683,8 @@ function pjKbOpen(pid) {
   if (!p) return dlgPjCv.close();
   pjTriDlg(L([`「${p.name}」的关联知识`, `Knowledge of “${p.name}”`]), L(['把主题里的方案写成图文、口播或分镜', 'Turn a topic into posts, scripts or storyboards']),
     (tp.length ? `<div class="ai-list">${tp.map(t => pjTriRow(t.name, L([`当前方案 ${t.current}`, `${t.current} current`]), `<button class="mini" onclick="pjKbSet(${pid},{remove_topic:${t.id}})">${L(['取消关联', 'Remove'])}</button>`, `dlgPjCv.close();wkKbGo(${t.id})`)).join('')}</div>` : '')
-    + (free.length ? `<p class="sub" style="margin:${tp.length ? 14 : 0}px 22px 8px">${L(['可以关联的主题', 'Topics you can link'])}</p><div class="ai-list" style="max-height:40vh;overflow-y:auto">${free.map(t => pjTriRow(t.name, t.short_rule || '', `<button class="mini" onclick="pjKbSet(${pid},{add_topic:${t.id}})">${L(['关联', 'Link'])}</button>`)).join('')}</div>`
-      : tp.length ? '' : `<p class="sub" style="margin:0 22px 18px">${L(['知识页暂无主题', 'No knowledge topics yet'])}</p>`) + '<div style="height:14px"></div>');
+    + (free.length ? `<p class="sub" style="margin:${tp.length ? 14 : 0}px 0 8px">${L(['可以关联的主题', 'Topics you can link'])}</p><div class="ai-list">${free.map(t => pjTriRow(t.name, t.short_rule || '', `<button class="mini" onclick="pjKbSet(${pid},{add_topic:${t.id}})">${L(['关联', 'Link'])}</button>`)).join('')}</div>`
+      : tp.length ? '' : `<p class="sub">${L(['知识页暂无主题', 'No knowledge topics yet'])}</p>`) + '<div style="height:14px"></div>');
 }
 // 关联直播间：按平台 + 主播关联，这个主播录过的、以后录的直播都列在项目里；点一场打开它的详情（总结页签）
 const LV_PLAT = { weixin: ['视频号', 'Channels'], 'wechat-miniapp': ['企业微信', 'WeCom'], douyin: ['抖音', 'Douyin'] };
@@ -31649,8 +31697,8 @@ function pjLvOpen(pid) {
   const arg = x => esc(JSON.stringify({ platform: x.platform, author: x.author }));
   pjTriDlg(L([`「${p.name}」的直播间`, `Live rooms of “${p.name}”`]), L(['这个主播录过的和以后录的直播、总结都归到这个项目', 'Recorded lives and summaries of this streamer gather in this project']),
     (on.length ? `<div class="ai-list">${on.map(x => pjTriRow(x.author, `${lvPlat(x.platform)} · ${L([`${x.lives.length} 场`, `${x.lives.length} lives`])}`, `<button class="mini" onclick="pjLvSet(${pid},{remove_live:${arg(x)}})">${L(['取消关联', 'Remove'])}</button>`)).join('')}</div>` : '')
-    + (free.length ? `<p class="sub" style="margin:${on.length ? 14 : 0}px 22px 8px">${L(['录过直播的主播', 'Streamers you recorded'])}</p><div class="ai-list" style="max-height:40vh;overflow-y:auto">${free.map(a => pjTriRow(a.author, `${lvPlat(a.platform)} · ${L([`${a.n} 场`, `${a.n} lives`])} · ${fmtAgo(a.last)}`, `<button class="mini" onclick="pjLvSet(${pid},{add_live:${arg(a)}})">${L(['关联', 'Link'])}</button>`)).join('')}</div>`
-      : on.length ? '' : `<p class="sub" style="margin:0 22px 18px">${L(['还没有录过直播：进直播间、点「开始记录」后，主播会出现在这里', 'No recorded lives yet'])}</p>`) + '<div style="height:14px"></div>');
+    + (free.length ? `<p class="sub" style="margin:${on.length ? 14 : 0}px 0 8px">${L(['录过直播的主播', 'Streamers you recorded'])}</p><div class="ai-list">${free.map(a => pjTriRow(a.author, `${lvPlat(a.platform)} · ${L([`${a.n} 场`, `${a.n} lives`])} · ${fmtAgo(a.last)}`, `<button class="mini" onclick="pjLvSet(${pid},{add_live:${arg(a)}})">${L(['关联', 'Link'])}</button>`)).join('')}</div>`
+      : on.length ? '' : `<p class="sub">${L(['还没有录过直播：进直播间、点「开始记录」后，主播会出现在这里', 'No recorded lives yet'])}</p>`) + '<div style="height:14px"></div>');
 }
 // 项目页的「直播间」：每个主播一组，一行一场（标题、日期、时长），点开是这场的总结
 function wkLivesHtml(pid, lives) {
@@ -32259,11 +32307,11 @@ async function flUnfollow(src, id) {
   if (src === 'wechat') {
     const before = follows.wechat || [];
     r = await post('/api/follows', { wechat: before.filter(u => u !== id) });
-    undo = () => post('/api/follows', { wechat: before }).then(loadFollows);
+    undo = () => postT('/api/follows', { wechat: before }).then(loadFollows);
   } else {
     const a = (follows.authors || []).find(a => `${a.platform}/${a.author_id || a.author}` === id);
     r = a ? await post('/api/follows/author', { platform: a.platform, author_id: a.author_id, author: a.author, on: false }) : { error: L(['未找到该作者', 'Author not found']) };
-    undo = () => post('/api/follows/author', { platform: a.platform, author_id: a.author_id, author: a.author, on: true }).then(loadFollows);
+    undo = () => postT('/api/follows/author', { platform: a.platform, author_id: a.author_id, author: a.author, on: true }).then(loadFollows);
   }
   if (r.error) return toast(r.error);
   loadFollows();
@@ -32274,7 +32322,7 @@ async function flKwDel(k) {
   const r = await post('/api/follows', { keywords: before.filter(x => x !== k) });
   if (r.error) return toast(r.error);
   loadFollows();
-  toast(L([`已取消关注「${k}」`, `Unfollowed “${k}”`]), { label: L(['撤销', 'Undo']), run: () => post('/api/follows', { keywords: before }).then(loadFollows) });
+  toast(L([`已取消关注「${k}」`, `Unfollowed “${k}”`]), { label: L(['撤销', 'Undo']), run: () => postT('/api/follows', { keywords: before }).then(loadFollows) });
 }
 // 看过：本地先把「新」清掉当帧重画，再告诉服务端、按它的结果重画
 function flSeen(src, id) {
@@ -33043,7 +33091,7 @@ function remindRows(lead) {
   if (pt) rows.push(tdRow({ ic: 'bad', cls: pt.auto ? undefined : 'late',
     t: pt.auto ? L(['系统代理被其他软件改走，已自动接回', 'System proxy was changed by another app; reconnected']) : L(['系统代理被其他软件改走，微信采集已停', 'System proxy taken by another app; WeChat capture stopped']),
     s: pt.auto ? L(['如切换了代理软件的模式，可忽略', 'Ignore if you switched your proxy app’s mode']) : L(['点此重新接上', 'Click to reconnect']),
-    go: pt.auto ? `tab('sc');scGo('scCap')` : `post('/api/proxy/system', { on: true }).then(loadHome)` }));
+    go: pt.auto ? `tab('sc');scGo('scCap')` : `postT('/api/proxy/system', { on: true }).then(loadHome)` }));
   // 浏览器绕开了采集：囤囤鼠重启、网络兜底时浏览器直连了网站，之后一直不经代理；重开浏览器后提示自己消失
   for (const b of home.proxy_bypass || []) rows.push(tdRow({ ic: 'bad', cls: 'late', t: L([`${b} 网页未被采集`, `${b} pages are not being captured`]),
     s: L([b === 'Safari' ? '完全退出 Safari（⌘Q）后重开' : `完全退出 ${b} 后重开`, `Quit ${b} completely and reopen it`]), go: '' }));
@@ -33682,7 +33730,7 @@ async function ndsQuoteStart(direct=null){
     dest.disabled=false;dest.onchange=()=>ndsQuoteTarget(c);
     $('ndsQuoteConfirm').onclick=()=>ndsQuoteAppend(c);
     ndsQuoteTarget(c);dest.focus();
-  }catch(err){if(ndsQuoteValid(c))$('ndsQuoteNote').textContent=err.message;}
+  }catch(err){if(ndsQuoteValid(c))errIn($('ndsQuoteNote'),err.message);}
 }
 function ndsQuoteRead(row){
   const k=row.page==='bot'?'bc':'as';
@@ -33705,7 +33753,7 @@ function ndsQuoteTarget(c){
       (draft.text?W('追加到原草稿末尾，不会发送。','Append after the existing draft without sending.'):W('只加入草稿，发送前还可以修改。','Add to the draft. You can edit it before sending.'));
     btn.textContent=c.exists?W('查看草稿','View draft'):W('确认加入草稿','Add to draft');
     btn.disabled=false;
-  }catch(err){note.textContent=err.message;}
+  }catch(err){errIn(note,err.message);}
 }
 function ndsQuoteUnavailable(c){
   if(!dlgK.open||ndsLookup?.quote!==c)return;
@@ -33716,7 +33764,8 @@ function ndsQuoteUnavailable(c){
   $('ndsQuoteOld').textContent='';
   $('ndsQuoteOld').hidden=true;
   $('ndsQuoteTarget').disabled=$('ndsQuoteConfirm').disabled=true;
-  $('ndsQuoteNote').textContent=W('原文有变化或暂时无法核对，未写入草稿。','The source changed or is unavailable. Your draft is unchanged.');
+  $('ndsQuoteTarget').parentNode.hidden=true;
+  errIn($('ndsQuoteNote'),W('原文有变化或暂时无法核对，未写入草稿。','The source changed or is unavailable. Your draft is unchanged.'));
   $('ndsQuoteConfirm').hidden=true;
   const back=$('ndsQuoteConfirm').previousElementSibling;
   back.textContent=c.direct?W('关闭','Close'):W('返回搜索','Back to search');
@@ -33766,7 +33815,7 @@ async function ndsQuoteAppend(c){
     toast(c.exists?W('已打开原草稿','Draft opened'):W('已加入草稿，尚未发送','Added to draft. Nothing sent.'));
   }catch(err){
     if(!ndsQuoteValid(c))return;
-    $('ndsQuoteNote').textContent=err.message;
+    errIn($('ndsQuoteNote'),err.message);
     dest.disabled=btn.disabled=!!c.sourceChanged;
   }
 }
@@ -34220,7 +34269,7 @@ async function tmCorpPending(anchor,team=tmTeam()?.id) {
   const t=(tm?.teams||[]).find(t=>t.id===team);if(!t)return;
   const objects=new Set([tmObj?.meta?.obj,...(tmObj?.meta?.parts||[]).map(p=>p.obj)]);
   const rows=tmCorpRecords().filter(x=>x.team_id===t.id&&(view!=='wk'||objects.has(x.object_id)));
-  const html='<div class="mini-list">'+rows.map(x=>`<div class="set-row"><span><b>${L(TM_CORP_ACTIONS[x.action]||['原操作','Original action'])}</b><small class="sub">${esc(fmtAgo(x.created))} · ${esc(x.error||L(x.state==='done'?['已提交','Submitted']:x.state==='rejected'?['未生效','Not applied']:['结果待核对','Outcome unknown']))}</small></span>${x.client_unknown||x.state==='pending'?`<button class="mini" onclick="paDone(null);tmCorpRetry(${jsq(x.request_id)},${jsq(x.team_id)},${jsq(x.object_id||'')},this)">${L(['核对结果','Check outcome'])}</button>`:''}</div>`).join('')+'</div>';
+  const html='<div class="tm-rows"><div class="mini-list">'+rows.map(x=>`<div class="set-row"><span><b>${L(TM_CORP_ACTIONS[x.action]||['原操作','Original action'])}</b><small class="sub">${esc(fmtAgo(x.created))} · ${esc(x.error||L(x.state==='done'?['已提交','Submitted']:x.state==='rejected'?['未生效','Not applied']:['结果待核对','Outcome unknown']))}</small></span>${x.client_unknown||x.state==='pending'?`<button class="mini" onclick="paDone(null);tmCorpRetry(${jsq(x.request_id)},${jsq(x.team_id)},${jsq(x.object_id||'')},this)">${L(['核对结果','Check outcome'])}</button>`:''}</div>`).join('')+'</div></div>';
   await askPop(anchor,{title:L(['项目操作记录','Project operations']),html:rows.length?html:L(['暂无待核对操作','No operations to check']),actions:[['close',L(['关闭','Close'])]]});
 }
 async function tmCorpRetry(key,team,obj,anchor,context=null) {
@@ -34955,8 +35004,7 @@ function tmDocDisplay(state,cur){
     $('tmDocRead').hidden=true;
     $('tmDocEdit').hidden=!!index||!tmDocEditable(state,tmTeam());
     $('tmDocRefs').hidden=!!index;
-    state.host.innerHTML=(index?`<div class="team-history">${W('正在查看历史版本','Viewing a previous version')} · ${esc(tsTime(version.summary_at))}
-      <button class="nds-link" type="button" onclick="$('tmDocVersion').value='0';$('tmDocVersion').onchange()">${W('回到当前版本','View current')}</button></div>`:'')+
+    state.host.innerHTML=(index?`<div class="team-history">${W('正在查看历史版本','Viewing a previous version')} · ${esc(tsTime(version.summary_at))}<button class="nds-link" type="button" onclick="$('tmDocVersion').value='0';$('tmDocVersion').onchange()">${W('回到当前版本','View current')}</button></div>`:'')+
       String(version.summary||'').split(/\n\s*\n/).map(block=>{
         const [h,...lines]=block.split('\n');return lines.length?`<h3 translate="no">${esc(h)}</h3><p translate="no">${esc(lines.join('\n'))}</p>`:`<p translate="no">${esc(h)}</p>`;
       }).join('');
@@ -36671,7 +36719,7 @@ function pubManage(){
   display();
   if(d.source.images.length)ndsOption(host,ndsIcon('folder')+W('在文件夹中显示','Show in folder'),()=>{
     const file=d.source.images[0].file;
-    if(pubLive(d)&&ndsActionLive(m))post('/api/open',{path:'pieces/'+d.source.piece_id+'/'+file});
+    if(pubLive(d)&&ndsActionLive(m))postT('/api/open',{path:'pieces/'+d.source.piece_id+'/'+file});
   }).dataset.folder='';
 }
 function pubValidLink(value){
@@ -36772,7 +36820,7 @@ async function pubSelect(d,key){
     pubPlot(d);
   }catch(e){
     if(!match())return;
-    $('pubSide').textContent=e.message;
+    errIn($('pubSide'),e.message);
     ndsOption($('pubSide'),W('重新读取','Reload'),()=>pubTracking(d,key)).className='ghost-pill';
   }
 }
@@ -37145,7 +37193,7 @@ async function pcKitClear() {
   for (const x of pc.cur.media) await postJ('/api/pieces/media/remove', { id: pc.cur.id, file: x.file }).catch(() => {});
   pcLoad(pc.cur.id);
 }
-const pcKitDir = file => post('/api/open', { path: `pieces/${pc.cur.id}/${file}` });
+const pcKitDir = file => postT('/api/open', { path: `pieces/${pc.cur.id}/${file}` });
 // ── 作品档案（21c）：视频成品 = 对标 + 镜头表 + 剪辑文件夹里的片段（按文件名序号挂到镜头、标「采用」）+ 成片 ──
 function ndsWorkSession(){
   const id=pc.cur?.id,gen=teamPageGeneration,scope=teamPageScope?.namespace,example=smp;
@@ -37747,7 +37795,7 @@ function casePhaseBody(d){
   return `<div class="nds-case-line"><b>${L([`第 ${phase} 步`,`Step ${phase}`])} · ${titles[step]}</b><small>${done?W('已试跑','Checked'):W('待试跑','Ready to try')}</small></div>
     <label>${W('提示词','Prompt')}<textarea id="casePrompt" rows="3" maxlength="3000">${esc(d.prompts[step])}</textarea></label>
     <small>${W('按分组在本机试算。修改后的提示词可另存为方法，不会发送给模型。','The calculation uses local groups. Edited prompts can be saved as a method. No model is called.')}</small>
-    ${phase===3?`<p>${choiceHint}${W(' 选一个先验证的方向。',' Choose a direction to test first.')}</p><div class="ability-actions">${d.names.map((t,i)=>`<button type="button" class="${i===choice?'btn-ok':'ghost-pill'}" aria-pressed="${choice===i}" data-case-choice="${i}">${esc(t)}</button>`).join('')}</div>`:''}
+    ${phase===3?`<p>${choiceHint}${W(' 选一个先验证的方向。',' Choose a direction to test first.')}</p><div class="ability-actions">${d.names.map((t,i)=>`<button type="button" class="ghost-pill${i===choice?' act':''}" aria-pressed="${choice===i}" data-case-choice="${i}">${esc(t)}</button>`).join('')}</div>`:''}
     <div id="caseOutput" class="nds-case-result" ${done?'':'hidden'}>${done?output:''}</div>
     <div class="ability-actions">
     ${done?`<button type="button" class="btn-ok" id="caseNext" data-case-step="${phase+1}">${phase===3?W('核对汇总','Review summary'):W('下一步','Next')} ${ndsIcon('arrow')}</button>`:''}
@@ -39817,7 +39865,7 @@ const GP = {
     { spot: gpOne(`#tdGroups .td-tabs button[onclick="tdGo('wait')"]`), t: L(['查看等待对方', 'See who owes a response']), d: L(['切至「等待对方」，按人列出别人尚未交付的卡点与已等天数。', 'Open the waiting list to see what each person owes and how long you’ve been waiting.']),
       acts: [{ el: gpOne(`#tdGroups .td-tabs button[onclick="tdGo('wait')"]`), wait: 300 }], done: () => tdTab === 'wait' && !!document.querySelector('#tdGroups .td-box .gh') },
     { dwell: 2400, spot: gpOne('#tdGroups .td-box'), t: L(['前往我的周报', 'Go to my weekly report']), d: L(['看完跨群跟进后，打开「我的周报」自动汇总本周全部进展。', 'After reviewing the groups, open your weekly report to collect this week’s progress.']),
-      acts: [{ el: () => $('navPj'), wait: 320, until: () => view === 'pj' && !!document.querySelector('#pjBody .pj-wk-b') }, { pre: () => { const d = document.querySelector('#pjBody .nds-inspect'); if (d) { d.open = true; d.scrollIntoView({ block: 'nearest' }); } }, el: gpOne('#pjBody .pj-wk-b'), wait: 320 }],
+      acts: [{ el: () => $('navPj'), wait: 320, until: () => view === 'pj' && !!document.querySelector('#pjBody .pj-wk-b') }, { pre: () => { const d = document.querySelector('#pjBody .nds-inspect'); if (d) { if (!d.open) d.firstElementChild.click(); d.scrollIntoView({ block: 'nearest' }); } }, el: gpOne('#pjBody .pj-wk-b'), wait: 320 }],
       done: () => view === 'wk' && wkCur === -1 && !!document.querySelector('#mwBody .mw-kpi') },
     { dwell: 2600, spot: gpOne('.mw-hd button.pri[onclick^="mwGen"]'), t: L(['一键生成本周周报', 'Generate the weekly report']), d: L(['本周验收、交付、在做与对方卡点已实时算好，点击生成正式周报。', 'Review approvals, deliveries, ongoing work and delays, then generate the report.']),
       acts: [{ el: gpOne('.mw-hd button.pri[onclick^="mwGen"]'), wait: 400 }],
@@ -40124,7 +40172,7 @@ async function gpAct() {
     if (alive() && st.done && !st.done()) throw Error('Demo step did not finish');
     if (alive()) st.leave?.();
   } catch (x) {
-    if (alive()) { gp.failed = true; gp.auto = false; console.warn(x); }
+    if (alive()) { gp.failed = x.message || true; gp.auto = false; console.warn(x); }
   } finally {
     if (alive()) {
       gp.acting = false;
@@ -40217,7 +40265,12 @@ addEventListener('wheel', ev => {
 // 演示期间弹窗不进最上层：进了最上层，它外面的一切（包括演示台）都点不到
 const smpShowModal = HTMLDialogElement.prototype.showModal;
 // 示例里弹窗不进顶层（演示台要在它上面）：后开的往上叠，不然按代码先后被压在先开的下面
-HTMLDialogElement.prototype.showModal = function () { if (!smp) return smpShowModal.call(this); this.show(); this.style.zIndex = 1000 + document.querySelectorAll('dialog[open]').length; };
+// 每次打开都从顶上开始：浏览器记着上一份内容滚到哪，换一份打开就落在半截
+HTMLDialogElement.prototype.showModal = function () {
+  if (!smp) smpShowModal.call(this);
+  else { this.show(); this.style.zIndex = 1000 + document.querySelectorAll('dialog[open]').length; }
+  for (const b of this.querySelectorAll('.dbd,.th,#thLeft,#thList')) b.scrollTop = 0;
+};
 // 帮助按钮的菜单：进行中的引导在最上面；本页导览；黄金路径
 function gpHide(restore = false) {
   if ($('gpMenu').hidden) return;
@@ -40476,7 +40529,7 @@ async function mdDownload() {
   mediaDir = r.dir || '';
   toast(L([`已下载 ${r.downloaded} 个`, `Downloaded ${r.downloaded}`]) + (r.failed?.length ? L([`，${r.failed.length} 个失败`, `, ${r.failed.length} failed`]) : ''), mediaDir && { label: L(['打开', 'Open']), run: mdOpen });
 }
-const mdOpen = () => post('/api/open', { path: mediaDir });
+const mdOpen = () => postT('/api/open', { path: mediaDir });
 
 // 映射记账：命中过但连续 3 次一条都提不出来的卡标 stale
 // 卡的路径片段可带 * 通配（同 store.rs path_has）
@@ -40503,9 +40556,10 @@ async function dlCovers() {
   const ids = kind === 'product' ? products.map(p => p.id).filter(Boolean) : [];
   toast(ids.length ? `正在下载本页 ${ids.length} 个商品的主图…` : '正在下载主图…');
   const r = await post('/api/covers', ids.length ? { ids } : { limit:200 });
+  if (r.error) return toast('✗ ' + r.error);
   toast(L([`主图已下载 ${r.downloaded} 张${r.failed.length ? `，${r.failed.length} 张失败` : ''} → ${r.dir}`, `Downloaded ${r.downloaded} main images${r.failed.length ? `, ${r.failed.length} failed` : ''} → ${r.dir}`]));
 }
-const openExports = () => post('/api/open', {});
+const openExports = () => postT('/api/open', {});
 
 // 原始记录是「原料」，解析数据是「成品」，两边独立清
 function purge(){return epClear();}
@@ -40517,8 +40571,8 @@ async function clearParsed() {
   const name = ($('src').selectedOptions[0]?.textContent || src).replace(/（[\d,]+）$/, '');   // 下拉里的名字去掉条数
   const r = await ask({ title: src ? W(`清空「${name}」？`,`Clear “${name}”?`) : W('清空全部商品？','Clear all products?'), input:false, ok:W('清空','Clear'), danger: true, msg: back });
   if (r === null) return;
-  const res = await fetch('/api/parsed?source=' + encodeURIComponent(src),
-    { method:'DELETE' }).then(r => r.json());
+  const res = await post('/api/parsed?source=' + encodeURIComponent(src), {}, 'DELETE');
+  if (res.error) return toast('✗ ' + res.error);
   toast(W(`已清空 ${res.deleted} 条`,`${res.deleted} cleared`)); poll();
 }
 
@@ -40938,7 +40992,7 @@ function sbCutSave(order,id,typing=false) {
     $('sbCutStatus').textContent=W('已保存在本机','Saved on this device');
     if(!typing)sbCutRender(id);
     return true;
-  }catch(err){$('sbCutStatus').textContent=W('未保存 · ','Not saved · ')+err.message;}
+  }catch(err){errIn($('sbCutStatus'),W('未保存 · ','Not saved · ')+err.message);}
 }
 $('ndsCutSettings').addEventListener('click',ev=>{
   const d=sbCutDraft,b=ev.target.closest('[data-cut]');
@@ -40980,7 +41034,7 @@ $('ndsCutCreate').onclick=async()=>{
     sbCutClose();pc.mode='view';pc.sec=null;pc.want=r.id;tab('pc');
   }catch(err){
     if(!sbCutCurrent(d))return;
-    $('sbCutStatus').textContent=W('无法创建草稿，请核对当前分镜。','Check the current shots before creating a draft. ')+err.message;
+    errIn($('sbCutStatus'),W('无法创建草稿，请核对当前分镜。','Check the current shots before creating a draft. ')+err.message);
   }finally{if(sbCutCurrent(d))d.busy=btn.disabled=close.disabled=$('ndsCutSettings').inert=false;}
 };
 function sbCutEDL(list,order,fps,name) {
@@ -41020,7 +41074,7 @@ $('sbCutExport').onclick=async()=>{
       return sbCutEDL(scan.shots,order,fps,name);
     });
     if(saved && sbCutCurrent(d))$('sbCutStatus').textContent=L(['已导出剪辑清单','Edit list exported']);
-  }catch(err){if(sbCutCurrent(d)&&err.name!=='AbortError')$('sbCutStatus').textContent=err.message;}
+  }catch(err){if(sbCutCurrent(d)&&err.name!=='AbortError')errIn($('sbCutStatus'),err.message);}
   finally{if(sbCutCurrent(d)){d.exporting=false;ndsCutCount(d);}}
 };
 async function sbOpen(r) {
@@ -42473,7 +42527,7 @@ function ndsRecordForm(box,button,pid,detail,q,current,st){
       items.filter(x=>!['accepted','done','resolved','dropped','delivered'].includes(x.status)).forEach(x=>
         target.add(new Option(W('补充到 #','Add to #')+x.id+' · '+x.title,x.id)));
       target.disabled=false;validate();
-    }catch(e){if(live()&&n===seq){status.textContent=e.message;ndsOption(status,W('重试','Retry'),load).className='nds-link';}}
+    }catch(e){if(live()&&n===seq){errIn(status,e.message);ndsOption(status,W('重试','Retry'),load).className='nds-link';}}
   }
   form.oninput=validate;target.onchange=validate;project.onchange=load;
   const origin=teamPageGeneration,body={...q,revision:detail.revision};
@@ -42508,7 +42562,7 @@ function ndsRecordForm(box,button,pid,detail,q,current,st){
             refresh();toast(W('已撤销','Undone'));
           }catch(e){if(teamPageGeneration===origin)toast(e.message);}
         }});
-    }catch(e){if(live())status.textContent=e.message;else if(teamPageGeneration===origin)toast(e.message);}
+    }catch(e){if(live())errIn(status,e.message);else if(teamPageGeneration===origin)toast(e.message);}
     finally{pending=false;if(live())controls.forEach(x=>x.disabled=false);}
   };
   status.textContent=W('正在读取项目…','Loading projects…');
@@ -42520,7 +42574,7 @@ function ndsRecordForm(box,button,pid,detail,q,current,st){
     projects.forEach(p=>project.add(new Option(p.name,p.id)));
     project.value=String(projects.some(p=>p.id===pid)?pid:projects.length===1?projects[0].id:'');
     project.disabled=false;project.focus({preventScroll:true});load();
-  }).catch(e=>{if(live())status.textContent=e.message;});
+  }).catch(e=>{if(live())errIn(status,e.message);});
   form.scrollIntoView({block:'nearest'});
 }
 function ndsSelectRecord(idx,move=false,retry=false) {
@@ -43759,7 +43813,7 @@ function svcError(d,e){
   if(!svcValid(d))return;
   d.host.innerHTML=svcNote(esc(e.message||W('读取失败','Unavailable'))+svcBtn(W('重新读取','Retry'),'svcOpen(svcPanel.section,svcPanel.part)'),true);
 }
-const svcBtn=(label,action,main=false,disabled=false,id='')=>`<button type="button" class="${main?'btn-ok':'ghost-pill'}" ${id?'id="'+id+'"':''}
+const svcBtn=(label,action,main=false,disabled=false,id='')=>`<button type="button" class="${main==='danger'?'ghost-pill danger':main?'btn-ok':'ghost-pill'}" ${id?'id="'+id+'"':''}
     ${disabled?'disabled':''} ${action?'onclick="'+esc(action)+'"':''}>${esc(label)}</button>`;
 const svcTag=(label,warn=false)=>`<span class="svc-pill${warn?' warn':''}">${esc(label)}</span>`;
 const svcRow=(title,note='',opts='',icon='')=>`<div class="svc-row">
@@ -43990,7 +44044,7 @@ function svcFolderAsk(op){
       'Remove '+f.count+' index entries and local indexing data from '+f.root+'? This pauses scans for this folder and keeps every original.'):
     W('断开「'+f.root+'」并停止扫描？现有索引保留。','Disconnect '+f.root+' and stop scanning? Existing indexes are kept.');
   $('svcRemoveAsk').innerHTML=svcNote(esc(msg)+`<div class="svc-tools">${svcBtn(W('取消','Cancel'),'svcFolder(svcPanel)')}
-    ${svcBtn(op==='remove'?W('确认移除索引','Remove index'):W('确认断开','Disconnect'),'svcFolderSend("'+op+'")',true,false,'svcRemoveConfirm')}</div>`,true);
+    ${svcBtn(op==='remove'?W('确认移除索引','Remove index'):W('确认断开','Disconnect'),'svcFolderSend("'+op+'")','danger',false,'svcRemoveConfirm')}</div>`,true);
   $('svcRemoveAsk').scrollIntoView({block:'nearest'});
 }
 async function svcFolderSend(op){
@@ -44132,7 +44186,7 @@ function svcTraceAsk(op){
     W('按当前映射重新写入，沿用采集时间。','Reprocess this request with current rules and its original timestamp.');
   $('svcTraceAsk').innerHTML=svcNote(esc([svcTraceSource(r.source),svcDate(r.ts),r.api,msg].join(' · '))+
     `<div class="svc-tools">${svcBtn(W('取消','Cancel'),'svcPanel.ask=null;svcTraceDraw(svcPanel)')}
-     ${svcBtn(op==='clear'?W('确认清理','Confirm removal'):W('确认重试','Reprocess'),'svcTraceSend("'+op+'")',true,false,'svcTraceConfirm')}</div>`,true);
+     ${svcBtn(op==='clear'?W('确认清理','Confirm removal'):W('确认重试','Reprocess'),'svcTraceSend("'+op+'")',op==='clear'?'danger':true,false,'svcTraceConfirm')}</div>`,true);
   $('svcTraceAsk').scrollIntoView({block:'nearest'});
 }
 function svcUndoBlock(d){
@@ -44173,21 +44227,18 @@ function svcOrgTab(i){
   d.tab=i;svcOrg(d);
 }
 const svcOrgOwner=(d,c)=>!!c&&c.selected&&c.auth_state==='active'&&!c.needs_renewal&&c.namespace_id===d.ns&&c.role==='admin';
+const svcRole=r=>({admin:W('企业管理员','Company administrator'),member:W('企业成员','Member'),guest:W('只读访客','Guest')})[r];
 const svcOrgTitle=c=>{try{return new URL(c.endpoint).host;}catch{return c.endpoint||c.instance_id;}};
 function svcOrg(d){
   const c=d.connections[d.index],id=++d.seq;
   const state=c?.auth_state==='active'&&!c.needs_renewal;
-  const role=({admin:W('企业管理员','Company administrator'),member:W('企业成员','Member'),guest:W('只读访客','Guest')})[c?.role]||W('尚未验证','Not verified');
+  const role=svcRole(c?.role)||W('尚未验证','Not verified');
   const control=svcBtn(W('连接企业','Connect'),'entOpen()',true);
   const admin=svcOrgOwner(d,c),current=state&&c.selected&&c.namespace_id===d.ns;
   const canAct=current&&!d.inspected[c?.namespace_id]?.changed;
-  const actor=c?role:W('未连接','Not connected');
   const services=[W('服务','Service'),W('成员','Members'),W('数据与备份','Data & backups')];
   const choices=d.connections.map(x=>svcOrgTitle(x)+' · '+x.email);
-  const top=`<div class="svc-fields">
-     ${svcSelect('svcInstance',W('实例','Instance'),choices.length?choices:[W('尚未添加企业','No company connected')],d.index,'svcOrgPick',choices.length<2)}
-     ${svcSelect('svcRole',W('当前角色','Role'),[actor],0,'svcOrgPick',true)}
-    </div>${svcTabs(services,d.tab,'svcOrgTab')}`;
+  const top=(choices.length>1?`<div class="svc-fields">${svcSelect('svcInstance',W('实例','Instance'),choices,d.index,'svcOrgPick')}</div>`:'')+svcTabs(services,d.tab,'svcOrgTab');
   if(!c){
     d.host.innerHTML=top+svcRow(W('未连接企业服务','No enterprise connection'),
       [W('请输入服务地址，核对实例与公钥后登录。','Verify instance and public key before signing in.'),W('连接后按当前身份查看成员。','Sign in to view members.'),W('备份只处理已授权的企业数据。','Backups require enterprise access.')][d.tab],control,'office');
@@ -44236,8 +44287,8 @@ async function svcOrgData(d,seq){
     if(!svcValid(d)||d.seq!==seq)return;
     const list=Array.isArray(r.list)?r.list:[];
     const text=target==='storage'?svcRow(W('当前数据量','Storage'),W('数据库 ','Database ')+fmtBytes(r.storage?.database_bytes||0)+' · '+W('备份 ','Backups ')+fmtBytes(r.storage?.backups_bytes||0)):'';
-    const rows=list.map(a=>target==='users'?svcRow(a.email||a.nick||'#'+a.id,a.role||'',svcTag(a.status||a.state||'—')):
-      target==='audit'?svcRow(a.action||'',svcDate(a.at)+' · #'+(a.actor??'—')):svcRow(a.name||a.id||W('备份','Backup'),a.created?svcDate(a.created):'',svcTag(a.state||'—',a.state!=='ready')));
+    const rows=list.map(a=>target==='users'?svcRow(a.email||a.nick||'#'+a.id,svcRole(a.role)||a.role||'',svcTag(a.state==='active'?W('正常','Active'):W('已停用','Disabled'),a.state!=='active')):
+      target==='audit'?svcRow(tmAuditName(a.action||''),svcDate(a.at)+' · #'+(a.actor??'—')):svcRow(a.created?svcDate(a.created):W('备份','Backup'),a.bytes?fmtBytes(a.bytes):'',svcTag(a.state==='ready'?W('已完成','Ready'):a.state==='creating'?W('正在备份','Creating'):W('未完成','Failed'),a.state!=='ready')));
     $('svcOrgData').innerHTML=text+(rows.join('')||`<p>${[W('还没有管理员变更。','No administrator changes.'),W('暂无成员。','No members.'),W('尚未创建备份。','No backups yet.')][d.tab]}</p>`);
   }catch(e){if(svcValid(d)&&d.seq===seq)svcStatus(d,esc(e.message)+' '+svcBtn(W('重试','Retry'),'svcOrg(svcPanel)'),true);}
 }
@@ -45212,7 +45263,7 @@ async function ndsLibraryRoute(page,extra){
   }finally{d.leaving=false;}
 }
 ndsInit();
-Promise.allSettled([loadPlatforms(), teamScopeReady()]).then(() => { tab(location.hash.replace('#', '') || 'ov'); scRestore(); setInterval(poll, 3000); wxSSE(); entSummaryLoad().then(() => { if (view === 'tm' && tm) tmRender(); }).catch(() => {}); setTimeout(() => requestIdleCallback(warmPages), 3000); });
+Promise.allSettled([loadPlatforms(), teamScopeReady()]).then(() => { tab(location.hash.replace('#', '') || 'ov'); scRestore(); setInterval(poll, 3000, true); wxSSE(); entSummaryLoad().then(() => { if (view === 'tm' && tm) tmRender(); }).catch(() => {}); setTimeout(() => requestIdleCallback(warmPages), 3000); });
 </script>
 <div class="ind-cut" id="indCut" hidden aria-hidden="true"><i class="ic-bar t"></i><i class="ic-bar b"></i><div class="ic-film"></div>
   <svg class="ic-clap" viewBox="0 0 260 210"><defs><pattern id="icStripe" width="36" height="36" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)"><rect width="18" height="36" fill="#f3f1ea"/><rect x="18" width="18" height="36" fill="#141414"/></pattern></defs>

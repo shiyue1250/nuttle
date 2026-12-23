@@ -2,6 +2,7 @@
 
     python server/perf_check.py            # 连 http://127.0.0.1:8787，只发读请求
     python server/perf_check.py --budget 150   # 安装版用 150 ms 的预算（默认 300，开发版）
+    python server/perf_check.py idle       # 只量后台开销：60 秒不发请求，看应用自己用多少 CPU、写多少盘
 
 接口清单从 src-tauri/src/api/mod.rs 的路由表自动读出（GET 全部 + 只读的 POST），不靠手写挑选：
 新加的读接口不配参数也会被测到（不带参数测一次），覆盖率随代码走。
@@ -10,7 +11,7 @@
 每个请求连发 3 次：第 1 次（可能是冷的）单独列出，后 2 次取最慢的与预算比。会联网、会解密微信库、会起外部进程的 GET 跳过并写明原因。
 结束时打印覆盖率（路由总数 / 测了 / 跳过）与超预算清单；有超预算的退出码 1（SLOW_OK 里写明原因的已知例外除外）。
 """
-import json, os, re, sys, time, urllib.parse, urllib.request
+import json, os, re, subprocess, sys, time, urllib.parse, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = os.environ.get('NUTTLE_BASE', 'http://127.0.0.1:8787')
@@ -62,7 +63,27 @@ def routes():
     return out
 
 
+def idle(secs=60):
+    """后台开销：接口计时和界面计时都看不见。微信每来一条消息就整份复制 292 MB 的聊天库，是这样才量出来的（占 1~2 核、每小时写 25 GB）。
+    量的时候微信要开着、有消息进来才算数。超预算返回 False"""
+    if os.name != 'nt':
+        print('后台开销：只在 Windows 上量')
+        return True
+    ps = f"""$id = (Get-NetTCPConnection -LocalPort {urllib.parse.urlparse(BASE).port} -State Listen | Select-Object -First 1).OwningProcess
+$q = {{ Get-CimInstance Win32_Process -Filter "ProcessId=$id" }}
+$a = & $q; Start-Sleep {secs}; $b = & $q
+($b.KernelModeTime + $b.UserModeTime - $a.KernelModeTime - $a.UserModeTime) / 1e7 / {secs}
+foreach ($k in 'WriteTransferCount', 'ReadTransferCount') {{ ($b.$k - $a.$k) / 1MB * 60 / {secs} }}"""
+    env = {k: v for k, v in os.environ.items() if k.upper() != 'PSMODULEPATH'}   # 从 pwsh 里起 5.1 会认错模块目录
+    cpu, w, r = map(float, subprocess.run(['powershell', '-NoProfile', '-Command', ps], capture_output=True, text=True, check=True, env=env).stdout.split())
+    ok = cpu <= 0.3 and w <= 20
+    print(f'后台开销（{secs} 秒不发请求）：CPU {cpu:.2f} 核（预算 0.3），写盘 {w:.0f} MB / 分钟（预算 20），读盘 {r:.0f} MB / 分钟{"" if ok else "  ← 超预算"}')
+    return ok
+
+
 def main():
+    if 'idle' in sys.argv:
+        sys.exit(0 if idle() else 1)
     rs = routes()
     gets = sorted({p for m, p in rs if m == 'GET'})
     cases = []   # (路由, 说明, 路径, 请求体)
@@ -157,10 +178,13 @@ def main():
         print(f'\n首次（冷）超过 {BUDGET * 3} ms 的：')
         for ms, r, w in sorted(firsts, reverse=True):
             print(f'  {ms:7.0f} ms  {r}  {w}')
+    print()
+    quiet = idle()
     if over:
         print(f'\n超预算（{BUDGET} ms）{len(over)} 个：')
         for ms, r, w in sorted(over, reverse=True):
             print(f'  {ms:7.0f} ms  {r}  {w}')
+    if over or not quiet:
         sys.exit(1)
     print(f'\n全部在预算 {BUDGET} ms 以内')
 

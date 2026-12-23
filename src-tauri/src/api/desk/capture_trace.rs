@@ -238,6 +238,8 @@ fn restore(db: &Connection, s: &Stamp, b: &Value) -> ResultOf<Value> {
     if added != 1 {
         return Err(stale());
     }
+    // 按原来的编号放回去：接口统计只数编号更大的，这里让它整表重数一次
+    db.execute("UPDATE settings SET v = CAST(v AS INTEGER) + 1 WHERE k = 'raw_gone'", [])?;
     let id = r.id;
     *last = None;
     Ok(json!({"restored":id}))

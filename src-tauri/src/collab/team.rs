@@ -1191,9 +1191,12 @@ fn cached(db: &Connection, team: &str, obj: &str) -> (Option<Value>, Vec<Value>)
 /// GET /api/teams/object：解开后的一样共享，没有或没权限 None。团队项目把并进来的部分的事项合在一起，
 /// 每条事项带 obj（在哪一样共享里，改动发给它）、origin（从谁那里来）、pending（还没并进的改动，界面先按它显示「等确认」）
 pub fn object(db: &Connection, team: &str, obj: &str) -> Option<Value> {
+    object_in(db, &view(db), team, obj)
+}
+/// 一次读好几样的，把算好的 `view(db)` 传进来：每样各算一遍，项目一多就是平方级
+fn object_in(db: &Connection, v: &Value, team: &str, obj: &str) -> Option<Value> {
     let namespace=crate::enterprise::namespace::active(db).ok()?.0;
-    let v = view(db);
-    let t = v["teams"].as_array()?.iter().find(|t| t["id"] == team)?.clone();
+    let t = v["teams"].as_array()?.iter().find(|t| t["id"] == team)?;
     let projects = t["projects"].as_array().cloned().unwrap_or_default();
     let all_rows: Vec<Value> = projects.iter().flat_map(|p| std::iter::once(p.clone()).chain(p["parts"].as_array().cloned().unwrap_or_default())).chain(t["library"].as_array().cloned().unwrap_or_default()).collect();
     let mut row = all_rows.iter().find(|r| r["obj"] == obj)?.clone();
@@ -1226,9 +1229,9 @@ pub fn object(db: &Connection, team: &str, obj: &str) -> Option<Value> {
     };
     if row["kind"] == "project" {
         if let Some(d) = data.as_mut() {
-            let mut items = d["items"].as_array().cloned().unwrap_or_default();
+            let mut items = d["items"].as_array_mut().map(std::mem::take).unwrap_or_default();
             tag(&mut items, obj, row["owner"].as_i64().unwrap_or(0), &ops);
-            items.extend(adding(&t, obj, &ops));
+            items.extend(adding(t, obj, &ops));
             // 并进来的部分（只有团队项目有）
             let mut parts = vec![];
             for p in row["parts"].as_array().into_iter().flatten() {
@@ -1239,7 +1242,7 @@ pub fn object(db: &Connection, team: &str, obj: &str) -> Option<Value> {
                 parts.push(json!({ "obj": po, "owner": p["owner"], "owner_nick": p["owner_nick"], "title": p["title"], "has": pd.is_some(), "items": pi.len() }));
                 items.extend(pi);
             }
-            d["items"] = json!(items);
+            d["items"] = Value::Array(items);
             d["parts"] = json!(parts);
             if row["authority"]=="enterprise" {
                 let items=d["items"].as_array().unwrap();let needs=items.iter().filter(|i|i["kind"]=="need"&&i["status"]!="dropped").collect::<Vec<_>>();
@@ -1247,7 +1250,9 @@ pub fn object(db: &Connection, team: &str, obj: &str) -> Option<Value> {
             }
         }
     }
-    Some(json!({ "team": team, "team_name": t["name"], "me": v["me"], "members": t["members"], "meta": row, "data": data }))
+    let mut out = json!({ "team": team, "team_name": t["name"], "me": v["me"], "members": t["members"], "meta": row });
+    out["data"] = data.unwrap_or(Value::Null);
+    Some(out)
 }
 
 /// 成员新建、主人那台还没并进的事项（任务 133 第 3 步）：先按一条挂「等确认」的事项显示，id 是负的 seq，adding=true（不能再改）
@@ -1313,7 +1318,7 @@ fn todo_unchecked(db:&Connection)->Value {
             }
         }
         for p in t["projects"].as_array().into_iter().flatten().filter(|p| p["readable"] == true) {
-            let Some(o) = object(db, tid, p["obj"].as_str().unwrap_or("")) else { continue };
+            let Some(o) = object_in(db, &v, tid, p["obj"].as_str().unwrap_or("")) else { continue };
             let lead = p["owner"].as_i64().unwrap_or(0);
             for it in o["data"]["items"].as_array().into_iter().flatten() {
                 let (status, assignee, acks) = effective(it);
@@ -1347,7 +1352,7 @@ pub fn projects_for_agent(db: &Connection) -> Vec<Value> {
 }
 fn projects_for_agent_unchecked(db:&Connection)->Vec<Value>{
     let Ok((namespace,_))=crate::enterprise::namespace::active(db) else{return vec![]};let namespace=&namespace;
-    let v = view(db);
+    let v = &view(db);
     let me = v["me"].as_i64().unwrap_or(0);
     v["teams"]
         .as_array()
@@ -1355,7 +1360,7 @@ fn projects_for_agent_unchecked(db:&Connection)->Vec<Value>{
         .flatten()
         .flat_map(|t| {
             t["projects"].as_array().into_iter().flatten().filter(|p| p["readable"] == true && p["has"] == true).map(move |p| {
-                let o = object(db, t["id"].as_str().unwrap_or(""), p["obj"].as_str().unwrap_or(""));
+                let o = object_in(db, v, t["id"].as_str().unwrap_or(""), p["obj"].as_str().unwrap_or(""));
                 let data = o.as_ref().map(|o| o["data"].clone()).unwrap_or(Value::Null);
                 let mine: Vec<Value> = data["items"]
                     .as_array()
