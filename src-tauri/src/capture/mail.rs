@@ -177,6 +177,22 @@ fn save_accounts(db: &Connection, a: &Map<String, Value>) -> rusqlite::Result<()
     store::set_setting(db, "mail_accounts", &Value::Object(a.clone()).to_string())
 }
 
+/// 登录被服务器拒绝：后台不再自动试（反复错会被服务商锁号）。
+/// 0.5.21 及更早把登录途中断线也记成这个，邮箱从此不再同步；那些按当时留下的错误文字放行
+fn refused(a: &Value) -> bool {
+    a["auth_failed"] == true && !a["last_sync"]["error"].as_str().is_some_and(|e| e.contains("：io: ") || e.ends_with("connection lost"))
+}
+
+/// 收不到信的账户（顶栏「N 待重连」用）：登录被拒立刻算；连不上满 6 小时才算，短时断网会自己好
+pub fn down(db: &Connection) -> Vec<Value> {
+    if !enabled(db) {
+        return vec![];
+    }
+    let late = |a: &Value| a["fail_since"].as_i64().is_some_and(|t| now() - t > 6 * 3600);
+    let list = accounts(db);
+    list.iter().filter(|(_, a)| a["enabled"] != false && (refused(a) || late(a))).map(|(u, a)| json!({ "k": "mail", "name": u, "refused": refused(a), "since": a["fail_since"] })).collect()
+}
+
 /// 平台页「邮件」的开关：总开关开着，且至少有一个开着的账户
 pub fn enabled(db: &Connection) -> bool {
     store::setting(db, "mail_on", "1") == "1" && accounts(db).values().any(|a| a["enabled"] != false)
@@ -227,17 +243,17 @@ pub fn config(db: &Connection) -> Value {
 /// provider 不传按地址后缀认；"custom" 要带 host。secret 不传 = 不改
 pub fn save(db: &Connection, b: &Value) -> Result<Value, String> {
     if !installed(db) {
-        return Err("先在「平台」页开启邮箱".into());
+        return Err("请先在「来源管理」中开启邮箱".into());
     }
     let user = b["user"].as_str().unwrap_or("").trim().to_lowercase();
     if !(user.contains('@') && user.len() <= 254 && !user.contains(char::is_whitespace)) {
-        return Err("邮箱地址格式不对".into());
+        return Err("邮箱地址格式无效".into());
     }
     let ps = providers(db);
     let provider = match b["provider"].as_str().filter(|p| !p.is_empty()) {
         Some(p) if p == CUSTOM || ps.iter().any(|x| x["id"] == p) => p.to_string(),
-        Some(_) => return Err("没有这个服务商".into()),
-        None => detect(&ps, &user).ok_or("认不出这个邮箱的服务商，请选一个，或选「其他」自己填服务器")?,
+        Some(_) => return Err("没有该服务商".into()),
+        None => detect(&ps, &user).ok_or("无法识别该邮箱的服务商，请选择服务商，或选「其他」填写服务器")?,
     };
     let host = b["host"].as_str().unwrap_or("").trim().to_lowercase();
     let port = b["port"].as_u64().unwrap_or(993);
@@ -268,6 +284,7 @@ pub fn save(db: &Connection, b: &Value) -> Result<Value, String> {
     // 改了服务器或授权码：上次「登录失败」作废，后台恢复自动同步
     if b["secret"].is_string() || server(acct) != before {
         acct["auth_failed"] = json!(false);
+        acct["fail_since"] = Value::Null;
     }
     if let Some(on) = b["enabled"].as_bool() {
         acct["enabled"] = json!(on);
@@ -287,7 +304,7 @@ pub fn save(db: &Connection, b: &Value) -> Result<Value, String> {
 pub fn remove(db: &Connection, user: &str) -> Result<Value, String> {
     let mut a = accounts(db);
     if a.remove(user).is_none() {
-        return Err("没有这个账户".into());
+        return Err("没有该账户".into());
     }
     set_secret(user, "")?;
     save_accounts(db, &a).map_err(|e| e.to_string())?;
@@ -308,7 +325,7 @@ async fn connect(host: &str, port: u16) -> Result<Box<dyn Stream>, String> {
     let tcp = tokio::time::timeout(Duration::from_secs(20), tokio::net::TcpStream::connect((host, port)))
         .await
         .map_err(|_| format!("连接 {host}:{port} 超时"))?
-        .map_err(|e| format!("连不上 {host}:{port}：{e}"))?;
+        .map_err(|e| format!("无法连接 {host}:{port}：{e}"))?;
     if cfg!(test) && TEST_PLAIN.with(|p| p.get()) {
         return Ok(Box::new(tcp));
     }
@@ -320,7 +337,7 @@ async fn connect(host: &str, port: u16) -> Result<Box<dyn Stream>, String> {
         .map_err(|e| e.to_string())?
         .with_root_certificates(roots)
         .with_no_client_auth();
-    let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| format!("服务器地址不对：{e}"))?;
+    let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| format!("服务器地址无效：{e}"))?;
     let tls = tokio_rustls::TlsConnector::from(Arc::new(cfg)).connect(name, tcp).await.map_err(|e| format!("加密连接失败：{e}"))?;
     Ok(Box::new(tls))
 }
@@ -328,7 +345,14 @@ async fn connect(host: &str, port: u16) -> Result<Box<dyn Stream>, String> {
 async fn login(host: &str, port: u16, user: &str, pass: &str) -> Result<Session, String> {
     let mut c = async_imap::Client::new(connect(host, port).await?);
     c.read_response().await.map_err(|e| format!("服务器没有应答：{e}"))?.ok_or("服务器没有应答")?;
-    let mut s = c.login(user, pass).await.map_err(|(e, _)| format!("{LOGIN_FAILED}（检查邮箱地址与授权码，并确认已开启 IMAP）：{}", imap_err(&e)))?;
+    let mut s = c.login(user, pass).await.map_err(|(e, _)| match e {
+        // 只有服务器明确拒绝才是登录失败（后台不再自动试）；登录途中断线照常重试
+        async_imap::error::Error::No(_) | async_imap::error::Error::Bad(_) => format!("{LOGIN_FAILED}（检查邮箱地址与授权码，并确认已开启 IMAP）：{}", imap_err(&e)),
+        e => {
+            crate::elog!("[nuttle] 邮箱登录时断线：{e}");
+            "登录时连接中断，稍后重试".to_string()
+        }
+    })?;
     // 报上客户端名字（RFC 2971）：网易系（Coremail）不认识的客户端会拦下（Unsafe Login）；不支持 ID 的服务器回 BAD，不影响
     s.id([("name", Some("Nuttle")), ("version", Some(env!("CARGO_PKG_VERSION")))]).await.ok();
     Ok(s)
@@ -343,10 +367,10 @@ fn imap_err(e: &async_imap::error::Error) -> String {
 fn creds(db: &Connection, user: &str) -> Result<(String, u16, String, Vec<String>), String> {
     let a = account(db, user);
     if a.is_null() {
-        return Err("没有这个账户".into());
+        return Err("没有该账户".into());
     }
-    let c = if a["provider"] == CUSTOM { a.clone() } else { providers(db).into_iter().find(|p| p["id"] == a["provider"]).ok_or("这个账户的服务商已不在邮箱平台包里，请重新选择")? };
-    let pass = secret(user).ok_or("先填写授权码")?;
+    let c = if a["provider"] == CUSTOM { a.clone() } else { providers(db).into_iter().find(|p| p["id"] == a["provider"]).ok_or("该账户的服务商已不在邮箱平台包中，请重新选择")? };
+    let pass = secret(user).ok_or("请先填写授权码")?;
     let folders = a["folders"].as_array().or(c["folders"].as_array()).into_iter().flatten().filter_map(|f| f.as_str().map(String::from)).collect::<Vec<_>>();
     let folders = if folders.is_empty() { vec!["INBOX".to_string()] } else { folders };
     Ok((c["host"].as_str().unwrap_or("").to_string(), c["port"].as_u64().unwrap_or(993) as u16, pass, folders))
@@ -765,7 +789,7 @@ fn pick(found: HashSet<u32>, last: Option<u64>) -> Vec<u32> {
 
 /// 同步一个文件夹：出错只影响这个文件夹，由调用方记下后接着下一个
 async fn sync_folder(app: &Shared, s: &mut Session, user: &str, folder: &str, out: &mut Synced) -> Result<(), String> {
-    let mb = s.select(folder).await.map_err(|e| format!("打不开：{e}"))?;
+    let mb = s.select(folder).await.map_err(|e| format!("无法打开：{e}"))?;
     let validity = mb.uid_validity.unwrap_or(0);
     let st = tokio::task::block_in_place(|| account(&app.db(), user)["state"][folder].clone());
     // 文件夹被重建过（UIDVALIDITY 变了）：编号全换了，从头按日期取
@@ -812,7 +836,7 @@ async fn sync_folder(app: &Shared, s: &mut Session, user: &str, folder: &str, ou
 /// 往前补拉一个文件夹（第一次只取 7 天，用来补更早的）：取 back 天内、早于已收下最早那封（含当天，重取是整条覆盖）的信，
 /// 从近往远最多 BACK_MAX 封；不动增量进度。再点一次，「已收下最早那封」已经往前挪了，就接着往更早补
 async fn backfill_folder(app: &Shared, s: &mut Session, user: &str, folder: &str, back: i64, out: &mut Synced) -> Result<(), String> {
-    let mb = s.select(folder).await.map_err(|e| format!("打不开：{e}"))?;
+    let mb = s.select(folder).await.map_err(|e| format!("无法打开：{e}"))?;
     let validity = mb.uid_validity.unwrap_or(0);
     let earliest: Option<i64> = tokio::task::block_in_place(|| {
         app.db()
@@ -922,7 +946,7 @@ pub async fn sync_with(app: &Shared, auto: bool, only: Option<&str>, back: Optio
         let on = !auto || store::setting(&db, "mail_on", "1") == "1";
         accounts(&db)
             .into_iter()
-            .filter(|(u, a)| on && only.is_none_or(|o| o == u) && (only.is_some() || a["enabled"] != false) && !(auto && a["auth_failed"] == true))
+            .filter(|(u, a)| on && only.is_none_or(|o| o == u) && (only.is_some() || a["enabled"] != false) && !(auto && refused(a)))
             .map(|(u, _)| u)
             .collect()
     });
@@ -939,7 +963,7 @@ pub async fn sync_with(app: &Shared, auto: bool, only: Option<&str>, back: Optio
             let limit = if back.is_some() { BACK_TIMEOUT } else { SYNC_TIMEOUT };
             match tokio::time::timeout(limit, sync_one(app, &p, &mut got, back)).await {
                 Ok(r) => r,
-                Err(_) => Err(format!("同步超过 {} 分钟没完成（网络可能断过），已停下，下一轮重试", limit.as_secs() / 60)),
+                Err(_) => Err(format!("同步超过 {} 分钟未完成（网络可能中断过），已停止，下一轮重试", limit.as_secs() / 60)),
             }
         };
         let mut last = match &r {
@@ -952,7 +976,7 @@ pub async fn sync_with(app: &Shared, auto: bool, only: Option<&str>, back: Optio
         // 部分没成：哪些文件夹出错、几封解析不了，界面上照样说出来
         let mut warn = got.errors.clone();
         if got.bad > 0 {
-            warn.push(format!("{} 封解析不了，已跳过", got.bad));
+            warn.push(format!("{} 封无法解析，已跳过", got.bad));
         }
         if !warn.is_empty() {
             last["warn"] = json!(warn.join("；"));
@@ -976,6 +1000,7 @@ pub async fn sync_with(app: &Shared, auto: bool, only: Option<&str>, back: Optio
             if let Some(acct) = a.get_mut(&p) {
                 acct["last_sync"] = last.clone();
                 acct["auth_failed"] = json!(r.as_ref().err().is_some_and(|e| e.starts_with(LOGIN_FAILED)));
+                acct["fail_since"] = if r.is_ok() { Value::Null } else { json!(acct["fail_since"].as_i64().unwrap_or_else(now)) };
                 save_accounts(&db, &a).ok();
             }
         });
@@ -1110,7 +1135,7 @@ mod tests {
         let app = Arc::new(store::open(dir).unwrap());
         save(&app.db(), &json!({ "user": "s@stall.org", "provider": "custom", "host": "127.0.0.1", "port": port, "secret": "x" })).unwrap();
         let r = sync(&app, false, Some("s@stall.org")).await;
-        assert!(r["s@stall.org"]["error"].as_str().unwrap().contains("没完成"), "{r}");
+        assert!(r["s@stall.org"]["error"].as_str().unwrap().contains("未完成"), "{r}");
         let again = sync(&app, false, Some("s@stall.org")).await;
         assert!(again["s@stall.org"]["busy"].is_null(), "超时后放开，下一次能再同步：{again}");
     }
@@ -1205,7 +1230,9 @@ mod tests {
                         let (tag, cmd) = l.split_once(' ').unwrap_or((&l, ""));
                         let up = cmd.to_uppercase();
                         let mut out = String::new();
-                        if up.starts_with("LOGIN") {
+                        if up.starts_with("LOGIN") && cmd.contains("cut@") {
+                            return; // 登录途中断线
+                        } else if up.starts_with("LOGIN") {
                             if !cmd.contains("\"right\"") && !cmd.ends_with(" right") {
                                 out += &format!("{tag} NO bad password\r\n");
                             } else {
@@ -1274,6 +1301,7 @@ mod tests {
         let e = r[me]["error"].as_str().unwrap();
         assert!(e.contains("登录失败") && e.ends_with("bad password") && !e.contains("info:"), "只留服务器原话：{e}");
         assert_eq!(sync(&app, true, None).await, json!({}), "登录失败后后台不再自动试");
+        assert_eq!(down(&app.db())[0]["refused"], true, "要让人看见");
         save(&app.db(), &json!({ "user": me, "secret": "right" })).unwrap();
         let f = folders(&app, me).await.unwrap();
         assert_eq!(f.iter().map(|x| x["label"].as_str().unwrap()).collect::<Vec<_>>(), ["INBOX", "其他文件夹/x"], "不能选的文件夹不列");
@@ -1299,6 +1327,21 @@ mod tests {
         let last: String = app.db().query_row("SELECT body FROM raw WHERE path = '/nuttle/mail/messages' ORDER BY id DESC LIMIT 1", [], |x| x.get(0)).unwrap();
         let m = &serde_json::from_str::<Value>(&last).unwrap()["messages"][0];
         assert_eq!((m["read"].as_bool(), m["answered"].as_bool(), m["subject"].as_str()), (Some(true), Some(true), Some("测试")), "{m}");
+        // 登录途中断线不算授权码不对：后台下一轮照常重试；满 6 小时还不行才提示；旧版记错的放行
+        let cut = "cut@example.com";
+        save(&app.db(), &json!({ "user": cut, "secret": "right" })).unwrap();
+        for _ in 0..2 {
+            let r = sync(&app, true, None).await;
+            assert_eq!(r[cut]["error"], "登录时连接中断，稍后重试", "{r}");
+        }
+        assert!(down(&app.db()).is_empty(), "刚断线不提示");
+        let mut a = accounts(&app.db());
+        a[cut]["fail_since"] = json!(now() - 7 * 3600);
+        save_accounts(&app.db(), &a).unwrap();
+        let d = down(&app.db());
+        assert_eq!((d[0]["name"].as_str(), d[0]["refused"].as_bool()), (Some(cut), Some(false)));
+        assert!(!refused(&json!({ "auth_failed": true, "last_sync": { "error": "登录失败（检查）：io: peer closed connection" } })));
+        remove(&app.db(), cut).unwrap();
         // 第二个账户：列表外的服务商，自己填服务器；只同步它
         let other = "b@other.org";
         save(&app.db(), &json!({ "user": other, "provider": "custom", "host": "127.0.0.1", "port": port, "secret": "right" })).unwrap();

@@ -45,7 +45,7 @@ pub async fn index(data: &Path, refresh: bool) -> Value {
                 }
                 return c;
             }
-            Ok(_) => err = format!("{u}: 索引格式不对"),
+            Ok(_) => err = format!("{u}: 索引格式无效"),
             Err(e) => err = e,
         }
     }

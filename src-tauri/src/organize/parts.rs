@@ -68,7 +68,7 @@ fn frame(base: &Path, (p, k, id): (&str, &str, &str), n: usize) -> PathBuf {
 pub fn save_scan(base: &Path, (p, k, id): (&str, &str, &str), b: &Value) -> Result<usize, String> {
     let shots = b["shots"].as_array().ok_or("缺少 shots")?;
     if shots.is_empty() || shots.len() > MAX_SHOTS {
-        return Err(format!("镜头数 {} 不对（1~{MAX_SHOTS}）", shots.len()));
+        return Err(format!("镜头数 {} 无效（1~{MAX_SHOTS}）", shots.len()));
     }
     // 先全部校验、解码，再删旧的：不然某一镜不合格时旧的 shots.json（含花过钱的转写）已经没了
     let mut list = vec![];
@@ -76,7 +76,7 @@ pub fn save_scan(base: &Path, (p, k, id): (&str, &str, &str), b: &Value) -> Resu
     for (i, s) in shots.iter().enumerate() {
         let (t0, t1) = (s["t0"].as_f64().unwrap_or(-1.0), s["t1"].as_f64().unwrap_or(-1.0));
         if !(t0 >= 0.0 && t1 > t0) {
-            return Err(format!("第 {} 镜的起止时间不对", i + 1));
+            return Err(format!("第 {} 镜的起止时间无效", i + 1));
         }
         let b64 = s["img"].as_str().and_then(|u| u.strip_prefix("data:image/jpeg;base64,")).ok_or("关键帧要是 JPEG")?;
         imgs.push(base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| e.to_string())?);
@@ -269,12 +269,12 @@ pub async fn speech(base: &Path, rf: (&str, &str, &str), asr: &crate::llm::Asr, 
 pub fn save_rows(base: &Path, (p, k, id): (&str, &str, &str), b: &Value) -> Result<usize, String> {
     let mut sc = scan(base, p, k, id)?;
     if !sc["cams"].is_array() {
-        return Err("这条视频没有按句切行".into());
+        return Err("该视频未按句切行".into());
     }
     let n = sc["shots"].as_array().map_or(0, Vec::len);
     let (frames, grp) = (b["frames"].as_array().ok_or("缺少 frames")?, b["grp"].as_array().ok_or("缺少 grp")?);
     if frames.len() != n || grp.len() != n {
-        return Err(format!("关键帧 {} 张、画面组 {} 个，和行数 {n} 对不上", frames.len(), grp.len()));
+        return Err(format!("关键帧 {} 张、画面组 {} 个，与行数 {n} 不一致", frames.len(), grp.len()));
     }
     let d = dir(base, p, k, id);
     for (i, f) in frames.iter().enumerate() {
@@ -311,7 +311,7 @@ fn speech_note(s: &Value, en: bool) -> String {
 }
 
 fn scan(base: &Path, p: &str, k: &str, id: &str) -> Result<Value, String> {
-    let t = std::fs::read_to_string(dir(base, p, k, id).join("shots.json")).map_err(|_| "这条视频还没切镜头")?;
+    let t = std::fs::read_to_string(dir(base, p, k, id).join("shots.json")).map_err(|_| "该视频尚未切分镜头")?;
     serde_json::from_str(&t).map_err(|e| e.to_string())
 }
 
@@ -609,8 +609,8 @@ pub fn source(db: &Connection, p: &str, k: &str, id: &str) -> Result<Src, String
     let data: Option<String> = db
         .query_row("SELECT data FROM entities WHERE platform=?1 AND kind=?2 AND id=?3", params![p, k, id], |r| r.get(0))
         .ok();
-    let d: Value = serde_json::from_str(&data.ok_or("这条内容不在库里")?).unwrap_or_default();
-    source_of(&d).ok_or_else(|| "正文太短，没什么可拆".into())
+    let d: Value = serde_json::from_str(&data.ok_or("该内容不在库中")?).unwrap_or_default();
+    source_of(&d).ok_or_else(|| "正文过短，无可拆解内容".into())
 }
 
 fn numbered(src: &Src, en: bool) -> String {
@@ -662,7 +662,7 @@ async fn pick_kind(sc: &Value, r: &Value, cfg: &crate::llm::Cfg, en: bool) -> Re
         let hits: Vec<&Value> = r["kinds"].as_object()?.values().filter(|k| ["zh", "en"].iter().any(|l| k["name"][l].as_str().is_some_and(|v| !v.is_empty() && s.contains(&v.to_lowercase())))).collect();
         (hits.len() == 1).then(|| hits[0])
     };
-    kind_named(r, said).or_else(hit).cloned().ok_or_else(|| format!("判断视频类型没成功（模型回的是「{said}」）"))
+    kind_named(r, said).or_else(hit).cloned().ok_or_else(|| format!("视频类型判断失败（模型返回「{said}」）"))
 }
 
 /// 这条视频的类型：底稿里有（shots.json 的 vkind，存中文名）就用，没有就 pick_kind 定了写回底稿
@@ -926,7 +926,7 @@ pub fn edit(db: &Connection, id: i64, b: &Value) -> Result<(), String> {
     }
     let (rid, ty, old): (String, String, String) = db
         .query_row("SELECT recipe, type, fields FROM parts WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-        .map_err(|_| "这个零件不在了".to_string())?;
+        .map_err(|_| "该零件已不存在".to_string())?;
     let r = recipe(&rid)?;
     let mut f: Value = serde_json::from_str(&old).unwrap_or(json!({}));
     for c in r["types"][&ty]["cols"].as_array().into_iter().flatten() {
@@ -1003,7 +1003,7 @@ pub fn csv(db: &Connection, p: &str, k: &str, id: &str) -> Result<String, String
     let rs = recipes();
     let its = items(db, p, k, id).map_err(|e| e.to_string())?;
     if its.is_empty() {
-        return Err("还没拆过".into());
+        return Err("尚未拆解".into());
     }
     let def = |x: &Value| rs.iter().find(|r| r["id"] == x["recipe"]).map(|r| r["types"][x["type"].as_str().unwrap_or("")].clone()).unwrap_or_default();
     // 视频按类型只导这一类的镜头列（与界面一致）

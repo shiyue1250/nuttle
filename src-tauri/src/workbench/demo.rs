@@ -112,7 +112,7 @@ fn save(real: &Path, code: &str, expires: i64, packs: &[Value]) -> Result<(), St
 /// 取行业包，返回能进的行业包 id（第一个是默认进的）。code 为空 = 公开演示；
 /// 填了演示码：官网明确说不对（4xx）就是不对；连不上时用本机上次核对通过的哈希和有效期——本机的包是用同一个码（公开 = 空码）下的才用
 pub async fn unlock(code: &str, endpoint: &str) -> Result<Vec<String>, String> {
-    let real = REAL.get().ok_or("数据目录还没定")?.clone();
+    let real = REAL.get().ok_or("数据目录尚未确定")?.clone();
     let code = norm(code);
     if !code.is_empty() && code.len() < 6 {
         return Err("演示码不对".into());
@@ -121,10 +121,10 @@ pub async fn unlock(code: &str, endpoint: &str) -> Result<Vec<String>, String> {
     let c = reqwest::Client::builder().timeout(Duration::from_secs(20)).build().map_err(|e| e.to_string())?;
     match c.post(endpoint).json(&json!({ "code": code })).send().await {
         Ok(r) if r.status().is_success() => {
-            let b: Value = r.json().await.map_err(|e| format!("官网返回读不出：{e}"))?;
+            let b: Value = r.json().await.map_err(|e| format!("官网返回内容无法读取：{e}"))?;
             let packs = b["packs"].as_array().cloned().unwrap_or_default();
             if packs.is_empty() {
-                return Err("官网还没有放行业包".into());
+                return Err("官网尚未提供行业包".into());
             }
             save(&real, &code, b["expires"].as_i64().unwrap_or(0), &packs)?;
             Ok(ids(&local_packs(&real)))
@@ -148,7 +148,7 @@ pub async fn unlock(code: &str, endpoint: &str) -> Result<Vec<String>, String> {
                 crate::slog!("[nuttle] 连不上官网（{why}），用本机已核对过的口令");
                 Ok(ids(&packs))
             } else {
-                Err(format!("连不上官网，稍后再试（{why}）"))
+                Err(format!("无法连接官网，请稍后重试（{why}）"))
             }
         }
     }
@@ -276,7 +276,7 @@ pub async fn list(app: &Shared) -> Result<Value, String> {
         _ => {
             let local: Vec<Value> = REAL.get().map(|r| local_packs(r)).unwrap_or_default();
             if local.is_empty() {
-                return Err("连不上官网，稍后再试".into());
+                return Err("无法连接官网，请稍后重试".into());
             }
             local
         }
@@ -289,7 +289,7 @@ pub async fn list(app: &Shared) -> Result<Value, String> {
 /// 页面调：选行业（可带演示码）进演示，返回要进的行业。打开次数按行业记进使用统计
 pub async fn open(app: &Shared, code: &str, want: Option<&str>) -> Result<String, String> {
     let ids = unlock(code, &endpoint(app)).await?;
-    let id = want.filter(|w| ids.iter().any(|i| i == w)).map(String::from).or_else(|| ids.first().cloned()).ok_or("官网还没有放行业包")?;
+    let id = want.filter(|w| ids.iter().any(|i| i == w)).map(String::from).or_else(|| ids.first().cloned()).ok_or("官网尚未提供行业包")?;
     crate::usage::hit(&format!("demo:{id}{}", if code.trim().is_empty() { "" } else { ":code" }));
     crate::usage::flush(&app.db()).ok();
     Ok(id)

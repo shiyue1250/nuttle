@@ -229,7 +229,7 @@ pub const CARD_API_VERSION: i64 = 1;
 pub fn validate_card(card: &Value) -> Result<(), String> {
     if let Some(v) = card.get("apiVersion") {
         if v.as_i64() != Some(CARD_API_VERSION) {
-            return Err(format!("不支持的 apiVersion：{v}（这个版本的 Nuttle 只认 {CARD_API_VERSION}，请升级应用）"));
+            return Err(format!("不支持的 apiVersion：{v}（当前版本仅支持 {CARD_API_VERSION}，请升级应用）"));
         }
     }
     let id = field(card, "id")?;
@@ -634,7 +634,7 @@ pub fn export_mapping(app: &store::App, pattern: &str, platform: Option<&str>, e
     let (p0, e0, card0, v0) = store::mapping_meta(&m);
     let platform = platform.filter(|s| !s.trim().is_empty()).map(str::trim).unwrap_or(&p0).to_lowercase();
     if platform == "local" || platform.is_empty() {
-        return Err("这条映射没有平台归属，请传 platform（平台包目录名，如 xiaohongshu）".into());
+        return Err("该映射没有平台归属，请传入 platform（平台包目录名，如 xiaohongshu）".into());
     }
     let entity = entity.filter(|s| !s.trim().is_empty()).map(|s| s.trim().to_string()).unwrap_or(e0);
     if entity.is_empty() {
@@ -656,7 +656,7 @@ pub fn export_mapping(app: &store::App, pattern: &str, platform: Option<&str>, e
     sql += " ORDER BY ts DESC LIMIT 1";
     let (url, body): (String, String) = db
         .query_row(&sql, rusqlite::params_from_iter(args), |r| Ok((r.get(0)?, r.get(1)?)))
-        .map_err(|_| "库里没有命中这条映射的原始响应，先浏览一次让它被采到再导出".to_string())?;
+        .map_err(|_| "库中没有命中该映射的原始响应，请先浏览一次以便采集，再导出".to_string())?;
     drop(db);
     let response: Value = serde_json::from_str(&body).map_err(|e| format!("原始响应不是 JSON: {e}"))?;
     let mut red = store::Redactor::default();
@@ -671,7 +671,7 @@ pub fn export_mapping(app: &store::App, pattern: &str, platform: Option<&str>, e
     ctx.insert("q".into(), q);
     let expected = store::config_extract_ctx(&m, &redacted, &ctx);
     if expected.is_empty() {
-        return Err("脱敏后的样本提取不出实体，检查映射的 item_path / fields；如果 id 字段被脱敏了，请改成不脱敏的字段".into());
+        return Err("脱敏后的样本无法提取实体，请检查映射的 item_path / fields；如 id 字段被脱敏，请改为不脱敏的字段".into());
     }
     let s = |k: &str| m.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let version = if v0.is_empty() { "0.1.0".to_string() } else { v0 };
@@ -863,7 +863,7 @@ pub fn all_recipes(data: &Path) -> Vec<Value> {
 }
 
 fn read_json(path: &Path, what: &str) -> Result<Value, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("读不到{what} {}: {e}", path.display()))?;
+    let text = std::fs::read_to_string(path).map_err(|e| format!("无法读取{what} {}: {e}", path.display()))?;
     serde_json::from_str(&text).map_err(|e| format!("{what}不是合法 JSON {}: {e}", path.display()))
 }
 
@@ -884,7 +884,7 @@ pub fn check(card_path: &str, update: bool) -> Result<String, String> {
     if update {
         fx["expected"] = produced_v;
         let text = serde_json::to_string_pretty(&fx).map_err(|e| e.to_string())?;
-        std::fs::write(&fx_path, text).map_err(|e| format!("写不了样本 {}: {e}", fx_path.display()))?;
+        std::fs::write(&fx_path, text).map_err(|e| format!("无法写入样本 {}: {e}", fx_path.display()))?;
         return Ok(format!("UPDATED  {id}  产出 {} 条 → {}", produced.len(), fx_path.display()));
     }
     let expected = fx.get("expected").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -979,7 +979,7 @@ copy the card and its fixture into `mappings/`. Redact third-party content in th
     std::fs::create_dir_all(dir.join("recipes")).map_err(|e| e.to_string())?;
     let mut written = vec![];
     for (name, body) in files {
-        std::fs::write(dir.join(name), body).map_err(|e| format!("写不了 {name}: {e}"))?;
+        std::fs::write(dir.join(name), body).map_err(|e| format!("无法写入 {name}: {e}"))?;
         written.push(name.to_string());
     }
     for keep in ["mappings/.gitkeep", "recipes/.gitkeep"] {

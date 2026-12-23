@@ -229,7 +229,7 @@ fn state_of(w: &World, plat: &Value, counts: &HashMap<String, i64>) -> Value {
             let enabled = w.enabled(plat["id"].as_str().unwrap_or(""), m);
             let n = w.channels_stalled;
             let warn = (plat["id"] == "weixin" && m["id"] == "channels" && enabled && n >= 2).then(|| json!({
-                "zh": format!("近 24 小时视频号播放了 {n} 次，但一条视频都没识别出来：可能是「微信视频号」插件改了写法，或「视频号完整数据」没开 / 不是最新版。先点「更新」，仍不行请反馈"),
+                "zh": format!("近 24 小时视频号播放了 {n} 次，但未识别出视频：可能是「微信视频号」插件需要更新，或「视频号完整数据」未开启 / 不是最新版；请先点击「更新」，仍未恢复请反馈"),
                 "en": format!("{n} Channels plays in the last 24 hours, but no video was recognized: the WeChat Channels plugin may have changed, or the Channels full data plugin is off or outdated. Try Update first; report it if that doesn't help"),
             }));
             json!({ "id": m["id"], "name": m["name"], "desc": m["desc"], "risk": m["risk"], "local": m["local"], "scope": m["scope"], "packs": m["packs"], "plugins": m["plugins"],

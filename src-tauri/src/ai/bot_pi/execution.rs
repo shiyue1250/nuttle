@@ -223,7 +223,7 @@ pub(super) fn python()->Result<PathBuf,String>{
     let mut candidates=vec![];
     #[cfg(windows)] if let Some(local)=std::env::var_os("LOCALAPPDATA"){for v in ["Python313","Python312","Python311","Python310"]{candidates.push(PathBuf::from(&local).join("Programs/Python").join(v).join("python.exe"));}}
     for dir in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()){for n in if cfg!(windows){vec!["python.exe","python3.exe"]}else{vec!["python3"]}{candidates.push(dir.join(n));}}
-    candidates.into_iter().find(|p|p.is_file()&&!p.to_string_lossy().contains("WindowsApps")).ok_or("没有找到Python 3，请先安装Python；不会自动下载或安装依赖".into())
+    candidates.into_iter().find(|p|p.is_file()&&!p.to_string_lossy().contains("WindowsApps")).ok_or("未找到 Python 3，请先安装 Python；不会自动下载或安装依赖".into())
 }
 fn command(args:&[String])->String{
     #[cfg(windows)] {format!("& {}",args.iter().map(|s|format!("'{}'",s.replace('\'',"''"))).collect::<Vec<_>>().join(" "))}

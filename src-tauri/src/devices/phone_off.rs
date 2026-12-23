@@ -21,6 +21,7 @@ pub(crate) mod phone_app {
     pub async fn retry_revokes(_app: &Shared) {}
     pub(crate) fn send(_app: &Shared, _p: &str, _msg: Value) -> Result<(), String> { Err(OFF.into()) }
     pub fn broadcast(_app: &Shared, _msg: Value, _note: Option<Value>) {}
+    pub(crate) fn unsent(_app: &Shared) -> Vec<String> { vec![] }
     pub fn is_frame(_v: &Value) -> bool { false }
     pub fn incoming(_app: &Shared, _v: Value) {}
 }

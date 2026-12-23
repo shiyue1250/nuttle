@@ -96,7 +96,7 @@ pub(super) async fn api_phone_revoke(State(app): State<Shared>, Json(b): Json<Va
     let id = b["id"].as_str().unwrap_or("").to_string();
     match crate::phone_app::revoke(&app, &id).await {
         Ok(v) => Ok(j(v)),
-        Err(e) if e == "没有这部手机" => Err(err(StatusCode::NOT_FOUND, e)),
+        Err(e) if e == "没有该手机" => Err(err(StatusCode::NOT_FOUND, e)),
         Err(e) => Err(err(StatusCode::BAD_GATEWAY, e)),
     }
 }

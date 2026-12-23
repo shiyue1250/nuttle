@@ -61,8 +61,8 @@ pub fn install(root: &Path, recipe_id: &str, title: &str, md: &str) -> Result<Pa
     if file.exists() && marked_id(&std::fs::read_to_string(&file).unwrap_or_default()).as_deref() != Some(recipe_id) {
         return Err(format!("已有同名技能 {name}，不是囤囤鼠装的，不覆盖"));
     }
-    std::fs::create_dir_all(&dir).map_err(|e| format!("建不了技能目录 {}: {e}", dir.display()))?;
-    std::fs::write(&file, render(recipe_id, title, md)).map_err(|e| format!("写不了 {}: {e}", file.display()))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("无法创建技能目录 {}: {e}", dir.display()))?;
+    std::fs::write(&file, render(recipe_id, title, md)).map_err(|e| format!("无法写入 {}: {e}", file.display()))?;
     Ok(dir)
 }
 
@@ -74,7 +74,7 @@ pub fn remove(root: &Path, recipe_id: &str) -> Result<bool, String> {
     if marked_id(&text).as_deref() != Some(recipe_id) {
         return Err(format!("技能 {name} 不是囤囤鼠装的，不删除"));
     }
-    std::fs::remove_dir_all(&dir).map_err(|e| format!("删不掉 {}: {e}", dir.display()))?;
+    std::fs::remove_dir_all(&dir).map_err(|e| format!("无法删除 {}: {e}", dir.display()))?;
     Ok(true)
 }
 

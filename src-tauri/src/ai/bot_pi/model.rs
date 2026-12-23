@@ -151,14 +151,14 @@ pub async fn login_start(app: &Shared, provider: &str) -> Result<String, String>
 /// 界面轮询：{url, code, ask, done, ok, error}
 pub fn login_state(id: &str) -> Value {
     let g = login_lock();
-    let Some(s) = g.as_ref().filter(|s| s.id == id) else { return json!({ "done": true, "ok": false, "error": "这次登录已经结束" }) };
+    let Some(s) = g.as_ref().filter(|s| s.id == id) else { return json!({ "done": true, "ok": false, "error": "本次登录已结束" }) };
     json!({ "url": s.url, "code": s.code, "ask": s.ask, "done": s.done.is_some(), "ok": matches!(s.done, Some(Ok(()))), "error": s.done.as_ref().and_then(|d| d.as_ref().err()) })
 }
 
 pub async fn login_answer(id: &str, ask: &str, value: &str) -> Result<(), String> {
     use tokio::io::AsyncWriteExt;
-    let stdin = { let mut g = login_lock(); let s = g.as_mut().filter(|s| s.id == id).ok_or("这次登录已经结束")?; s.ask = Value::Null; s.stdin.take() };
-    let mut w = stdin.ok_or("这次登录已经结束")?;
+    let stdin = { let mut g = login_lock(); let s = g.as_mut().filter(|s| s.id == id).ok_or("本次登录已结束")?; s.ask = Value::Null; s.stdin.take() };
+    let mut w = stdin.ok_or("本次登录已结束")?;
     let r = w.write_all(format!("{}\n", json!({ "id": ask, "value": value })).as_bytes()).await.map_err(|e| e.to_string());
     if let Some(s) = login_lock().as_mut().filter(|s| s.id == id) { s.stdin = Some(w); }
     r

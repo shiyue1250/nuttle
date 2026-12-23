@@ -21,7 +21,7 @@ const B64URL: base64::engine::GeneralPurpose = base64::engine::general_purpose::
 pub(crate) fn seal(plain: &[u8], key: &[u8]) -> Result<Vec<u8>, String> {
     let mut iv = [0u8; 12];
     SystemRandom::new().fill(&mut iv).map_err(|_| "随机数生成失败")?;
-    let k = LessSafeKey::new(UnboundKey::new(&AES_256_GCM, key).map_err(|_| "钥匙不对")?);
+    let k = LessSafeKey::new(UnboundKey::new(&AES_256_GCM, key).map_err(|_| "密钥无效")?);
     let mut buf = plain.to_vec();
     k.seal_in_place_append_tag(Nonce::assume_unique_for_key(iv), Aad::empty(), &mut buf).map_err(|_| "加密失败")?;
     Ok([iv.as_slice(), &buf].concat())
@@ -68,21 +68,21 @@ async fn create_with(app: &Shared, piece: i64, ttl: i64, tok: &str, base: &str) 
     };
     let (html, media) = piece_page(&p, &crate::pieces::media_dir(&app.data, piece));
     if html.trim().is_empty() {
-        return Err("这篇还没有正文".into());
+        return Err("该篇尚无正文".into());
     }
     if let Some(m) = media.iter().find(|m| m.bytes > MEDIA_FILE_MAX) {
-        return Err(format!("「{}」超过 40 MB，分享不了", m.path.file_name().and_then(|n| n.to_str()).unwrap_or("")));
+        return Err(format!("「{}」超过 40 MB，无法分享", m.path.file_name().and_then(|n| n.to_str()).unwrap_or("")));
     }
     let total: u64 = media.iter().map(|m| m.bytes).sum();
     if total > MEDIA_MAX {
-        return Err(format!("这篇的图片和视频合计 {} MB，分享上限 50 MB", total / 1024 / 1024));
+        return Err(format!("该成品的图片和视频合计 {} MB，超过分享上限 50 MB", total / 1024 / 1024));
     }
     let hashes: Vec<&str> = media.iter().map(|m| m.hash.as_str()).collect();
     // 成品分享一律开评论（匿名、不用登录）
     let r = upload(app, tok, base, old, p["title"].as_str().unwrap_or(""), &html, ttl, true, false, json!({ "piece": piece, "media": hashes })).await?;
     // 官网已有的不再传（按原文件内容的哈希认）；压缩和加密只对要传的做
     let id = r["id"].as_str().unwrap_or("").to_string();
-    let key = all(&app.db()).get(&id).and_then(|v| B64URL.decode(v["key"].as_str()?).ok()).ok_or("钥匙不对")?;
+    let key = all(&app.db()).get(&id).and_then(|v| B64URL.decode(v["key"].as_str()?).ok()).ok_or("密钥无效")?;
     let have: Vec<&str> = r["have"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     for m in media.into_iter().filter(|m| !have.contains(&m.hash.as_str())) {
         let (k, hash) = (key.clone(), m.hash.clone());
@@ -175,7 +175,7 @@ fn piece_page(p: &Value, dir: &std::path::Path) -> (String, Vec<Media>) {
 
 /// 一个文件 → 要传的内容。图片是密文，明文开头 1 字节类型长度 + 类型（分享页按它显示）；视频原样
 fn pack(m: &Media, key: &[u8]) -> Result<Vec<u8>, String> {
-    let raw = std::fs::read(&m.path).map_err(|e| format!("读不到 {}：{e}", m.path.display()))?;
+    let raw = std::fs::read(&m.path).map_err(|e| format!("无法读取 {}：{e}", m.path.display()))?;
     if video_ext(m.mime).is_some() {
         return Ok(raw);
     }
@@ -197,11 +197,11 @@ async fn put_media(base: &str, tok: &str, id: &str, hash: &str, ext: Option<&str
     if base.contains("://127.0.0.1") || base.contains("://localhost") {
         c = c.no_proxy();
     }
-    let r = c.build().map_err(|e| e.to_string())?.post(format!("{base}/api/v1/share/media?id={id}&h={hash}{}", ext.map(|x| format!("&x={x}")).unwrap_or_default())).header("x-token", tok).header("content-type", "application/octet-stream").body(blob).send().await.map_err(|e| format!("图片或视频没传上去：{e}"))?;
+    let r = c.build().map_err(|e| e.to_string())?.post(format!("{base}/api/v1/share/media?id={id}&h={hash}{}", ext.map(|x| format!("&x={x}")).unwrap_or_default())).header("x-token", tok).header("content-type", "application/octet-stream").body(blob).send().await.map_err(|e| format!("图片或视频上传失败：{e}"))?;
     let s = r.status();
     if !s.is_success() {
         let v: Value = r.json().await.unwrap_or(Value::Null);
-        return Err(crate::account::fail(&v, &format!("图片或视频没传上去（官网返回 {}）", s.as_u16())));
+        return Err(crate::account::fail(&v, &format!("图片或视频上传失败（官网返回 {}）", s.as_u16())));
     }
     Ok(())
 }
@@ -226,7 +226,7 @@ async fn upload(app: &Shared, tok: &str, base: &str, old: Option<(String, Value)
     let ask = extra["obj"].as_str().is_some_and(|o| o.starts_with("partner:"));
     let blob = seal(json!({ "v": 1, "title": title, "html": html, "at": store::now(), "ask": ask }).to_string().as_bytes(), &key)?;
     if blob.len() > MAX {
-        return Err("内容太大（上限 1 MB），删短一些再分享".into());
+        return Err("内容过大（上限 1 MB），请删减后分享".into());
     }
     let data = base64::engine::general_purpose::STANDARD.encode(&blob);
     let mut id = old.as_ref().map(|(id, _)| id.clone());
@@ -299,12 +299,12 @@ pub fn render(db: &Connection, data: &std::path::Path, r: &str) -> Result<(Strin
     if let Some(id) = r.strip_prefix("live:") {
         return render_live(db, data, id);
     }
-    let (t, id) = crate::objects::parse(r).ok_or("对象引用不对")?;
+    let (t, id) = crate::objects::parse(r).ok_or("对象引用无效")?;
     let mut h = String::new();
     let title;
     match t {
         "topic" => {
-            let pg = crate::kb::topic_page(db, id.parse().map_err(|_| "主题编号不对")?)?;
+            let pg = crate::kb::topic_page(db, id.parse().map_err(|_| "主题编号无效")?)?;
             let tp = &pg["topic"];
             title = tp["name"].as_str().unwrap_or("").to_string();
             if let Some(n) = tp["need"].as_str().filter(|n| !n.is_empty()) {
@@ -327,7 +327,7 @@ pub fn render(db: &Connection, data: &std::path::Path, r: &str) -> Result<(Strin
             }
         }
         "project" => {
-            let pid: i64 = id.parse().map_err(|_| "项目编号不对")?;
+            let pid: i64 = id.parse().map_err(|_| "项目编号无效")?;
             let (name, goal): (String, String) = db.query_row("SELECT name, goal FROM work_projects WHERE id=?1", [pid], |x| Ok((x.get(0)?, x.get(1)?))).map_err(|_| "这件在做不在了")?;
             title = name;
             if !goal.is_empty() {
@@ -352,9 +352,9 @@ pub fn render(db: &Connection, data: &std::path::Path, r: &str) -> Result<(Strin
             let c = id.split_once('/').map_or(id, |(_, c)| c);
             // 会话 id 来自请求：带路径分隔或 .. 的不读（同 对 objects.rs 的修复）
             if c.is_empty() || c.contains(['/', '\\']) || c.contains("..") {
-                return Err("会话编号不对".into());
+                return Err("会话编号无效".into());
             }
-            let g: Value = std::fs::read_to_string(data.join("group_today").join(format!("{c}.json"))).ok().and_then(|s| serde_json::from_str(&s).ok()).ok_or("这个会话还没有「今天」的整理")?;
+            let g: Value = std::fs::read_to_string(data.join("group_today").join(format!("{c}.json"))).ok().and_then(|s| serde_json::from_str(&s).ok()).ok_or("该会话尚无「今天」的整理")?;
             title = format!("{} · {}", crate::objects::one(db, data, r).map(|o| o["name"].as_str().unwrap_or("").to_string()).unwrap_or_default(), g["date"].as_str().unwrap_or(""));
             h += "<h2>今天聊了什么</h2><ul>";
             for tp in g["topics"].as_array().into_iter().flatten() {
@@ -404,9 +404,28 @@ pub async fn run_refresh(app: Shared) {
             let ttl = v["ttl"].as_i64().unwrap_or(30);
             if let Err(e) = upload(&app, &tok, &base, Some((id.clone(), v.clone())), &title, &html, ttl, v["comments"] == true, true, json!({ "obj": r })).await {
                 crate::elog!("[nuttle] 分享 {id} 更新失败：{e}");
+                store::with_db(&app, move |db| {
+                    let mut m = all(db);
+                    let Some(v) = m.get_mut(&id) else { return };
+                    let mut l = json!({ "at": store::now(), "error": e });
+                    store::keep_since(&v["fail"], &mut l);
+                    v["fail"] = l;   // 更新成功时整条记录重写，这里就没了
+                    if let Err(e) = save_all(db, m) {
+                        crate::elog!("[nuttle] 分享 {id} 的失败记录没存下：{e}");
+                    }
+                })
+                .await;
             }
         }
     }
+}
+
+/// 一直更新不了的分享：链接还打得开，看的人看到的是旧内容（顶栏「N 待重连」用）
+pub fn down(db: &Connection) -> Vec<Value> {
+    let live = |v: &Value| v["expires"].as_i64().is_none_or(|e| e > store::now());
+    let named = |k: &str, v: &Value, name: &Value| store::stuck(k, v).map(|mut x| { x["name"] = name.clone(); x });
+    // 伙伴网页的留言拉不回来也算：需求进不了「待处理」
+    all(db).values().filter(|v| live(v)).filter_map(|v| named("share", &v["fail"], &v["title"])).chain(partners(db).values().filter_map(|p| named("partner", p, &p["name"]))).collect()
 }
 
 // ── 伙伴网页：每个伙伴一条允许评论、不过期的分享。伙伴在页面上留言提需求，本机拉回来进首页「待处理」；
@@ -431,7 +450,7 @@ fn partner_share(links: &Map<String, Value>, pid: &str) -> Option<(String, Value
 /// 分享页就是界面里总结页签的快照（连同样式，图、商品、正文都在里面；分享页不跑脚本，时间点不了），点分享、重新总结时界面写进来。
 /// 没有快照（没生成过总结、没在界面里打开过）不给分享
 fn render_live(db: &Connection, data: &std::path::Path, id: &str) -> Result<(String, String), String> {
-    let html = crate::live::share_html_path(data, id).and_then(|p| std::fs::read_to_string(p).ok()).filter(|h| !h.trim().is_empty()).ok_or("这场还没有总结，先生成总结")?;
+    let html = crate::live::share_html_path(data, id).and_then(|p| std::fs::read_to_string(p).ok()).filter(|h| !h.trim().is_empty()).ok_or("该场直播尚无总结，请先生成总结")?;
     let live: Value = db
         .query_row("SELECT data FROM entities WHERE platform=?2 AND kind='live' AND id=?1", [id, crate::live::platform(id)], |r| r.get::<_, String>(0))
         .ok()
@@ -443,7 +462,7 @@ fn render_live(db: &Connection, data: &std::path::Path, id: &str) -> Result<(Str
 }
 
 fn render_partner(db: &Connection, pid: &str) -> Result<(String, String), String> {
-    let p = partners(db).get(pid).cloned().ok_or("这个伙伴不在了")?;
+    let p = partners(db).get(pid).cloned().ok_or("该伙伴已不存在")?;
     let mut h = "<p style=\"color:#555\">在下方写需求：要做什么、给谁用、现在怎么做、希望什么时候用上。评估好后会出现在这个页面。</p>".to_string();
     for id in p["sent"].as_array().into_iter().flatten().filter_map(Value::as_i64) {
         let Ok(x) = crate::pieces::get(db, id) else { continue };
@@ -513,7 +532,7 @@ pub async fn partner_send(app: &Shared, id: &str, piece: i64) -> Result<Value, S
         let db = app.db();
         crate::pieces::get(&db, piece)?;
         let mut m = partners(&db);
-        let p = m.get_mut(id).ok_or("这个伙伴不在了")?;
+        let p = m.get_mut(id).ok_or("该伙伴已不存在")?;
         let mut sent: Vec<Value> = p["sent"].as_array().cloned().unwrap_or_default();
         sent.retain(|x| x.as_i64() != Some(piece));
         sent.insert(0, json!(piece));
@@ -581,7 +600,7 @@ pub async fn partner_pull(app: &Shared) -> Result<usize, String> {
 
 /// 官网每条分享最多留几条评论（worker/index.js shareComments）
 const COMMENTS_MAX: usize = 200;
-const FULL_MSG: &str = "网页上的留言满 200 条了，伙伴暂时提不了新需求";
+const FULL_MSG: &str = "网页留言已满 200 条，伙伴暂时无法提交新需求";
 
 fn set_partner_error(app: &Shared, id: &str, e: Option<&str>) -> Result<(), String> {
     let db = app.db();
@@ -591,8 +610,13 @@ fn set_partner_error(app: &Shared, id: &str, e: Option<&str>) -> Result<(), Stri
         return Ok(());
     }
     match e {
-        Some(e) => p["error"] = json!(e),
-        None => _ = p.as_object_mut().map(|o| o.remove("error")),
+        Some(e) => {
+            if p.get("since").is_none() {
+                p["since"] = json!(store::now());
+            }
+            p["error"] = json!(e);
+        }
+        None => _ = p.as_object_mut().map(|o| (o.remove("error"), o.remove("since"))),
     }
     save_partners(&db, m)
 }
@@ -600,7 +624,7 @@ fn set_partner_error(app: &Shared, id: &str, e: Option<&str>) -> Result<(), Stri
 /// 删掉官网上这条分享 before 之前的评论（只有分享的主人能删；同一秒的留到下次，seen 挡住重复）
 async fn clear_comments(app: &Shared, id: &str, before: i64) -> Result<(), String> {
     let base = crate::account::base(&app.db());
-    let tok = crate::account::token().ok_or("没登录")?;
+    let tok = crate::account::token().ok_or("未登录")?;
     let (s, v) = crate::account::call(&base, "/api/v1/share/comments/clear", json!({ "token": tok, "id": id, "before": before })).await?;
     if s != 200 {
         return Err(crate::account::fail(&v, &format!("官网返回 {s}")));
@@ -612,23 +636,23 @@ async fn clear_comments(app: &Shared, id: &str, before: i64) -> Result<(), Strin
 pub async fn comments(app: &Shared, id: &str) -> Result<Value, String> {
     let (base, key) = {
         let db = app.db();
-        let rec = all(&db).get(id).cloned().ok_or("这条分享不在了")?;
-        (crate::account::base(&db), B64URL.decode(rec["key"].as_str().unwrap_or("")).map_err(|_| "钥匙不对")?)
+        let rec = all(&db).get(id).cloned().ok_or("该分享已不存在")?;
+        (crate::account::base(&db), B64URL.decode(rec["key"].as_str().unwrap_or("")).map_err(|_| "密钥无效")?)
     };
     let mut c = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20));
     if base.contains("://127.0.0.1") || base.contains("://localhost") {
         c = c.no_proxy();
     }
-    let r = c.build().map_err(|e| e.to_string())?.get(format!("{base}/s/{id}/comments")).send().await.map_err(|e| format!("连不上官网：{}", crate::downloads::net_why(e)))?;
+    let r = c.build().map_err(|e| e.to_string())?.get(format!("{base}/s/{id}/comments")).send().await.map_err(|e| format!("无法连接官网：{}", crate::downloads::net_why(e)))?;
     // 404 = 分享没了或被举报隐藏（M107）：报出来，不当成「没有新评论」
     if r.status() == reqwest::StatusCode::NOT_FOUND {
-        return Err("网页打不开了（被删除，或被举报后隐藏）".into());
+        return Err("网页已无法打开（已删除，或被举报后隐藏）".into());
     }
     if !r.status().is_success() {
         return Err(format!("官网返回 {}", r.status().as_u16()));
     }
     let v: Value = r.json().await.map_err(|e| e.to_string())?;
-    let k = LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &key).map_err(|_| "钥匙不对")?);
+    let k = LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &key).map_err(|_| "密钥无效")?);
     let items: Vec<Value> = v["items"].as_array().into_iter().flatten().filter_map(|it| {
         let b = base64::engine::general_purpose::STANDARD.decode(it["data"].as_str()?).ok()?;
         if b.len() < 28 {

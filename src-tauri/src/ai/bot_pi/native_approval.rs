@@ -27,7 +27,7 @@ Approve or reject it on the Bot page; it is rejected automatically after 5 minut
 fn allowed_tools(db:&rusqlite::Connection)->Vec<String>{serde_json::from_str(&store::setting(db,"pi_allow_tools","[]")).unwrap_or_default()}
 /// 批准卡片上的「始终允许」：把这张批准单里的工具名记进 pi_allow_tools
 pub fn allow_always(app:&Shared,id:i64)->Result<(),String>{
-    let db=app.db();let payload:String=db.query_row("SELECT payload FROM approvals WHERE id=?1 AND action='pi_native' AND state='pending'",[id],|r|r.get(0)).map_err(|_|"这条批准已处理或不是 Bot 工具".to_string())?;
+    let db=app.db();let payload:String=db.query_row("SELECT payload FROM approvals WHERE id=?1 AND action='pi_native' AND state='pending'",[id],|r|r.get(0)).map_err(|_|"该批准已处理，或不属于 Bot 工具".to_string())?;
     let tool=serde_json::from_str::<Value>(&payload).ok().and_then(|v|v["toolName"].as_str().map(str::to_owned)).filter(|t|!t.is_empty()&&t.len()<=256).ok_or("批准单缺少工具名")?;
     let mut list=allowed_tools(&db);if !list.contains(&tool){list.push(tool);}
     store::set_setting(&db,"pi_allow_tools",&serde_json::to_string(&list).map_err(|e|e.to_string())?).map_err(|e|e.to_string())

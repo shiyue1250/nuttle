@@ -163,7 +163,7 @@ fn fmt(x: f64) -> String {
 
 /// 复盘建议：发布满 3 天、至少有一天的数才给。按「触达比对标、互动率比对标、最近一天增量」三条规则，写明依据
 fn advise(published: i64, stats: &[Value], mine_ref: &str, bench: Option<(&str, &Value)>, hooks: &[String]) -> Value {
-    let Some(last) = stats.last() else { return json!({ "ready": false, "why": "还没认出发布的是哪一条，或还没记到数" }) };
+    let Some(last) = stats.last() else { return json!({ "ready": false, "why": "尚未识别到已发布的内容，或尚未记录到数据" }) };
     let days = (now() - published) / 86400;
     if days < 3 {
         return json!({ "ready": false, "why": format!("发布第 {} 天，满 3 天给复盘", days + 1) });

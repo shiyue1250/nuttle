@@ -75,9 +75,9 @@ pub fn file(app: &Shared, name: &str) -> Option<(Vec<u8>, &'static str)> {
 fn save_image(app: &Shared, url: &str) -> Result<String, String> {
     use base64::Engine;
     let (ext, b64) = if let Some(b) = url.strip_prefix("data:image/jpeg;base64,") { ("jpg", b) } else if let Some(b) = url.strip_prefix("data:image/png;base64,") { ("png", b) } else { return Err("图片要是 JPEG 或 PNG".into()) };
-    let bytes = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|_| "图片数据不对")?;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|_| "图片数据无效")?;
     if bytes.len() > 8 * 1024 * 1024 {
-        return Err("图片太大（上限 8 MB）".into());
+        return Err("图片过大（上限 8 MB）".into());
     }
     let mut id = [0u8; 12];
     getrandom::fill(&mut id).map_err(ie)?;
@@ -91,7 +91,7 @@ fn save_image(app: &Shared, url: &str) -> Result<String, String> {
 /// 通知跟着一条空的 bot.msg 走（官网只在手机没连着时按它发推送），点开进 Bot 对话（session = @bot）
 fn answered(app: &Shared, content: &str) {
     crate::agent::add_acorn(app);
-    let first = content.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("回好了");
+    let first = content.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("已回复");
     // 行内的 ** ` 也去掉：「**结论**：…」原来只去掉开头两个星号，通知里露出「结论**」
     let first = first.trim_start_matches(['#', '*', '>', '-', ' ']).replace("**", "").replace('`', "");
     let body: String = first.chars().take(120).collect();
@@ -279,7 +279,7 @@ pub fn list(db: &Connection, limit: i64) -> Value {
 pub fn compact_at(db: &Connection) -> i64 { store::setting(db, "bot_compact_at", "200000").parse::<i64>().unwrap_or(200_000).clamp(20_000, 2_000_000) }
 /// 新对话：上下文归零、界面从这里重新开始；旧记录留在库里（往上翻「更早的对话」还在，Bot 仍可用 recall_conversation 检索）。要抹掉用 clear
 pub fn fresh(app: &Shared) -> Result<(), String> {
-    if busy() { return Err("Bot 正在做事，等它做完或先停止".into()); }
+    if busy() { return Err("Bot 正在执行任务，请等待完成或先停止".into()); }
     let ns=crate::bot_memory::namespace(&app.db())?;let db=app.db();
     let top:i64=db.query_row("SELECT COALESCE(MAX(chat_id),0) FROM bot_chat_scope WHERE namespace=?1",[&ns],|r|r.get(0)).map_err(ie)?;
     db.execute("DELETE FROM bot_contexts WHERE namespace=?1 AND key IN ('steps','session','ctx')",[&ns]).map_err(ie)?;
@@ -417,7 +417,7 @@ pub(crate) fn guide(app: &Shared, cfg: &crate::llm::Cfg, name: &str) -> Result<S
         "群今天" => "用户要「整理 / 总结某几个群今天聊了什么」时：用 nuttle__dispatch，kind=group_today、chats 填群名（没说群名先调 nuttle__list_followed_chats 让用户点）；今天已整理过的会直接用、不重做，几个群都好了会自动回一条总的——派完一句话告诉用户，不要用 custom 去重读原始消息，也不要自己再写一遍。".into(),
         "用户设定" => crate::bot_skills::profile_prompt(&app.db()).unwrap_or_else(|| "用户没有写设定，或已关闭。".into()),
         "运行信息" => crate::bot_chat::pi::host::runtime_facts(cfg),
-        _ => return Err("没有这份：可读 回答排版、群今天、用户设定、运行信息".into()),
+        _ => return Err("没有该项：可读 回答排版、群今天、用户设定、运行信息".into()),
     })
 }
 
@@ -639,7 +639,7 @@ pub async fn send(app: &Shared, text: &str, images: &[String], en: bool) -> Resu
     let _one = Busy::take(app)?;
     crate::bot_memory::bind_history(&app.db())?;
     if pending(&app.db()).is_some() {
-        return Err("有一项操作等你批准，先处理它".into());
+        return Err("有一项操作等待批准，请先处理".into());
     }
     let content = if images.is_empty() {
         json!(text)
@@ -716,7 +716,7 @@ pub async fn decide_pick(app: &Shared, ok: bool, en: bool, pick: Option<Vec<usiz
     if let Some(k) = pick.filter(|_| name == fname(SELF_ID, "install_skills")) {
         let items: Vec<Value> = p["args"]["items"].as_array().into_iter().flatten().enumerate().filter(|(i, _)| k.contains(i)).map(|x| x.1.clone()).collect();
         if items.is_empty() {
-            return Err("一个都没勾".into());
+            return Err("未勾选任何项".into());
         }
         p["args"]["items"] = json!(items);
     }
@@ -905,9 +905,9 @@ fn reply_text(c: &Value) -> String {
         "done" => {
             let sum = s("summary");
             let full = if c["result_ref"]["text"].is_string() { "（全文在 Bot 页右上「任务」里）\n\n" } else { "" };
-            format!("{}\n\n{full}{title} · {kind} #{}", if sum.is_empty() { "做好了".into() } else { sum }, c["id"])
+            format!("{}\n\n{full}{title} · {kind} #{}", if sum.is_empty() { "已完成".into() } else { sum }, c["id"])
         }
-        "failed" => format!("**「{title}」没做成**（任务 #{}）：{}", c["id"], s("summary")),
+        "failed" => format!("**「{title}」未完成**（任务 #{}）：{}", c["id"], s("summary")),
         "waiting" => format!("**「{title}」需要你决定**（任务 #{}）：{}
 
 直接回复我就行。", c["id"], s("question")),

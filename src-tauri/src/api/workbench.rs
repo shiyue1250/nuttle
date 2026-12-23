@@ -8,7 +8,7 @@ use super::*;
 
 /// 在做模块的业务错误：没有这个 → 404，正在整理 → 409，其余 400
 pub(super) fn wk(e: String) -> Response {
-    let code = if e.starts_with("没有这") { StatusCode::NOT_FOUND } else if e.starts_with("正在整理") || e == crate::work::NOTE_STALE { StatusCode::CONFLICT } else { StatusCode::BAD_REQUEST };
+    let code = if e.starts_with("没有该") { StatusCode::NOT_FOUND } else if e.starts_with("正在整理") || e == crate::work::NOTE_STALE { StatusCode::CONFLICT } else { StatusCode::BAD_REQUEST };
     err(code, e)
 }
 
@@ -243,7 +243,7 @@ pub(super) async fn api_work_output(State(app): State<Shared>, Json(b): Json<Val
     let selection = b.get("weekly_selection").map(|v| serde_json::from_value::<Vec<(i64, i64)>>(v.clone()))
         .transpose().map_err(|_| err(StatusCode::BAD_REQUEST, "周报交付选择无效"))?;
     let out = crate::work::make_scoped_output(&app, project, &kind, b["since"].as_i64(), b["until"].as_i64(), b["brief"].as_str().unwrap_or(""), selection);
-    crate::tasks::track(&app, "work", "ui", &format!("{project}:{kind}"), &format!("出稿（{kind}）"), out, |_| "稿子写好了，在「在做」里".to_string()).await.map(j).map_err(wk)
+    crate::tasks::track(&app, "work", "ui", &format!("{project}:{kind}"), &format!("出稿（{kind}）"), out, |_| "稿件已生成，在「在做」中".to_string()).await.map(j).map_err(wk)
 }
 
 /// 记成已交付。via=push 时同步推送，推不出去 502、不记
@@ -274,7 +274,7 @@ pub(super) async fn api_work_output_html(State(app): State<Shared>, Query(q): Q)
     blocking(move || {
         let o = crate::work::output(&app.db(), id).map_err(wk)?;
         if o["kind"] != "client_report" {
-            return Err(err(StatusCode::NOT_FOUND, "这份不是客户交付报告"));
+            return Err(err(StatusCode::NOT_FOUND, "该内容不是客户交付报告"));
         }
         // 正文可能经模型改写（手机「回一句」）：同源打开时禁止脚本，防报告里混进的 <script> 调本机接口
         Ok(([(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CONTENT_SECURITY_POLICY, "sandbox allow-modals allow-popups")], o["body"].as_str().unwrap_or("").to_string()).into_response())
@@ -666,7 +666,7 @@ pub(super) async fn api_mailbot_save(State(app): State<Shared>, Json(b): Json<Va
 pub(super) async fn api_mailbot_brief(State(app): State<Shared>, Query(q): Q) -> R {
     blocking(move || {
         let id = q.get("id").and_then(|s| s.parse().ok()).unwrap_or(0);
-        crate::mailbot::brief(&app.db(), id).map(j).ok_or_else(|| err(StatusCode::NOT_FOUND, "没有这份简报"))
+        crate::mailbot::brief(&app.db(), id).map(j).ok_or_else(|| err(StatusCode::NOT_FOUND, "没有该简报"))
     }).await
 }
 
@@ -712,7 +712,7 @@ pub(super) async fn api_demo_switch(Json(b): Json<Value>) -> R {
     let pack = b["pack"].as_str().map(String::from);
     if let Some(p) = &pack {
         if !crate::demo::status()["packs"].as_array().is_some_and(|l| l.iter().any(|x| x["id"] == p.as_str())) {
-            return Err(err(StatusCode::BAD_REQUEST, "没有这个行业"));
+            return Err(err(StatusCode::BAD_REQUEST, "没有该行业"));
         }
     }
     relaunch_soon(pack);

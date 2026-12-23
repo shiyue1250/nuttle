@@ -22,7 +22,7 @@ pub(super) async fn request_query(base:&str,method:reqwest::Method,path:&str,tok
     let mut request=client.request(method,url);
     if let Some(token)=token {request=request.bearer_auth(token);}
     if let Some(body)=body {request=request.header("content-type","application/json").body(body.to_string());}
-    let mut response=request.send().await.map_err(|_|Failure::at(502,"连不上服务器，已保留本机数据"))?;
+    let mut response=request.send().await.map_err(|_|Failure::at(502,"无法连接服务器，已保留本机数据"))?;
     let status=response.status().as_u16();
     if status==401 {if let Some(context)=context {super::lifecycle::notify_invalid(context);}}
     if (300..400).contains(&status){return Err(Failure::at(502,"企业服务重定向已拒绝，请核对服务根地址"))}

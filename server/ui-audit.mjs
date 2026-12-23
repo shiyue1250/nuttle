@@ -30,9 +30,9 @@ let id = 0;
 const pend = {};
 sock.onmessage = e => {
   const m = JSON.parse(e.data);
-  if (m.method === 'Fetch.requestPaused') {
+  if (m.method === 'Fetch.requestPaused') {   // 界面语言由本脚本定，去掉「跟上应用设置」那一句
     const { requestId, request: q } = m.params, disk = { '/': ['ui.html', 'text/html'], '/i18n-en.js': ['i18n-en.js', 'text/javascript'], '/live-report.js': ['live-report.js', 'text/javascript'], '/i18n-en-err.json': ['i18n-en-err.json', 'application/json'] }[new URL(q.url).pathname];
-    if (disk) return cmd('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: disk[1] + '; charset=utf-8' }], body: readFileSync(new URL(disk[0], import.meta.url)).toString('base64') });
+    if (disk) return cmd('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: disk[1] + '; charset=utf-8' }], body: Buffer.from(readFileSync(new URL(disk[0], import.meta.url), 'utf8').replace('syncLang(state.ui_lang);', '')).toString('base64') });
     return q.method === 'GET' ? cmd('Fetch.continueRequest', { requestId, ...(q.url.includes('auto=1') && { url: q.url.replace('auto=1', 'auto=0') }) })
       : cmd('Fetch.fulfillRequest', { requestId, responseCode: 409, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: btoa('{"error":"audit"}') });
   }
@@ -157,6 +157,29 @@ for (const [w, h] of [[1280, 860], [400, 760]]) {
     await ev(`openThread(${JSON.stringify({ platform, kind, id: rest.join('/') })})`);
     await sleep(3000);
     add(`detail@${w}`, await ev(AUDIT));
+  }
+}
+// 全应用只用 --font 与 --mono 两套字体（DESIGN §2.1）；品牌字「Nuttle」除外
+const FONT = `(() => { const f = {}, w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) { const e = w.currentNode.parentElement; if (!w.currentNode.data.trim() || !e.getClientRects().length || e.closest('.rail-name')) continue;
+    const n = getComputedStyle(e).fontFamily; if (!/^"?(Inter|Maple Mono)/.test(n)) f[n.slice(0, 30)] ??= e.id || e.className || e.tagName; }
+  return Object.entries(f).map(([n, el]) => ({ k: '字体不一致', el: el + ' ' + n })); })()`;
+// 应用里不许要横向滚动才看得见的东西（鼠标滚轮滚不动）：设置页的分类曾在最小窗口里藏掉 9 个。代码块、终端除外
+const SIDE = `[...document.querySelectorAll('.app *, dialog[open] *')].filter(e => e.clientWidth > 60 && e.scrollWidth > e.clientWidth + 2 && !e.closest('pre,.xterm') && /auto|scroll/.test(getComputedStyle(e).overflowX) && e.checkVisibility()).map(e => ({ k: '要横向滚动', el: (e.id || e.className) + ' ' + e.clientWidth + '/' + e.scrollWidth }))`;
+// 顶栏在真实窗口里要给右上角的窗口按钮留位置：默认大小与最小窗口、中英文各走一遍，各项不许压在一起（英文项目看板的搜索框曾盖住「来源」）
+const BAR = `(() => { const l = [...document.querySelectorAll('#topStrip :is(.top-l,.top-r)>*')].filter(e => e.getClientRects().length).map(e => [e.id || e.className, e.getBoundingClientRect()]).sort((a, b) => a[1].left - b[1].left);
+  return l.flatMap(([n, r], i) => l[i + 1]?.[1].left < r.right - 1 || r.right > innerWidth - 136 ? [{ k: '顶栏重叠', el: n + ' / ' + (l[i + 1]?.[0] || '窗口按钮') }] : []); })()`;
+for (const lang of ['zh', 'en']) {
+  await ev(`localStorage.setItem('ui_lang', '${lang}')`);
+  for (const [w, h] of [[1240, 880], [940, 620]]) {
+    await cmd('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+    await cmd('Page.navigate', { url: 'http://127.0.0.1:8787/' });
+    await sleep(2500);
+    let pages;   // 换语言后页面可能再载入一次，等它就绪
+    for (let i = 0; i < 40 && !pages; i++) { await sleep(250); pages = await ev("typeof PAGES === 'object' && typeof LANG === 'string' && LANG === '" + lang + "' && PAGES"); }
+    if (!pages) { add(`${w} ${lang}`, [{ k: '页面没打开', el: lang }]); continue; }
+    await ev("document.documentElement.classList.add('tauri')");
+    for (const t of pages) { await ev(`tab('${t}')`); await sleep(500); for (const c of [BAR, FONT, SIDE]) add(`${t}@${w} ${lang}`, await ev(c)); }
   }
 }
 console.log(JSON.stringify(Object.values(all), null, 1));

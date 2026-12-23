@@ -323,7 +323,7 @@ pub(super) async fn api_know_changes(State(app): State<Shared>, Query(q): Q) -> 
     let run = q.get("run").and_then(|v| v.parse().ok());
     blocking(move || {
         let db = app.db();
-        let run = run.or_else(|| crate::know::last_change_run(&db, topic)).ok_or_else(|| err(StatusCode::NOT_FOUND, "还没有更新改过方案"))?;
+        let run = run.or_else(|| crate::know::last_change_run(&db, topic)).ok_or_else(|| err(StatusCode::NOT_FOUND, "尚无更新修改过方案"))?;
         Ok(j(crate::know::changes(&db, run, topic)))
     })
     .await
@@ -356,7 +356,7 @@ pub(super) async fn api_parts_run(State(app): State<Shared>, Json(b): Json<Value
     let rid = b["recipe"].as_str().unwrap_or("points").to_string();
     let shots = app.data.join("shots");
     let run = crate::parts::run(&app.db, &shots, (&p, &k, &id), &rid, &cfg, en);
-    crate::tasks::track(&app, "parts", "ui", &format!("{p}/{k}/{id}"), &format!("拆解 {p}/{id}"), run, |_| "拆好了，在零件页".to_string()).await.map(j).map_err(|e| err(StatusCode::BAD_REQUEST, e))
+    crate::tasks::track(&app, "parts", "ui", &format!("{p}/{k}/{id}"), &format!("拆解 {p}/{id}"), run, |_| "拆解已完成，结果在零件页".to_string()).await.map(j).map_err(|e| err(StatusCode::BAD_REQUEST, e))
 }
 
 /// 按句切好的行：界面交每行的关键帧与画面组
@@ -566,7 +566,7 @@ pub(super) async fn api_thing_from_record(State(app): State<Shared>, Json(b): Js
 
 fn review_error(message: String) -> Response {
     let code=if message.starts_with("引用或别名已变化") || message.starts_with("原始记录已变化") ||
-        message.starts_with("已有同名条目") || message.starts_with("评估内容已变化") || message.starts_with("这份评估已经转成项目") {
+        message.starts_with("已有同名条目") || message.starts_with("评估内容已变化") || message.starts_with("该评估已转为项目") {
         StatusCode::CONFLICT
     } else {StatusCode::BAD_REQUEST};
     err(code,message)

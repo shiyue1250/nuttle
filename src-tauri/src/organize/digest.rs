@@ -519,7 +519,7 @@ fn issue(app: &Shared, freq: &str, manual: bool, scheduled: Option<&Value>) -> R
         let mut fresh = current(&db)?;
         fresh["pending"][freq] = json!(start);
         store::set_setting(&db, "digest", &fresh.to_string()).map_err(|e| e.to_string())?;
-        return Ok(json!({ "created": false, "waiting": true, "message": "先更新知识，更新完自动出这一期简报" }));
+        return Ok(json!({ "created": false, "waiting": true, "message": "请先更新知识，更新后自动生成本期简报" }));
     }
     let (from, to, title) = window(&c, freq, nowl, en);
     let since = match freq {
@@ -557,8 +557,8 @@ fn issue(app: &Shared, freq: &str, manual: bool, scheduled: Option<&Value>) -> R
         crate::insights::insert_brief_with(&db, &title, &headline, &by, &items, |db, id| {
             record(db, fresh, Some(id), status)
         }).map_err(|e| e.to_string())
-    }, |_| format!("{title} 出好了"))?;
-    Ok(json!({ "created": true, "job_id": id, "message": "简报出好了" }))
+    }, |_| format!("{title} 已生成"))?;
+    Ok(json!({ "created": true, "job_id": id, "message": "简报已生成" }))
 }
 
 // ---- 定时分析（第一个新增的常驻自动化，归付费）----

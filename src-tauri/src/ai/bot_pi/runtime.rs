@@ -31,7 +31,7 @@ pub fn work_root(app:&Shared)->Result<PathBuf,String>{
 }
 pub fn work_root_at(data:&Path)->Result<PathBuf,String>{
     #[cfg(windows)]{
-        let base=PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("找不到本机应用数据目录")?).join("Nuttle/pi");
+        let base=PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("未找到本机应用数据目录")?).join("Nuttle/pi");
         // 目录名取自数据目录的路径，并记在数据目录里（pi/work-root）：数据目录换了位置（挪盘、重装到别处）仍用原来那份，
         // 否则 node、Pi 的会话与凭据都留在旧名字下，Pi 变成「未准备」
         let tag=data.join("pi/work-root");

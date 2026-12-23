@@ -147,7 +147,7 @@ async fn connect(url: &str, tok: &str) -> Result<Client, String> {
     let t = StreamableHttpClientTransport::with_client(http, cfg);
     // 对方看到的客户端名：囤囤鼠自己的服务据此把操作记成 agent:nuttle-bot（AI 权限、申请记录里显示）
     let me = ClientInfo::new(ClientCapabilities::default(), Implementation::new("nuttle-bot", env!("CARGO_PKG_VERSION")));
-    tokio::time::timeout(Duration::from_secs(30), me.serve(t)).await.map_err(|_| "连接超时".to_string())?.map_err(|e| format!("连不上：{e}"))
+    tokio::time::timeout(Duration::from_secs(30), me.serve(t)).await.map_err(|_| "连接超时".to_string())?.map_err(|e| format!("无法连接：{e}"))
 }
 
 /// 囤囤鼠自己的 MCP 服务也当一个服务（id = nuttle）：Bot 用同一套客户端调本机数据与外部服务，本机那边的 AI 权限照常生效
@@ -301,7 +301,7 @@ pub const EVERY: [i64; 3] = [1, 6, 24];
 /// 开 / 关一个工具的自动囤。只收只读工具（会改动数据的不能定时调）
 pub fn set_collect(db: &Connection, id: &str, tool: &str, every: i64) -> Result<Value, String> {
     let v = all(db).get(id).cloned().ok_or("该服务不存在")?;
-    let t = v["tools"].as_array().into_iter().flatten().find(|t| t["name"] == tool).ok_or("该服务没有这个工具，先重新连接")?;
+    let t = v["tools"].as_array().into_iter().flatten().find(|t| t["name"] == tool).ok_or("该服务不提供此工具，请重新连接")?;
     if t["read_only"] != true {
         return Err("只有只读的工具能自动囤".into());
     }
@@ -348,7 +348,8 @@ fn due(db: &Connection, now: i64) -> Vec<(String, String, Value)> {
     let mut out = vec![];
     for (id, v) in all(db) {
         for (tool, c) in v["collect"].as_object().into_iter().flatten() {
-            let every = c["every"].as_i64().unwrap_or(0);
+            // 上次没成的每小时再试，不等到下一天
+            let every = c["every"].as_i64().unwrap_or(0).min(if c["last"]["ok"] == false { 1 } else { i64::MAX });
             if every > 0 && now - c["last"]["at"].as_i64().unwrap_or(0) >= every * 3600 {
                 let schema = v["tools"].as_array().into_iter().flatten().find(|t| t["name"] == tool.as_str()).map(|t| t["schema"].clone()).unwrap_or(Value::Null);
                 out.push((id.clone(), tool.clone(), default_args(&schema)));
@@ -356,6 +357,16 @@ fn due(db: &Connection, now: i64) -> Vec<(String, String, Value)> {
         }
     }
     out
+}
+
+/// 自动囤停了的外部服务（顶栏「N 待重连」用）：一个服务列一次
+pub fn down(db: &Connection) -> Vec<Value> {
+    let one = |(id, v): (String, Value)| {
+        let mut x = v["collect"].as_object()?.values().find_map(|c| store::stuck("mcp", &c["last"]))?;
+        (x["id"], x["name"]) = (json!(id), v["name"].clone());
+        Some(x)
+    };
+    all(db).into_iter().filter_map(one).collect()
 }
 
 /// 调一次、存进原始记录；返回这次拿到几条（结果里第一个数组的长度，认不出就 1）
@@ -379,7 +390,7 @@ pub async fn run_collect(app: crate::store::Shared) {
         for (id, tool, args) in jobs {
             let r = collect_once(&app, &id, &tool, args).await;
             let at = store::now();
-            let last = match &r {
+            let mut last = match &r {
                 Ok(n) => json!({ "at": at, "ok": true, "n": n }),
                 Err(e) => json!({ "at": at, "ok": false, "err": e }),
             };
@@ -388,7 +399,9 @@ pub async fn run_collect(app: crate::store::Shared) {
             }
             let _ = put(&app.db(), &id, |v| {
                 if v["collect"][tool.as_str()].is_object() {
-                    v["collect"][tool.as_str()]["last"] = last;
+                    let c = &mut v["collect"][tool.as_str()];
+                    store::keep_since(&c["last"], &mut last);
+                    c["last"] = last;
                 }
             });
         }

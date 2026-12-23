@@ -392,7 +392,7 @@ pub fn vet(c: &Ctx, p: &Value) -> Result<Value, String> {
     if story.is_empty() {
         return Err("正文是空的，或每段都带了别人的名字 / 套话".into());
     }
-    let src = check_src(c, &p["src"]).ok_or("正文的出处在原话或统计里找不到")?;
+    let src = check_src(c, &p["src"]).ok_or("正文的出处在原话或统计中未找到")?;
     let kernel = p["kernel"].as_str().filter(|x| ok_text(c, x)).unwrap_or("");
     let style = p["style"].as_str().filter(|x| ["温暖", "吐槽", "自嘲"].contains(x)).unwrap_or("温暖");
     let mut out = json!({ "kernel": kernel, "title": title, "style": style, "story": story, "gold": gold, "src": src });
@@ -424,7 +424,7 @@ pub async fn generate(app: &crate::store::Shared, act: &str) -> Result<Value, St
     .await;
     let cfg = cfg?;
     if (c.msgs.len() as i64) < MIN_MSGS {
-        return Err("你发出的微信消息还太少，读入聊天后再来".into());
+        return Err("已发送的微信消息过少，读入聊天后重试".into());
     }
     let extra = match (&old, act) {
         // 换一种表达：人物内核不变，称号、正文、金句整套换风格
@@ -454,7 +454,7 @@ pub async fn generate(app: &crate::store::Shared, act: &str) -> Result<Value, St
             Err(e) => why = e,
         }
     }
-    Err(format!("画像没生成成：{why}"))
+    Err(format!("画像生成失败：{why}"))
 }
 
 /// 「不像我」：记下这张的称号、金句和用户说的理由，以后生成都避开（最多留 30 条）；标记后下次「new」会重写

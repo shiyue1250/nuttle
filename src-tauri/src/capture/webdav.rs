@@ -38,7 +38,7 @@ pub fn set_password(url: &str, user: &str, pass: &str) -> Result<(), String> {
             Err(x) => Err(x.to_string()),
         };
     }
-    e.set_password(pass).map_err(|e| format!("密码存不进系统凭据管理器：{e}"))
+    e.set_password(pass).map_err(|e| format!("密码无法存入系统凭据管理器：{e}"))
 }
 
 fn client() -> Result<reqwest::Client, String> {
@@ -123,10 +123,10 @@ const BODY: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d=
 async fn propfind(c: &reqwest::Client, s: &Server, url: &str, depth: &str) -> Result<String, String> {
     let m = reqwest::Method::from_bytes(b"PROPFIND").map_err(|e| e.to_string())?;
     let r = c.request(m, url).basic_auth(&s.user, Some(&s.pass)).header("Depth", depth).header("Content-Type", "application/xml").body(BODY).send().await
-        .map_err(|e| format!("连不上 {}：{}", s.url, e.without_url()))?;
+        .map_err(|e| format!("无法连接 {}：{}", s.url, e.without_url()))?;
     match r.status().as_u16() {
         207 | 200 => r.text().await.map_err(|e| e.to_string()),
-        401 | 403 => Err(format!("{} 用户名或密码不对", s.url)),
+        401 | 403 => Err(format!("{} 用户名或密码不正确", s.url)),
         n => Err(format!("{} 返回 {n}", s.url)),
     }
 }
@@ -177,7 +177,7 @@ pub async fn fetch(s: &Server, href: &str, to: &std::path::Path) -> Result<(), S
     let c = client()?;
     let r = c.get(href).basic_auth(&s.user, Some(&s.pass)).send().await.and_then(|r| r.error_for_status()).map_err(|e| format!("下载失败：{}", crate::downloads::net_why(e)))?;
     // 按流读、超过文件转文字的上限就停：服务器自报的大小不可信
-    let b = crate::connector::read_capped(r, crate::files::READ_MAX as usize).await?.ok_or("文件太大，没下载")?;
+    let b = crate::connector::read_capped(r, crate::files::READ_MAX as usize).await?.ok_or("文件过大，未下载")?;
     std::fs::write(to, &b).map_err(|e| e.to_string())
 }
 
@@ -244,7 +244,7 @@ mod tests {
         let port = l.local_addr().unwrap().port();
         tokio::spawn(async move { axum::serve(l, srv).await.unwrap() });
         let url = format!("http://127.0.0.1:{port}/dav");
-        assert!(check(&Server { url: url.clone(), user: "u".into(), pass: "wrong".into() }).await.unwrap_err().contains("用户名或密码不对"));
+        assert!(check(&Server { url: url.clone(), user: "u".into(), pass: "wrong".into() }).await.unwrap_err().contains("用户名或密码不正确"));
         let dir = std::env::temp_dir().join(format!("nuttle-webdav-{}", std::process::id()));
         let _rm = crate::store::TempDir(dir.clone());
         std::fs::remove_dir_all(&dir).ok();

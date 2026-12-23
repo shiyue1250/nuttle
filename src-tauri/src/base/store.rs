@@ -996,7 +996,7 @@ pub(crate) fn joined<T>(r: Result<T, tokio::task::JoinError>) -> T {
     match r {
         Ok(v) => v,
         Err(e) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
-        Err(e) => panic!("阻塞任务没跑完：{e}"),
+        Err(e) => panic!("后台任务未完成：{e}"),
     }
 }
 
@@ -1728,6 +1728,23 @@ pub fn setting(db: &Connection, k: &str, default: &str) -> String {
         .ok()
         .flatten()
         .unwrap_or_else(|| default.to_string())
+}
+
+/// 自动任务的一次结果（带 at）里记下「从什么时候起一直失败」：上次也失败就沿用那次的起点
+pub fn keep_since(prev: &Value, last: &mut Value) {
+    if failed(last) {
+        last["since"] = if failed(prev) && prev["since"].is_i64() { prev["since"].clone() } else { last["at"].clone() };
+    }
+}
+
+fn failed(v: &Value) -> bool {
+    v["error"].is_string() || v["err"].is_string() || v["ok"] == false
+}
+
+/// 一直失败满 6 小时才算停了（短时断网会自己好）：{k, since, err}
+pub fn stuck(k: &str, last: &Value) -> Option<Value> {
+    let since = last["since"].as_i64().filter(|t| failed(last) && now() - t > 6 * 3600)?;
+    Some(serde_json::json!({ "k": k, "since": since, "err": last["error"].as_str().or(last["err"].as_str()).unwrap_or("") }))
 }
 
 pub fn set_setting(db: &Connection, k: &str, v: &str) -> rusqlite::Result<()> {
@@ -2876,6 +2893,23 @@ mod tests {
         }));
         assert!(r.is_err(), "重入要报错，不能卡住");
         assert!(app.db().query_row("SELECT 1", [], |r| r.get::<_, i64>(0)).is_ok(), "报错后库还能用");
+    }
+
+    /// 自动任务连着失败：起点不随每次重试往后挪，满 6 小时才算停了；成功一次就清掉
+    #[test]
+    fn failing_jobs_keep_their_first_failure() {
+        use serde_json::json;
+        let t = super::now();
+        let mut a = json!({ "at": t - 7 * 3600, "error": "断网" });
+        super::keep_since(&json!({ "at": 1, "messages": 3 }), &mut a);
+        assert_eq!(a["since"], t - 7 * 3600);
+        let mut b = json!({ "at": t, "ok": false, "err": "还是断网" });
+        super::keep_since(&a, &mut b);
+        assert_eq!(super::stuck("x", &b).unwrap(), json!({ "k": "x", "since": t - 7 * 3600, "err": "还是断网" }));
+        let mut c = json!({ "at": t, "error": "刚失败" });
+        super::keep_since(&json!({ "at": t - 9 * 3600, "ok": true }), &mut c);
+        assert!(super::stuck("x", &c).is_none());
+        assert!(super::stuck("x", &json!({ "at": t, "ok": true })).is_none());
     }
 
     /// 只读连接用完放回去接着用：读得到刚写进去的；写不进去；开着事务的不留

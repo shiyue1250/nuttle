@@ -62,7 +62,7 @@ async fn get_json(url: &str) -> Option<Value> {
 
 /// POST，回 (状态码, JSON)；对方回的不是 JSON 时给 Null
 async fn post(url: &str, ctype: &str, body: String) -> Result<(u16, Value), String> {
-    let r = http()?.post(url).header("Content-Type", ctype).header("Accept", "application/json").body(body).send().await.map_err(|e| format!("连不上授权服务：{}", crate::downloads::net_why(e)))?;
+    let r = http()?.post(url).header("Content-Type", ctype).header("Accept", "application/json").body(body).send().await.map_err(|e| format!("无法连接授权服务：{}", crate::downloads::net_why(e)))?;
     let st = r.status().as_u16();
     Ok((st, serde_json::from_slice(&r.bytes().await.map_err(ie)?).unwrap_or(Value::Null)))
 }
@@ -96,7 +96,7 @@ async fn discover(server: &str) -> Result<(Value, String), String> {
         }
         tried.push(u);
     }
-    Err("这个服务没有提供 OAuth 授权，只能填令牌".into())
+    Err("该服务未提供 OAuth 授权，只能填写令牌".into())
 }
 
 struct Pending {
@@ -140,7 +140,7 @@ pub async fn start(db: &Mutex<Connection>, id: &str) -> Result<String, String> {
     let client_id = match old["client_id"].as_str().filter(|_| old["issuer"] == issuer.as_str() && old["redirect"] == redirect().as_str()) {
         Some(c) => c.to_string(),
         None => {
-            let reg = meta["registration_endpoint"].as_str().ok_or("这个服务不支持自动注册客户端，只能填令牌")?;
+            let reg = meta["registration_endpoint"].as_str().ok_or("该服务不支持自动注册客户端，只能填写令牌")?;
             let mut body = json!({ "client_name": "囤囤鼠 Nuttle", "redirect_uris": [redirect()], "grant_types": ["authorization_code", "refresh_token"],
                 "response_types": ["code"], "token_endpoint_auth_method": "none" });
             if !scope.is_empty() {
@@ -220,7 +220,7 @@ pub async fn renew(db: &Mutex<Connection>, id: &str, force: bool) -> Result<(), 
         200..=299 => keep(db, id, &v),
         // 400 invalid_grant / 401：续期令牌失效（到期、被撤销）——只能请人重新授权；5xx、网络问题不算，下次再试
         400 | 401 => Err(need(db, id)),
-        _ => Err(format!("续期失败（{st}），稍后再试")),
+        _ => Err(format!("续期失败（{st}），请稍后重试")),
     }
 }
 

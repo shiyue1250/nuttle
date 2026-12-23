@@ -132,7 +132,7 @@ pub(crate) fn emit(app: &Shared, id: i64) {
     let st = c["status"].as_str().unwrap_or("");
     let notify = st == "waiting" || st == "failed" || (st == "done" && c["origin"] == "chat");
     let note = notify.then(|| {
-        let head = match st { "waiting" => "等你决定", "failed" => "没做成", _ => "做好了" };
+        let head = match st { "waiting" => "等你决定", "failed" => "未完成", _ => "已完成" };
         json!({ "title": format!("{head} · {}", c["title"].as_str().unwrap_or("")), "body": c[if st == "waiting" { "question" } else { "summary" }].as_str().unwrap_or("").chars().take(120).collect::<String>(),
             "cat": "bot", "session": crate::bot_chat::LIVE_ID })
     });
@@ -309,7 +309,7 @@ pub fn page(db: &Connection, offset: i64, limit: i64) -> Result<Value, String> {
 }
 
 pub fn cancel(app: &Shared, id: i64) -> Result<(), (u16, String)> {
-    let c = card(&app.db(), id).ok_or((404, "没有这个任务".to_string()))?;
+    let c = card(&app.db(), id).ok_or((404, "没有该任务".to_string()))?;
     match c["status"].as_str().unwrap_or("") {
         "queued" | "running" => {
             cancel_flag(id).store(true, Ordering::Relaxed);
@@ -377,9 +377,9 @@ pub fn gate(app: &Shared, kind_id: &str, what: &str) -> bool {
 
 /// 回答「等你决定」：三档询问卡的回答是 auto / off（改这一类的档位）；自定义任务的回答接在说明后面，重新交给执行 Bot
 pub async fn answer(app: &Shared, id: i64, text: &str) -> Result<(), (u16, String)> {
-    let c = card(&app.db(), id).ok_or((404, "没有这个任务".to_string()))?;
+    let c = card(&app.db(), id).ok_or((404, "没有该任务".to_string()))?;
     if c["status"] != "waiting" {
-        return Err((409, "这个任务不在等你".into()));
+        return Err((409, "该任务未在等待答复".into()));
     }
     let kind_id = c["kind"].as_str().unwrap_or("");
     if c["origin"] == "auto" && kind_id != "custom" {
@@ -404,7 +404,7 @@ pub async fn answer(app: &Shared, id: i64, text: &str) -> Result<(), (u16, Strin
         spawn_custom(app, id);
         return Ok(());
     }
-    Err((409, "这个任务不接受回答".into()))
+    Err((409, "该任务不接受答复".into()))
 }
 
 // ── 第 2 步：Bot 在对话里派活（dispatch / task_status / task_cancel / task_answer）——囤囤鼠 Bot 自己的工具，bot_chat 的 run_tool 接住 ──
@@ -430,7 +430,7 @@ pub async fn bot_tool(app: &Shared, name: &str, a: &Value) -> String {
         "list_project_directories"=>store::rows(&app.db(),"SELECT id,name,dir FROM agent_projects ORDER BY name",[]).map(|v|json!({"directories":v})).map_err(|e|e.to_string()),
         "browser" => { let id = CUR.try_with(|c| c.id).unwrap_or(0); crate::browser::run(app, a, &if id > 0 { format!("task-{id}") } else { "bot".to_string() }).await }
         "dispatch" => dispatch(app, a),
-        "task_status" => card(&app.db(), a["task_id"].as_i64().unwrap_or(0)).map(|c| json!({ "status": c["status"], "title": c["title"], "summary": c["summary"], "question": c["question"] })).ok_or_else(|| "没有这个任务".into()),
+        "task_status" => card(&app.db(), a["task_id"].as_i64().unwrap_or(0)).map(|c| json!({ "status": c["status"], "title": c["title"], "summary": c["summary"], "question": c["question"] })).ok_or_else(|| "没有该任务".into()),
         "task_cancel" => cancel(app, a["task_id"].as_i64().unwrap_or(0)).map(|_| json!({ "ok": true })).map_err(|e| e.1),
         "task_answer" => answer(app, a["task_id"].as_i64().unwrap_or(0), a["text"].as_str().unwrap_or("")).await.map(|_| json!({ "ok": true })).map_err(|e| e.1),
         "schedule" => crate::subs::create(app, a).await,
@@ -489,7 +489,7 @@ async fn group_batch(app: &Shared, chats: Vec<(String, String)>, missing: Vec<St
             if let Err(e) = r {
                 crate::elog!("[bot] 几个群的总回答没写成：{e}");
             }
-            groups.iter().map(|g| format!("「{}」{}", g["group"].as_str().unwrap_or(""), g["failed"].as_str().map(|e| format!("没做成：{e}")).unwrap_or_else(|| "整理好了，在任务卡里".into()))).collect::<Vec<_>>().join("\n")
+            groups.iter().map(|g| format!("「{}」{}", g["group"].as_str().unwrap_or(""), g["failed"].as_str().map(|e| format!("未完成：{e}")).unwrap_or_else(|| "已整理，见任务卡".into()))).collect::<Vec<_>>().join("\n")
         }
     };
     crate::bot_chat::post_reply(app, &with_at(&text, &at_blocks)).await;
@@ -554,11 +554,11 @@ Format: first line, one sentence on what these groups are mainly talking about t
 /// 派活：立即返回，执行在后台。没配模型直接失败并说清楚
 fn dispatch(app: &Shared, a: &Value) -> Result<Value, String> {
     let kind_id = a["kind"].as_str().filter(|s| !s.is_empty()).unwrap_or("custom");
-    let k = kind(kind_id).filter(|k| ["custom", "group_today", "kb", "qa", "shares"].contains(&k.id)).ok_or("没有这类任务（对话里能派：custom、group_today、kb、qa、shares）")?;
+    let k = kind(kind_id).filter(|k| ["custom", "group_today", "kb", "qa", "shares"].contains(&k.id)).ok_or("没有该类任务（对话中可派：custom、group_today、kb、qa、shares）")?;
     let brief = a["brief"].as_str().unwrap_or("").trim().to_string();
     let (cfg, en) = {
         let db = app.db();
-        let cfg = crate::llm::config(&db).ok().filter(|c| crate::llm::consented(&db, c)).ok_or("尚未配置模型（或还没确认把数据发给模型），请先到「设置 → AI 与用量 → 配置模型」")?;
+        let cfg = crate::llm::config(&db).ok().filter(|c| crate::llm::consented(&db, c)).ok_or("尚未配置模型（或尚未确认将数据发送给模型），请前往「设置 → AI 与用量 → 配置模型」")?;
         (cfg, store::setting(&db, "ui_lang", "zh") == "en")
     };
     match k.id {
@@ -579,7 +579,7 @@ fn dispatch(app: &Shared, a: &Value) -> Result<Value, String> {
                 }
             }
             if found.is_empty() {
-                return Err(format!("没找到这些群：{}", missing.join("、")));
+                return Err(format!("未找到这些群：{}", missing.join("、")));
             }
             let n = found.len();
             let a2 = app.clone();
@@ -595,7 +595,7 @@ fn dispatch(app: &Shared, a: &Value) -> Result<Value, String> {
             }
             let title = a["title"].as_str().filter(|s| !s.trim().is_empty()).map(str::to_string).unwrap_or_else(|| brief.chars().take(24).collect());
             let connector=a["project_id"].as_str().unwrap_or("");
-            if !connector.is_empty(){app.db().query_row("SELECT dir FROM agent_projects WHERE id=?1",[connector],|r|r.get::<_,String>(0)).map_err(|_|"没有登记这个项目目录")?;}
+            if !connector.is_empty(){app.db().query_row("SELECT dir FROM agent_projects WHERE id=?1",[connector],|r|r.get::<_,String>(0)).map_err(|_|"未登记该项目目录")?;}
             let target=if connector.is_empty(){String::new()}else{format!("directory:{connector}")};
             let id = insert(&app.db(), "custom", "chat", &target, &title, &brief, "queued")?;
             emit(app, id);
@@ -669,11 +669,11 @@ pub fn prune(db: &Connection) {
 pub fn recover(db: &Connection) -> (bool, Vec<i64>) {
     // Bot 对话：最新那一轮还标着在跑（进程被直接结束），或被中途丢弃（正常退出）
     let main: Option<String> = db.query_row("SELECT run_id FROM bot_pi_runs WHERE task_id=0 AND project_id='' AND created>?1 AND namespace=(SELECT namespace_id FROM team_namespace_active WHERE id=1) AND (status='running' OR (status='failed' AND result LIKE '执行被中断%')) AND run_id=(SELECT run_id FROM bot_pi_runs WHERE task_id=0 ORDER BY created DESC LIMIT 1)", [now() - 7200], |r| r.get(0)).ok();
-    if let Some(run) = &main { let _ = db.execute("UPDATE bot_pi_runs SET status='failed',result='囤囤鼠退出时被打断，重启后已自动接着做',updated=?1 WHERE run_id=?2", params![now(), run]); }
+    if let Some(run) = &main { let _ = db.execute("UPDATE bot_pi_runs SET status='failed',result='囤囤鼠退出时中断，重启后已自动继续',updated=?1 WHERE run_id=?2", params![now(), run]); }
     let _=db.execute("UPDATE bot_pi_runs SET status='failed',result='囤囤鼠退出时执行未确认完成，保留检查点；不会自动重放',updated=?1 WHERE status='running'",[now()]);
     let again: Vec<i64> = db.prepare(&format!("SELECT id FROM bot_tasks WHERE kind='custom' AND origin='chat' AND status IN ('queued','running') AND created>?1 AND {MINE}")).and_then(|mut st| st.query_map([now() - 86400], |r| r.get(0)).map(|rows| rows.filter_map(Result::ok).collect())).unwrap_or_default();
     for id in &again { let _ = db.execute("UPDATE bot_tasks SET status='queued' WHERE id=?1", [id]); crate::bot_chat::pi::mark_resume(*id); }
-    let _ = db.execute("UPDATE bot_tasks SET status = 'failed', summary = '囤囤鼠退出时没跑完', ended = ?1 WHERE status = 'running' OR (status = 'queued' AND NOT (kind='custom' AND origin='chat' AND created>?2))", params![now(), now() - 86400]);
+    let _ = db.execute("UPDATE bot_tasks SET status = 'failed', summary = '囤囤鼠退出时未完成', ended = ?1 WHERE status = 'running' OR (status = 'queued' AND NOT (kind='custom' AND origin='chat' AND created>?2))", params![now(), now() - 86400]);
     prune(db);
     (main.is_some(), again)
 }

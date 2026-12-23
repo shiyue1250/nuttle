@@ -92,7 +92,7 @@ fn project_scope(app:&Shared,project:i64)->Result<Value> {
         if project<0{return super::bindings::scope(&db,project,crate::team::view(&db)["me"].as_i64().unwrap_or(0)).map_err(binding_failure)}
         let shares=parse(&store::setting(&db,"team_shares","{}"))?;
         let share=&shares[format!("project:{project}")];
-        if !share["team"].is_string() || !share["obj"].is_string() { return Err(Failure::bad("先将这个项目共享到团队")) }
+        if !share["team"].is_string() || !share["obj"].is_string() { return Err(Failure::bad("请先将该项目共享到团队")) }
         let obj=share["parent"].as_str().unwrap_or(share["obj"].as_str().unwrap_or(""));
         Ok(json!({"team":share["team"],"obj":obj,"project":project}))
     })

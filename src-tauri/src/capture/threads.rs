@@ -239,7 +239,7 @@ pub fn thread_skip(app: &Shared, platform: &str, kind: &str, id: &str, skip: &[&
             focus = json!(id);
             (data, card, kind, id) = (pd, pc, pkind, pid);
         } else if kind != "message" || !matches!(platform, "wechat-local" | "wechat-chat" | "feishu") {
-            return Err("还没采到这条评论所属的视频（刷到视频本身才会有）".into());
+            return Err("尚未采集到该评论所属的视频（打开视频后才会采集）".into());
         }
         // 历史导入可能只有单条群聊消息。仍然展示这条已存在的消息，不伪造所属会话。
     }

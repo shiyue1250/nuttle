@@ -1290,7 +1290,7 @@ impl McpServer {
                 .map_err(|e| e.to_string())?.into_iter().next();
             (crate::store::setting(&db, "wechat_local_dir", ""), row)
         };
-        let Some(r) = row else { return Err(format!("没有这条消息：{id}")) };
+        let Some(r) = row else { return Err(format!("没有该消息：{id}")) };
         if r["type"] != "图片" {
             return Err("这条消息不是图片".into());
         }
@@ -1411,7 +1411,7 @@ impl McpServer {
         }
         let db = self.app.db();
         let Some((title, kind)) = db.query_row("SELECT title, kind FROM work_items WHERE id=?1", [p.item], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).ok() else {
-            return ok(json!({ "error": "没有这条事项：用 get_work_project 里的事项 id" }));
+            return ok(json!({ "error": "没有该事项：用 get_work_project 里的事项 id" }));
         };
         if kind == "decision" {
             return ok(json!({ "error": "决定类事项不用交回结果" }));
@@ -1654,7 +1654,7 @@ impl McpServer {
     fn get_mail_briefs(&self, Parameters(p): Parameters<OptId>) -> T {
         let db = self.app.db();
         match p.id {
-            Some(id) => ok(crate::mailbot::brief(&db, id).unwrap_or_else(|| json!({ "error": "没有这份简报" }))),
+            Some(id) => ok(crate::mailbot::brief(&db, id).unwrap_or_else(|| json!({ "error": "没有该简报" }))),
             None => ok(json!({ "items": crate::mailbot::view(&db)["briefs"].clone() })),
         }
     }
@@ -2064,7 +2064,7 @@ impl McpServer {
         };
         match store::versions(&self.app.db(), &platform, &kind, &id).map_err(ie)? {
             Some(v) => ok(v),
-            None => ok(json!({ "error": format!("没有这条内容 {platform}/{kind}/{id}") })),
+            None => ok(json!({ "error": format!("没有该内容 {platform}/{kind}/{id}") })),
         }
     }
 
@@ -2185,7 +2185,7 @@ impl McpServer {
                 "how": "external_service(server, tool) 看参数；external_service(server, tool, arguments) 调用" }));
         };
         let Some(def) = servers.iter().find(|(id, _, _)| id == sid).and_then(|(_, _, tools)| tools.iter().find(|t| t["name"] == tool)) else {
-            return ok(json!({ "error": format!("没有这个服务或工具：{sid} / {tool}。不带参数调一次看清单") }));
+            return ok(json!({ "error": format!("没有该服务或工具：{sid} / {tool}。不带参数调一次看清单") }));
         };
         let Some(args) = p.arguments else { return ok(json!({ "server": sid, "tool": tool, "does": def["desc"], "read_only": def["read_only"], "input_schema": def["schema"] })) };
         if def["read_only"] != true && store::with_db(&self.app, |db| crate::platforms::policy(db)["pi_native"] != "auto").await {
@@ -2201,7 +2201,7 @@ impl McpServer {
     fn get_approval(&self, Parameters(p): Parameters<ApprovalId>) -> T {
         match crate::platforms::approval(&self.app.db(), p.approval_id) {
             Some(v) => ok(v),
-            None => ok(json!({ "error": "没有这条申请" })),
+            None => ok(json!({ "error": "没有该申请" })),
         }
     }
 

@@ -753,7 +753,7 @@ mod tests {
         assert_eq!(hits(&db), json!([{ "k": "Claude", "n": 1 }]), "看过之后只算新进来的");
         crate::wechat_local::ingest_msgs(&db, "g1@chatroom", "产品群", &[m(400, "周末露营")]).unwrap();
         assert_eq!(hits(&db), json!([{ "k": "Claude", "n": 1 }, { "k": "露营", "n": 1 }]), "进了新消息就重数");
-        assert_eq!((last_time(&db, "g1@chatroom"), last_time(&db, "没有这个会话")), (300, 0));
+        assert_eq!((last_time(&db, "g1@chatroom"), last_time(&db, "没有该会话")), (300, 0));
     }
 
     #[test]

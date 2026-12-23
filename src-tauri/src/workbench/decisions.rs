@@ -55,7 +55,7 @@ fn one(db: &Connection, ns: &str, id: i64) -> Result<Value, String> {
     db.query_row(&format!("SELECT {COLS} FROM decisions WHERE id=?1 AND namespace=?2"), params![id, ns], row)
         .optional()
         .map_err(ie)?
-        .ok_or_else(|| "没有这条决定".into())
+        .ok_or_else(|| "没有该决定".into())
 }
 
 /// AI 提一条决定。返回 { id, merged } 或 { id, answered, answer }（已经答过，不再问）
@@ -75,7 +75,7 @@ pub fn raise(db: &Connection, b: &Value, who: &str) -> Result<Value, String> {
     if let Some(p) = project {
         let ok: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM work_projects WHERE id=?1)", [p], |r| r.get(0)).map_err(ie)?;
         if !ok {
-            return Err("没有这个项目".into());
+            return Err("没有该项目".into());
         }
     }
     // 被这个决定挡住的事项：只认同一项目里的
@@ -84,7 +84,7 @@ pub fn raise(db: &Connection, b: &Value, who: &str) -> Result<Value, String> {
         let p: Option<Option<i64>> = db.query_row("SELECT project_id FROM work_items WHERE id=?1", [i], |r| r.get(0)).optional().map_err(ie)?;
         match p {
             None => return Err(format!("没有事项 {i}")),
-            Some(p) if project.is_some() && p != project => return Err(format!("事项 {i} 不在这个项目里")),
+            Some(p) if project.is_some() && p != project => return Err(format!("事项 {i} 不在该项目中")),
             _ => {}
         }
     }
@@ -165,10 +165,10 @@ pub fn act(db: &Connection, b: &Value) -> Result<Value, String> {
     let id = b["id"].as_i64().ok_or("缺少 id")?;
     let d = one(db, &ns, id)?;
     if b["rev"] != d["rev"] {
-        return Err("这条决定已变化，请刷新后再答".into());
+        return Err("该决定已变化，请刷新后重新回答".into());
     }
     if d["status"] == "answered" || d["status"] == "cancelled" {
-        return Err("这条决定已经处理过".into());
+        return Err("该决定已处理过".into());
     }
     let t = now();
     let note = text(b, "note", 1000)?;
@@ -206,7 +206,7 @@ pub fn act(db: &Connection, b: &Value) -> Result<Value, String> {
 /// 本项目已采用的工作原则（可选，人可以不带）。只列，不复制正文以外的东西
 pub fn prep(db: &Connection, item: i64) -> Result<Value, String> {
     let ns = ns(db)?;
-    let (pid, title, criteria): (Option<i64>, String, String) = db.query_row("SELECT project_id,title,criteria FROM work_items WHERE id=?1", [item], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional().map_err(ie)?.ok_or("没有这个事项")?;
+    let (pid, title, criteria): (Option<i64>, String, String) = db.query_row("SELECT project_id,title,criteria FROM work_items WHERE id=?1", [item], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional().map_err(ie)?.ok_or("没有该事项")?;
     let sources = crate::store::rows(db, "SELECT id,platform,ref_id,quote,msg_ts FROM work_events WHERE item_id=?1 AND applied=1 AND (COALESCE(ref_id,'')<>'' OR quote<>'') AND COALESCE(kind,'')<>'decision' ORDER BY id LIMIT 20", [item]).map_err(ie)?;
     let mut st = db.prepare("SELECT id,question,answer,note,answered_at FROM decisions WHERE namespace=?1 AND status='answered' AND EXISTS(SELECT 1 FROM json_each(decisions.items) WHERE value=?2) ORDER BY answered_at DESC LIMIT 10").map_err(ie)?;
     let decisions: Vec<Value> = st.query_map(params![ns, item], |r| Ok(json!({ "id": r.get::<_, i64>(0)?, "question": r.get::<_, String>(1)?, "answer": r.get::<_, String>(2)?, "note": r.get::<_, String>(3)?, "at": r.get::<_, Option<i64>>(4)? }))).map_err(ie)?.flatten().collect();

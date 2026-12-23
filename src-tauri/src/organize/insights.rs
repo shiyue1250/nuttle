@@ -615,7 +615,7 @@ fn job_scope(db: &Connection, id: i64) -> Result<(String, Scope), String> {
 pub fn set_verdict(db: &Connection, id: i64, title: &str, verdict: Option<&str>, note: &str) -> Result<(), String> {
     let has = db.query_row("SELECT 1 FROM insight_items WHERE job_id=?1 AND title=?2", params![id, title], |_| Ok(())).is_ok();
     if !has {
-        return Err("没有这条结论".into());
+        return Err("没有该结论".into());
     }
     match verdict {
         None => db.execute("DELETE FROM insight_verdicts WHERE job_id=?1 AND title=?2", params![id, title]),
@@ -684,7 +684,7 @@ pub(crate) fn insert_brief_with(
 pub fn brief_act(db: &Connection, job: i64, rank: i64, to: &str, target: i64) -> Result<String, String> {
     let (title, ev, src): (String, String, Option<String>) = db
         .query_row("SELECT title, evidence, src FROM insight_items WHERE job_id=?1 AND rank=?2", params![job, rank], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-        .map_err(|_| "没有这一条".to_string())?;
+        .map_err(|_| "没有该条目".to_string())?;
     let mut src: Value = src.and_then(|s| serde_json::from_str(&s).ok()).ok_or("这一条不是简报条目")?;
     if !src["done"].is_null() {
         return Err("这一条已经处理过".into());
@@ -963,7 +963,7 @@ fn set_run(id: i64, stage: &str, done: usize, total: usize, model: &str, error: 
 pub fn begin(id: i64, model: &str) -> Result<Arc<AtomicBool>, String> {
     let mut a = ACTIVE.lock().unwrap();
     if a.is_some() {
-        return Err("已有任务在用模型处理，等它结束或先停止".into());
+        return Err("已有任务正在使用模型，请等待完成或先停止".into());
     }
     let stop = Arc::new(AtomicBool::new(false));
     *a = Some((id, stop.clone()));
@@ -1425,7 +1425,7 @@ mod tests {
         submit(&mut db, id, "第一版", "", &[json!({ "title": "a" }), json!({ "title": "c" })], "agent:test").unwrap();
         set_verdict(&db, id, "a", Some("adopt"), "确实要做").unwrap();
         set_verdict(&db, id, "c", Some("reject"), "").unwrap();
-        assert_eq!(set_verdict(&db, id, "zzz", Some("adopt"), "").unwrap_err(), "没有这条结论");
+        assert_eq!(set_verdict(&db, id, "zzz", Some("adopt"), "").unwrap_err(), "没有该结论");
         assert_eq!(set_verdict(&db, id, "a", Some("maybe"), "").unwrap_err(), "verdict 只能是 adopt / reject");
         set_verdict(&db, id, "c", None, "").unwrap();
         assert!(get(&db, id).unwrap().unwrap()["entries"][1]["verdict"].is_null(), "撤销后没有判断");

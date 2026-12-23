@@ -573,7 +573,7 @@ pub fn run() {
             let state_db = state.clone();
             tauri::async_runtime::spawn(serve(state));
             if !wait_ready() {
-                return Err(format!("服务启动失败：端口 {PORT} 可能被别的程序占用").into());
+                return Err(format!("服务启动失败：端口 {PORT} 可能被其他程序占用").into());
             }
             let url = format!("http://{ADDR}/").parse().expect("url");
             let mut win = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::External(url));

@@ -194,7 +194,7 @@ fn save_shares(db: &Connection, m: &Map<String, Value>) {
 }
 
 pub(crate) fn corporate_projection(db:&Connection,team:&str,obj:&str,project:i64,user:i64)->Result<Value,String> {
-    let src=format!("project:{project}");let mapping=shares(db);let sh=mapping.get(&src).ok_or("个人项目尚未共享到这个团队")?;
+    let src=format!("project:{project}");let mapping=shares(db);let sh=mapping.get(&src).ok_or("个人项目尚未共享到该团队")?;
     if sh["team"]!=team||sh["obj"]!=obj||sh["mode"]=="enterprise" {return Err("个人项目共享范围已改变，请重新预览".into())}
     let owner=db.query_row("SELECT owner FROM team_cache WHERE team_id=?1 AND obj_id=?2 AND readable=1",params![team,obj],|r|r.get::<_,i64>(0)).map_err(|_|"没有可转换的共享项目")?;
     if owner!=user{return Err("仅原来源负责人可以转换".into())}
@@ -244,9 +244,9 @@ async fn call(base: &str, tok: &str, op: &str, mut body: Value) -> Result<Value,
     let (s, v) = crate::enterprise::transport::post(base, &format!("/api/v1/team/{op}"), body).await.map_err(|e|if e.status==503{OLD.to_string()}else{e.message})?;
     match s {
         200 => Ok(v),
-        // 旧官网没有这些路径：回的是网页不是 JSON（account::call 换成了「登录服务回了 HTTP 404」）
-        404 if v["error"].as_str().is_none_or(|e| e.starts_with("登录服务回了")) => Err(OLD.into()),
-        _ => Err(crate::account::fail(&v, &format!("团队服务回了 HTTP {s}"))),
+        // 旧官网没有这些路径：回的是网页不是 JSON（account::call 换成了「登录服务返回 HTTP 404」）
+        404 if v["error"].as_str().is_none_or(|e| e.starts_with("登录服务返回 HTTP")) => Err(OLD.into()),
+        _ => Err(crate::account::fail(&v, &format!("团队服务返回 HTTP {s}"))),
     }
 }
 
@@ -449,7 +449,7 @@ fn may(k: &str, to: &str, author: i64, owner: i64, lead: i64, assignee: Option<i
         "accept" => "只有提出人或负责人能验收",
         "assign" => "只有提出人、负责人或正在做的人能派单",
         "status" if matches!(to, "accepted" | "dropped") => "只有提出人或负责人能验收或取消",
-        "status" | "hand_back" => "已经派给别人了，由做的人交回",
+        "status" | "hand_back" => "已派给他人，由负责人交回",
         _ => "不认识的改动",
     })
 }
@@ -500,7 +500,7 @@ fn apply_ops(db: &Connection, c: &Ctx, ops: &[(i64, i64, i64, Value)]) -> Result
             "accept" => accepted_of(&kind).unwrap_or(""),
             _ => "",
         };
-        let mut res = if c.members.contains(author) { may(k, to, *author, c.owner, c.lead, assignee) } else { Err("不是这个项目的参与人") };
+        let mut res = if c.members.contains(author) { may(k, to, *author, c.owner, c.lead, assignee) } else { Err("不是该项目的参与人") };
         if res.is_ok() && matches!(k, "status" | "hand_back" | "accept") {
             // 本机最近一次真改状态的时间：AI 只留痕（applied=0）的不算；合并进来的（platform='team'）按对方改的时间（msg_ts），
             // 不按本机写入时间——不然离线期间对同一条连发两次，第二次被第一次刚写的事件挡掉（自检 High）
@@ -512,7 +512,7 @@ fn apply_ops(db: &Connection, c: &Ctx, ops: &[(i64, i64, i64, Value)]) -> Result
                 )
                 .unwrap_or(0);
             if to.is_empty() || !statuses(&kind).contains(&to) {
-                res = Err("这类事项没有这个状态");
+                res = Err("此类事项没有该状态");
             } else if last_local > *created {
                 res = Err("提出人那边之后改过状态，以那边为准");
             } else if status != to {
@@ -587,10 +587,10 @@ pub fn reveal_decided(app: &Shared, p: &Value, ok: bool) -> Result<(), String> {
     let (obj, item, asker) = (p["obj"].as_str().unwrap_or(""), p["item"].as_i64().unwrap_or(0), p["asker"].as_i64().unwrap_or(0));
     let db = app.db();
     crate::enterprise::namespace::approval_scope(&db,p)?;
-    let pid = shares(&db).iter().find(|(_, s)| s["obj"] == obj).and_then(|(k, _)| k.strip_prefix("project:")?.parse::<i64>().ok()).ok_or("这个项目已经不共享了")?;
+    let pid = shares(&db).iter().find(|(_, s)| s["obj"] == obj).and_then(|(k, _)| k.strip_prefix("project:")?.parse::<i64>().ok()).ok_or("该项目已不再共享")?;
     let n: i64 = db.query_row("SELECT COUNT(*) FROM work_items WHERE id=?1 AND project_id=?2", params![item, pid], |r| r.get(0)).map_err(|e| e.to_string())?;
     if n == 0 {
-        return Err("这条事项不在了".into());
+        return Err("该事项已不存在".into());
     }
     let me = saved(&db)["me"].as_i64().unwrap_or(0);
     let mut t = titem(&db, obj, item);
@@ -796,11 +796,11 @@ async fn rekey(base: &str, tok: &str, me: &StaticSecret, team: &str, st: &Value,
     for o in st["objects"].as_array().into_iter().flatten() {
         if o["authority"]=="enterprise" {continue;}
         let id = o["id"].as_str().unwrap_or("").to_string();
-        let t = open_json(old, &o["title_ct"]).ok_or("有一个名字解不开，先不换钥匙")?;
+        let t = open_json(old, &o["title_ct"]).ok_or("有一个名称无法解密，暂不更换密钥")?;
         titles.insert(id.clone(), json!(carry::pack(&new, &t)?));
         if o["visibility"] == "team" {
             let g = call(base, tok, "get", json!({ "team": team, "id": id })).await?;
-            let d = open_json(old, &g["data_ct"]).ok_or("有一份团队资料解不开，先不换钥匙")?;
+            let d = open_json(old, &g["data_ct"]).ok_or("有一份团队资料无法解密，暂不更换密钥")?;
             datas.insert(id, json!(carry::pack(&new, &d)?));
         }
     }
@@ -1387,9 +1387,9 @@ pub fn project_for_agent(db: &Connection, team_project: &str) -> Result<Value, S
 }
 fn project_for_agent_unchecked(db:&Connection,team_project:&str)->Result<Value,String>{
     let (team,obj)=crate::enterprise::namespace::parse_reference(db,team_project)?;
-    let o = object(db, team, obj).filter(|o| o["meta"]["readable"] == true).ok_or("没有这个团队项目，或你不是参与人")?;
+    let o = object(db, team, obj).filter(|o| o["meta"]["readable"] == true).ok_or("没有该团队项目，或你不是参与人")?;
     if o["data"].is_null() {
-        return Err("这个团队项目还没收到钥匙：等其他参与人的电脑递过来".into());
+        return Err("该团队项目尚未收到密钥，正在等待其他参与人的电脑发送".into());
     }
     let nick: HashMap<i64, String> = o["members"].as_array().into_iter().flatten().filter_map(|m| Some((m["user"].as_i64()?, m["nick"].as_str()?.to_string()))).collect();
     let name = |u: &Value| u.as_i64().and_then(|u| nick.get(&u).cloned()).map_or(Value::Null, Value::from);
@@ -1444,14 +1444,14 @@ pub(crate) async fn send_op(app: &Shared, base: &str, tok: &str, team: &str, obj
     let pub_ = B64.encode(x25519_dalek::PublicKey::from(&me).as_bytes());
     for attempt in 0..2 {
         let st = call(base, tok, "state", json!({ "team": team, "pub": pub_ })).await?;
-        let o = st["objects"].as_array().into_iter().flatten().find(|o| o["id"] == obj && o["readable"] == true && o["visibility"] == "participants").cloned().ok_or("这个项目不在了，或你不是参与人")?;
-        let pk = Some(&o["wrap"]).filter(|w| w.is_object()).and_then(|w| carry::unwrap(&me, w).ok()).ok_or("还没收到这个项目的钥匙：等其他参与人的电脑递过来")?;
+        let o = st["objects"].as_array().into_iter().flatten().find(|o| o["id"] == obj && o["readable"] == true && o["visibility"] == "participants").cloned().ok_or("该项目已不存在，或你不是参与人")?;
+        let pk = Some(&o["wrap"]).filter(|w| w.is_object()).and_then(|w| carry::unwrap(&me, w).ok()).ok_or("尚未收到该项目的密钥，正在等待其他参与人的电脑发送")?;
         match call(base, tok, "op", json!({ "team": team, "obj": obj, "ver": o["ver"], "ops": [carry::pack(&pk, &op)?] })).await {
             Err(e) if e.contains("刚更新过") && attempt == 0 => continue,
             r => return r.map(|_| ()),
         }
     }
-    Err("项目一直在更新，稍后再试".into())
+    Err("项目持续更新中，请稍后重试".into())
 }
 
 /// MCP hand_back 带 team_project（第二期）：派给我的团队事项，AI 交回结果 → 先进本机「待处理」，人点了「交回」才发出去。
@@ -1462,7 +1462,7 @@ pub fn hand_back_request(db: &Connection, team_project: &str, item: i64, summary
 }
 fn hand_back_request_unchecked(db:&Connection,team_project:&str,item:i64,summary:&str,links:&[String],doc:&str,who:&str,tag:&str)->Result<(i64,String),String>{
     let (team,obj)=crate::enterprise::namespace::parse_reference(db,team_project)?;
-    let o = object(db, team, obj).filter(|o| o["meta"]["readable"] == true).ok_or("没有这个团队项目，或你不是参与人")?;
+    let o = object(db, team, obj).filter(|o| o["meta"]["readable"] == true).ok_or("没有该团队项目，或你不是参与人")?;
     let it = o["data"]["items"].as_array().into_iter().flatten().find(|it| it["id"] == item && it["obj"] == obj).cloned().ok_or("这个团队项目里没有这条事项：用 get_work_project 里事项的 id 与它的 team_project")?;
     if it["kind"] == "decision" {
         return Err("决定类事项不用交回结果".into());
@@ -1577,14 +1577,14 @@ pub(crate) async fn act_with(app: &Shared, base: &str, tok: &str, b: &Value) -> 
         {
             let db = app.db();
             if projection(&db, &src, "", None).is_none() {
-                return Err(if kind == "project" { "没有这件在做" } else { "没有这个知识主题" }.into());
+                return Err(if kind == "project" { "没有该项目" } else { "没有该知识主题" }.into());
             }
             let mut all = shares(&db);
             if let Some(old) = all.get(&src).filter(|o| o["team"] != c["team"]) {
                 return Err(format!("已经共享到另一个团队了（{}）", s(&old["team"])));
             }
             if all.get(&src).is_some_and(|o| o["obj"].is_string() && o["parent"] != c["parent"] && !c["parent"].is_null()) {
-                return Err("这件在做已经单独共享了：先取消共享再并进别的项目".into());
+                return Err("这件在做已单独共享，请先取消共享再并入其他项目".into());
             }
             let members: Vec<i64> = c["members"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect();
             let e = all.entry(src).or_insert_with(|| json!({ "team": c["team"] }));

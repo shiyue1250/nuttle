@@ -339,7 +339,7 @@ pub fn migrate(app: &Shared) {
 /// 手动合并：把 from 这个聊天的全部文件并进 into。返回 `{undo: {文件 id: 原来并进哪 | null}}`，给提示条里的「撤销」用
 pub fn merge(app: &Shared, from: &str, into: &str) -> Result<Value, String> {
     if from == into {
-        return Err("不能和自己合并".into());
+        return Err("不能与自身合并".into());
     }
     let files = chat_files(app, from)?;
     let db = app.db();

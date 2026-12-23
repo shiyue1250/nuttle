@@ -53,7 +53,7 @@ pub fn save_config(db: &Connection, b: &Value) -> Result<Value, String> {
         };
     }
     if let Some(k) = b["key"].as_str().filter(|s| !s.is_empty()) {
-        entry().ok_or("系统凭据管理器打不开")?.set_password(k.trim()).map_err(|e| format!("密钥存不进系统凭据管理器：{e}"))?;
+        entry().ok_or("无法打开系统凭据管理器")?.set_password(k.trim()).map_err(|e| format!("密钥无法存入系统凭据管理器：{e}"))?;
     }
     store::set_setting(db, "gen", &v.to_string()).map_err(ie)?;
     Ok(config(db))
@@ -74,7 +74,7 @@ pub fn jobs(db: &Connection, piece: i64) -> Result<Vec<Value>, String> {
 }
 
 fn job(db: &Connection, id: i64) -> Result<Value, String> {
-    db.query_row("SELECT * FROM gen_jobs WHERE id=?1", [id], row).optional().map_err(ie)?.ok_or_else(|| "没有这个生成任务".into())
+    db.query_row("SELECT * FROM gen_jobs WHERE id=?1", [id], row).optional().map_err(ie)?.ok_or_else(|| "没有该生成任务".into())
 }
 
 fn set_state(db: &Connection, id: i64, state: &str, extra: &[(&str, Value)]) -> Result<(), String> {
@@ -111,7 +111,7 @@ fn prompt(s: &Value) -> String {
 pub fn propose(db: &Connection, piece: i64, shots: &[u64]) -> Result<Value, String> {
     let cfg = config(db);
     if cfg["model"].as_str().is_none_or(str::is_empty) {
-        return Err("先在「生成设置」里填模型名（按服务商控制台写）".into());
+        return Err("请先在「生成设置」中填写模型名（以服务商控制台为准）".into());
     }
     let p = crate::pieces::get(db, piece)?;
     let list = p["work"]["shots"].as_array().cloned().ok_or("这不是视频作品，没有镜头")?;
@@ -155,19 +155,19 @@ pub async fn submit(app: &Shared, proposal: &str) -> Result<Value, String> {
         Ok((all.into_iter().filter(|j| j["state"] == "proposed" || j["state"] == "failed").collect(), accepted))
     }).await?;
     if todo.is_empty() {
-        return Err("这份提议没有待提交的了".into());
+        return Err("该提议已没有待提交的内容".into());
     }
     let started = store::with_db(app, {
         let p = proposal.to_string();
         move |db| db.query_row("SELECT COUNT(*) FROM gen_jobs WHERE proposal=?1 AND state NOT IN ('proposed', 'failed')", [&p], |r| r.get::<_, i64>(0)).unwrap_or(0)
     }).await;
     if started > 0 && !accepted {
-        return Err("先看第 1 段，点「采用」后再批量".into());
+        return Err("请先查看第 1 段，点击「采用」后再批量生成".into());
     }
     let batch: Vec<Value> = if accepted { todo } else { todo.into_iter().take(1).collect() };
     let k = tokio::task::spawn_blocking(key).await.unwrap_or_default();
     if k.is_empty() {
-        return Err("先在「生成设置」里填你的百炼 API Key".into());
+        return Err("请先在「生成设置」中填写百炼 API Key".into());
     }
     let client = reqwest::Client::builder().timeout(Duration::from_secs(60)).build().map_err(ie)?;
     let mut out = vec![];
@@ -188,7 +188,7 @@ pub async fn submit(app: &Shared, proposal: &str) -> Result<Value, String> {
                 let v: Value = res.json().await.unwrap_or(Value::Null);
                 match v["output"]["task_id"].as_str() {
                     Some(t) => ("submitted", vec![("task_id", json!(t))]),
-                    None => ("unknown", vec![("error", json!(format!("服务商回了 200 但没有任务号：{}", crate::insights::cut(&v.to_string(), 200))))]),
+                    None => ("unknown", vec![("error", json!(format!("服务商返回 200，但没有任务编号：{}", crate::insights::cut(&v.to_string(), 200))))]),
                 }
             }
             // 明确拒绝（4xx）：没花钱，可以改了再提
@@ -197,8 +197,8 @@ pub async fn submit(app: &Shared, proposal: &str) -> Result<Value, String> {
                 let t = res.text().await.unwrap_or_default();
                 ("failed", vec![("error", json!(format!("服务商拒绝（{s}）：{}", crate::insights::cut(&t, 300))))])
             }
-            Ok(res) => ("unknown", vec![("error", json!(format!("服务商返回 {}，不知道收没收到", res.status().as_u16())))]),
-            Err(e) => ("unknown", vec![("error", json!(format!("发出去没等到回音（{}），可能已经扣费：先去控制台查，不会自动重提", e.without_url())))]),
+            Ok(res) => ("unknown", vec![("error", json!(format!("服务商返回 {}，无法确认是否已受理", res.status().as_u16())))]),
+            Err(e) => ("unknown", vec![("error", json!(format!("已发出但未收到回复（{}），可能已扣费；请到控制台核对，不会自动重新提交", e.without_url())))]),
         };
         store::with_db(app, move |db| set_state(db, id, state, &extra)).await?;
         out.push(json!({ "id": id, "shot": j["shot"], "state": state }));
@@ -258,7 +258,7 @@ pub fn mark(db: &Connection, id: i64, state: &str) -> Result<Value, String> {
     }
     let j = job(db, id)?;
     if !matches!(j["state"].as_str(), Some("done" | "qc_fail" | "accepted" | "dropped")) {
-        return Err("还没生成完".into());
+        return Err("尚未生成完成".into());
     }
     set_state(db, id, state, &[])?;
     if let Some(f) = j["file"].as_str() {
@@ -272,7 +272,7 @@ pub async fn qc(db: &std::sync::Mutex<Connection>, cfg: &crate::llm::Cfg, id: i6
     let j = job(&db.lock().unwrap_or_else(|e| e.into_inner()), id)?;
     // 只质检刚生成完的（原来不看状态，已采用的被判废片前后矛盾、还在生成的判了废片就不再查、付了钱的视频不下载）
     if j["state"] != "done" {
-        return Err("只能质检刚生成完、还没采用或废弃的".into());
+        return Err("仅可质检刚生成完成、尚未采用或废弃的片段".into());
     }
     let mut c = vec![json!({ "type": "text", "text": format!("这是 AI 生成的一段视频里均匀抽出的 {} 帧{}。要求的画面：{}\n逐项判断，只回 JSON：{{\"subtitles\": 帧里有没有字幕 / 文字 / 水印（true/false）, \"product_match\": {}, \"ok\": 能不能用（true/false）, \"issues\": [一句话的问题]}}",
         frames.len(), if product.is_some() { "，最后一张是商品图" } else { "" }, j["request"]["prompt"].as_str().unwrap_or(""),
@@ -282,11 +282,11 @@ pub async fn qc(db: &std::sync::Mutex<Connection>, cfg: &crate::llm::Cfg, id: i6
     }
     if let Some(p) = product {
         use base64::Engine;
-        let b = std::fs::read(p).map_err(|e| format!("商品图读不出：{e}"))?;
+        let b = std::fs::read(p).map_err(|e| format!("商品图无法读取：{e}"))?;
         c.push(json!({ "type": "image_url", "image_url": { "url": format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(b)) } }));
     }
     let t = crate::llm::chat_content(cfg, &cfg.model, "你是短视频质检员，只回 JSON。", json!(c)).await?;
-    let v: Value = t.find('{').zip(t.rfind('}')).and_then(|(a, b)| serde_json::from_str(&t[a..=b]).ok()).ok_or("质检模型没回 JSON")?;
+    let v: Value = t.find('{').zip(t.rfind('}')).and_then(|(a, b)| serde_json::from_str(&t[a..=b]).ok()).ok_or("质检模型未返回 JSON")?;
     let bad = v["subtitles"] == true || v["product_match"] == false || v["ok"] == false;
     let db = db.lock().unwrap_or_else(|e| e.into_inner());
     let state = if bad { "qc_fail" } else { j["state"].as_str().unwrap_or("done") };

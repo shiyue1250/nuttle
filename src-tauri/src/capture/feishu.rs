@@ -295,7 +295,9 @@ pub async fn run(app: Shared) {
             crate::elog!("[nuttle] 飞书同步失败：{e}");
             store::with_db(&app, move |db| {
                 let mut v: Value = serde_json::from_str(&store::setting(db, "feishu", "{}")).unwrap_or_else(|_| json!({}));
-                v["last_sync"] = json!({ "error": e, "at": now() });
+                let mut l = json!({ "error": e, "at": now() });
+                store::keep_since(&v["last_sync"], &mut l);
+                v["last_sync"] = l;
                 store::set_setting(db, "feishu", &v.to_string()).ok();
             })
             .await;

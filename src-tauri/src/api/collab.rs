@@ -40,7 +40,7 @@ pub(super) async fn api_teams_post(State(app): State<Shared>,headers:HeaderMap, 
 pub(super) async fn api_team_object(State(app): State<Shared>,headers:HeaderMap, Query(q): Q) -> R {
     let stamp=team_stamp(&headers)?;
     let (t, o) = (q.get("team").cloned().unwrap_or_default(), q.get("obj").cloned().unwrap_or_default());
-    blocking(move || {let db=app.db();stamp.check(&db).map_err(|e|err(StatusCode::CONFLICT,e))?;crate::enterprise::session::validate_realm(&db).map_err(enterprise_error)?;crate::team::object(&db,&t,&o).map(j).ok_or_else(||err(StatusCode::NOT_FOUND,"没有这个共享，或你不是参与人"))}).await
+    blocking(move || {let db=app.db();stamp.check(&db).map_err(|e|err(StatusCode::CONFLICT,e))?;crate::enterprise::session::validate_realm(&db).map_err(enterprise_error)?;crate::team::object(&db,&t,&o).map(j).ok_or_else(||err(StatusCode::NOT_FOUND,"没有该共享，或你不是参与人"))}).await
 }
 
 pub(super) fn source_error(e: crate::team_sources::Failure) -> Response {

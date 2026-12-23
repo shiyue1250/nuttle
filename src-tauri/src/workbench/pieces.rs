@@ -134,11 +134,11 @@ pub fn list(db: &Connection) -> Result<Value, String> {
 }
 
 pub fn version_body(db: &Connection, id: i64, version: i64) -> Result<String, String> {
-    db.query_row("SELECT body FROM piece_versions WHERE piece_id=?1 AND version=?2", params![id, version], |r| r.get(0)).optional().map_err(ie)?.ok_or_else(|| "没有这个版本".into())
+    db.query_row("SELECT body FROM piece_versions WHERE piece_id=?1 AND version=?2", params![id, version], |r| r.get(0)).optional().map_err(ie)?.ok_or_else(|| "没有该版本".into())
 }
 
 pub fn get(db: &Connection, id: i64) -> Result<Value, String> {
-    let mut v = db.query_row("SELECT * FROM pieces WHERE id=?1", [id], row).optional().map_err(ie)?.ok_or("没有这个成品")?;
+    let mut v = db.query_row("SELECT * FROM pieces WHERE id=?1", [id], row).optional().map_err(ie)?.ok_or("没有该成品")?;
     let versions: Vec<Value> = db
         .prepare("SELECT version, title, by, created, length(body) AS n FROM piece_versions WHERE piece_id=?1 ORDER BY version DESC")
         .map_err(ie)?
@@ -198,7 +198,7 @@ pub(crate) fn save_in(tx: &rusqlite::Transaction<'_>, b: &Value, by: &str) -> Re
     let id = match b["id"].as_i64() {
         Some(id) => {
             if !tx.query_row("SELECT EXISTS(SELECT 1 FROM pieces WHERE id=?1)", [id], |r| r.get::<_, bool>(0)).map_err(ie)? {
-                return Err("没有这个成品".into());
+                return Err("没有该成品".into());
             }
             if body.is_some() {
                 snapshot(tx, id, by).map_err(ie)?;
@@ -232,7 +232,7 @@ pub(crate) fn save_in(tx: &rusqlite::Transaction<'_>, b: &Value, by: &str) -> Re
     // 关联项目：给项目号就挂上，0 = 取消关联，不给（或 null）不动
     if let Some(p) = b["project_id"].as_i64() {
         if p > 0 && !tx.query_row("SELECT EXISTS(SELECT 1 FROM work_projects WHERE id=?1)", [p], |r| r.get::<_, bool>(0)).map_err(ie)? {
-            return Err("没有这个项目".into());
+            return Err("没有该项目".into());
         }
         set("project_id", if p > 0 { p.into() } else { rusqlite::types::Value::Null }).map_err(ie)?;
     }
@@ -263,7 +263,7 @@ pub fn restore(db: &Connection, id: i64, version: i64) -> Result<Value, String> 
         .query_row("SELECT title, body, refs FROM piece_versions WHERE piece_id=?1 AND version=?2", params![id, version], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .optional()
         .map_err(ie)?
-        .ok_or("没有这个版本")?;
+        .ok_or("没有该版本")?;
     // 早先的版本没存引用（NULL）就不动现有的
     let refs = refs.and_then(|s| serde_json::from_str::<Value>(&s).ok()).unwrap_or(Value::Null);
     save(db, &json!({ "id": id, "title": title, "body": body, "refs": refs }), "human")
@@ -275,7 +275,7 @@ const PROTECTED: &str = "EXISTS(SELECT 1 FROM work_deliveries WHERE json_extract
 pub fn delete(db: &Connection, id: i64) -> Result<(), String> {
     let protected: bool = db.query_row(&format!("SELECT {PROTECTED} FROM pieces WHERE id=?1"), [id], |r| r.get(0)).optional().map_err(ie)?.unwrap_or(false);
     if protected {
-        return Err("这份成品已被交付版本引用，受保护，不能删除".into());
+        return Err("该成品已被交付版本引用，受保护，不能删除".into());
     }
     for t in ["piece_versions", "piece_track", "piece_stats", "piece_samples", "publication_kits", "gen_jobs"] {
         db.execute(&format!("DELETE FROM {t} WHERE piece_id=?1"), [id]).map_err(ie)?;
@@ -298,7 +298,7 @@ pub fn media_dir(base: &Path, id: i64) -> PathBuf {
 }
 
 fn media_of(db: &Connection, id: i64) -> Result<Vec<Value>, String> {
-    let m: Option<String> = db.query_row("SELECT media FROM pieces WHERE id=?1", [id], |r| r.get(0)).optional().map_err(ie)?.ok_or("没有这个成品")?;
+    let m: Option<String> = db.query_row("SELECT media FROM pieces WHERE id=?1", [id], |r| r.get(0)).optional().map_err(ie)?.ok_or("没有该成品")?;
     Ok(m.and_then(|s| serde_json::from_str::<Vec<Value>>(&s).ok()).unwrap_or_default())
 }
 
@@ -317,7 +317,7 @@ pub fn add_media(db: &Connection, base: &Path, id: i64, src: &str, role: &str) -
     if !MEDIA_EXT.contains(&ext.as_str()) {
         return Err(format!("只收视频和图片：{}", MEDIA_EXT.join(" / ")));
     }
-    let meta = std::fs::metadata(src).map_err(|e| format!("读不到 {}：{e}", src.display()))?;
+    let meta = std::fs::metadata(src).map_err(|e| format!("无法读取 {}：{e}", src.display()))?;
     if !meta.is_file() || meta.len() > MEDIA_MAX {
         return Err("不是文件，或超过 2 GB".into());
     }
@@ -353,7 +353,7 @@ pub fn remove_media(db: &Connection, base: &Path, id: i64, file: &str) -> Result
     let n = m.len();
     m.retain(|x| x["file"] != file);
     if m.len() == n {
-        return Err("没有这个文件".into());
+        return Err("没有该文件".into());
     }
     let _ = std::fs::remove_file(media_dir(base, id).join(file));
     store_media(db, id, &m)
@@ -382,7 +382,7 @@ pub fn media_path(db: &Connection, base: &Path, id: i64, file: &str) -> Result<P
     if media_of(db, id)?.iter().any(|x| x["file"] == file) {
         Ok(media_dir(base, id).join(file))
     } else {
-        Err("没有这个文件".into())
+        Err("没有该文件".into())
     }
 }
 

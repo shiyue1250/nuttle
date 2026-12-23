@@ -26,7 +26,7 @@ fn boxes(b: &[u8]) -> Result<Vec<Bx<'_>>, String> {
             size = b.len() - off;
         }
         if size < hdr || size > b.len() - off {
-            return Err("MP4 盒子长度不对（文件不完整？）".into());
+            return Err("MP4 盒子长度无效（文件可能不完整）".into());
         }
         let typ: [u8; 4] = b[off + 4..off + 8].try_into().unwrap();
         // 后面直接按偏移读写这些盒子的字段：体长不够就当文件坏了，不能越界 panic
@@ -184,7 +184,7 @@ pub fn merge_to(video: &[u8], audio: &[u8], w: &mut impl std::io::Write) -> Resu
         // mfhd 是 moof 的第一个子盒子：序号在 moof 头 + mfhd 头(8) + 版本标志(4) 处
         let mf = 8 + 8 + 4;
         if f.moof.len() < mf + 4 || &f.moof[12..16] != b"mfhd" {
-            return Err("moof 结构不对".into());
+            return Err("moof 结构无效".into());
         }
         put_u32(&mut f.moof, mf, seq as u32 + 1);
         w.write_all(&f.moof).map_err(io)?;

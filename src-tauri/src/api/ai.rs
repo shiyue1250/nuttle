@@ -462,7 +462,7 @@ pub(super) async fn api_agent_open(State(app): State<Shared>, Json(b): Json<Valu
 pub(super) async fn api_agent_say(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     super::desk::sends::track(app,b,"say", |app,b| async move {
         if crate::term::open_now(b["session"].as_str().unwrap_or("")) {
-            return Err(err(StatusCode::CONFLICT, "终端还开着，退出后回到这里接着聊"));
+            return Err(err(StatusCode::CONFLICT, "终端仍在运行，退出后回到此处继续对话"));
         }
         let (b, text) = agent_message(&app, b).await?;
         crate::agent::say(&app, b["session"].as_str().unwrap_or(""), &text, None).await.map_err(ag_fail)?;
@@ -523,7 +523,7 @@ pub(super) async fn api_agent_term_ws(State(app): State<Shared>, ws: axum::extra
                                         crate::term::input(&session, format!("\x1b[200~{path}\x1b[201~").as_bytes());
                                     }
                                 }
-                                Err((_, e)) => { let _ = sock.send(Message::Text(format!("\r\n[图片没贴上：{e}]\r\n").into())).await; }
+                                Err((_, e)) => { let _ = sock.send(Message::Text(format!("\r\n[图片粘贴失败：{e}]\r\n").into())).await; }
                             },
                             _ => {}
                         }
@@ -541,7 +541,7 @@ pub(super) async fn api_agent_term_ws(State(app): State<Shared>, ws: axum::extra
 pub(super) async fn api_agent_img(State(app): State<Shared>, Query(q): Q) -> R {
     let name = q.get("f").cloned().unwrap_or_default();
     if name.is_empty() || name.contains(['/', '\\']) || name.contains("..") {
-        return Err(err(StatusCode::BAD_REQUEST, "文件名不对"));
+        return Err(err(StatusCode::BAD_REQUEST, "文件名无效"));
     }
     let b = tokio::fs::read(app.data.join("agent-img").join(&name)).await.map_err(|_| err(StatusCode::NOT_FOUND, "图片不在了"))?;
     let ct = if name.ends_with(".png") { "image/png" } else if name.ends_with(".gif") { "image/gif" } else if name.ends_with(".webp") { "image/webp" } else { "image/jpeg" };
@@ -597,7 +597,7 @@ pub(super) async fn api_agent_session(State(app): State<Shared>, Query(q): Q) ->
         let before = q.get("before").and_then(|b| b.parse().ok());
         let limit = q.get("limit").and_then(|b| b.parse().ok()).unwrap_or(100);
         crate::llm::flush_usage(&app.db());   // 今天用了多少 token 要算上还没写进库的
-        crate::agent::hist(&*app.reader().map_err(ie)?, &id, before, limit).map(j).ok_or_else(|| err(StatusCode::NOT_FOUND, "没有这个会话"))
+        crate::agent::hist(&*app.reader().map_err(ie)?, &id, before, limit).map(j).ok_or_else(|| err(StatusCode::NOT_FOUND, "没有该会话"))
     }).await
 }
 

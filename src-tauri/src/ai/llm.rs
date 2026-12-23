@@ -325,9 +325,9 @@ pub fn bot_reasoning(db:&Connection,base:&str,model:&str)->String{
 }
 pub fn set_bot_options(db:&Connection,b:&Value)->Result<(),String>{
     let current=bot_id(db);let id=match b.get("id"){None=>current.as_str(),Some(v)=>v.as_str().ok_or("模型编号必须是字符串")?};
-    if !id.is_empty()&&pi_find(db,id).is_none(){return Err("这个模型不在了".into())}
+    if !id.is_empty()&&pi_find(db,id).is_none(){return Err("该模型已不可用".into())}
     let cfg=cfg_of(db,id)?;
-    let effort=match b.get("effort"){None=>None,Some(v)=>{let v=v.as_str().ok_or("思考强度必须是字符串")?;if !bot_reasoning_levels(db,&cfg.base_url,&cfg.model).iter().any(|l|l==v){return Err("这个模型不支持所选思考强度".into())}Some(v)}};
+    let effort=match b.get("effort"){None=>None,Some(v)=>{let v=v.as_str().ok_or("思考强度必须是字符串")?;if !bot_reasoning_levels(db,&cfg.base_url,&cfg.model).iter().any(|l|l==v){return Err("该模型不支持所选思考强度".into())}Some(v)}};
     let tx=db.unchecked_transaction().map_err(|e|e.to_string())?;
     if let Some(effort)=effort{
         let mut map:Value=serde_json::from_str(&store::setting(&tx,"bot_reasoning","{}")).ok().filter(Value::is_object).unwrap_or(json!({}));
@@ -484,7 +484,7 @@ pub async fn chat_content(cfg: &Cfg, model: &str, system: &str, user: Value) -> 
 /// 经 Pi 调一次（bot_pi/model.rs）。OpenAI 格式的多段内容换成 Pi 的：图片只认 data: 地址（各处都先读成 data:）。
 /// 企业模型临时注册成 Pi 的服务商：钥匙在企业服务器，这里只带成员凭证
 async fn pi_chat(cfg: &Cfg, model: &str, system: &str, user: Value) -> Result<String, String> {
-    let app = crate::bot_chat::pi::model::app().ok_or("囤囤鼠还没准备好")?;
+    let app = crate::bot_chat::pi::model::app().ok_or("囤囤鼠尚未就绪")?;
     let user = match user {
         Value::Array(parts) => json!(parts.iter().filter_map(|p| match p["type"].as_str() {
             Some("text") => Some(json!({ "type": "text", "text": p["text"] })),
@@ -661,7 +661,7 @@ pub async fn transcribe(c: &Asr, wav: &[u8]) -> Result<(String, Vec<(f64, f64, S
     if !c.key.is_empty() {
         req = req.bearer_auth(&c.key);
     }
-    let res = req.send().await.map_err(|e| format!("连不上转写服务：{}", crate::downloads::net_why(e)))?;
+    let res = req.send().await.map_err(|e| format!("无法连接转写服务：{}", crate::downloads::net_why(e)))?;
     let status = res.status();
     let text = res.text().await.map_err(|e| e.to_string())?;
     if !status.is_success() {

@@ -176,7 +176,7 @@ fn payload(name: &str, args: &Value) -> Result<Value, Failure> {
             public_url(url)?;
             Ok(json!({ "url": url }))
         }
-        _ => Err(Failure::local("没有这项联网能力")),
+        _ => Err(Failure::local("没有该联网能力")),
     }
 }
 
@@ -186,10 +186,10 @@ fn http_failure(status: u16, text: &str, key: &str) -> Failure {
     let reason = if reason.is_empty() { "服务没有返回可读的错误说明".to_string() } else { reason.replace(key, "[已隐藏]") };
     let hint = match status {
         401 => "DeepSeek Key无效，请检查模型设置",
-        402 => "DeepSeek账户余额不足，请充值后再试",
+        402 => "DeepSeek 账户余额不足，请充值后重试",
         403 => "网页读取被安全策略拒绝",
         404 => "未取得可读取的网页正文，可能受登录、站点政策、页面状态或内容类型限制",
-        429 => "联网服务限流，稍后再试",
+        429 => "联网服务限流，请稍后重试",
         _ => "联网服务请求失败",
     };
     Failure { message: format!("{hint}（HTTP {status}）：{}", trim(&reason, 300)), status: Some(status) }

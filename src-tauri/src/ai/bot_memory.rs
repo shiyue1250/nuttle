@@ -295,7 +295,7 @@ pub async fn review_rules(app:&Shared,project:&str)->Result<usize,String>{
     let cfg=crate::bot_chat::pi::host::model_config(&app.db())?;
     let (ns,key,rules)={let db=app.db();let ns=namespace(&db)?;let key=canonical(&db,&norm_project(&db,project));
         let pending:i64=db.query_row("SELECT count(*) FROM bot_memories WHERE namespace=?1 AND state='candidate' AND source GLOB 'review*' AND project_id IN (SELECT value FROM json_each(?2))",params![ns,json!(project_keys(&db,&key)).to_string()],|r|r.get(0)).map_err(|e|e.to_string())?;
-        if pending>0{return Err(format!("上一轮还有 {pending} 条整理建议没处理"))}
+        if pending>0{return Err(format!("上一轮还有 {pending} 条整理建议未处理"))}
         let rules=active_rules(&db,&ns,&key)?;(ns,key,rules)};
     let today=chrono::Local::now().format("%Y-%m-%d").to_string();
     let mark=|db:&Connection,n:usize|store::set_setting(db,&format!("rules_review:{ns}:{key}"),&format!("{}:{n}",store::now())).map_err(|e|e.to_string());
@@ -335,7 +335,7 @@ pub async fn run_rule_review(app:Shared){
                 if rules.len()>=8&&(at==0||rules.len()>=count+10||(latest>at&&store::now()-at>=7*86400)){out.push(k)}}
             Ok::<_,String>(out)})();
         for k in due.unwrap_or_default(){
-            match review_rules(&app,&k).await{Ok(n) if n>0=>crate::slog!("[nuttle] 规则整理 {k}：{n} 条建议待确认"),Ok(_)=>{},Err(e) if e.contains("没处理")=>{},Err(e)=>crate::elog!("[nuttle] 规则整理 {k} 没做成：{e}")}
+            match review_rules(&app,&k).await{Ok(n) if n>0=>crate::slog!("[nuttle] 规则整理 {k}：{n} 条建议待确认"),Ok(_)=>{},Err(e) if e.contains("未处理")=>{},Err(e)=>crate::elog!("[nuttle] 规则整理 {k} 没做成：{e}")}
         }
     }
 }

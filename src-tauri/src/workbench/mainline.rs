@@ -88,7 +88,7 @@ fn take_grant(id: &str) -> bool {
 
 /// 把一个微信会话加入关注（回答排版第六版 ④「加入关注」按钮：读没关注的群要每次批准，加了之后不用）。已关注的照样回 ok
 pub fn follow(db: &Connection, chat: &str) -> Result<Value, String> {
-    let (id, name) = find(db, chat).ok_or_else(|| format!("没找到「{chat}」这个会话"))?;
+    let (id, name) = find(db, chat).ok_or_else(|| format!("未找到会话「{chat}」"))?;
     let mut list = crate::follows::list(db);
     if !list.contains(&id) {
         list.push(id.clone());
@@ -115,14 +115,14 @@ fn today_start() -> i64 {
 
 /// 现在整理一个会话：没设「参与」的临时打开、整理完关回去（不让它从此自动整理花额度）；第一次从今天零点开始
 pub async fn organize(app: &Shared, chat: &str) -> Result<Value, String> {
-    let (id, name) = find(&app.db(), chat).ok_or("没找到这个会话：说群名，或先在电脑上把它加进关注")?;
+    let (id, name) = find(&app.db(), chat).ok_or("未找到该会话，请提供群名，或先在电脑上将其加入关注")?;
     let allowed = { let db = app.db(); crate::follows::list(&db).contains(&id) || crate::work::relation(&db, PLATFORM, &id) == "participate" } || take_grant(&id);
     if !allowed {
-        return Err("这个群没关注也没设成「参与」：要先在囤囤鼠 Bot 里批准读它，或在电脑上把它加进关注".into());
+        return Err("该群未关注，也未设为「参与」，请先在囤囤鼠 Bot 中批准读取，或在电脑上将其加入关注".into());
     }
     let (cfg, en, was_on, cursor, since) = {
         let db = app.db();
-        let cfg = crate::llm::config(&db).ok().filter(|c| crate::llm::consented(&db, c)).ok_or("电脑上还没设置模型")?;
+        let cfg = crate::llm::config(&db).ok().filter(|c| crate::llm::consented(&db, c)).ok_or("电脑上尚未设置模型")?;
         let en = store::setting(&db, "ui_lang", "zh") == "en";
         let cv = crate::work::convo(&db, PLATFORM, &id).map_err(|e| e.to_string())?;
         let was_on = cv.as_ref().is_some_and(|v| v["enabled"] == true);
@@ -144,12 +144,12 @@ pub async fn organize(app: &Shared, chat: &str) -> Result<Value, String> {
         (cfg, en, was_on, cv["cursor"].as_i64().unwrap_or(0), cv["since"].as_i64().unwrap_or(0))
     };
     if !crate::work::hold(PLATFORM, &id) {
-        return Err("这个群正在整理，等它结束".into());
+        return Err("该群正在整理，请等待完成".into());
     }
     let started = now();
     let (a, c) = (app.clone(), id.clone());
     let _ = tokio::task::spawn_blocking(move || crate::work::ingest_latest(&a, PLATFORM, &c, cursor, since)).await;
-    let r = crate::tasks::track(app, "work", "ui", &format!("{PLATFORM}:{id}"), &format!("整理「{name}」"), crate::work::update(&app.db, PLATFORM, &id, &cfg, en), |_| "整理好了".to_string()).await;
+    let r = crate::tasks::track(app, "work", "ui", &format!("{PLATFORM}:{id}"), &format!("整理「{name}」"), crate::work::update(&app.db, PLATFORM, &id, &cfg, en), |_| "已整理".to_string()).await;
     crate::work::release(PLATFORM, &id);
     if !was_on {
         let _ = app.db().execute("UPDATE work_convos SET enabled=0 WHERE platform=?1 AND chat_id=?2", params![PLATFORM, id]);
@@ -231,12 +231,12 @@ pub async fn dispatch(app: &Shared, ids: &[i64], project: Option<&str>, agent: O
         let Some((pid, pname, agents)) = p.cloned() else {
             let names: Vec<&str> = projects.iter().map(|(_, n, _)| n.as_str()).collect();
             set_next(names.iter().take(4).map(|n| format!("交给 {n}")).collect());
-            return Err(if names.is_empty() { "电脑上还没有选好工作目录的项目：在电脑端囤囤鼠的「项目」里打开一个，选工作目录".into() } else { format!("有几个项目，说派到哪个：{}", names.join("、")) });
+            return Err(if names.is_empty() { "电脑上尚无已选择工作目录的项目；请在电脑端囤囤鼠的「项目」中打开一个并选择工作目录".into() } else { format!("有几个项目，说派到哪个：{}", names.join("、")) });
         };
         let list: Vec<String> = serde_json::from_str(&agents).unwrap_or_default();
         let agent = match agent.map(str::trim).filter(|s| !s.is_empty()) {
             Some(a) => list.iter().find(|x| x.as_str() == a || crate::agent::label(x).to_lowercase().contains(&a.to_lowercase())).cloned().ok_or(format!("项目「{pname}」里没有 {a}"))?,
-            None => list.first().cloned().ok_or(format!("项目「{pname}」里还没选 AI"))?,
+            None => list.first().cloned().ok_or(format!("项目「{pname}」尚未选择 AI"))?,
         };
         let qs = ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
         let items: Vec<Value> = store::rows(
@@ -289,7 +289,7 @@ mod tests {
         assert_eq!(follow(&db, "京东购物粉丝群").unwrap()["chat"], "g9@chatroom");
         follow(&db, "g9@chatroom").unwrap();
         assert_eq!(crate::follows::list(&db), vec!["g9@chatroom".to_string()], "不重复加");
-        assert!(follow(&db, "没有这个群").is_err());
+        assert!(follow(&db, "没有该群").is_err());
     }
 
     #[test]

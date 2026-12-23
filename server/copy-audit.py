@@ -17,7 +17,7 @@ def where(pos):
         if p > pos: break
         name = n
     return name
-for m in re.finditer(r"L\(\[\s*['`]((?:[^'`\\]|\\.)*?)['`]", code):
+for m in re.finditer(r"(?:L\(\[|\b(?:W|tr)\()\s*['`]((?:[^'`\\]|\\.)*?)['`]", code):   # 三种写法：L([中, 英])、W(中, 英)、tr(中, 英)
     items.append((where(m.start()), m.group(1)))
 for m in re.finditer(r"(?:toast|title:|msg:|placeholder:)\s*\(?\s*['`]([^'`]*[一-鿿][^'`]*)['`]", code):
     items.append((where(m.start()), m.group(1)))
@@ -37,8 +37,10 @@ hit = lambda t: [b for b in BAD if b in (t.replace('申请', '').replace('请求
 bad = [(w, t, hit(t)) for w, t in items if hit(t)]
 long = [(w, t) for w, t in items if zh(t) > LONG]
 by = collections.Counter(w for w, _ in long)
-print(f'中文文案 {len(items)} 处｜口语词 {len(bad)} 处｜长说明（>{LONG} 字）{len(long)} 处，共 {sum(zh(t) for _, t in long)} 字')
+stop = [(w, t) for w, t in items if len(t) > 2 and t.endswith('。') and not re.search('[。？?]|^\\\\n', t[:-1])]   # 只有一句的不带句号（后面还接着拼一句的除外）
+print(f'中文文案 {len(items)} 处｜口语词 {len(bad)} 处｜单句带句号 {len(stop)} 处｜长说明（>{LONG} 字）{len(long)} 处，共 {sum(zh(t) for _, t in long)} 字')
 print('长说明最多的位置：', ', '.join(f'{w} {n}' for w, n in by.most_common(15)))
 if '--list' in sys.argv:
     for w, t, b in bad: print('口语', w, b, t[:90])
+    for w, t in stop: print('句号', w, t[:90])
     for w, t in long: print('长', w, zh(t), t[:90])

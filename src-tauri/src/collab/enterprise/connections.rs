@@ -41,7 +41,7 @@ pub(super) async fn act_with(app:&Shared,body:&Value,stamp:Option<&Stamp>,secret
     }else{
         let ns=body["namespace"].as_str().filter(|s|s.len()==64&&s.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))).ok_or_else(||Failure::at(400,"企业连接编号不正确"))?;
         let (version,install)=tokio::task::block_in_place(||->Result<(String,String)>{
-            let db=app.db();let version=db.query_row("SELECT session_version FROM enterprise_connections WHERE namespace_id=?1",[ns],|r|r.get::<_,String>(0)).optional().map_err(failed)?.ok_or_else(||Failure::at(404,"没有这个企业连接"))?;
+            let db=app.db();let version=db.query_row("SELECT session_version FROM enterprise_connections WHERE namespace_id=?1",[ns],|r|r.get::<_,String>(0)).optional().map_err(failed)?.ok_or_else(||Failure::at(404,"没有该企业连接"))?;
             Ok((version,crate::feedback::install_id(&db)))
         })?;
         let token_name=session::key(&install,ns,"token")?;

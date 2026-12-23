@@ -69,12 +69,27 @@ fn pending(db: &Connection, msgs: &[Value]) -> Vec<String> {
             let (tries, at) = (s["tries"].as_i64().unwrap_or(0), s["at"].as_i64().unwrap_or(0));
             tries < TRIES && (tries == 0 || now() - at > 6 * 3600)
         })
-        .filter(|u| {
-            article_id(u).is_none_or(|id| {
-                !db.query_row("SELECT 1 FROM entities WHERE platform='weixin-mp' AND kind='article' AND id=?1", [&id], |_| Ok(())).is_ok()
-            })
-        })
+        .filter(|u| !saved(db, u))
         .collect()
+}
+
+fn saved(db: &Connection, url: &str) -> bool {
+    article_id(url).is_some_and(|id| db.query_row("SELECT 1 FROM entities WHERE platform='weixin-mp' AND kind='article' AND id=?1", [&id], |_| Ok(())).is_ok())
+}
+
+/// 取过没成、库里也还没有的文章，在聊天里那条消息上带 miss = 原因，卡片标「未收录」。
+/// 2026-12 查到 57 篇（贴图 51 篇：微信对微信以外的浏览器一律要人拖滑块）几周没收进来，哪里都看不到
+pub(crate) fn mark_missing(db: &Connection, r: &mut Value) {
+    if r["username"] != CHAT {
+        return;
+    }
+    let st = state(db);
+    for m in r["messages"].as_array_mut().into_iter().flatten() {
+        let why = m["url"].as_str().and_then(|u| st.get(u).filter(|s| s["ok"] != true && !saved(db, u))).map(|s| s["err"].clone());
+        if let Some(e) = why {
+            m["miss"] = e;
+        }
+    }
 }
 
 fn mark(db: &Connection, url: &str, ok: bool, err: &str) {
@@ -182,6 +197,9 @@ mod tests {
         mark(&db, "https://mp.weixin.qq.com/s?__biz=B&mid=2&idx=1", true, "");
         mark(&db, "https://mp.weixin.qq.com/s?__biz=A&mid=1&idx=1", false, "验证");
         assert!(pending(&db, &msgs).is_empty(), "取到的不再取；刚失败的 6 小时内不重试");
+        let mut chat = json!({ "username": CHAT, "messages": msgs });
+        mark_missing(&db, &mut chat);
+        assert_eq!((chat["messages"][0]["miss"].as_str(), chat["messages"][1]["miss"].is_null(), chat["messages"][2]["miss"].is_null()), (Some("验证"), true, true));
         assert_eq!(save_finders(&db, &msgs).unwrap(), 1);
         assert_eq!(save_finders(&db, &msgs).unwrap(), 0, "已有同编号的不动");
         let t: String = db.query_row("SELECT json_extract(data,'$.title') FROM entities WHERE platform='weixin' AND kind='video' AND id='123'", [], |r| r.get(0)).unwrap();

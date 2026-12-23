@@ -1482,7 +1482,7 @@ pub fn set_system(app: &Shared, on: bool) -> Result<(), String> {
             restore_services(&prev)?;
             store::set_setting(&app.db(), "proxy_prev", "").map_err(|e| e.to_string())?;
             refresh_system_status(app);
-            return Err("系统代理被别的 VPN / 代理软件接管（如 Shadowrocket、Clash 增强模式），没能接上。先在那边断开，或改用浏览器扩展采集".into());
+            return Err("系统代理被其他 VPN / 代理软件接管（如 Shadowrocket、Clash 增强模式），未能接上；请先在该软件中断开，或改用浏览器扩展采集".into());
         }
     } else {
         restore_services(&prev)?;

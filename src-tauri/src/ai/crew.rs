@@ -79,7 +79,7 @@ pub fn list(db: &Connection) -> Vec<Value> {
 
 /// 人手动拉进 / 移出
 pub fn set_member(db: &Connection, project: i64, session: &str, on: bool) -> Result<(), String> {
-    db.query_row("SELECT 1 FROM agent_sessions WHERE id = ?1", [session], |_| Ok(())).map_err(|_| "没有这个会话".to_string())?;
+    db.query_row("SELECT 1 FROM agent_sessions WHERE id = ?1", [session], |_| Ok(())).map_err(|_| "没有该会话".to_string())?;
     db.execute("INSERT INTO crew_members (project, session, on_) VALUES (?1, ?2, ?3) ON CONFLICT(project, session) DO UPDATE SET on_ = ?3", params![project, session, on as i64]).map_err(|e| e.to_string())?;
     crate::events::emit("crew");
     Ok(())
@@ -122,7 +122,7 @@ pub async fn say(app: &Shared, project: i64, sender: &str, to: &[String], text: 
     if text.is_empty() || text.chars().count() > 8000 { return Err("要说点什么（8000 字以内）".into()) }
     let (gname, targets, from_name, over) = {
         let db = app.db();
-        if !matches!(sender, "me" | "nuttle") && !groups_of(&db, sender).contains(&project) { return Err("你不在这个小组里".into()) }
+        if !matches!(sender, "me" | "nuttle") && !groups_of(&db, sender).contains(&project) { return Err("你不在该小组中".into()) }
         let mem = members(&db, project);
         let mut ids = vec![];
         for t in to {
@@ -145,7 +145,7 @@ pub async fn say(app: &Shared, project: i64, sender: &str, to: &[String], text: 
     }
     if !missed.is_empty() { let _ = app.db().execute("UPDATE crew_msgs SET missed = ?1 WHERE id = ?2", params![missed.join(","), id]); }
     crate::events::emit("crew");
-    Ok(json!({ "ok": true, "id": id, "delivered": targets.len() - missed.len(), "missed": missed, "note": if over { json!(format!("这个小组一小时内 AI 发的消息已到 {AI_PER_HOUR} 条，这条只记录没送达；需要的话请人来转达")) } else { Value::Null } }))
+    Ok(json!({ "ok": true, "id": id, "delivered": targets.len() - missed.len(), "missed": missed, "note": if over { json!(format!("该小组一小时内 AI 发送的消息已达 {AI_PER_HOUR} 条，本条仅记录、未送达；如有需要请由人转达")) } else { Value::Null } }))
 }
 
 #[cfg(test)]

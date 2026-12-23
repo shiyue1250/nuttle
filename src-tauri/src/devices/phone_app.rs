@@ -54,7 +54,7 @@ struct Keys {
 
 /// 电脑一侧推导：Z = ECDH(d_pc, Qph) 的 x 坐标；OKM = HKDF(Z, s, "nuttle-phone-v2" ‖ id ‖ Qpc ‖ Qph, 64)；核对码 = SHA-256("… code" ‖ OKM) 前 4 字节大端 mod 10000
 fn derive(d: &SecretKey, id: &[u8], qpc: &[u8], s: &[u8], qph: &[u8]) -> Result<(Keys, String), String> {
-    let ph = PublicKey::from_sec1_bytes(qph).map_err(|_| "手机公钥不对")?;
+    let ph = PublicKey::from_sec1_bytes(qph).map_err(|_| "手机公钥无效")?;
     let z = p256::ecdh::diffie_hellman(d.to_nonzero_scalar(), ph.as_affine());
     let okm = hkdf(z.raw_secret_bytes().as_slice(), s, &[V.as_bytes(), id, qpc, qph].concat(), 64);
     let h = Sha256::digest([format!("{V} code").as_bytes(), &okm].concat());
@@ -112,6 +112,27 @@ static PAIR_ERR: Mutex<Option<(String, i64)>> = Mutex::new(None);
 static ONLINE: Mutex<Option<HashMap<String, bool>>> = Mutex::new(None);
 static KEYS: Mutex<Option<HashMap<String, Keys>>> = Mutex::new(None);
 
+/// 带通知、官网还没回「收到」的信封。连接断着时发不出去、或发进了已经断掉的连接，重新连上先按原信封补发
+/// （官网按序号去重，06 第三节）。原来直接丢：2026-12 有 8 天丢了 150 条，含「等你批准」「做完了」
+struct Held { data: String, p: String, s: i64, about: String, at: i64, frame: String }
+static HELD: Mutex<Vec<Held>> = Mutex::new(Vec::new());
+/// 最多留几条、留多久
+const HELD_MAX: usize = 50;
+const HELD_SECS: i64 = 12 * 3600;
+
+/// 这条说的是哪件事：同一件事有了更新的消息（已在电脑上批准、任务已往下走），旧通知就不补发
+fn about(msg: &Value) -> String {
+    msg["rid"].as_str().map(String::from).or_else(|| msg["card"]["id"].as_i64().map(|i| format!("task{i}"))).unwrap_or_default()
+}
+
+/// 要补发的，按原来的顺序。推送通道一连上、登记发送口之前取（官网不收比已收过的更小的序号）
+pub(crate) fn unsent(app: &Shared) -> Vec<String> {
+    let dir = app.data.display().to_string();
+    let mut g = lock(&HELD);
+    g.retain(|h| now() - h.at < HELD_SECS);
+    g.iter().filter(|h| h.data == dir).map(|h| h.frame.clone()).collect()
+}
+
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -130,7 +151,7 @@ fn keys_all() -> HashMap<String, Keys> {
 
 fn keys_save(m: HashMap<String, Keys>) -> Result<(), String> {
     let v: serde_json::Map<String, Value> = m.iter().map(|(p, k)| (p.clone(), json!({ "up": hex::encode(k.up), "down": hex::encode(k.down) }))).collect();
-    keyring::Entry::new(SERVICE, KEYS_USER).map_err(|e| e.to_string())?.set_password(&Value::Object(v).to_string()).map_err(|e| format!("钥匙存不进钥匙串：{e}"))?;
+    keyring::Entry::new(SERVICE, KEYS_USER).map_err(|e| e.to_string())?.set_password(&Value::Object(v).to_string()).map_err(|e| format!("密钥无法存入钥匙串：{e}"))?;
     *lock(&KEYS) = Some(m);
     Ok(())
 }
@@ -236,7 +257,7 @@ pub async fn revoke(app: &Shared, p: &str) -> Result<Value, String> {
     {
         let db = app.db();
         if db.query_row("SELECT 1 FROM phone_pairs WHERE id = ?1", [p], |_| Ok(())).optional().map_err(|e| e.to_string())?.is_none() {
-            return Err("没有这部手机".into());
+            return Err("没有该手机".into());
         }
         forget(&db, p)?;
     }
@@ -255,7 +276,7 @@ pub async fn revoke(app: &Shared, p: &str) -> Result<Value, String> {
 }
 
 async fn revoke_remote(app: &Shared, p: &str) -> Result<(), String> {
-    let tok = crate::account::token().ok_or("没登录")?;
+    let tok = crate::account::token().ok_or("未登录")?;
     let base = crate::account::base(&app.db());
     let (st, r) = crate::account::call(&base, "/api/v1/phone/revoke", json!({ "token": tok, "id": p })).await?;
     // 404 = 官网上已经没有了，也算收回了
@@ -286,6 +307,10 @@ pub(crate) fn send(app: &Shared, p: &str, msg: Value) -> Result<(), String> {
 
 /// 发给每部配着的手机；note = 要通知时的预览 {title, body, cat, rid?, always?, session?}（信封 n = 1，预览用 k_down 加密进 w）
 pub fn broadcast(app: &Shared, msg: Value, note: Option<Value>) {
+    let a = about(&msg);
+    if !a.is_empty() {
+        lock(&HELD).retain(|h| h.about != a);
+    }
     let ps: Vec<String> = app.db().prepare("SELECT id FROM phone_pairs").and_then(|mut s| s.query_map([], |r| r.get(0))?.collect()).unwrap_or_default();
     for p in ps {
         if let Err(e) = send_n(app, &p, msg.clone(), note.as_ref()) {
@@ -335,11 +360,14 @@ fn shorten(v: &mut Value, n: usize) {
 }
 
 fn send_n(app: &Shared, p: &str, msg: Value, note: Option<&Value>) -> Result<(), String> {
-    let msg = fit(msg);
-    let k = keys_all().get(p).copied().ok_or("没有这部手机的钥匙")?;
+    // 取序号到发出去不能被另一条插队：官网把比已收过的更小的序号当成重发，不再转给手机
+    static ORDER: Mutex<()> = Mutex::new(());
+    let (msg, about) = { let a = about(&msg); (fit(msg), a) };
+    let _order = lock(&ORDER);
+    let k = keys_all().get(p).copied().ok_or("没有该手机的密钥")?;
     let s: i64 = {
         let db = app.db();
-        let s = db.query_row("SELECT down_next FROM phone_pairs WHERE id = ?1", [p], |r| r.get(0)).map_err(|_| "没有这部手机")?;
+        let s = db.query_row("SELECT down_next FROM phone_pairs WHERE id = ?1", [p], |r| r.get(0)).map_err(|_| "没有该手机")?;
         db.execute("UPDATE phone_pairs SET down_next = down_next + 1 WHERE id = ?1", [p]).map_err(|e| e.to_string())?;
         s
     };
@@ -356,7 +384,14 @@ fn send_n(app: &Shared, p: &str, msg: Value, note: Option<&Value>) -> Result<(),
         e["n"] = json!(1);
         e["w"] = json!(seal(&k.down, &format!("{}|w", aad(p, "d", s)), n.to_string().as_bytes()));
     }
-    crate::devlink::hub_raw(app, json!({ "e": e }).to_string())
+    let frame = json!({ "e": e }).to_string();
+    if note.is_some() {
+        let mut g = lock(&HELD);
+        if g.len() >= HELD_MAX { g.remove(0); }
+        g.push(Held { data: app.data.display().to_string(), p: p.into(), s, about, at: now(), frame: frame.clone() });
+    }
+    // 留着的连上后补发，不算失败
+    crate::devlink::hub_raw(app, frame).or_else(|e| if note.is_some() { Ok(()) } else { Err(e) })
 }
 
 /// 推送通道上收到的手机帧（`carry::live_loop` 认出来交给这里）
@@ -410,6 +445,10 @@ async fn handle(app: &Shared, v: &Value) -> Result<(), String> {
         }
         return Err(format!("官网：{} {}", x["code"].as_str().unwrap_or(""), x["msg"].as_str().unwrap_or("")));
     }
+    if let Some(x) = v.get("sent") {
+        lock(&HELD).retain(|h| x["p"] != h.p.as_str() || x["s"] != h.s);
+        return Ok(());
+    }
     if let Some(x) = v.get("expired") {
         crate::elog!("[nuttle] 手机：发往 {} 的第 {} 条排队超时作废", x["p"].as_str().unwrap_or(""), x["s"]);
     }
@@ -422,14 +461,14 @@ async fn hello(app: &Shared, qph_b64: &str, e: &Value) -> Result<(), String> {
     let (keys, code, s1) = {
         let g = lock(&PENDING);
         let Some(pd) = g.as_ref().filter(|x| x.p == p && x.expires > now()) else { return Err("收到不是当前二维码的 hello，丢掉".into()) };
-        let qph = B64U.decode(qph_b64).map_err(|_| "手机公钥格式不对")?;
+        let qph = B64U.decode(qph_b64).map_err(|_| "手机公钥格式无效")?;
         let (k, code) = derive(&pd.d, &pd.id, &pd.qpc, &pd.s, &qph)?;
         (k, code, e["s"].as_i64().unwrap_or(0))
     };
     if e["v"] != 2 || e["d"] != "u" || s1 < 1 {
-        return Err("hello 信封格式不对".into());
+        return Err("hello 信封格式无效".into());
     }
-    let plain = open(&keys.up, &aad(&p, "u", s1), e["c"].as_str().unwrap_or("")).ok_or("hello 解不开（钥匙对不上），丢掉")?;
+    let plain = open(&keys.up, &aad(&p, "u", s1), e["c"].as_str().unwrap_or("")).ok_or("hello 无法解密（密钥不匹配），已丢弃")?;
     let m: Value = serde_json::from_slice(&plain).map_err(|_| "hello 不是 JSON")?;
     if m["t"] != "hello" {
         return Err("第一条不是 hello".into());
@@ -453,7 +492,7 @@ async fn hello(app: &Shared, qph_b64: &str, e: &Value) -> Result<(), String> {
         });
         return Ok(());
     }
-    let platform = cut("platform", 16).filter(|x| x == "ios" || x == "android").ok_or("hello 没说是哪种手机")?;
+    let platform = cut("platform", 16).filter(|x| x == "ios" || x == "android").ok_or("hello 未注明手机类型")?;
     let c = crate::carry::random::<32>();
     let tok = crate::account::token().ok_or(crate::account::NEED_LOGIN)?;
     let base = crate::account::base(&app.db());
@@ -491,15 +530,15 @@ fn envelope(app: &Shared, e: &Value) -> Result<(), String> {
     let p = e["p"].as_str().unwrap_or("").to_string();
     let s = e["s"].as_i64().unwrap_or(0);
     let Some(k) = keys_all().get(&p).copied() else { return Err(format!("{p} 不是配着的手机，丢掉")) };
-    let last: i64 = app.db().query_row("SELECT up_last FROM phone_pairs WHERE id = ?1", [&p], |r| r.get(0)).map_err(|_| "没有这部手机")?;
+    let last: i64 = app.db().query_row("SELECT up_last FROM phone_pairs WHERE id = ?1", [&p], |r| r.get(0)).map_err(|_| "没有该手机")?;
     if e["v"] != 2 || e["d"] != "u" {
-        return Err("信封版本或方向不对，丢掉".into());
+        return Err("信封版本或方向无效，已丢弃".into());
     }
     // 重放 / 重发：收过的确认一下就行，不再做一次
     if s <= last {
         return crate::devlink::hub_raw(app, json!({ "ack": { "p": p, "d": "u", "s": last } }).to_string());
     }
-    let plain = open(&k.up, &aad(&p, "u", s), e["c"].as_str().unwrap_or("")).ok_or("信封解不开（序号或钥匙对不上），丢掉")?;
+    let plain = open(&k.up, &aad(&p, "u", s), e["c"].as_str().unwrap_or("")).ok_or("信封无法解密（序号或密钥不匹配），已丢弃")?;
     // 以「真的更新到了」为准：同一个信封几乎同时到两份时，两边都读到旧的 up_last，只有一边改得动
     let n = app.db().execute("UPDATE phone_pairs SET up_last = ?1 WHERE id = ?2 AND up_last < ?1", params![s, p]).map_err(|e| e.to_string())?;
     if n == 0 {
@@ -546,6 +585,27 @@ mod tests {
         assert!(sealed(&m) <= 64 * 1024 && m["text"].as_str().unwrap().chars().count() > 12000);
         let m = fit(json!({ "t": "todo", "items": (0..100).map(|i| json!({ "id": i, "text": "条".repeat(400) })).collect::<Vec<_>>() }));
         assert!(sealed(&m) <= 64 * 1024 && m["items"][0]["id"] == 0, "实在放不下才去掉排在最后的");
+    }
+
+    /// 断线时的通知：连上先按原顺序补发；官网回过收到的、电脑上已经处理过的、太久的不补
+    #[tokio::test]
+    async fn notes_wait_for_the_connection() {
+        let d = crate::store::TempDir(std::env::temp_dir().join(format!("nuttle-held-{}", std::process::id())));
+        let app = std::sync::Arc::new(crate::store::open(d.0.clone()).unwrap());
+        let hold = |s: i64, about: &str, at: i64| lock(&HELD).push(Held { data: app.data.display().to_string(), p: "P".into(), s, about: about.into(), at, frame: format!("f{s}") });
+        hold(1, "", now() - HELD_SECS - 1);
+        for (s, a) in [(2, "r1"), (3, ""), (4, "task7"), (5, "r2")] { hold(s, a, now()); }
+        handle(&app, &json!({ "sent": { "p": "P", "s": 3, "queued": true } })).await.unwrap();
+        broadcast(&app, json!({ "t": "decided", "rid": "r1" }), None);
+        broadcast(&app, json!({ "t": "task.card", "card": { "id": 7, "status": "done" } }), None);
+        hold(6, "", now());
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        crate::devlink::hub_up(&app, tx);
+        crate::devlink::hub_raw(&app, "新的".into()).unwrap();
+        let got: Vec<String> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+        crate::devlink::hub_down(&app);
+        assert_eq!(got, ["f5", "f6", "新的"]);
+        lock(&HELD).retain(|h| h.data != app.data.display().to_string());
     }
 
     /// 配对协议的测试向量，用 Node 22 的 node:crypto 独立算出；电脑端、App、通知扩展的单测都对同一组值

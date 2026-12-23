@@ -156,7 +156,7 @@ pub(super) fn ext_groups(hosts: &[String]) -> serde_json::Map<String, Value> {
 pub(super) async fn api_platform(method: Method, State(app): State<Shared>, Json(body): Json<Value>) -> R {
     blocking(move || {
         let Some(host) = store::normalize_host(body["host"].as_str().unwrap_or("")) else {
-            return Err(err(StatusCode::BAD_REQUEST, "域名不合法：填 store.weixin.qq.com 这种，或 *.weixin.qq.com 匹配全部子域"));
+            return Err(err(StatusCode::BAD_REQUEST, "域名无效：格式如 store.weixin.qq.com，或用 *.weixin.qq.com 匹配全部子域"));
         };
         let db = app.db();
         if method == Method::DELETE {
@@ -654,7 +654,7 @@ pub(super) async fn api_wx_remote_chat(State(app): State<Shared>, Query(q): Q) -
         .await
         .map_err(|e| err(StatusCode::BAD_GATEWAY, e))?;
     if v["isError"] == true {
-        return Err(err(StatusCode::BAD_GATEWAY, v["content"][0]["text"].as_str().unwrap_or("那台电脑没给").to_string()));
+        return Err(err(StatusCode::BAD_GATEWAY, v["content"][0]["text"].as_str().unwrap_or("对方电脑未提供").to_string()));
     }
     let r = tool_json(&v);
     let list = r.as_array().cloned().or_else(|| r["entities"].as_array().cloned()).unwrap_or_default();
@@ -764,7 +764,7 @@ pub(super) async fn api_asr_local_set(State(app): State<Shared>, Json(b): Json<V
 pub(super) async fn api_asr_local_download(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     let id = b["id"].as_str().unwrap_or("").to_string();
     if !crate::asr_local::MODELS.iter().any(|m| m.id == id) {
-        return Err(err(StatusCode::BAD_REQUEST, "没有这个模型"));
+        return Err(err(StatusCode::BAD_REQUEST, "没有该模型"));
     }
     let data = app.data.clone();
     tokio::spawn(async move {
@@ -967,10 +967,10 @@ pub(super) async fn api_thread(State(app): State<Shared>, Query(q): Q) -> R {
     if !device.is_empty() {
         let (_, r) = crate::devlink::call(&app, &device, "get_thread", json!({ "platform": platform, "kind": kind, "id": id }))
             .await
-            .map_err(|e| err(StatusCode::BAD_GATEWAY, format!("原文在另一台电脑上，读不到：{e}")))?;
+            .map_err(|e| err(StatusCode::BAD_GATEWAY, format!("原文在另一台电脑上，无法读取：{e}")))?;
         let text = r["content"][0]["text"].as_str().unwrap_or("");
         if r["isError"] == true {
-            return Err(err(StatusCode::BAD_GATEWAY, format!("原文在另一台电脑上，读不到：{text}")));
+            return Err(err(StatusCode::BAD_GATEWAY, format!("原文在另一台电脑上，无法读取：{text}")));
         }
         let mut v: Value = serde_json::from_str(text).map_err(|_| err(StatusCode::BAD_GATEWAY, "另一台电脑回的不是详情"))?;
         if v["error"].is_string() {
@@ -1423,7 +1423,7 @@ pub(super) async fn api_wechat_local_dir(State(app): State<Shared>, Json(body): 
     let dir = if d.is_empty() {
         String::new()
     } else {
-        crate::wechat_local::check_dir(&d).ok_or_else(|| err(StatusCode::BAD_REQUEST, format!("这里不是微信的数据目录：请选 {}（{d}）", if cfg!(windows) { "xwechat_files\\<wxid>\\db_storage" } else { "xwechat_files/<wxid>/db_storage" })))?
+        crate::wechat_local::check_dir(&d).ok_or_else(|| err(StatusCode::BAD_REQUEST, format!("此处不是微信的数据目录，请选择 {}（{d}）", if cfg!(windows) { "xwechat_files\\<wxid>\\db_storage" } else { "xwechat_files/<wxid>/db_storage" })))?
     };
     let db = app.db();
     let tx = db.unchecked_transaction().map_err(ie)?;
@@ -1531,6 +1531,7 @@ pub(super) async fn api_wechat_local_chat(State(app): State<Shared>, Query(q): Q
         }
     }
     msg_ids(&mut r);
+    crate::wx_collect::mark_missing(&app.db(), &mut r);
     crate::wechat_local::check_chat_access(&app.db(), generation).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
     Ok(j(r))
 }
@@ -1609,7 +1610,7 @@ pub(super) async fn api_wechat_local_img(State(app): State<Shared>, Query(q): Q)
             Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
         };
     }
-    let Some(access) = ChatMedia::current(&app).await else { return (StatusCode::NOT_FOUND, "微信本地数据没开").into_response() };
+    let Some(access) = ChatMedia::current(&app).await else { return (StatusCode::NOT_FOUND, "微信本地数据未开启").into_response() };
     let dir = access.dir.clone();
     let (u, md5, hd) = (q.get("u").cloned().unwrap_or_default(), q.get("md5").cloned().unwrap_or_default(), q.get("hd").is_some_and(|v| v == "1"));
     let result = tokio::task::spawn_blocking(move || crate::wechat_local::chat_image((!dir.is_empty()).then_some(dir.as_str()), &u, &md5, hd)).await;
@@ -1630,7 +1631,7 @@ pub(super) async fn api_live_audio(State(app): State<Shared>, Query(q): Q, req: 
     let id=q.get("id").map(String::as_str).unwrap_or("");
     let file=if q.get("replay").is_some_and(|v|v=="1"){crate::replay::path(&app.data,id,"aac")}else{crate::live::audio_path(&app.data,id)};
     let Some(path) = file.filter(|p| p.is_file()) else {
-        return (StatusCode::NOT_FOUND, "没有这场直播的录音").into_response();
+        return (StatusCode::NOT_FOUND, "没有该场直播的录音").into_response();
     };
     match tower_http::services::ServeFile::new(path).oneshot(req).await {
         Ok(r) => r.into_response(),
@@ -1642,9 +1643,9 @@ pub(super) async fn api_live_audio(State(app): State<Shared>, Query(q): Q, req: 
 pub(super) async fn api_live_share_html(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     let (id, html) = (b["id"].as_str().unwrap_or(""), b["html"].as_str().unwrap_or(""));
     if html.is_empty() || html.len() > 4 << 20 {
-        return Err(err(StatusCode::BAD_REQUEST, "快照为空或太大"));
+        return Err(err(StatusCode::BAD_REQUEST, "快照为空或过大"));
     }
-    let path = crate::live::share_html_path(&app.data, id).ok_or_else(|| err(StatusCode::BAD_REQUEST, "直播编号不对"))?;
+    let path = crate::live::share_html_path(&app.data, id).ok_or_else(|| err(StatusCode::BAD_REQUEST, "直播编号无效"))?;
     std::fs::write(path, html).map_err(ie)?;
     Ok(j(json!({ "ok": true })))
 }
@@ -1715,7 +1716,7 @@ pub(super) async fn api_live_video(State(app): State<Shared>, Query(q): Q, req: 
     let id=q.get("id").map(String::as_str).unwrap_or("");
     let file=if q.get("replay").is_some_and(|v|v=="1"){crate::replay::path(&app.data,id,"mp4")}else{crate::live::video_path(&app.data,id,n)};
     let Some(path) = file.filter(|p| p.is_file()) else {
-        return (StatusCode::NOT_FOUND, "没有这段录像").into_response();
+        return (StatusCode::NOT_FOUND, "没有该段录像").into_response();
     };
     match tower_http::services::ServeFile::new(path).oneshot(req).await {
         Ok(r) => r.into_response(),
@@ -1744,7 +1745,7 @@ pub(super) async fn api_live_start(State(app): State<Shared>, Json(b): Json<Valu
 /// 生成这场直播的总结（对话模型，几十秒）
 pub(super) async fn api_live_summary(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     let lid = b["id"].as_str().unwrap_or("").to_string();
-    let text = crate::tasks::track(&app, "live", "ui", &lid, "总结直播", crate::live::summarize(&app, &lid), |t| t.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with('#')).unwrap_or("总结好了").chars().take(200).collect())
+    let text = crate::tasks::track(&app, "live", "ui", &lid, "总结直播", crate::live::summarize(&app, &lid), |t| t.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with('#')).unwrap_or("总结已生成").chars().take(200).collect())
         .await.map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
     Ok(j(json!({ "text": text })))
 }
@@ -1759,7 +1760,7 @@ pub(super) async fn api_wechat_local_voice(State(app): State<Shared>, Query(q): 
 }
 
 pub(super) async fn voice_wav(app: &Shared, id: i64) -> Result<Vec<u8>, String> {
-    let access = ChatMedia::current(app).await.ok_or("微信本地数据没开")?;
+    let access = ChatMedia::current(app).await.ok_or("微信本地数据未开启")?;
     let dir = access.dir.clone();
     let tmp = app.data.join("wechat-tmp");
     let wav = tokio::task::spawn_blocking(move || crate::wechat_local::chat_voice((!dir.is_empty()).then_some(dir.as_str()), &tmp, id)).await.map_err(|e| e.to_string())??;
@@ -1772,14 +1773,14 @@ pub(super) async fn voice_wav(app: &Shared, id: i64) -> Result<Vec<u8>, String> 
 /// 语音转写按当次授权缓存，关闭并重新开启后不复用上次的文字。
 pub(super) async fn api_wechat_local_voice_text(State(app): State<Shared>, Json(body): Json<Value>) -> R {
     let id = body["id"].as_str().and_then(|v| v.parse::<i64>().ok()).ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少语音编号"))?;
-    let access = ChatMedia::current(&app).await.ok_or_else(|| err(StatusCode::NOT_FOUND, "微信本地数据没开"))?;
+    let access = ChatMedia::current(&app).await.ok_or_else(|| err(StatusCode::NOT_FOUND, "微信本地数据未开启"))?;
     let changed = || err(StatusCode::NOT_FOUND, crate::wechat_local::CHAT_CHANGED);
     let f = access.transcript(&app.data, id);
     if let Ok(text) = std::fs::read_to_string(&f) {
         if !access.valid(&app).await { return Err(changed()); }
         return Ok(j(json!({ "text": text })));
     }
-    let asr = crate::llm::asr_config(&app.db(), &app.data).ok_or_else(|| err(StatusCode::BAD_REQUEST, "还没设置语音转写：到「设置 → AI 与用量 → 配置模型 → 语音转写」选本机模型或填在线服务"))?;
+    let asr = crate::llm::asr_config(&app.db(), &app.data).ok_or_else(|| err(StatusCode::BAD_REQUEST, "尚未设置语音转写，请前往「设置 → AI 与用量 → 配置模型 → 语音转写」选择本机模型或填写在线服务"))?;
     let wav = voice_wav(&app, id).await.map_err(|e| err(StatusCode::NOT_FOUND, &e))?;
     if !access.valid(&app).await { return Err(changed()); }
     let (text, _) = crate::llm::transcribe(&asr, &wav).await.map_err(|e| err(StatusCode::BAD_GATEWAY, &e))?;
@@ -1796,7 +1797,7 @@ pub(super) async fn api_wechat_local_voice_text(State(app): State<Shared>, Json(
 /// 聊天里的视频：微信存的 mp4 本来就没加密，按 Range 给播放器（能拖动）；thumb=1 给封面
 pub(super) async fn api_wechat_local_video(State(app): State<Shared>, Query(q): Q, req: axum::extract::Request) -> Response {
     use tower::ServiceExt;
-    let Some(access) = ChatMedia::current(&app).await else { return (StatusCode::NOT_FOUND, "微信本地数据没开").into_response() };
+    let Some(access) = ChatMedia::current(&app).await else { return (StatusCode::NOT_FOUND, "微信本地数据未开启").into_response() };
     let dir = access.dir.clone();
     let (md5, thumb) = (q.get("md5").cloned().unwrap_or_default(), q.get("thumb").is_some_and(|v| v == "1"));
     let path = match tokio::task::spawn_blocking(move || crate::wechat_local::chat_video((!dir.is_empty()).then_some(dir.as_str()), &md5, thumb)).await {
@@ -1815,7 +1816,7 @@ pub(super) async fn api_wechat_local_video(State(app): State<Shared>, Query(q): 
 
 /// {md5}：内嵌播放器放不了的视频（H.265，WebView2 没有 HEVC 解码）交给系统默认播放器
 pub(super) async fn api_wechat_local_video_open(State(app): State<Shared>, Json(body): Json<Value>) -> R {
-    let access = ChatMedia::current(&app).await.ok_or_else(|| err(StatusCode::NOT_FOUND, "微信本地数据没开"))?;
+    let access = ChatMedia::current(&app).await.ok_or_else(|| err(StatusCode::NOT_FOUND, "微信本地数据未开启"))?;
     let dir = access.dir.clone();
     let md5 = body["md5"].as_str().unwrap_or_default().to_string();
     let p = tokio::task::spawn_blocking(move || crate::wechat_local::chat_video((!dir.is_empty()).then_some(dir.as_str()), &md5, false)).await.map_err(ie)?.map_err(|e| err(StatusCode::NOT_FOUND, e))?;
@@ -1890,7 +1891,7 @@ pub(super) async fn api_share_target_set(Json(body): Json<Value>) -> R {
     #[cfg(not(windows))]
     {
         let _ = body;
-        Err(err(StatusCode::BAD_REQUEST, "只有 Windows 有这个入口"))
+        Err(err(StatusCode::BAD_REQUEST, "仅 Windows 提供此入口"))
     }
 }
 

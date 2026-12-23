@@ -89,7 +89,7 @@ pub fn set_grant(db: &Connection, install: &str, level: &str, scope: Option<&str
         return Err("档位只能是 none / read / full，范围只能是 all / no_wechat".into());
     }
     if !crate::carry::roster(db).contains_key(install) {
-        return Err("设备名册里没有这台电脑".into());
+        return Err("设备名册中没有本机".into());
     }
     let mut t = table(db);
     if level == "none" {
@@ -244,7 +244,13 @@ fn hub<R>(f: impl FnOnce(&mut HashMap<String, tokio::sync::mpsc::UnboundedSender
 }
 
 pub(crate) fn hub_up(app: &Shared, tx: tokio::sync::mpsc::UnboundedSender<String>) {
-    hub(|h| h.insert(app.data.display().to_string(), tx));
+    hub(|h| {
+        // 断线期间没发到手机的通知先补上，之后的排在后面
+        for f in crate::phone_app::unsent(app) {
+            let _ = tx.send(f);
+        }
+        h.insert(app.data.display().to_string(), tx)
+    });
 }
 
 pub(crate) fn hub_down(app: &Shared) {
@@ -254,14 +260,14 @@ pub(crate) fn hub_down(app: &Shared) {
 /// 手机 App 的帧原样发出去，不包 {to, d}
 pub(crate) fn hub_raw(app: &Shared, frame: String) -> Result<(), String> {
     hub(|h| {
-        let tx = h.get(&app.data.display().to_string()).ok_or("推送通道没连上")?;
+        let tx = h.get(&app.data.display().to_string()).ok_or("推送通道未连接")?;
         tx.send(frame).map_err(|_| "推送通道断开了".to_string())
     })
 }
 
 fn send(app: &Shared, to: &str, d: Value) -> Result<(), String> {
     hub(|h| {
-        let tx = h.get(&app.data.display().to_string()).ok_or("推送通道没连上：要开着多端同步、登录着")?;
+        let tx = h.get(&app.data.display().to_string()).ok_or("推送通道未连接：需登录并开启多端同步")?;
         tx.send(json!({ "to": to, "d": d }).to_string()).map_err(|_| "推送通道断开了".to_string())
     })
 }
@@ -281,7 +287,7 @@ fn pending<R>(f: impl FnOnce(&mut HashMap<String, Wait>) -> R) -> R {
 
 fn noise(sk: &[u8; 32], pk: &[u8], initiator: bool) -> Result<snow::HandshakeState, String> {
     let b = snow::Builder::new(PATTERN.parse().map_err(|e| format!("{e:?}"))?).local_private_key(sk).remote_public_key(pk);
-    if initiator { b.build_initiator() } else { b.build_responder() }.map_err(|e| format!("加密握手建不起来：{e:?}"))
+    if initiator { b.build_initiator() } else { b.build_responder() }.map_err(|e| format!("加密握手失败：{e:?}"))
 }
 
 /// 名册里的一台：按编号找，找不到再按名字找（同名的要给编号）
@@ -299,7 +305,7 @@ fn find(db: &Connection, device: &str) -> Result<(String, Value), String> {
 }
 
 fn chan_pub(r: &Value) -> Result<Vec<u8>, String> {
-    B64.decode(r["chan"].as_str().unwrap_or("")).map_err(|_| "名册里那台没有设备通道公钥（还是旧版本）".to_string())
+    B64.decode(r["chan"].as_str().unwrap_or("")).map_err(|_| "名册中该电脑没有设备通道公钥（版本较旧）".to_string())
 }
 
 /// 问另一台：调它的一个工具，回（那台的设备编号, 工具结果 CallToolResult 的 JSON：content、isError）。device 是名册里的编号或名字
@@ -346,12 +352,12 @@ async fn exchange(
         None => json!({ "desk": args, "at": crate::store::now() }),
     }.to_string();
     if req.len() > CHUNK {
-        return Err("请求太大".into());
+        return Err("请求过大".into());
     }
     let mut buf = vec![0u8; 65535];
     let n = hs.write_message(req.as_bytes(), &mut buf).map_err(|e| format!("{e:?}"))?;
     let mut b = [0u8; 8];
-    getrandom::fill(&mut b).map_err(|e| format!("取不到随机数：{e}"))?;
+    getrandom::fill(&mut b).map_err(|e| format!("无法获取随机数：{e}"))?;
     let rid = hex::encode(b);
     let (tx, rx) = tokio::sync::oneshot::channel();
     pending(|p| p.insert(rid.clone(), Wait { got: BTreeMap::new(), tx: Some(tx) }));
@@ -366,17 +372,17 @@ async fn exchange(
         Ok(Ok(r)) => r?,
         _ => {
             pending(|p| p.remove(&rid));
-            return Err(format!("「{name}」没有回：可能没开机、睡着了，或囤囤鼠没开着"));
+            return Err(format!("「{name}」未响应：可能未开机、已休眠，或囤囤鼠未运行"));
         }
     };
     let mut out = vec![];
     let mut p = vec![0u8; 65535];
     let first = B64.decode(chunks.first().ok_or("回复是空的")?).map_err(|e| e.to_string())?;
-    let n = hs.read_message(&first, &mut p).map_err(|_| format!("「{name}」的回复解不开（设备名册对不上）"))?;
+    let n = hs.read_message(&first, &mut p).map_err(|_| format!("「{name}」的回复无法解密（设备名册不一致）"))?;
     out.extend_from_slice(&p[..n]);
     let mut t = hs.into_transport_mode().map_err(|e| format!("{e:?}"))?;
     for c in &chunks[1..] {
-        let n = t.read_message(&B64.decode(c).map_err(|e| e.to_string())?, &mut p).map_err(|_| "回复解不开".to_string())?;
+        let n = t.read_message(&B64.decode(c).map_err(|e| e.to_string())?, &mut p).map_err(|_| "回复无法解密".to_string())?;
         out.extend_from_slice(&p[..n]);
     }
     Ok((peer, serde_json::from_slice(&out).map_err(|e| format!("回复不是 JSON：{e}"))?))
@@ -411,7 +417,7 @@ pub(crate) fn incoming(app: &Shared, from: &str, d: &Value) {
         }),
         Some("gone") => pending(|p| {
             if let Some(tx) = p.remove(d["rid"].as_str().unwrap_or("")).and_then(|w| w.tx) {
-                let _ = tx.send(Err("那台电脑现在不在线（囤囤鼠没开着、没登录，或没开多端同步）".into()));
+                let _ = tx.send(Err("该电脑当前不在线（囤囤鼠未运行、未登录，或未开启多端同步）".into()));
             }
         }),
         _ => {}
@@ -531,7 +537,7 @@ async fn serve(app: &Shared, from: &str, d: &Value) {
         let mcp = mcp_of(app, from);
         match tokio::time::timeout(Duration::from_secs(55), crate::relay::call_once(&mcp, req["tool"].as_str().unwrap_or(""), req["args"].clone())).await {
             Ok(r) => r,
-            Err(_) => say("这一次 55 秒没做完：缩小范围再试"),
+            Err(_) => say("55 秒内未完成，请缩小范围后重试"),
         }
     } else {
         say(&format!("同时来的请求太多（最多 {BUSY} 个）：等前面的回来再发"))
@@ -589,7 +595,7 @@ async fn ask(app: &Shared, from: &str, name: &str, device: Value) {
         }
         db.execute(
             "INSERT INTO approvals (action, payload, reason, created) VALUES ('device_access', ?1, ?2, ?3)",
-            params![json!({ "install": from, "name": name2 }).to_string(), format!("「{name2}」想读这台的囤囤鼠（只读）"), now()],
+            params![json!({ "install": from, "name": name2 }).to_string(), format!("「{name2}」请求读取本机囤囤鼠（只读）"), now()],
         )
         .is_ok()
     })
@@ -602,7 +608,7 @@ async fn ask(app: &Shared, from: &str, name: &str, device: Value) {
 /// 有 AI 交回了结果（mcp.rs hand_back）：弹系统通知，去「待处理」确认
 pub(crate) fn notify_hand_back(app: &Shared, who: &str, title: &str) {
     let en = store::setting(&app.db(), "ui_lang", "zh") == "en";
-    let (t, b) = if en { ("A result was handed back".to_string(), format!("{who}: “{title}”. Confirm it under Needs you on Nuttle's home page.")) } else { ("有结果交回来了".to_string(), format!("{who} 交回了「{title}」，在囤囤鼠首页「等你拍板」里确认")) };
+    let (t, b) = if en { ("A result was handed back".to_string(), format!("{who}: “{title}”. Confirm it under Needs you on Nuttle's home page.")) } else { ("有新的交回结果".to_string(), format!("{who} 交回了「{title}」，在囤囤鼠首页「等你拍板」里确认")) };
     if let Err(e) = crate::win::notify(t, b) {
         crate::elog!("[nuttle] 交回结果的通知没弹出来：{e}");
     }
@@ -613,7 +619,7 @@ fn notify(app: &Shared, name: &str) {
     let (title, body) = if en {
         ("A computer wants to read this one".to_string(), format!("“{name}” asks to read Nuttle on this computer (read only). Allow it under Needs you on Nuttle's home page."))
     } else {
-        ("有电脑想读这台".to_string(), format!("「{name}」想读这台的囤囤鼠（只读）。在囤囤鼠首页「等你拍板」里点「允许」"))
+        ("有电脑请求读取本机".to_string(), format!("「{name}」请求读取本机囤囤鼠（只读），请在囤囤鼠首页「等你拍板」中点击「允许」"))
     };
     if let Err(e) = crate::win::notify(title, body) {
         crate::elog!("[nuttle] 设备访问申请的通知没弹出来：{e}");
@@ -922,7 +928,7 @@ pub(crate) mod tests {
         bad[&idb]["chan"] = json!(B64.encode(x25519_dalek::PublicKey::from(&x25519_dalek::StaticSecret::from([7u8; 32])).as_bytes()));
         store::set_setting(&a.db(), "carry_roster", &bad.to_string()).unwrap();
         let e = call(&b, &ida, "stats", json!({})).await.unwrap_err();
-        assert!(e.contains("没有回"), "{e}");
+        assert!(e.contains("未响应"), "{e}");
         store::set_setting(&a.db(), "carry_roster", &roster.to_string()).unwrap();
 
         // 7. 名册里有、但不在线：官网回 gone，立即知道

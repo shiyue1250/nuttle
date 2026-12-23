@@ -38,7 +38,7 @@ pub fn current_id(db: &Connection) -> String {
 
 pub fn set(db: &Connection, id: &str) -> Result<(), String> {
     if !id.is_empty() && !packs(db).iter().any(|p| p["id"] == id) {
-        return Err("没有这个行业".into());
+        return Err("没有该行业".into());
     }
     store::set_setting(db, "industry", id).map_err(|e| e.to_string())?;
     crate::usage::hit(&format!("industry:{}", if id.is_empty() { "personal" } else { id }));

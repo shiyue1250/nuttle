@@ -345,10 +345,10 @@ async fn agy_quota() -> Value {
     c.args(["usage", "--json"]).current_dir(std::env::temp_dir()).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).kill_on_drop(true);
     let out = match tokio::time::timeout(std::time::Duration::from_secs(20), c.output()).await {
         Ok(Ok(o)) => o,
-        _ => return json!({ "error": "Antigravity 没回额度" }),
+        _ => return json!({ "error": "Antigravity 未返回额度" }),
     };
     let w = agy_windows(&serde_json::from_slice(&out.stdout).unwrap_or(Value::Null));
-    if w.is_empty() { json!({ "error": "Antigravity 没给额度（没装或没登录）" }) } else { json!({ "windows": w, "at": now() }) }
+    if w.is_empty() { json!({ "error": "Antigravity 未提供额度（未安装或未登录）" }) } else { json!({ "windows": w, "at": now() }) }
 }
 
 fn agy_windows(v: &Value) -> Vec<Value> {
@@ -403,8 +403,8 @@ async fn probe_claude(app: &Shared) -> Result<(), String> {
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
         .kill_on_drop(true);
-    let mut child = c.spawn().map_err(|_| "这台电脑上没装 Claude Code".to_string())?;
-    let stdout = child.stdout.take().ok_or("没读到 Claude Code 的输出")?;
+    let mut child = c.spawn().map_err(|_| "本机未安装 Claude Code".to_string())?;
+    let stdout = child.stdout.take().ok_or("未读取到 Claude Code 的输出")?;
     let read = async {
         let mut lines = tokio::io::BufReader::new(stdout).lines();
         while let Ok(Some(l)) = lines.next_line().await {
@@ -419,7 +419,7 @@ async fn probe_claude(app: &Shared) -> Result<(), String> {
     if let Some(pid) = child.id() {
         crate::agent::kill_tree(pid);
     }
-    let info = got.ok_or("Claude Code 没回额度（可能没登录）")?;
+    let info = got.ok_or("Claude Code 未返回额度（可能未登录）")?;
     note_claude(&app.db(), &info);
     Ok(())
 }
@@ -428,8 +428,8 @@ async fn probe_claude(app: &Shared) -> Result<(), String> {
 async fn codex_quota() -> Value {
     let mut c = crate::agent::command("codex");
     c.arg("app-server").stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).kill_on_drop(true);
-    let Ok(mut child) = c.spawn() else { return json!({ "error": "这台电脑上没装 Codex" }) };
-    let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else { return json!({ "error": "没连上 Codex" }) };
+    let Ok(mut child) = c.spawn() else { return json!({ "error": "本机未安装 Codex" }) };
+    let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else { return json!({ "error": "无法连接 Codex" }) };
     let ask = [
         json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "clientInfo": { "name": "nuttle", "version": env!("CARGO_PKG_VERSION") } } }),
         json!({ "jsonrpc": "2.0", "method": "initialized", "params": {} }),
@@ -454,10 +454,10 @@ async fn codex_quota() -> Value {
         crate::agent::kill_tree(pid);
     }
     match got {
-        None => json!({ "error": "Codex 没回额度" }),
+        None => json!({ "error": "Codex 未返回额度" }),
         Some(v) if v["error"].is_object() => {
             let m = v["error"]["message"].as_str().unwrap_or("");
-            json!({ "error": if m.contains("authentication") || m.contains("login") { "这台电脑上的 Codex 没登录，读不到额度".to_string() } else { format!("Codex 没给额度：{}", m.chars().take(80).collect::<String>()) } })
+            json!({ "error": if m.contains("authentication") || m.contains("login") { "本机的 Codex 未登录，无法读取额度".to_string() } else { format!("Codex 未提供额度：{}", m.chars().take(80).collect::<String>()) } })
         }
         Some(v) => json!({ "windows": codex_windows(&v["result"]) }),
     }
@@ -633,7 +633,7 @@ fn agent_list(cq: &Value, ctok: &Value, probe_err: Option<&str>, xq: &Value, xto
         v.push(json!({ "id": "claude", "name": "Claude Code", "quota": quota, "tokens": ctok, "error": probe_err, "probe": true }));
     }
     // 额度还没读回来（Null）时只看有没有用过：没装的电脑上不先冒出一项再撤掉
-    let absent = xq.is_null() || xq["error"].as_str().is_some_and(|e| e.contains("没装"));
+    let absent = xq.is_null() || xq["error"].as_str().is_some_and(|e| e.contains("未安装"));
     if used(xtok) || !absent {
         v.push(json!({ "id": "codex", "name": "Codex", "quota": xq, "tokens": xtok }));
     }
@@ -728,7 +728,7 @@ mod tests {
         assert_eq!(total, v["week"]["cost"].as_f64().unwrap(), "柱子加起来 = 近 7 天");
         assert_eq!(v["week"]["out"], 1_500_000, "30 天前的不算");
         let none = json!({ "week": { "in": 0, "out": 0, "read": 0 } });
-        let list = agent_list(&json!({ "five_hour": { "pct": 18.0, "resets": 1 }, "at": 5 }), &v, None, &json!({ "error": "这台电脑上没装 Codex" }), &none, &Value::Null, &none);
+        let list = agent_list(&json!({ "five_hour": { "pct": 18.0, "resets": 1 }, "at": 5 }), &v, None, &json!({ "error": "本机未安装 Codex" }), &none, &Value::Null, &none);
         assert_eq!(list.len(), 1, "没装 Codex、也没记录：不列");
         assert!(agent_list(&Value::Null, &none, None, &Value::Null, &none, &Value::Null, &none).is_empty(), "额度还没读回来、也没用过：先不列");
         assert_eq!(list[0]["quota"]["windows"][0]["label"], "5 小时");

@@ -234,7 +234,7 @@ pub fn item_ai(r: ItemAi) -> Value {
 pub async fn draft(app: &crate::store::Shared, item: i64) -> Result<String, String> {
     let (cfg, ctx) = {
         let db = app.db();
-        let (title, asker): (String, String) = db.query_row("SELECT title, asker FROM work_items WHERE id=?1", [item], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| "这条事项已经删掉了".to_string())?;
+        let (title, asker): (String, String) = db.query_row("SELECT title, asker FROM work_items WHERE id=?1", [item], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| "该事项已删除".to_string())?;
         let quotes: Vec<String> = db
             .prepare("SELECT quote FROM work_events WHERE item_id=?1 AND quote<>'' AND COALESCE(kind,'') NOT IN ('ai_start') ORDER BY msg_ts")
             .and_then(|mut s| s.query_map([item], |r| r.get(0))?.collect())

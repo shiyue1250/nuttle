@@ -301,7 +301,7 @@ fn text(fs: &[(u64, F)], n: u64) -> String {
 }
 
 fn parse(data: &[u8]) -> Result<Events, String> {
-    let frame = fields(data).ok_or("PushFrame 格式不对")?;
+    let frame = fields(data).ok_or("PushFrame 格式无效")?;
     let mut ev = Events::default();
     // payload_type：msg = 直播间消息；hb 心跳、ack 等没有内容
     if text(&frame, 7) != "msg" { return Ok(ev); }
@@ -312,7 +312,7 @@ fn parse(data: &[u8]) -> Result<Events, String> {
         flate2::read::GzDecoder::new(payload).take(16 << 20).read_to_end(&mut raw).map_err(|e| format!("解压失败：{e}"))?;
         &raw[..]
     } else { payload };
-    let resp = fields(payload).ok_or("Response 格式不对")?;
+    let resp = fields(payload).ok_or("Response 格式无效")?;
     for (k, f) in &resp {
         let (1, F::B(m)) = (k, f) else { continue };
         let Some(m) = fields(m) else { continue };

@@ -22,7 +22,7 @@ const KEY_USER: &str = "account_token";
 #[cfg(test)]
 const KEY_USER: &str = "account_token_unit_test";
 /// 没登录时付费接口与 llm::chat 回的话；界面见 401 + need_login 就弹登录
-pub const NEED_LOGIN: &str = "这个功能要用到囤囤鼠的服务器，请先登录";
+pub const NEED_LOGIN: &str = "该功能需使用囤囤鼠的服务器，请先登录";
 /// 本机授权有效到哪一刻（0 = 没登录）。llm::chat 每次调用都看它，不查库
 static UNTIL: AtomicI64 = AtomicI64::new(0);
 
@@ -107,7 +107,7 @@ pub(crate) async fn call(base: &str, path: &str, body: Value) -> Result<(u16, Va
         .map_err(|e| format!("无法连接登录服务（{}）：{e}", crate::service::host()))?;
     let s = r.status().as_u16();
     let t = r.text().await.map_err(|e| e.to_string())?;
-    Ok((s, serde_json::from_str(&t).unwrap_or_else(|_| json!({ "error": format!("登录服务回了 HTTP {s}") }))))
+    Ok((s, serde_json::from_str(&t).unwrap_or_else(|_| json!({ "error": format!("登录服务返回 HTTP {s}") }))))
 }
 
 pub(crate) fn fail(v: &Value, fallback: &str) -> String {
@@ -138,7 +138,7 @@ pub async fn verify(app: &Shared, email: &str, code: &str) -> Result<Value, Stri
     if s != 200 {
         return Err(fail(&v, "登录失败，稍后重试"));
     }
-    let token = v["token"].as_str().filter(|s|!s.is_empty()&&s.len()<=4096).ok_or("登录服务回的内容不对")?;
+    let token = v["token"].as_str().filter(|s|!s.is_empty()&&s.len()<=4096).ok_or("登录服务返回的内容无效")?;
     let payload=check(&v["license"], &install, now(), &hex::decode(PUBLIC_KEY).unwrap_or_default()).ok_or("登录服务返回的授权未通过验签")?;
     let target=crate::enterprise::namespace::Target::public(&b,public_uid(&payload)?)?;
     let result=tokio::task::block_in_place(||persist_account(app,&json!({"email":v["email"],"license":v["license"]}),Some(token),&target,&scope,&SystemToken));

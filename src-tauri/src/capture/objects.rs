@@ -337,7 +337,7 @@ fn chat_msgs(db: &Connection, id: &str) -> i64 {
 /// 一个对象：身份、名字、关联几条原文、相关的对象、时间线。data：数据目录（群的今天在里面）
 pub fn one(db: &Connection, data: &Path, r: &str) -> Result<Value, String> {
     let (t, id) = parse(r).ok_or("对象引用要写成 topic:<id>、project:<id>、thing:<id> 或 chat:<平台>/<会话>")?;
-    let name = name(db, t, id).ok_or("这个对象不在了")?;
+    let name = name(db, t, id).ok_or("该对象已不存在")?;
     let links: i64 = if t == "chat" { chat_msgs(db, id) } else { db.query_row("SELECT count(*) FROM obj_links WHERE obj=?1", [r], |x| x.get(0)).unwrap_or(0) };
     Ok(json!({ "ref": r, "type": t, "id": id, "name": name, "links": links, "related": related(db, r), "timeline": timeline(db, data, t, id, 30) }))
 }

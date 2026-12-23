@@ -121,7 +121,7 @@ pub(crate) fn parse_reference<'a>(db:&Connection,value:&'a str)->Result<(&'a str
 pub(crate) fn approval_scope(db:&Connection,payload:&Value)->Result<(),String> {
     let (current,_)=active(db)?;
     if payload["namespace"]==current||(current==LEGACY&&payload.get("namespace").is_none()){Ok(())}
-    else {Err("团队身份已改变，请返回对应身份后处理这条申请".into())}
+    else {Err("团队身份已改变，请返回对应身份后处理该申请".into())}
 }
 
 /// `target` comes from the account's verified public license, or the explicit anonymous

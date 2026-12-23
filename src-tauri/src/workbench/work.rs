@@ -118,7 +118,7 @@ pub(crate) const ACTIVE: &str = "(i.chat_id = '' OR EXISTS (SELECT 1 FROM work_c
 
 /// 简报「交给在做」：在这件在做里建一条人建的待办（没有会话），第一条事件带那句原话。返回在做的名字
 pub fn add_todo(db: &Connection, project: i64, title: &str, ev: &Value) -> Result<String, String> {
-    let name: String = db.query_row("SELECT name FROM work_projects WHERE id=?1", [project], |r| r.get(0)).map_err(|_| "没有这件在做".to_string())?;
+    let name: String = db.query_row("SELECT name FROM work_projects WHERE id=?1", [project], |r| r.get(0)).map_err(|_| "没有该项目".to_string())?;
     let title = title.trim();
     if title.is_empty() {
         return Err("标题不能为空".into());
@@ -186,7 +186,7 @@ pub fn home(db: &Connection) -> Value {
 pub fn set_convo(db: &Connection, b: &Value, model_ready: bool) -> Result<(), String> {
     let (p, c) = (b["platform"].as_str().unwrap_or(""), b["chat_id"].as_str().unwrap_or(""));
     if p != PLATFORM || c.is_empty() {
-        return Err("这个会话还不能设成「参与」".into());
+        return Err("该会话暂不能设为「参与」".into());
     }
     let t = now();
     let old = convo(db, p, c).map_err(ie)?;
@@ -234,7 +234,7 @@ pub fn set_convo(db: &Connection, b: &Value, model_ready: bool) -> Result<(), St
             }
         }
     } else if old.is_none() {
-        return Err("这个会话还没设过「参与」".into());
+        return Err("该会话尚未设为「参与」".into());
     }
     if let Some(n) = b["name"].as_str().filter(|n| !n.is_empty()) {
         db.execute("UPDATE work_convos SET name=?1 WHERE platform=?2 AND chat_id=?3", params![n, p, c]).map_err(ie)?;
@@ -371,7 +371,7 @@ pub fn save_project(db: &Connection, b: &Value) -> Result<i64, String> {
     let id = match b["id"].as_i64() {
         Some(id) => {
             if store::count(db, "SELECT COUNT(*) FROM work_projects WHERE id=?1", [id]).map_err(ie)? == 0 {
-                return Err("没有这件在做".into());
+                return Err("没有该项目".into());
             }
             // 删除：交付物一起删，事项留下、变成「还没归到哪件事」
             if b["delete"] == true {
@@ -419,7 +419,7 @@ pub fn save_project(db: &Connection, b: &Value) -> Result<i64, String> {
     if let Some(a) = b.get("add_convo").filter(|v| v.is_object()) {
         let (p, c) = key(a);
         if convo(db, &p, &c).map_err(ie)?.is_none() {
-            return Err("先把这个会话设成「参与」".into());
+            return Err("请先将该会话设为「参与」".into());
         }
         if !convos.iter().any(|v| key(v) == (p.clone(), c.clone())) {
             convos.push(json!({ "platform": p, "chat_id": c }));
@@ -435,7 +435,7 @@ pub fn save_project(db: &Connection, b: &Value) -> Result<i64, String> {
     let mut topics: Vec<i64> = serde_json::from_str(&db.query_row("SELECT topics FROM work_projects WHERE id=?1", [id], |r| r.get::<_, String>(0)).map_err(ie)?).unwrap_or_default();
     if let Some(t) = b["add_topic"].as_i64() {
         if store::count(db, "SELECT COUNT(*) FROM kb_topics WHERE id=?1", [t]).map_err(ie)? == 0 {
-            return Err("没有这个知识分类".into());
+            return Err("没有该知识分类".into());
         }
         if !topics.contains(&t) {
             topics.push(t);
@@ -502,17 +502,17 @@ fn items_where(db: &Connection, w: &str, p: impl rusqlite::Params, events: usize
 /// other 标成已划掉。返回撤销要用的东西（搬了哪些经过、有没有带过来截止日期）；不自动合并，也不跨项目
 pub fn merge_item(db: &Connection, keep: i64, other: i64) -> Result<Value, String> {
     if keep == other {
-        return Err("不能和自己合并".into());
+        return Err("不能与自身合并".into());
     }
     let get = |id: i64| -> Result<(Option<i64>, Option<String>, i64), String> {
-        db.query_row("SELECT project_id, due, dismissed FROM work_items WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional().map_err(ie)?.ok_or_else(|| "没有这个事项".to_string())
+        db.query_row("SELECT project_id, due, dismissed FROM work_items WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional().map_err(ie)?.ok_or_else(|| "没有该事项".to_string())
     };
     let ((pa, due_a, _), (pb, due_b, gone)) = (get(keep)?, get(other)?);
     if pa.is_none() || pa != pb {
         return Err("只能合并同一个项目里的两条".into());
     }
     if gone != 0 {
-        return Err("那一条已经划掉了".into());
+        return Err("该条已划掉".into());
     }
     let events: Vec<i64> = store::rows(db, "SELECT id FROM work_events WHERE item_id=?1", [other]).map_err(ie)?.iter().filter_map(|r| r["id"].as_i64()).collect();
     let took_due = due_a.is_none() && due_b.is_some();
@@ -624,7 +624,7 @@ pub(crate) fn delivery_with(
                 let piece = match b["piece_id"].as_i64() {
                     Some(id) => Some(tx.query_row("SELECT title,(SELECT MAX(version) FROM piece_versions WHERE piece_id=pieces.id) FROM pieces WHERE id=?1 AND project_id=?2",
                         params![id, pid], |r| Ok(json!({ "id": id, "title": r.get::<_,String>(0)?, "version": r.get::<_,Option<i64>>(1)? }).to_string()))
-                        .optional().map_err(ie)?.ok_or("成品不在这个项目里")?),
+                        .optional().map_err(ie)?.ok_or("成品不在该项目中")?),
                     None => None,
                 };
                 tx.execute("INSERT INTO work_deliveries(item_id,version,body,submitted_at,requirement,checks,piece) VALUES (?1,?2,?3,?4,?5,?6,?7)",
@@ -642,7 +642,7 @@ pub(crate) fn delivery_with(
                 if checker.is_empty() || checker.chars().count() > 80 || evidence.chars().count() > 2000 { return Err("请填写检查方，依据最多 2000 字".into()); }
                 let raw: String = tx.query_row("SELECT checks FROM work_deliveries WHERE item_id=?1 AND version=?2", params![item, last], |r| r.get(0)).map_err(ie)?;
                 let mut checks: Value = serde_json::from_str(&raw).unwrap_or_else(|_| json!([]));
-                let c = checks.get_mut(i).ok_or("没有这一项检查")?;
+                let c = checks.get_mut(i).ok_or("没有该项检查")?;
                 if c["receipts"].as_array().is_none() { c["receipts"] = json!([]); }
                 c["receipts"].as_array_mut().ok_or("检查数据损坏")?.push(json!({ "result": result, "by": by, "checker": checker, "evidence": evidence, "at": at }));
                 if c["first"].is_null() { c["first"] = json!(if by == "independent" { result } else { "unknown" }); }
@@ -673,7 +673,7 @@ pub(crate) fn delivery_with(
                     let raw: String = tx.query_row("SELECT checks FROM work_deliveries WHERE item_id=?1 AND version=?2", params![item, last], |r| r.get(0)).map_err(ie)?;
                     let checks: Value = serde_json::from_str(&raw).unwrap_or_else(|_| json!([]));
                     let open = checks.as_array().into_iter().flatten().filter(|c| check_state(c) != "pass").count();
-                    if open > 0 { return Err(format!("还有 {open} 项检查没通过独立核对，请先记录检查或退回")); }
+                    if open > 0 { return Err(format!("还有 {open} 项检查未通过独立核对，请先记录检查或退回")); }
                 }
                 // 只退回失败项：标出退回的几项，下一版只重核它们，其余沿用
                 if action == "return" {
@@ -717,7 +717,7 @@ pub fn edit_item(db: &Connection, b: &Value) -> Result<(), String> {
         .query_row("SELECT kind, status FROM work_items WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()
         .map_err(ie)?
-        .ok_or("没有这个事项")?;
+        .ok_or("没有该事项")?;
     let t = now();
     let tx = db.unchecked_transaction().map_err(ie)?;
     if b.get("criteria").is_some() {
@@ -735,7 +735,7 @@ pub fn edit_item(db: &Connection, b: &Value) -> Result<(), String> {
             .query_row("SELECT to_status FROM work_events WHERE id=?1 AND item_id=?2 AND by='ai' AND applied=0", params![eid, id], |r| r.get(0))
             .optional()
             .map_err(ie)?
-            .ok_or("这条判断已经处理过了")?;
+            .ok_or("该判断已处理过")?;
         tx.execute("UPDATE work_events SET applied=1 WHERE id=?1", [eid]).map_err(ie)?;
         tx.execute("UPDATE work_items SET status=?1 WHERE id=?2", params![to, id]).map_err(ie)?;
         status = to;
@@ -776,7 +776,7 @@ pub fn edit_item(db: &Connection, b: &Value) -> Result<(), String> {
     if b.get("project_id").is_some() {
         let pid = b["project_id"].as_i64();
         if pid.is_some_and(|p| store::count(&tx, "SELECT COUNT(*) FROM work_projects WHERE id=?1", [p]).unwrap_or(0) == 0) {
-            return Err("没有这件在做".into());
+            return Err("没有该项目".into());
         }
         tx.execute("UPDATE work_items SET project_id=?1 WHERE id=?2", params![pid, id]).map_err(ie)?;
     }
@@ -818,7 +818,7 @@ pub fn edit_item(db: &Connection, b: &Value) -> Result<(), String> {
 /// 登记一条（「＋ 登记」）：电话、会议里定的，人记成这件在做的需求；挂着的第一个会话当它的会话，好在今天和群右栏里出现
 pub fn register(db: &Connection, b: &Value) -> Result<i64, String> {
     let project = b["project_id"].as_i64().ok_or("缺少 project_id")?;
-    let convos: String = db.query_row("SELECT convos FROM work_projects WHERE id=?1", [project], |r| r.get(0)).map_err(|_| "没有这件在做".to_string())?;
+    let convos: String = db.query_row("SELECT convos FROM work_projects WHERE id=?1", [project], |r| r.get(0)).map_err(|_| "没有该项目".to_string())?;
     let title = b["title"].as_str().unwrap_or("").trim();
     if title.is_empty() {
         return Err("写一句要做什么".into());
@@ -1091,7 +1091,7 @@ pub fn agent_item(db: &Connection, b: &Value, who: &str) -> Result<Value, String
         .query_row("SELECT kind, status, title FROM work_items WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .optional()
         .map_err(ie)?
-        .ok_or("没有这条事项：用 get_work_project 里的事项 id")?;
+        .ok_or("没有该事项：用 get_work_project 里的事项 id")?;
     if let Some(after) = b["after"].as_array() {
         let ids: Vec<i64> = after.iter().filter_map(Value::as_i64).filter(|u| *u != id).collect();
         for u in &ids {
@@ -1175,7 +1175,7 @@ pub fn hand_back(db: &Connection, p: &Value) -> Result<(), String> {
         .query_row("SELECT kind, status FROM work_items WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()
         .map_err(ie)?
-        .ok_or("这条事项已经删掉了")?;
+        .ok_or("该事项已删除")?;
     let to = match kind.as_str() {
         "need" => "delivered",
         "todo" => "done",
@@ -1213,7 +1213,7 @@ pub fn panel(db: &Connection, p: &str, c: &str, model_ready: bool) -> Result<Val
 }
 
 pub fn project_page(db: &Connection, id: i64) -> Result<Value, String> {
-    let p = projects(db).map_err(ie)?.into_iter().find(|x| x["id"] == id).ok_or("没有这件在做")?;
+    let p = projects(db).map_err(ie)?.into_iter().find(|x| x["id"] == id).ok_or("没有该项目")?;
     let items = items_where(db, "project_id=?1 AND dismissed=0", [id], 1000).map_err(ie)?;
     let outputs = store::rows(db, "SELECT id, kind, since, until, summary, status, delivered_at, delivered_via, created,
          trim(substr(ltrim(body, char(10,13,32)), 1, instr(ltrim(body, char(10,13,32)) || char(10), char(10)) - 1)) AS title
@@ -1654,9 +1654,9 @@ fn locked(db: &Mutex<Connection>) -> std::sync::MutexGuard<'_, Connection> {
 pub async fn update(db: &Mutex<Connection>, p: &str, c: &str, cfg: &crate::llm::Cfg, en: bool) -> Result<Value, String> {
     let (cursor, top, ctx_before, msgs, access) = tokio::task::block_in_place(|| -> Result<_, String> {
         let d = locked(db);
-        let cv = convo(&d, p, c).map_err(ie)?.ok_or("先把这个会话设成「参与」")?;
+        let cv = convo(&d, p, c).map_err(ie)?.ok_or("请先将该会话设为「参与」")?;
         if cv["enabled"] != true {
-            return Err("先把这个会话设成「参与」".into());
+            return Err("请先将该会话设为「参与」".into());
         }
         let cursor = cv["cursor"].as_i64().unwrap_or(0);
         let all = messages(&d, p, c, 0).map_err(ie)?;
@@ -1759,9 +1759,9 @@ fn finish(db: &Connection, p: &str, c: &str, cursor: i64, err: Option<&str>, (n,
 pub fn spawn(app: &Shared, p: &str, c: &str, auto: bool) -> Result<bool, String> {
     let (cfg, en, since, cursor) = {
         let db = app.db();
-        let cv = convo(&db, p, c).map_err(ie)?.ok_or("先把这个会话设成「参与」")?;
+        let cv = convo(&db, p, c).map_err(ie)?.ok_or("请先将该会话设为「参与」")?;
         if cv["enabled"] != true {
-            return Err("先把这个会话设成「参与」".into());
+            return Err("请先将该会话设为「参与」".into());
         }
         if auto && (now() - cv["last_run_at"].as_i64().unwrap_or(0) < AUTO_GAP) {
             return Ok(false);
@@ -2124,7 +2124,7 @@ pub fn agent_start(db: &Connection, p: &str, c: &str, en: bool) -> Result<Value,
 
 pub fn agent_data(db: &Connection, run: i64, page: usize, en: bool) -> Result<Value, String> {
     let runs = agent_runs();
-    let r = runs.as_ref().and_then(|m| m.get(&run)).ok_or("没有这次整理（交回过了、被新的一次作废了，或应用重启过）——重新 start_work_track")?;
+    let r = runs.as_ref().and_then(|m| m.get(&run)).ok_or("没有该次整理（已交回、已被新的整理取代，或应用重启过），请重新 start_work_track")?;
     r.access.check(db)?;
     let roles = convo(db, &r.access.p, &r.access.c).map_err(ie)?.map(|v| v["roles"].clone()).unwrap_or_default();
     let page = page.max(1);
@@ -2136,7 +2136,7 @@ pub fn agent_submit(db: &Connection, run: i64, out: &Value) -> Result<Value, Str
     let r = agent_runs().as_mut().and_then(|m| {
         m.get(&run).filter(|r| r.access.valid(db))?;
         m.remove(&run)
-    }).ok_or("没有这次整理（交回过了、被新的一次作废了，或应用重启过）——重新 start_work_track")?;
+    }).ok_or("没有该次整理（已交回、已被新的整理取代，或应用重启过），请重新 start_work_track")?;
     let refs: Vec<&Msg> = r.msgs.iter().collect();
     let (a, b, x) = apply(db, &r.access.p, &r.access.c, out, &refs).map_err(ie)?;
     finish(db, &r.access.p, &r.access.c, r.top, None, (refs.len(), a, b, x));
@@ -2288,7 +2288,7 @@ pub fn mine_text(db: &Connection, since: i64, until: i64, summary: &str, en: boo
 
 /// 旧格式我的周报（没有快照）的现状提示：原文「接下来」那几条，截至今天各是什么状态。只读，不改原文
 pub fn mine_followup(db: &Connection, id: i64) -> Result<Value, String> {
-    let body: String = db.query_row("SELECT body FROM work_outputs WHERE id=?1 AND kind='mine'", [id], |r| r.get(0)).optional().map_err(ie)?.ok_or("没有这份周报")?;
+    let body: String = db.query_row("SELECT body FROM work_outputs WHERE id=?1 AND kind='mine'", [id], |r| r.get(0)).optional().map_err(ie)?.ok_or("没有该周报")?;
     let mut on = false;
     let (mut total, mut fin, mut left) = (0, 0, vec![]);
     for line in body.lines() {
@@ -2411,7 +2411,7 @@ pub async fn schedule(app: Shared) {
         }
         for id in weekly {
             let out = make_output(&app, id, "weekly", None, None, "");
-            if let Err(e) = crate::tasks::track(&app, "work", "auto", &format!("{id}:weekly"), "出周报", out, |_| "周报写好了".to_string()).await {
+            if let Err(e) = crate::tasks::track(&app, "work", "auto", &format!("{id}:weekly"), "出周报", out, |_| "周报已生成".to_string()).await {
                 crate::elog!("[nuttle] 在做：自动出周报 {id} 没成：{e}");
             }
         }
@@ -2486,7 +2486,7 @@ pub async fn make_scoped_output(app: &Shared, project: i64, kind: &str, since: O
             (_, Some((picks, text))) => {
                 // 不给已删除项目写入草稿。
                 if !db.query_row("SELECT EXISTS(SELECT 1 FROM work_projects WHERE id=?1)", [project], |r| r.get::<_, bool>(0)).map_err(ie)? {
-                    return Err("没有这件在做".into());
+                    return Err("没有该项目".into());
                 }
                 (replace_summary(text, &summary, en), json!({ "weekly_selection": picks }))
             }
@@ -2584,7 +2584,7 @@ fn material(db: &Connection, topics: &[i64], en: bool) -> Result<(String, HashMa
         }
     }
     if idx.is_empty() {
-        return Err("挂着的分类里还没有方案，先去知识页更新".into());
+        return Err("所选分类尚无方案，请先前往知识页更新".into());
     }
     Ok((out.join("\n\n"), idx, quotes))
 }
@@ -2625,7 +2625,7 @@ async fn make_content(app: &Shared, project: i64, kind: &str, brief: &str) -> Re
         let page = project_page(db, project)?;
         let topics: Vec<i64> = page["project"]["topics"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect();
         if topics.is_empty() {
-            return Err("先给这件在做挂一个知识分类".into());
+            return Err("请先为这件在做关联一个知识分类".into());
         }
         let cfg = crate::llm::config(db)?;
         let en = store::setting(db, "ui_lang", "zh") == "en";
@@ -2638,7 +2638,7 @@ async fn make_content(app: &Shared, project: i64, kind: &str, brief: &str) -> Re
     let out = crate::llm::chat(&cfg, &cfg.model, &sys, &user).await.and_then(|r| parse_json(&r))?;
     let (title, text) = (out["title"].as_str().unwrap_or("").trim().to_string(), out["body"].as_str().unwrap_or("").trim().to_string());
     if text.is_empty() {
-        return Err("模型没写出正文，再试一次".into());
+        return Err("模型未写出正文，请重试".into());
     }
     let mut seen = HashSet::new();
     let used: Vec<Value> = out["used"]
@@ -2668,7 +2668,7 @@ async fn make_content(app: &Shared, project: i64, kind: &str, brief: &str) -> Re
 pub fn set_body(db: &Connection, id: i64, body: &str) -> Result<(), String> {
     let n = db.execute("UPDATE work_outputs SET body=?1 WHERE id=?2", params![body, id]).map_err(ie)?;
     if n == 0 {
-        return Err("没有这份交付物".into());
+        return Err("没有该交付物".into());
     }
     Ok(())
 }
@@ -2694,7 +2694,7 @@ pub fn resummarize(db: &Connection, id: i64, summary: &str) -> Result<(), String
         .query_row("SELECT project_id, kind, since, until FROM work_outputs WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
         .optional()
         .map_err(ie)?
-        .ok_or("没有这份交付物")?;
+        .ok_or("没有该交付物")?;
     if CONTENT.contains(&kind.as_str()) {
         return Err("出稿没有总结可改，直接重新出一份".into());
     }
@@ -2715,7 +2715,7 @@ pub fn resummarize(db: &Connection, id: i64, summary: &str) -> Result<(), String
 }
 
 pub fn output(db: &Connection, id: i64) -> Result<Value, String> {
-    let mut r = store::rows(db, "SELECT * FROM work_outputs WHERE id=?1", [id]).map_err(ie)?.into_iter().next().ok_or("没有这份交付物")?;
+    let mut r = store::rows(db, "SELECT * FROM work_outputs WHERE id=?1", [id]).map_err(ie)?.into_iter().next().ok_or("没有该交付物")?;
     let meta = r.get("meta").and_then(Value::as_str).and_then(|s| serde_json::from_str(s).ok()).unwrap_or_else(|| json!({}));
     r.insert("meta".into(), meta);
     Ok(Value::Object(r))
@@ -2724,14 +2724,14 @@ pub fn output(db: &Connection, id: i64) -> Result<Value, String> {
 pub fn mark_delivered(db: &Connection, id: i64, via: &str) -> Result<(), String> {
     let n = db.execute("UPDATE work_outputs SET status='delivered', delivered_at=?1, delivered_via=?2 WHERE id=?3", params![now(), via, id]).map_err(ie)?;
     if n == 0 {
-        return Err("没有这份交付物".into());
+        return Err("没有该交付物".into());
     }
     Ok(())
 }
 
 // ---------------- 项目个人笔记（CLARITY-R2，接口） ----------------
 
-pub const NOTE_STALE: &str = "这条笔记在别处改过了";
+pub const NOTE_STALE: &str = "该笔记已在别处修改";
 
 /// 规则文件拆成段：顶格的列表项（`1.` / `-` 开头，连同它缩进的续行）各是一段，其余文字连成段；各段原样拼回去就是原文件。
 /// ponytail: 不认代码块，代码块里顶格的 `- ` 也会被当成一项；规则文件里出现这种写法再处理
@@ -2788,15 +2788,15 @@ pub fn take_rule(db: &Connection, project: i64, path: &str, index: usize, expect
     if !mine || !["CLAUDE.md", "AGENTS.md"].contains(&name) {
         return Err("这不是本项目的规则文件".into());
     }
-    let text = std::fs::read_to_string(p).map_err(|e| format!("读不到文件：{e}"))?;
+    let text = std::fs::read_to_string(p).map_err(|e| format!("无法读取文件：{e}"))?;
     let mut parts = rule_parts(&text);
     if !parts.get(index).is_some_and(|x| x.0 && x.1 == expect) {
-        return Err("文件已经变了，刷新后再试".into());
+        return Err("文件已变化，请刷新后重试".into());
     }
     // 先存规则，存成了才删文件里那段
     let saved = crate::bot_memory::save(db, &json!({ "content": rule_text(expect), "scope": "project", "project_id": format!("work:{project}"), "source": format!("rule_file:{name}"), "priority": 50 }), true)?;
     parts.remove(index);
-    std::fs::write(p, parts.into_iter().map(|x| x.1).collect::<String>()).map_err(|e| format!("规则已收进来，但文件没改成：{e}"))?;
+    std::fs::write(p, parts.into_iter().map(|x| x.1).collect::<String>()).map_err(|e| format!("规则已收录，但文件修改失败：{e}"))?;
     Ok(saved)
 }
 
@@ -2812,7 +2812,7 @@ fn rule_parts_round_trip() {
 
 pub fn notes(db: &Connection, project: i64) -> Result<Value, String> {
     if store::count(db, "SELECT COUNT(*) FROM work_projects WHERE id=?1", [project]).map_err(ie)? == 0 {
-        return Err("没有这个项目".into());
+        return Err("没有该项目".into());
     }
     let rows = store::rows(db, "SELECT id, body, created, updated FROM project_notes WHERE project_id=?1 AND deleted IS NULL ORDER BY updated DESC, id DESC", [project]).map_err(ie)?;
     Ok(json!({ "notes": rows }))
@@ -2826,20 +2826,20 @@ pub fn save_note(db: &Connection, b: &Value) -> Result<Value, String> {
     let Some(id) = b["id"].as_i64() else {
         let p = b["project"].as_i64().ok_or("缺少 project")?;
         if store::count(db, "SELECT COUNT(*) FROM work_projects WHERE id=?1", [p]).map_err(ie)? == 0 {
-            return Err("没有这个项目".into());
+            return Err("没有该项目".into());
         }
         ok_body()?;
         db.execute("INSERT INTO project_notes(project_id, body, created, updated) VALUES (?1, ?2, ?3, ?3)", params![p, body, t]).map_err(ie)?;
         return Ok(json!({ "ok": true, "id": db.last_insert_rowid(), "updated": t }));
     };
     let cur: Option<(i64, Option<i64>)> = db.query_row("SELECT updated, deleted FROM project_notes WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(ie)?;
-    let Some((updated, deleted)) = cur else { return Err("没有这条笔记".into()) };
+    let Some((updated, deleted)) = cur else { return Err("没有该笔记".into()) };
     if b["restore"] == true {
         db.execute("UPDATE project_notes SET deleted=NULL WHERE id=?1", [id]).map_err(ie)?;
         return Ok(json!({ "ok": true, "id": id, "updated": updated }));
     }
     if deleted.is_some() {
-        return Err("没有这条笔记".into());
+        return Err("没有该笔记".into());
     }
     if b["at"].as_i64() != Some(updated) {
         return Err(NOTE_STALE.into());
@@ -2897,7 +2897,7 @@ mod tests {
         let db = app.db();
         let p = save_project(&db, &json!({ "name": "笔记项目" })).unwrap();
         assert!(save_note(&db, &json!({ "project": p, "body": "  " })).is_err(), "空的不存");
-        assert!(save_note(&db, &json!({ "project": 999, "body": "x" })).unwrap_err().starts_with("没有这"));
+        assert!(save_note(&db, &json!({ "project": 999, "body": "x" })).unwrap_err().starts_with("没有该"));
         let n = save_note(&db, &json!({ "project": p, "body": "  跟客户说好周五前给样片  " })).unwrap();
         let (id, at) = (n["id"].as_i64().unwrap(), n["updated"].as_i64().unwrap());
         assert_eq!(notes(&db, p).unwrap()["notes"][0]["body"], "跟客户说好周五前给样片");
@@ -3256,7 +3256,7 @@ mod tests {
             let db = a.db();
             assert!(save_project(&db, &json!({ "name": "增肌内容" })).is_ok());
             let pid = projects(&db).unwrap()[0]["id"].as_i64().unwrap();
-            assert!(save_project(&db, &json!({ "id": pid, "add_topic": 999 })).unwrap_err().starts_with("没有这"), "分类不存在 404");
+            assert!(save_project(&db, &json!({ "id": pid, "add_topic": 999 })).unwrap_err().starts_with("没有该"), "分类不存在 404");
             let tid = crate::kb::save_topic(&db, &json!({ "name": "增肌", "need": "普通人练出肌肉" })).unwrap();
             let claim = |title: &str, verdict: Option<&str>| {
                 db.execute(

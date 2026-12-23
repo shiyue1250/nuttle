@@ -27,7 +27,7 @@ pub fn catalog(db:&Connection)->Value{
 pub fn add_catalog(db:&Connection,agents:&mut Vec<Value>){let v=catalog(db);if v["ready"]==true{agents.insert(0,v);}}
 pub fn pick(db:&Connection,model:Option<&str>,effort:Option<&str>)->Result<(crate::llm::Cfg,String),String>{
     let view=crate::llm::more_view(db);let id=model.unwrap_or_else(||view["bot"].as_str().unwrap_or(""));
-    if !id.is_empty()&&!view["items"].as_array().into_iter().flatten().any(|m|m["id"]==id&&m["available"]==true){return Err("这个模型未配置或已移除，请重新选择".into())}
+    if !id.is_empty()&&!view["items"].as_array().into_iter().flatten().any(|m|m["id"]==id&&m["available"]==true){return Err("该模型未配置或已移除，请重新选择".into())}
     let cfg=crate::llm::cfg_of(db,id)?;let reasoning=effort.filter(|s|!s.is_empty()).map(str::to_owned).unwrap_or_else(||crate::llm::bot_reasoning(db,&cfg.base_url,&cfg.model));
     if reasoning!="auto"&&!crate::llm::bot_reasoning_levels(db,&cfg.base_url,&cfg.model).iter().any(|l|l==&reasoning){return Err("该模型不支持此思考强度".into())}Ok((cfg,reasoning))
 }
@@ -134,8 +134,11 @@ pub async fn request(h:&Host,session:&str,params:&Value,args:Value)->Result<&'st
     let rid=hex8();let(tx,mut rx)=tokio::sync::oneshot::channel();let body=json!({"sum":format!("Pi · {tool}"),"risk":if matches!(tool,"write"|"edit"){"write"}else{"exec"},"preview":args.to_string(),"tool":tool,"arguments":args,"call_id":params["callId"],"namespace":h.stamp.namespace,"epoch":h.stamp.epoch});
     {let db=h.app.db();h.stamp.check(&db)?;db.execute("INSERT INTO agent_asks(rid,session,kind,body,created) VALUES(?1,?2,'perm',?3,?4)",params![rid,session,body.to_string(),now()]).map_err(|e|e.to_string())?;}
     live.pending.lock().unwrap_or_else(|e|e.into_inner()).insert(rid.clone(),Pending{stamp:h.stamp.clone(),sender:tx});let _guard=RequestGuard{app:h.app.clone(),rid:rid.clone(),live:live.clone()};set_st(&h.app,session,"waiting");
-    crate::phone_app::broadcast(&h.app,ask_msg(&rid,session,"perm",&body,now()),None);state_soon(&h.app);
-    let(who,_)=titles(&h.app,session);desk_note(&h.app,&who,"perm",body["sum"].as_str().unwrap_or("Pi请求批准"));
+    let(who,_)=titles(&h.app,session);
+    // 和其他 AI 的批准请求一样带手机通知（原来只有 Pi 不带，手机不亮、5 分钟后按拒绝算）
+    let note=json!({"title":who,"body":cut(body["sum"].as_str().unwrap_or(""),120),"cat":"perm","rid":rid,"always":false,"session":session});
+    crate::phone_app::broadcast(&h.app,ask_msg(&rid,session,"perm",&body,now()),Some(note));state_soon(&h.app);
+    desk_note(&h.app,&who,"perm",body["sum"].as_str().unwrap_or("Pi请求批准"));
     let started=tokio::time::Instant::now();let answer=loop{h.check()?;if started.elapsed()>std::time::Duration::from_secs(300){break false}tokio::select!{v=&mut rx=>break v.unwrap_or(false),_=tokio::time::sleep(std::time::Duration::from_millis(100))=>{}}};
     h.check()?;if current(&h.app,session,&live){set_st(&h.app,session,"running")}Ok(if answer{"allowed-once"}else{"rejected"})
 }

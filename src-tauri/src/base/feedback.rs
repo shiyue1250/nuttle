@@ -208,7 +208,7 @@ pub async fn send_direct(app: Shared, body: Value) -> Value {
     match client.post(&endpoint).header("content-type", "application/json").body(payload(&r, &install).to_string()).send().await {
         Ok(x) if x.status().is_success() => json!({ "sent": 1, "direct": true }),
         Ok(x) => json!({ "sent": 0, "error": format!("服务器返回 {}", x.status()) }),
-        Err(e) => json!({ "sent": 0, "error": format!("连不上反馈服务器：{e}") }),
+        Err(e) => json!({ "sent": 0, "error": format!("无法连接反馈服务器：{e}") }),
     }
 }
 
@@ -253,7 +253,7 @@ pub async fn flush(app: Shared) -> Value {
                 continue;
             }
             Ok(x) => Some(format!("服务器返回 {}", x.status())),
-            Err(e) => Some(format!("连不上反馈服务器：{e}")),
+            Err(e) => Some(format!("无法连接反馈服务器：{e}")),
         };
         let id = r["id"].as_i64().unwrap_or(0);
         if err.is_none() {

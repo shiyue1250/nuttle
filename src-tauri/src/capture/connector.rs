@@ -34,11 +34,11 @@ async fn oauth_token(client: &reqwest::Client, pid: &str, d: &Value, inputs: &Va
     if !public_url(url).await {
         return Err("token_url 不能指向本机或内网地址".into());
     }
-    let id = inputs[d["auth"]["id_input"].as_str().unwrap_or("client_id")].as_str().filter(|s| !s.is_empty()).ok_or("还没填应用 id")?;
+    let id = inputs[d["auth"]["id_input"].as_str().unwrap_or("client_id")].as_str().filter(|s| !s.is_empty()).ok_or("未填写应用 id")?;
     let r = client.post(url).basic_auth(id, Some(secret)).header("content-type", "application/x-www-form-urlencoded").body("grant_type=client_credentials").send().await
         .map_err(|e| format!("换令牌失败：{}", e.without_url()))?;
     if !r.status().is_success() {
-        return Err(format!("换令牌失败：{}（应用 id 或密钥不对）", r.status().as_u16()));
+        return Err(format!("获取令牌失败：{}（应用 ID 或密钥不正确）", r.status().as_u16()));
     }
     let v: Value = r.json().await.map_err(ie)?;
     let t = v["access_token"].as_str().ok_or("换令牌失败：返回里没有 access_token")?.to_string();
@@ -173,7 +173,7 @@ pub fn save(db: &Connection, pid: &str, b: &Value) -> Result<Value, String> {
             let s = s.trim().to_string();
             let word = i["chars"] != "word" || s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
             let len = i["max"].as_u64().is_none_or(|m| s.chars().count() as u64 <= m);
-            if word && len { Ok(s) } else { Err(format!("「{}」格式不对：{s}", i["label"].as_str().unwrap_or(id))) }
+            if word && len { Ok(s) } else { Err(format!("「{}」格式无效：{s}", i["label"].as_str().unwrap_or(id))) }
         };
         let raw = &b["inputs"][id];
         let v = if i["list"] == true {
@@ -190,14 +190,14 @@ pub fn save(db: &Connection, pid: &str, b: &Value) -> Result<Value, String> {
         vals.insert(id.into(), v);
     }
     if let Some(s) = b["secret"].as_str().filter(|s| !s.is_empty()) {
-        let e = entry(pid).ok_or("系统凭据管理器打不开")?;
+        let e = entry(pid).ok_or("无法打开系统凭据管理器")?;
         if s == "-" {
             match e.delete_credential() {
                 Ok(()) | Err(keyring::Error::NoEntry) => {}
                 Err(x) => return Err(x.to_string()),
             }
         } else {
-            e.set_password(s.trim()).map_err(|e| format!("密钥存不进系统凭据管理器：{e}"))?;
+            e.set_password(s.trim()).map_err(|e| format!("密钥无法存入系统凭据管理器：{e}"))?;
         }
     }
     let fresh = b["secret"].as_str().is_some_and(|s| !s.is_empty() && s != "-");
@@ -233,10 +233,10 @@ fn expand(tpl: &str, inputs: &Value) -> Result<Vec<String>, String> {
         let vals: Vec<String> = match &inputs[&n] {
             Value::Array(a) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
             Value::String(s) if !s.is_empty() => vec![s.clone()],
-            _ => return Err(format!("还没填 {n}")),
+            _ => return Err(format!("未填写 {n}")),
         };
         if vals.is_empty() {
-            return Err(format!("还没填 {n}"));
+            return Err(format!("未填写 {n}"));
         }
         let ph = format!("{{{n}}}");
         out = out.iter().flat_map(|u| vals.iter().map(|v| u.replace(&ph, &enc(v)))).collect();
@@ -274,12 +274,12 @@ pub async fn run_once(app: &Shared, pid: &str, force: bool) -> Result<Value, Str
         let p = pid.to_string();
         let k = tokio::task::spawn_blocking(move || secret(&p)).await.unwrap_or_default();
         if k.is_empty() {
-            return Err(format!("先填{}", d["auth"]["label"].as_str().unwrap_or("密钥")));
+            return Err(format!("请先填写{}", d["auth"]["label"].as_str().unwrap_or("密钥")));
         }
         // 密钥只发往填它时那个域名：平台包更新后改了域名，不自动带过去
         let host = secret_host(&d);
         match c["secret_host"].as_str() {
-            Some(h) if h != host => return Err(format!("这个平台包现在要把密钥发往 {host}（你填密钥时是 {h}），确认没问题后重新填一次密钥")),
+            Some(h) if h != host => return Err(format!("该平台包要将密钥发往 {host}（填写密钥时为 {h}），确认无误后请重新填写密钥")),
             Some(_) => {}
             None => {
                 let (p, h) = (pid.to_string(), host.clone());
@@ -370,7 +370,7 @@ pub async fn run_once(app: &Shared, pid: &str, force: bool) -> Result<Value, Str
                         break;
                     }
                     Err(e) => {
-                        errors.push(format!("{} 没读完：{e}", host_of(&url)));
+                        errors.push(format!("{} 读取不完整：{e}", host_of(&url)));
                         break;
                     }
                 };
@@ -402,10 +402,17 @@ pub async fn run_once(app: &Shared, pid: &str, force: bool) -> Result<Value, Str
     let (p, l) = (pid.to_string(), last.clone());
     store::with_db(app, move |db| put(db, &p, |c| {
         c["due"] = due;
+        let mut l = l;
+        store::keep_since(&c["last"], &mut l);
         c["last"] = l;
     }))
     .await?;
     Ok(last)
+}
+
+/// 停了的连接器（顶栏「N 待重连」用）
+pub fn down(db: &Connection) -> Vec<Value> {
+    all_cfg(db).iter().filter(|(_, c)| c["on"] == true).filter_map(|(pid, c)| store::stuck("pack", &c["last"]).map(|mut x| { x["id"] = json!(pid); x })).collect()
 }
 
 /// 后台：每分钟看一眼开着的包有没有到期的请求（启动 30 秒后开始；演示模式不跑）
@@ -421,8 +428,22 @@ pub async fn run(app: Shared) {
         })
         .await;
         for pid in on {
+            // 还没发请求就不成（缺密钥、域名变了）也记进结果：原来每分钟写一行日志，界面上看不到
             if let Err(e) = run_once(&app, &pid, false).await {
-                crate::elog!("[nuttle] 连接器 {pid}：{e}");
+                store::with_db(&app, move |db| {
+                    let r = put(db, &pid, |c| {
+                        if c["last"]["error"] != e.as_str() {
+                            crate::elog!("[nuttle] 连接器 {pid}：{e}");
+                        }
+                        let mut l = json!({ "at": now(), "requests": 0, "pages": 0, "error": e });
+                        store::keep_since(&c["last"], &mut l);
+                        c["last"] = l;
+                    });
+                    if let Err(e) = r {
+                        crate::elog!("[nuttle] 连接器 {pid} 结果没存下：{e}");
+                    }
+                })
+                .await;
             }
         }
         tokio::time::sleep(Duration::from_secs(60)).await;
@@ -506,7 +527,7 @@ mod tests {
                 "rate": { "min_interval_ms": 200 } });
             store::set_setting(&db, "pack_connectors", &json!({ "demo-r": d }).to_string()).unwrap();
             store::set_setting(&db, "seeded_packs", &json!({ "demo-r": "0.1.0" }).to_string()).unwrap();
-            assert!(save(&db, "demo-r", &json!({ "inputs": { "sub": "bad name!" } })).unwrap_err().contains("格式不对"));
+            assert!(save(&db, "demo-r", &json!({ "inputs": { "sub": "bad name!" } })).unwrap_err().contains("格式无效"));
             save(&db, "demo-r", &json!({ "inputs": { "sub": "SaaS, SaaS" }, "secret": "k-123" })).unwrap();
             assert_eq!(view(&db)["items"][0]["inputs"][0]["value"], json!(["SaaS"]), "去重");
         }
@@ -518,7 +539,7 @@ mod tests {
         let r = run_once(&app, "demo-r", false).await.unwrap();
         assert_eq!(r["requests"], 0, "没到期不再请求");
         save(&app.db(), "demo-r", &json!({ "inputs": { "sub": "SaaS" }, "secret": "-" })).unwrap();
-        assert!(run_once(&app, "demo-r", true).await.unwrap_err().contains("先填Key"));
+        assert!(run_once(&app, "demo-r", true).await.unwrap_err().contains("请先填写Key"));
     }
 
     /// oauth_client：应用 id + 密钥换令牌（Basic 认证、client_credentials），再用 Bearer 取数；令牌缓存，第二次不再换

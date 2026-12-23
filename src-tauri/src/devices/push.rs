@@ -166,6 +166,22 @@ pub(crate) fn targets(db: &Connection, only_enabled: bool) -> Vec<Value> {
     .unwrap_or_default()
 }
 
+/// 停下来的推送地址：近 7 天有没送达的，之后一条也没成功过，满 6 小时才算（已发的记录只留 7 天，再往前分不清）
+pub fn down(db: &Connection) -> Vec<Value> {
+    store::rows(
+        db,
+        "SELECT 'push' AS k, t.name, MIN(q.created) AS since, q.last_error AS err FROM push_targets t JOIN push_queue q ON q.target_id=t.id
+         WHERE t.enabled=1 AND q.state='failed' AND q.created>?1
+           AND NOT EXISTS (SELECT 1 FROM push_queue s WHERE s.target_id=t.id AND s.state='sent' AND s.id>q.id)
+         GROUP BY t.id HAVING MIN(q.created)<?2",
+        [now() - 7 * 86400, now() - 6 * 3600],
+    )
+    .unwrap_or_default()
+    .into_iter()
+    .map(Value::Object)
+    .collect()
+}
+
 /// 控制台：地址带是否存了密钥（不回密钥本身）+ 最近 30 条发送记录
 pub fn state(db: &Connection) -> Value {
     let list: Vec<Value> = targets(db, false)
@@ -913,6 +929,18 @@ mod tests {
         let first = got.lock().unwrap()[0].clone();
         assert_eq!(first.0, format!("sha256={}", sign("s3cret", "{\"a\":1}")));
         assert_eq!((first.1.as_str(), first.2.as_str()), ("content", "{\"a\":1}"));
+        // 停下来的地址：满 6 小时没送达才报；之后又发成功一条就不报
+        {
+            let db = a.db();
+            let id: i64 = db.query_row("SELECT target_id FROM push_queue WHERE ref='r404'", [], |r| r.get(0)).unwrap();
+            let at = |t: i64| {
+                db.execute("UPDATE push_queue SET created=?1 WHERE ref='r404'", [t]).unwrap();
+                down(&db).len()
+            };
+            assert_eq!((at(now()), at(now() - 7 * 3600)), (0, 1), "满 6 小时才报");
+            db.execute("INSERT INTO push_queue (target_id, ref, event, body, state, next_at, created) VALUES (?1,'later','content','{}','sent',0,?2)", [id, now()]).unwrap();
+            assert!(down(&db).is_empty(), "之后发成功了");
+        }
         // 第 5 次仍失败 → failed
         a.db().execute("UPDATE push_queue SET attempts=4, next_at=0 WHERE ref='r500'", []).unwrap();
         deliver(&a).await;

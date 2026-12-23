@@ -29,7 +29,7 @@ const BAD_ROW: usize = 5;
 /// 剩余空间不到这么多就停：下载目录默认和数据库在同一个盘，写满了囤囤鼠自己也存不了东西
 const DISK_MIN: u64 = 1024 * 1024 * 1024;
 const OFFLINE: &str = "没连上 Chrome：打开装了囤囤鼠扩展的 Chrome，再点「重试」";
-const LOGIN: &str = "小红书没登录：在 Chrome 里登录小红书，再点「重试」";
+const LOGIN: &str = "小红书未登录：请在 Chrome 中登录小红书，再点击「重试」";
 const CANCELLED: &str = "已取消";
 
 /// 专辑一个一个下（普通下载同时 3 个）：同一个账号并着读最容易被风控
@@ -112,7 +112,7 @@ pub async fn add(app: &Shared, id: &str, title: &str) -> Result<Value, String> {
     })
     .await
     .map_err(|e| e.to_string())?
-    .map_err(|e| format!("记不下这个专辑：{e}"))?;
+    .map_err(|e| format!("无法登记该专辑：{e}"))?;
     downloads::start(app, rid).await
 }
 
@@ -144,7 +144,7 @@ async fn album(app: &Shared, did: i64, rid: i64, keep: &Path, tab: &mut Value) -
     let mut data: Value = serde_json::from_str(&data).map_err(|e| e.to_string())?;
     // 视频由小红书插件挑最高清的一路：没有它先说，不等下到一半
     let film = match data["metadata"]["video"] == true {
-        true => Some(plugins::loaded().iter().find(|p| p.id == "nuttle.xiaohongshu").cloned().ok_or("下视频要先在「来源」里打开小红书，再点「重试」")?),
+        true => Some(plugins::loaded().iter().find(|p| p.id == "nuttle.xiaohongshu").cloned().ok_or("下载视频需先在「来源」中开启小红书，再点击「重试」")?),
         false => None,
     };
     if !pace(app, did).await {
@@ -163,7 +163,7 @@ async fn album(app: &Shared, did: i64, rid: i64, keep: &Path, tab: &mut Value) -
         return Err(match l["code"].as_i64().unwrap_or(0) {
             -9208 => "这个专辑没有公开，读不到".into(),
             0 if l["total"] == 0 => "这个专辑里没有笔记".into(),
-            code => format!("没读到这个专辑的笔记（{code}）：在 Chrome 里打开它看一眼，再点「重试」"),
+            code => format!("未读取到该专辑的笔记（{code}），请在 Chrome 中打开该专辑确认后点击「重试」"),
         });
     }
 
@@ -208,7 +208,7 @@ async fn album(app: &Shared, did: i64, rid: i64, keep: &Path, tab: &mut Value) -
             return Err(CANCELLED.into());
         }
         if block_in_place(|| free(&dir)) < DISK_MIN {
-            return Err("磁盘空间不足：剩余不到 1 GB，先停下了".into());
+            return Err("磁盘空间不足：剩余不到 1 GB，已停止".into());
         }
         match note(app, n, tab, &dir, old, film).await {
             Ok(true) => {
@@ -226,17 +226,17 @@ async fn album(app: &Shared, did: i64, rid: i64, keep: &Path, tab: &mut Value) -
             Err(Fail::All(e)) => return Err(stop(app, e).await),
         }
         if row >= BAD_ROW {
-            return Err(stop(app, format!("连着 {BAD_ROW} 篇读不到，先停下了：在 Chrome 里打开小红书看一眼，再点「重试」")).await);
+            return Err(stop(app, format!("连续 {BAD_ROW} 篇无法读取，已停止；请在 Chrome 中打开小红书确认后点击「重试」")).await);
         }
     }
     if l["more"] == true {
-        return Err(format!("专辑没读全，这次读到 {total} 篇：点「重试」接着下"));
+        return Err(format!("专辑未完整读取，本次读取 {total} 篇；点击「重试」继续下载"));
     }
     if !bad.is_empty() {
-        return Err(format!("{} 篇没下成（{}）：点「重试」只补这些", bad.len(), bad[0]));
+        return Err(format!("{} 篇下载失败（{}）；点击「重试」仅补这些", bad.len(), bad[0]));
     }
     if ok == 0 {
-        return Err("这个专辑里的笔记现在都看不到了".into());
+        return Err("该专辑中的笔记均已无法查看".into());
     }
     Ok(dir)
 }
@@ -255,7 +255,7 @@ async fn note(app: &Shared, n: &Value, tab: &mut Value, dir: &Path, old: Option<
     let Some(body) = block_in_place(|| note_in(&html, id)) else {
         // 跳去了「当前笔记暂时无法浏览」= 看不到了；别的 = 这次没读到
         let gone = v["page"].as_str().is_some_and(|p| p.contains("error_code=") || p.contains("/404"));
-        return if gone { Ok(false) } else { Err(Fail::One("没读到笔记内容".into())) };
+        return if gone { Ok(false) } else { Err(Fail::One("未读取到笔记内容".into())) };
     };
     if let (Some(old), Some(p)) = (old, film) {
         return video(app, p, id, html, &old.join(VIDEO)).await.map(|_| true);
@@ -329,7 +329,7 @@ fn note_in(html: &str, id: &str) -> Option<Value> {
 
 /// 一张图存成 <序号>.jpg / .png：原图是 JPG / PNG 就原样存，HEIC / WebP 换成同尺寸的 JPG
 async fn picture(app: &Shared, url: &str, w: i64, dir: &Path, n: usize) -> Result<(), String> {
-    let raw = original(url).ok_or_else(|| format!("第 {n} 张图的地址认不出来"))?;
+    let raw = original(url).ok_or_else(|| format!("第 {n} 张图的地址无法识别"))?;
     let tmp = dir.join(format!("{n:02}.part"));
     let from = format!("{SITE}/"); // 图片服务器认来源：写成别的网站一律 403
     let mut err = String::new();
@@ -347,10 +347,10 @@ async fn picture(app: &Shared, url: &str, w: i64, dir: &Path, n: usize) -> Resul
         };
         match r.await {
             Ok(()) => return Ok(()),
-            Err(e) => err = if e.starts_with(downloads::EXPIRED) { "图片服务器上取不到原图".into() } else { e },
+            Err(e) => err = if e.starts_with(downloads::EXPIRED) { "图片服务器未提供原图".into() } else { e },
         }
     }
-    Err(format!("第 {n} 张图没下成：{err}"))
+    Err(format!("第 {n} 张图下载失败：{err}"))
 }
 
 /// 视频笔记的视频（画面、声音分开的会合成一个）
@@ -366,7 +366,7 @@ fn video_plan(p: &Plugin, id: &str, html: &str) -> Result<(Value, Value), String
     let r = plugins::Req { method: "GET", url: &url, host: "www.xiaohongshu.com", path: &path };
     let obs = plugins::observation(p, "response", &r, &json!({}), None, Some((200, &json!({}), "text/html", Some((html, false)))));
     let (_, list) = plugins::observe(p, &obs)?;
-    let v = list.iter().find(|v| v["kind"] == "media.video").ok_or("没读到视频地址")?;
+    let v = list.iter().find(|v| v["kind"] == "media.video").ok_or("未读取到视频地址")?;
     let plan = downloads::plan_for(p, v)?;
     let input = downloads::check_plan(p, &plan)?;
     Ok((plan, input))

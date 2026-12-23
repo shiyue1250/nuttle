@@ -380,6 +380,20 @@ pub(super) async fn api_signal_set(State(app): State<Shared>, Json(b): Json<Valu
     .await
 }
 
+/// 停下来、需要人知道的自动任务，全部在这一张表里：顶栏「N 待重连」、首页待办、来源卡片「连接异常」都读它。
+/// 加新的自动任务：结果存进设置时过一遍 store::keep_since，再在这里列一行
+fn stopped(db: &rusqlite::Connection) -> Vec<Value> {
+    let mut v: Vec<Value> = crate::mail::down(db).into_iter().chain(crate::carry::down(db)).chain(crate::relay::down(db)).chain(crate::share_links::down(db)).chain(crate::push::down(db)).chain(crate::connector::down(db)).chain(crate::mcp_client::down(db)).collect();
+    let last = |k: &str, f: &str| serde_json::from_str::<Value>(&store::setting(db, k, "{}")).unwrap_or_default()[f].clone();
+    if store::setting(db, "feishu_enabled", "0") == "1" {
+        v.extend(store::stuck("feishu", &last("feishu", "last_sync")));
+    }
+    if crate::files::enabled(db) {
+        v.extend(store::stuck("files", &last("files", "last_scan")));
+    }
+    v
+}
+
 pub(super) async fn api_home(State(app): State<Shared>) -> R {
     // 整表聚合要一秒上下：放到阻塞线程跑。系统代理也在异步线程上，被占住时全机网页跟着卡（实测）
     tokio::task::spawn_blocking(move || home(&app)).await.map_err(ie)?
@@ -394,10 +408,10 @@ pub(super) fn home(app: &Shared) -> R {
     let ver = data_cursor(&db);
     let a = app.clone();
     let lists = HOME_LISTS.get(&format!("{}:{day}", app.db_path.display()), &ver, 300, true, move || a.reader().and_then(|db| home_lists(&db, day)).map_err(|e| e.to_string())).map_err(ie)?;
-    let downloads = crate::downloads::list(&db, "", 4).map_err(ie)?;
+    let downloads = crate::downloads::latest(&db, "", 4).map_err(ie)?;
     let insight = crate::insights::home(&db).map_err(ie)?;
     // 首页「要你处理」：下载失败的任务，每条一个「重试」
-    let failed = crate::downloads::list(&db, "failed", 5).map_err(ie)?;
+    let failed = crate::downloads::latest(&db, "failed", 5).map_err(ie)?;
     // 首页链路带（取代近 24 小时活动条）：近 14 天每天新囤（按平台，d = 0 是 13 天前、13 是今天）与 Agent 每天的调用 / 读出条数
     let d0 = day - 13 * 86400;
     let mut agent_daily = vec![[0i64; 2]; 14];
@@ -410,7 +424,7 @@ pub(super) fn home(app: &Shared) -> R {
     // ponytail: mcp_calls 只留最近 500 次，调用很密时 14 天里早的几天会被截掉；要全量再另记按天的计数
     let agent = json!({ "daily": agent_daily,
         "last": count(&db, "SELECT COALESCE(MAX(ts), 0) FROM mcp_calls", []).map_err(ie)? });
-    Ok(j(json!({ "groups": lists["groups"], "recent_entities": lists["recent_entities"], "downloads": downloads["items"], "insight": insight, "failed": failed["items"],
+    Ok(j(json!({ "groups": lists["groups"], "recent_entities": lists["recent_entities"], "downloads": downloads, "insight": insight, "failed": failed,
         "flow": { "day0": d0, "seen": lists["seen"], "agent": agent },
         // AI 的申请：放在「要你处理」最前
         "approvals": crate::platforms::pending(&db),
@@ -430,6 +444,8 @@ pub(super) fn home(app: &Shared) -> R {
         "team_invites": crate::team::invites(&db), "team_todo": crate::team::todo(&db),
         // 微信本机读取读不了：立刻进「待处理」
         "wechat_local": crate::wechat_local::home_alert(&db),
+        // 停下来的自动任务
+        "down": stopped(&db),
         // 网络兜底还原过系统代理：首页「待处理」说明采集暂停了、网络没受影响
         "proxy_guard": crate::netguard::home_alert(&app),
         // 系统代理被别的软件改走：已自动接回，或额度用满要手动接
@@ -1364,7 +1380,7 @@ pub(super) async fn api_versions(State(app): State<Shared>, Query(q): Q) -> R {
         if g("platform").is_empty() || g("kind").is_empty() || g("id").is_empty() {
             return Err(err(StatusCode::BAD_REQUEST, "缺少 platform / kind / id"));
         }
-        store::versions(&app.db(), g("platform"), g("kind"), g("id")).map_err(ie)?.map(j).ok_or_else(|| err(StatusCode::NOT_FOUND, "没有这条内容"))
+        store::versions(&app.db(), g("platform"), g("kind"), g("id")).map_err(ie)?.map(j).ok_or_else(|| err(StatusCode::NOT_FOUND, "没有该内容"))
     })
     .await
 }
@@ -1416,7 +1432,7 @@ pub(super) fn restart_helper() -> Result<(), String> {
     std::process::Command::new("powershell.exe").args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
         .env_remove("PSModulePath").creation_flags(0x0800_0000 | 0x0000_0200 | 0x0100_0000)
         .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
-        .spawn().map(|_| ()).map_err(|e| format!("重启帮手没起来：{e}"))
+        .spawn().map(|_| ()).map_err(|e| format!("重启助手未能启动：{e}"))
 }
 
 #[cfg(not(windows))]

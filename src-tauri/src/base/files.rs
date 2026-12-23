@@ -38,8 +38,8 @@ pub(crate) fn put(db: &Connection, f: impl FnOnce(&mut Value)) -> Result<(), Str
 }
 
 pub fn enabled(db: &Connection) -> bool {
-    let c = config(db);
-    c["on"] == true && (c["folders"].as_array().is_some_and(|a| !a.is_empty()) || c["webdav"].as_array().is_some_and(|a| !a.is_empty()))
+    let c: Value = serde_json::from_str(&store::setting(db, "files", "{}")).unwrap_or_default();
+    c["on"] == true && ["folders", "webdav"].iter().any(|k| c[*k].as_array().is_some_and(|a| !a.is_empty()))
 }
 
 /// 加一台 WebDAV 服务器：先连一次，列得出根目录才存；加了第一个来源就打开
@@ -145,8 +145,8 @@ pub fn pick(en: bool) -> Result<Option<String>, String> {
             .output()
     };
     #[cfg(not(any(target_os = "macos", windows)))]
-    let out: std::io::Result<std::process::Output> = Err(std::io::Error::other("这个系统不支持，直接填路径"));
-    let out = out.map_err(|e| format!("打不开选择框：{e}"))?;
+    let out: std::io::Result<std::process::Output> = Err(std::io::Error::other("该系统不支持，请直接填写路径"));
+    let out = out.map_err(|e| format!("无法打开选择框：{e}"))?;
     let p = String::from_utf8_lossy(&out.stdout).trim().trim_end_matches(['/', '\\']).to_string();
     Ok((!p.is_empty()).then_some(p))
 }
@@ -171,9 +171,9 @@ fn mac_panel(app: &tauri::AppHandle, note: &str, ok: &str) -> Result<Option<Stri
         let path = if p.runModal() == NSModalResponseOK { p.URL().and_then(|u| u.path()).map(|s| s.to_string()) } else { None };
         let _ = tx.send(path);
     })
-    .map_err(|e| format!("打不开选择框：{e}"))?;
+    .map_err(|e| format!("无法打开选择框：{e}"))?;
     // 没送回来（不在主线程）按打不开处理，页面改为手填
-    let p = rx.recv().map_err(|_| "打不开选择框".to_string())?;
+    let p = rx.recv().map_err(|_| "无法打开选择框".to_string())?;
     Ok(p.map(|p| p.trim_end_matches('/').to_string()).filter(|p| !p.is_empty()))
 }
 
@@ -503,7 +503,7 @@ pub(crate) fn scan_selected(app: &Shared, selected: Option<&str>) -> Value {
     };
     'roots: for root in &folders {
         if !root.is_dir() {
-            missing.push(format!("找不到文件夹 / Folder unavailable: {}",root.display()));
+            missing.push(root.display().to_string());
             continue;
         }
         let key = root.to_string_lossy();
@@ -611,13 +611,15 @@ pub(crate) fn scan_selected(app: &Shared, selected: Option<&str>) -> Value {
     let mut r = json!({"at":now(), "files":total,"new":fresh-failed, "skipped":unchanged,
         "denied":denied,"failed":failed, "limited":truncated});
     if failed>0 {
-        r["error"]=json!("未能保存全部索引 / Some files were not indexed");
+        r["error"]=json!("部分文件未能建立索引");
     } else if denied>0 {
         missing.dedup();
-        r["error"]=json!(format!("部分来源不可访问 / Unavailable: {}",missing.iter().take(3).cloned().collect::<Vec<_>>().join("、")));
+        r["error"]=json!(format!("部分来源不可访问：{}",missing.iter().take(3).cloned().collect::<Vec<_>>().join("、")));
     }
     let _ = put(&app.db(), |v| {
-        v["last_scan"] = r.clone();
+        let mut l = r.clone();
+        store::keep_since(&v["last_scan"], &mut l);
+        v["last_scan"] = l;
         if let Some(key) = selected {
             let meta = &mut v["roots"][key];
             meta["last"] = r.clone();
@@ -731,7 +733,7 @@ mod tests {
         // 文件夹不在了：报出来，已收的保留
         save_checked(&app, &json!({ "folders": [] })).unwrap();
         put(&app.db(), |v| v["folders"] = json!([dir.join("gone").to_string_lossy()])).unwrap();
-        assert!(scan(&app)["error"].as_str().unwrap().contains("找不到文件夹"));
+        assert_eq!(scan(&app)["error"], format!("部分来源不可访问：{}", dir.join("gone").display()));
         assert_eq!(store::count(&app.db(), "SELECT COUNT(*) FROM entities WHERE platform = 'files'", []).unwrap(), 2);
     }
 

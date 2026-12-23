@@ -45,7 +45,7 @@ pub(crate) async fn call_once(mcp: &CloudMcp, tool: &str, args: Value) -> Value 
     let init = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": { "name": "nuttle-device", "version": "1" } } });
     let r = forward(mcp, &post(&hdr, init)).await;
     let Some(sid) = r["headers"]["mcp-session-id"].as_str().map(String::from) else {
-        return json!({ "content": [{ "type": "text", "text": "那台的 MCP 没起来" }], "isError": true });
+        return json!({ "content": [{ "type": "text", "text": "该电脑的 MCP 未启动" }], "isError": true });
     };
     let mut h = hdr.clone();
     h["mcp-session-id"] = json!(sid);
@@ -57,7 +57,7 @@ pub(crate) async fn call_once(mcp: &CloudMcp, tool: &str, args: Value) -> Value 
     match (&v["result"], v["error"]["message"].as_str()) {
         (r, _) if r.is_object() => r.clone(),
         (_, Some(e)) => json!({ "content": [{ "type": "text", "text": e }], "isError": true }),
-        _ => json!({ "content": [{ "type": "text", "text": format!("那台的 MCP 回得不对：{}", body.chars().take(200).collect::<String>()) }], "isError": true }),
+        _ => json!({ "content": [{ "type": "text", "text": format!("该电脑的 MCP 返回异常：{}", body.chars().take(200).collect::<String>()) }], "isError": true }),
     }
 }
 
@@ -116,6 +116,23 @@ const KEY_AI: &str = "relay_ai_key";
 
 static ONLINE: AtomicBool = AtomicBool::new(false);
 static LAST_ERR: Mutex<String> = Mutex::new(String::new());
+/// 从什么时候起一直没连上；0 = 连着、或没开
+static OFF_SINCE: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+/// 记下没连上的原因与起点
+fn fail(why: String) {
+    OFF_SINCE.compare_exchange(0, store::now(), Ordering::Relaxed, Ordering::Relaxed).ok();
+    if let Ok(mut e) = LAST_ERR.lock() {
+        *e = why;
+    }
+}
+
+/// 开着却超过 6 小时没连上（顶栏「N 待重连」用）
+pub fn down(db: &Connection) -> Option<Value> {
+    let since = OFF_SINCE.load(Ordering::Relaxed);
+    let stuck = store::setting(db, "relay_on", "") == "1" && since > 0 && store::now() - since > 6 * 3600;
+    stuck.then(|| json!({ "k": "relay", "since": since, "err": LAST_ERR.lock().map(|e| e.clone()).unwrap_or_default() }))
+}
 /// 开关、换一把时叫醒正在连着的会话，马上按新设置断开
 static KICK: tokio::sync::Notify = tokio::sync::Notify::const_new();
 /// 最近一小时的断开时刻（Clash 等代理把 nuttle.dev 分到海外节点时，长连接每小时断好几次，报 cannot decrypt peer's message）
@@ -137,7 +154,7 @@ pub(crate) fn drop_count(add: bool) -> usize {
 /// 随机数取不到就报错，不生成一把全 0 的密钥
 fn rand_hex(n: usize) -> Result<String, String> {
     let mut b = vec![0u8; n];
-    getrandom::fill(&mut b).map_err(|e| format!("取不到随机数：{e}"))?;
+    getrandom::fill(&mut b).map_err(|e| format!("无法获取随机数：{e}"))?;
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
 }
 
@@ -227,7 +244,7 @@ fn set_grant(db: &Connection, client: &str, key: &str, val: &str) -> Result<Valu
         return Ok(view_db(db).0);
     }
     let mut list = extras(db);
-    let c = list.iter_mut().find(|c| c["id"] == client).ok_or("没有这个云端 AI")?;
+    let c = list.iter_mut().find(|c| c["id"] == client).ok_or("没有该云端 AI")?;
     c[key] = json!(val);
     store::set_setting(db, "relay_clients", &json!(list).to_string()).map_err(|e| e.to_string())?;
     Ok(view_db(db).0)
@@ -244,7 +261,7 @@ pub fn add_client(db: &Connection, name: &str) -> Result<Value, String> {
         return Err("最多 20 个云端 AI".into());
     }
     let id = rand_hex(4)?;
-    entry(&ai_user(&id)).ok_or("系统凭据管理器打不开")?.set_password(&rand_hex(32)?).map_err(|e| format!("密钥存不进系统凭据管理器：{e}"))?;
+    entry(&ai_user(&id)).ok_or("无法打开系统凭据管理器")?.set_password(&rand_hex(32)?).map_err(|e| format!("密钥无法存入系统凭据管理器：{e}"))?;
     list.push(json!({ "id": id, "name": name, "level": "pieces", "scope": "no_wechat", "at": store::now() }));
     store::set_setting(db, "relay_clients", &json!(list).to_string()).map_err(|e| e.to_string())?;
     OLD_RELAY.store(false, Ordering::Relaxed);
@@ -257,11 +274,11 @@ pub fn add_client(db: &Connection, name: &str) -> Result<Value, String> {
 pub fn drop_client(db: &Connection, id: &str, renew: bool) -> Result<Value, String> {
     let mut list = extras(db);
     if !list.iter().any(|c| c["id"] == id) {
-        return Err("没有这个云端 AI".into());
+        return Err("没有该云端 AI".into());
     }
-    let e = entry(&ai_user(id)).ok_or("系统凭据管理器打不开")?;
+    let e = entry(&ai_user(id)).ok_or("无法打开系统凭据管理器")?;
     if renew {
-        e.set_password(&rand_hex(32)?).map_err(|e| format!("密钥存不进系统凭据管理器：{e}"))?;
+        e.set_password(&rand_hex(32)?).map_err(|e| format!("密钥无法存入系统凭据管理器：{e}"))?;
     } else {
         let _ = e.delete_credential();
         list.retain(|c| c["id"] != id);
@@ -309,7 +326,7 @@ pub fn set(db: &Connection, on: bool, renew: bool) -> Result<Value, String> {
     }
     if on && (renew || store::setting(db, "relay_id", "").is_empty() || key_of(KEY_USER).is_empty() || key_of(KEY_AI).is_empty()) {
         for user in [KEY_USER, KEY_AI] {
-            entry(user).ok_or("系统凭据管理器打不开")?.set_password(&rand_hex(32)?).map_err(|e| format!("密钥存不进系统凭据管理器：{e}"))?;
+            entry(user).ok_or("无法打开系统凭据管理器")?.set_password(&rand_hex(32)?).map_err(|e| format!("密钥无法存入系统凭据管理器：{e}"))?;
         }
         store::set_setting(db, "relay_id", &rand_hex(12)?).map_err(|e| e.to_string())?;
     }
@@ -363,7 +380,7 @@ async fn forward(mcp: &CloudMcp, m: &Value) -> Value {
     }
     let req = match b.body(axum::body::Body::from(m["body"].as_str().unwrap_or("").to_string())) {
         Ok(r) => r,
-        Err(e) => return fail(format!("请求不对：{e}")),
+        Err(e) => return fail(format!("请求无效：{e}")),
     };
     let run = async {
         let Ok(res) = mcp.clone().oneshot(req).await;
@@ -379,7 +396,7 @@ async fn forward(mcp: &CloudMcp, m: &Value) -> Value {
     };
     match tokio::time::timeout(Duration::from_secs(55), run).await {
         Ok((status, headers, body)) => json!({ "id": id, "status": status, "headers": headers, "body": body }),
-        Err(_) => fail("本机 MCP 55 秒没回完".into()),
+        Err(_) => fail("本机 MCP 55 秒内未返回".into()),
     }
 }
 
@@ -411,13 +428,14 @@ async fn session(app: &Shared, mcps: &Mcps, url: &str, id: &str, k: &str, ai: &s
             // 旧官网不认带编号的格式：退回只交默认那把，新加的云端 AI 等官网升级
             if listed && e.to_string().contains("400") {
                 OLD_RELAY.store(true, Ordering::Relaxed);
-                return "官网中继还没升级：新加的云端 AI 暂时连不上，默认那一把照常".into();
+                return "官网中继尚未升级：新添加的云端 AI 暂时无法连接，默认的云端 AI 不受影响".into();
             }
-            return format!("连不上中继：{e}");
+            return format!("无法连接中继：{e}");
         }
         Err(_) => return "连中继超时".into(),
     };
     ONLINE.store(true, Ordering::Relaxed);
+    OFF_SINCE.store(0, Ordering::Relaxed);
     crate::slog!("[nuttle] 中继已连上");
     if let Ok(mut e) = LAST_ERR.lock() {
         e.clear();
@@ -440,14 +458,14 @@ async fn session(app: &Shared, mcps: &Mcps, url: &str, id: &str, k: &str, ai: &s
                 None => break "中继断开".into(),
                 _ => {}
             },
-            Some(s) = outq.recv() => if let Err(e) = tx.send(Message::Text(s.into())).await { break format!("发不出去：{e}") },
+            Some(s) = outq.recv() => if let Err(e) = tx.send(Message::Text(s.into())).await { break format!("发送失败：{e}") },
             _ = KICK.notified() => {
                 if !still(app, id).await || REDO.swap(false, Ordering::Relaxed) { let _ = tx.send(Message::Close(None)).await; break String::new() }
             }
             _ = ping.tick() => {
                 // 心跳时也核对编号（原来只看开关，换一把后旧连接还挂在旧编号上）
                 if !still(app, id).await { let _ = tx.send(Message::Close(None)).await; break String::new() }
-                if let Err(e) = tx.send(Message::Text(json!({ "ping": store::now() }).to_string().into())).await { break format!("发不出去：{e}") }
+                if let Err(e) = tx.send(Message::Text(json!({ "ping": store::now() }).to_string().into())).await { break format!("发送失败：{e}") }
             }
         }
     };
@@ -471,22 +489,19 @@ pub async fn run(app: Shared) {
         })
         .await;
         if !on {
+            OFF_SINCE.store(0, Ordering::Relaxed);
             tokio::time::sleep(Duration::from_secs(10)).await;
             continue;
         }
         // 中继占官网资源，要登录；退出登录或授权过期就不连
         if !crate::account::active() {
-            if let Ok(mut e) = LAST_ERR.lock() {
-                *e = crate::account::NEED_LOGIN.into();
-            }
+            fail(crate::account::NEED_LOGIN.into());
             tokio::time::sleep(Duration::from_secs(30)).await;
             continue;
         }
         let (k, ai) = tokio::task::spawn_blocking(|| (key_of(KEY_USER), key_of(KEY_AI))).await.unwrap_or_default();
         if k.is_empty() || ai.is_empty() {
-            if let Ok(mut e) = LAST_ERR.lock() {
-                *e = "系统凭据管理器里读不到中继密钥，点「换一把」重新生成".into();
-            }
+            fail("系统凭据管理器里读不到中继密钥，点「换一把」重新生成".into());
             tokio::time::sleep(Duration::from_secs(30)).await;
             continue;
         }
@@ -502,9 +517,7 @@ pub async fn run(app: Shared) {
         }
         crate::elog!("[nuttle] 中继：{why}");
         drop_count(true);
-        if let Ok(mut e) = LAST_ERR.lock() {
-            *e = why;
-        }
+        fail(why);
         tokio::time::sleep(Duration::from_secs(wait)).await;
         wait = (wait * 2).min(60);
     }

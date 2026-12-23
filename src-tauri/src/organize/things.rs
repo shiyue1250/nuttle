@@ -144,7 +144,7 @@ pub fn pending(db: &Connection, limit: i64) -> Value {
 
 /// 是同一个（same）：等你拍板的别名全确认、事物变确认过；拆开：等你拍板的别名删掉并记下拆开，没确认过的事物整个删掉（不再建议）
 pub fn decide(db: &Connection, id: i64, same: bool) -> Result<(), String> {
-    let state: String = db.query_row("SELECT state FROM things WHERE id=?1", [id], |r| r.get(0)).map_err(|_| "这个事物不在了".to_string())?;
+    let state: String = db.query_row("SELECT state FROM things WHERE id=?1", [id], |r| r.get(0)).map_err(|_| "该事物已不存在".to_string())?;
     let tx = db.unchecked_transaction().map_err(ie)?;
     if same {
         tx.execute("UPDATE thing_aliases SET confirmed=1 WHERE thing_id=?1", [id]).map_err(ie)?;
@@ -171,11 +171,11 @@ pub fn decide(db: &Connection, id: i64, same: bool) -> Result<(), String> {
 
 /// 自己加一个别名（直接确认）；去掉一个（记拆开：以后不再建议回来）
 pub fn alias(db: &Connection, id: i64, add: Option<&str>, remove: Option<&str>) -> Result<(), String> {
-    db.query_row("SELECT 1 FROM things WHERE id=?1 AND state <> 'dismissed'", [id], |_| Ok(())).map_err(|_| "这个事物不在了".to_string())?;
+    db.query_row("SELECT 1 FROM things WHERE id=?1 AND state <> 'dismissed'", [id], |_| Ok(())).map_err(|_| "该事物已不存在".to_string())?;
     if let Some(a) = add.map(str::trim).filter(|a| !a.is_empty()) {
         let n = norm(a);
         if !usable(&n) {
-            return Err("别名太短（至少 2 个字，英文至少 2 个字母）".into());
+            return Err("别名过短（至少 2 个字，英文至少 2 个字母）".into());
         }
         if let Some(other) = db.query_row("SELECT t.name FROM thing_aliases a JOIN things t ON t.id = a.thing_id WHERE a.norm=?1 AND a.thing_id<>?2 AND t.state='confirmed'", params![n, id], |r| r.get::<_, String>(0)).optional().map_err(ie)? {
             return Err(format!("「{a}」已经是「{other}」的别名"));
@@ -187,7 +187,7 @@ pub fn alias(db: &Connection, id: i64, add: Option<&str>, remove: Option<&str>) 
         let n = norm(r);
         let rest: Vec<String> = aliases(db, id).map_err(ie)?.into_iter().map(|a| a.0).filter(|x| *x != n).collect();
         if rest.is_empty() {
-            return Err("至少留一个写法；整个不要就删掉这个事物".into());
+            return Err("至少保留一个写法；如需全部删除，请删除该事物".into());
         }
         for x in &rest {
             add_split(db, &n, x).map_err(ie)?;
@@ -243,7 +243,7 @@ pub fn merge(db: &Connection, from: i64, into: i64) -> Result<(), String> {
 
 pub fn merge_checked(db: &Connection, from: i64, into: i64, revisions: Option<&Value>) -> Result<(), String> {
     if from == into {
-        return Err("不能并入自己".into());
+        return Err("不能并入自身".into());
     }
     let tx = db.unchecked_transaction().map_err(ie)?;
     if let Some(revisions) = revisions {
@@ -254,7 +254,7 @@ pub fn merge_checked(db: &Connection, from: i64, into: i64, revisions: Option<&V
         }
     }
     let st = |id: i64| db.query_row("SELECT state, maturity FROM things WHERE id=?1", [id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))).ok();
-    let (_, m_from) = st(from).filter(|s| s.0 != "dismissed").ok_or("这个事物不在了")?;
+    let (_, m_from) = st(from).filter(|s| s.0 != "dismissed").ok_or("该事物已不存在")?;
     let (_, m_into) = st(into).filter(|s| s.0 == "confirmed").ok_or("要并入的事物不在了")?;
     tx.execute("INSERT OR IGNORE INTO thing_sources (thing_id,platform,kind,id,created)
         SELECT ?2,platform,kind,id,created FROM thing_sources WHERE thing_id=?1",params![from,into]).map_err(ie)?;
@@ -375,7 +375,7 @@ pub fn set_maturity(db: &Connection, id: i64, m: i64) -> Result<(), String> {
     }
     let n = db.execute("UPDATE things SET maturity=?1, updated=?2 WHERE id=?3", params![m, now(), id]).map_err(ie)?;
     if n == 0 {
-        return Err("这个事物不在了".into());
+        return Err("该事物已不存在".into());
     }
     Ok(())
 }
@@ -433,7 +433,7 @@ pub fn list(db: &Connection) -> Result<Value, String> {
 pub fn one(db: &Connection, id: i64) -> Result<Value, String> {
     let (name, kind, state, maturity): (String, String, String, i64) = db
         .query_row("SELECT name, kind, state, maturity FROM things WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
-        .map_err(|_| "这个事物不在了".to_string())?;
+        .map_err(|_| "该事物已不存在".to_string())?;
     let als = aliases(db, id).map_err(ie)?;
     let by: BTreeMap<String, String> = db
         .prepare("SELECT norm, by FROM thing_aliases WHERE thing_id=?1")

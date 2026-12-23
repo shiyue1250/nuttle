@@ -93,7 +93,7 @@ pub fn save_topic(db: &Connection, b: &Value) -> Result<i64, String> {
                 .execute("UPDATE kb_topics SET name=?1, need=?2, keywords=?3, updated=?4, summary=COALESCE(?6,summary),summary_at=CASE WHEN ?6 IS NULL THEN summary_at ELSE ?4 END WHERE id=?5", params![name, need, json!(kws).to_string(), t, id, summary])
                 .map_err(dup)?;
             if n == 0 {
-                return Err("没有这个主题".into());
+                return Err("没有该主题".into());
             }
             Ok(id)
         }
@@ -115,7 +115,7 @@ pub fn delete_topic(db: &Connection, id: i64) -> Result<(), String> {
         tx.execute(&format!("DELETE FROM {t} WHERE topic_id=?1"), [id]).map_err(ie)?;
     }
     if tx.execute("DELETE FROM kb_topics WHERE id=?1", [id]).map_err(ie)? == 0 {
-        return Err("没有这个主题".into());
+        return Err("没有该主题".into());
     }
     tx.commit().map_err(ie)
 }
@@ -123,7 +123,7 @@ pub fn delete_topic(db: &Connection, id: i64) -> Result<(), String> {
 /// 人手动归类 / 摘掉。摘掉的留一行 removed=1，之后 AI 不会再挂回来
 pub fn link(db: &Connection, topic: i64, p: &str, k: &str, i: &str, on: bool) -> Result<(), String> {
     if store::count(db, "SELECT COUNT(*) FROM kb_topics WHERE id=?1", [topic]).map_err(ie)? == 0 {
-        return Err("没有这个主题".into());
+        return Err("没有该主题".into());
     }
     if store::count(db, "SELECT COUNT(*) FROM entities WHERE platform=?1 AND kind=?2 AND id=?3", params![p, k, i]).map_err(ie)? == 0 {
         return Err(format!("没有实体 {p}/{k}/{i}"));
@@ -178,7 +178,7 @@ pub fn claims_by_ids(db: &Connection, ids: &[i64]) -> rusqlite::Result<Vec<Value
 /// 分类页：现状、方案（当前在前）、归进来的内容（最近 100 条）
 pub fn topic_page(db: &Connection, id: i64) -> Result<Value, String> {
     let t = store::rows(db, "SELECT id, name, need, keywords, summary, summary_at, updated FROM kb_topics WHERE id=?1", [id]).map_err(ie)?;
-    let Some(t) = t.into_iter().next() else { return Err("没有这个主题".into()) };
+    let Some(t) = t.into_iter().next() else { return Err("没有该主题".into()) };
     let items: Vec<Value> = store::rows(
         db,
         "SELECT l.platform, l.kind, l.id, l.by, l.ts, e.data, e.last_seen FROM kb_links l
@@ -291,7 +291,7 @@ pub fn set_verdict(db: &Connection, claim: i64, v: Option<&str>) -> Result<(), S
     let row: Option<(Option<String>, Option<String>, Option<i64>)> =
         db.query_row("SELECT verdict, relation, prev_id FROM kb_claims WHERE id=?1", [claim], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional().map_err(ie)?;
     let Some((was, relation, prev)) = row else {
-        return Err("没有这条方案".into());
+        return Err("没有该方案".into());
     };
     let t = now();
     let tx = db.unchecked_transaction().map_err(ie)?;
@@ -472,7 +472,7 @@ fn other_link(db: &Connection, r: &Value, why: &str) -> rusqlite::Result<usize> 
 
 /// 「其他」记进主题：群消息记它所在的会话（同 AI 归类）；从「其他」去掉。返回主题名
 pub fn file_other(db: &Connection, topic: i64, p: &str, k: &str, i: &str) -> Result<String, String> {
-    let name: String = db.query_row("SELECT name FROM kb_topics WHERE id=?1", [topic], |r| r.get(0)).map_err(|_| "没有这个主题".to_string())?;
+    let name: String = db.query_row("SELECT name FROM kb_topics WHERE id=?1", [topic], |r| r.get(0)).map_err(|_| "没有该主题".to_string())?;
     let chat = (k == "message")
         .then(|| db.query_row("SELECT json_extract(data,'$.chat_id') FROM entities WHERE platform=?1 AND kind=?2 AND id=?3", params![p, k, i], |r| r.get::<_, Option<String>>(0)).ok().flatten())
         .flatten();
@@ -492,7 +492,7 @@ pub fn other_removed(db: &Connection, p: &str, k: &str, i: &str, removed: bool) 
 
 /// 从主题发起分析：范围 = 归进这个主题的内容，最近 500 条（洞察一次最多这么多）。返回 (主题名, 范围)
 pub fn analyze_scope(db: &Connection, topic: i64) -> Result<(String, Value), String> {
-    let name: String = db.query_row("SELECT name FROM kb_topics WHERE id=?1", [topic], |r| r.get(0)).map_err(|_| "没有这个主题".to_string())?;
+    let name: String = db.query_row("SELECT name FROM kb_topics WHERE id=?1", [topic], |r| r.get(0)).map_err(|_| "没有该主题".to_string())?;
     let items: Vec<Value> = store::rows(
         db,
         "SELECT l.platform, l.kind, l.id FROM kb_links l LEFT JOIN entities e ON e.platform = l.platform AND e.kind = l.kind AND e.id = l.id
@@ -504,7 +504,7 @@ pub fn analyze_scope(db: &Connection, topic: i64) -> Result<(String, Value), Str
     .map(Value::Object)
     .collect();
     if items.is_empty() {
-        return Err("这个主题还没有归进来的内容".into());
+        return Err("该主题尚无归入的内容".into());
     }
     Ok((name, json!({ "items": items })))
 }
@@ -719,7 +719,7 @@ pub fn backlog(db: &Connection) -> Result<(usize, usize, i64), String> {
 pub fn begin(db: &Connection, model: &str) -> Result<(i64, Arc<AtomicBool>), String> {
     let mut a = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
     if a.is_some() {
-        return Err("知识正在编译，等它结束或先停止".into());
+        return Err("知识正在更新，请等待完成或先停止".into());
     }
     // 没有主题也能更新：这时只挑「其他值得看的」
     let t = now();
@@ -954,7 +954,7 @@ pub async fn consolidate(db: &Mutex<Connection>, run: i64, topic: i64, cfg: &cra
 pub fn spawn_consolidate(app: &Shared, topic: i64, cfg: crate::llm::Cfg, en: bool) -> Result<i64, String> {
     let n = store::count(&app.db(), "SELECT COUNT(*) FROM kb_claims WHERE topic_id=?1 AND status='current'", [topic]).map_err(ie)?;
     if n < 2 {
-        return Err("这个主题不到两条方案，不用合并".into());
+        return Err("该主题不足两条方案，无需合并".into());
     }
     let (run, _) = begin(&app.db(), &cfg.model)?;
     app.db().execute("UPDATE kb_runs SET since=until, stage='merge', total=1 WHERE id=?1", [run]).map_err(ie)?;
@@ -1148,7 +1148,7 @@ pub async fn suggest(db: &Mutex<Connection>, cfg: &crate::llm::Cfg, en: bool) ->
         Ok((lines, topics(c).map_err(ie)?.iter().filter_map(|t| t["name"].as_str().map(String::from)).collect::<Vec<_>>()))
     }))?;
     if lines.len() < 20 {
-        return Err("最近 30 天的内容太少，先正常浏览一阵子再来".into());
+        return Err("最近 30 天的内容过少，请积累更多内容后重试".into());
     }
     let sys = format!("{}\n\n{}{}", SUGGEST[en as usize].trim(), if en { "Existing categories: " } else { "已有的分类：" }, if have.is_empty() { "—".into() } else { have.join("、") });
     let v = parse_json(&crate::llm::chat(cfg, &cfg.model, &sys, &cut(&lines.join("\n"), 30_000)).await?)?;
@@ -1258,7 +1258,7 @@ pub fn for_agent(db: &Connection, topic: Option<&str>) -> Result<Value, String> 
         out.push(json!({ "name": t["name"], "need": t["need"], "summary": t["summary"], "claims": claims }));
     }
     if topic.is_some() && out.is_empty() {
-        return Err("没有这个主题".into());
+        return Err("没有该主题".into());
     }
     Ok(json!(out))
 }
@@ -1577,7 +1577,7 @@ mod tests {
         let (_rm, a) = app("o");
         let db = a.db();
         let tid = save_topic(&db, &json!({ "name": "部署" })).unwrap();
-        assert_eq!(analyze_scope(&db, tid).unwrap_err(), "这个主题还没有归进来的内容");
+        assert_eq!(analyze_scope(&db, tid).unwrap_err(), "该主题尚无归入的内容");
         post(&db, "p1", "帖子", now());
         for (k, id, d) in [("message", "g@chatroom:1", json!({ "chat_id": "g@chatroom", "content": "一句话" })), ("chat", "g@chatroom", json!({ "title": "群" }))] {
             db.execute("INSERT INTO entities (platform, kind, id, source, data, first_seen, last_seen) VALUES ('wechat-local',?1,?2,'t',?3,1,1)", params![k, id, d.to_string()]).unwrap();

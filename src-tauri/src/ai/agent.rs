@@ -1015,7 +1015,7 @@ pub async fn from_phone(app: &Shared, p: &str, m: &Value) -> Result<Option<Value
                     h["t"] = json!("hist");
                     Some(h)
                 })
-                .ok_or(("no_session", "这个会话已经不在了".into())))
+                .ok_or(("no_session", "该会话已不存在".into())))
         }
         // 一览之后把还没答的请求逐个补发；回给发来的这部手机
         // 待处理卡片
@@ -1041,7 +1041,7 @@ pub async fn from_phone(app: &Shared, p: &str, m: &Value) -> Result<Option<Value
             .map(|r| Some(json!({ "t": "decided", "rid": m["rid"], "result": r, "at": now() }))),
         Some("stop") => stop(app, m["session"].as_str().unwrap_or("")).map(|_| None),
         // 删 / 改名；换模型强度、撤回排着的一句
-        Some("remove") => remove_session(app, m["session"].as_str().unwrap_or("")).map(|_| None).map_err(|_| ("no_session", "这个会话已经不在了".into())),
+        Some("remove") => remove_session(app, m["session"].as_str().unwrap_or("")).map(|_| None).map_err(|_| ("no_session", "该会话已不存在".into())),
         Some("rename") => rename(app, m["session"].as_str().unwrap_or(""), m["title"].as_str().unwrap_or("")).map(|_| None),
         Some("set") => set(app, m["session"].as_str().unwrap_or(""), m["model"].as_str(), m["effort"].as_str()).map(|_| None),
         Some("unsay") => unsay(app, m["session"].as_str().unwrap_or(""), m["cid"].as_str().unwrap_or("")).map(|_| None),
@@ -1053,9 +1053,9 @@ pub async fn from_phone(app: &Shared, p: &str, m: &Value) -> Result<Option<Value
             let st: String = if s == crate::bot_chat::LIVE_ID {
                 (if crate::bot_chat::busy() { "running" } else { "idle" }).to_string()
             } else {
-                app.db().query_row("SELECT st FROM agent_sessions WHERE id = ?1", [s], |r| r.get(0)).map_err(|_| ("no_session", "这个会话已经不在了".to_string()))?
+                app.db().query_row("SELECT st FROM agent_sessions WHERE id = ?1", [s], |r| r.get(0)).map_err(|_| ("no_session", "该会话已不存在".to_string()))?
             };
-            let (Some(act), since) = (m["act"].as_str(), m["at"].as_i64().unwrap_or_else(now)) else { return Err(("bad", "没办成，请更新 App".into())) };
+            let (Some(act), since) = (m["act"].as_str(), m["at"].as_i64().unwrap_or_else(now)) else { return Err(("bad", "无法处理，请更新 App".into())) };
             live(|x| x.insert(s.to_string(), (p.to_string(), act.to_string(), since, String::new())));
             live_save(app);
             live_push(app, s, &st);
@@ -1093,7 +1093,7 @@ pub async fn from_phone(app: &Shared, p: &str, m: &Value) -> Result<Option<Value
         // 用量卡片：probe = 先单独读一次 Claude 额度（会用掉一点额度）
         Some("usage") => Ok(Some(crate::quota::report(app, m["probe"] == true, true).await)),
         Some("hello") => Ok(None),
-        _ => Err(("bad", "没办成，请更新 App".into())),
+        _ => Err(("bad", "无法处理，请更新 App".into())),
     }
 }
 
@@ -1132,7 +1132,7 @@ pub async fn open(app: &Shared, project: &str, agent: &str, text: &str, cid: Opt
             };
             let (dir, agents): (String, String) = app.db()
                 .query_row("SELECT dir, agents FROM agent_projects WHERE id = ?1", [project], |r| Ok((r.get(0)?, r.get(1)?)))
-                .map_err(|_| ("no_project", "这个项目还没在电脑上登记".to_string()))?;
+                .map_err(|_| ("no_project", "该项目尚未在电脑上登记".to_string()))?;
             if !std::path::Path::new(&dir).is_dir() {
                 return Err(("no_project", format!("项目目录不在了：{dir}")));
             }
@@ -1143,7 +1143,7 @@ pub async fn open(app: &Shared, project: &str, agent: &str, text: &str, cid: Opt
     };
     let ready = if agent == "pi" { pi_ready } else { spec(agent).is_some() && installed().await.get(agent).cloned().flatten().is_some() };
     if !ready {
-        return Err(("no_agent", format!("电脑上没装 {}，或这个项目没选它", label(agent))));
+        return Err(("no_agent", format!("电脑上未安装 {}，或该项目未选用", label(agent))));
     }
     let id = {
         let lease = crate::enterprise::namespace::shared_read_lease().await;
@@ -1212,10 +1212,10 @@ pub async fn delegate(app: &Shared, dir: &str, agent: &str, task: &str, session:
         let norm = |d: &str| d.trim().replace('/', "\\").trim_end_matches('\\').to_lowercase();
         let want = norm(dir);
         let dirs: Vec<(String, String)> = app.db().prepare("SELECT id, dir FROM agent_projects").and_then(|mut s| s.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()).unwrap_or_default();
-        let project = dirs.into_iter().find(|(_, d)| norm(d) == want).map(|(id, _)| id).ok_or(("no_project", format!("这个目录没在囤囤鼠里登记：{dir}")))?;
+        let project = dirs.into_iter().find(|(_, d)| norm(d) == want).map(|(id, _)| id).ok_or(("no_project", format!("该目录尚未在囤囤鼠中登记：{dir}")))?;
         open(app, &project, agent, task, None, (None, None)).await?
     };
-    let st = || app.db().query_row("SELECT st FROM agent_sessions WHERE id = ?1", [&sid], |r| r.get::<_, String>(0)).map_err(|_| ("no_session", "这个会话已经不在了".to_string()));
+    let st = || app.db().query_row("SELECT st FROM agent_sessions WHERE id = ?1", [&sid], |r| r.get::<_, String>(0)).map_err(|_| ("no_session", "该会话已不存在".to_string()));
     let end = tokio::time::Instant::now() + std::time::Duration::from_secs(wait.clamp(5, 540));
     while st()? == "running" && tokio::time::Instant::now() < end {
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
@@ -1232,7 +1232,7 @@ pub async fn say(app: &Shared, session: &str, text: &str, cid: Option<&str>) -> 
         let (session, text, cid) = (session.to_owned(), text.to_owned(), cid.map(str::to_owned));
         lease.blocking(app, move |app| {
             let Some((agent, ..)) = agent_of(&app.db(), &session) else {
-                return Err(("no_session", "这个会话已经不在了".to_owned()));
+                return Err(("no_session", "该会话已不存在".to_owned()));
             };
             if agent == "pi" {
                 return crate::bot_chat::pi::files::stamp(app).map(Some).map_err(|e| ("bad", e));
@@ -1253,14 +1253,14 @@ pub async fn say(app: &Shared, session: &str, text: &str, cid: Option<&str>) -> 
 fn check_pick(agent: &str, model: Option<&str>, effort: Option<&str>) -> Result<(), Fail> {
     let (models, efforts) = opts(agent);
     if model.is_some_and(|m| !m.is_empty() && !models.iter().any(|(id, _)| id == m)) || effort.is_some_and(|e| !e.is_empty() && !efforts.iter().any(|x| x == e)) {
-        return Err(("bad", format!("{} 没有这个模型或思考强度", label(agent))));
+        return Err(("bad", format!("{} 没有该模型或思考强度", label(agent))));
     }
     Ok(())
 }
 
 /// 换模型 / 思考强度：从下一轮起生效——空闲就关进程（下一句按新参数 --resume 接着起），正在跑的这一轮做完再关
 pub fn set(app: &Shared, session: &str, model: Option<&str>, effort: Option<&str>) -> Result<(), Fail> {
-    let Some((agent, ..)) = agent_of(&app.db(), session) else { return Err(("no_session", "这个会话已经不在了".into())) };
+    let Some((agent, ..)) = agent_of(&app.db(), session) else { return Err(("no_session", "该会话已不存在".into())) };
     if agent=="pi"{
         let db=app.db();let(old_model,old_effort)=picked(&db,session);
         let next_model=model.or(old_model.as_deref());let next_effort=effort.or(if model.is_some(){Some("auto")}else{old_effort.as_deref()});
@@ -1296,7 +1296,7 @@ fn restart_soon(app: &Shared, session: &str) {
 pub fn unsay(app: &Shared, session: &str, cid: &str) -> Result<(), Fail> {
     if agent_of(&app.db(),session).is_some_and(|a|a.0=="pi"){let gone=pi::unsay(app,session,cid);emit(app,session,if gone{"unqueued"}else{"got"},None,None,Some(cid));return Ok(())}
     if agent_of(&app.db(), session).is_none() {
-        return Err(("no_session", "这个会话已经不在了".into()));
+        return Err(("no_session", "该会话已不存在".into()));
     }
     let hit = |c: &Option<String>| c.as_deref() == Some(cid);
     let gone = procs(|m| m.get_mut(session).is_some_and(|p| {
@@ -1315,13 +1315,13 @@ pub fn unsay(app: &Shared, session: &str, cid: &str) -> Result<(), Fail> {
 
 /// 改会话名：手机与电脑共用
 pub fn rename(app: &Shared, session: &str, title: &str) -> Result<(), Fail> {
-    if !pi::visible(&app.db(),session){return Err(("no_session","这个会话已经不在了".into()))}
+    if !pi::visible(&app.db(),session){return Err(("no_session","该会话已不存在".into()))}
     let t = title.trim();
     if t.is_empty() {
         return Err(("bad", "名字不能为空".into()));
     }
     if app.db().execute("UPDATE agent_sessions SET title = ?1 WHERE id = ?2", params![cut(t, 80), session]).unwrap_or(0) == 0 {
-        return Err(("no_session", "这个会话已经不在了".into()));
+        return Err(("no_session", "该会话已不存在".into()));
     }
     state_soon(app);
     Ok(())
@@ -1593,7 +1593,7 @@ pub fn send_now(app: &Shared, session: &str) -> Result<(), Fail> {
 }
 
 pub fn stop(app: &Shared, session: &str) -> Result<(), Fail> {
-    let Some((agent, ..)) = agent_of(&app.db(), session) else { return Err(("no_session", "这个会话已经不在了".into())) };
+    let Some((agent, ..)) = agent_of(&app.db(), session) else { return Err(("no_session", "该会话已不存在".into())) };
     if agent=="pi"{pi::cancel(app,session);emit(app,session,"stopped",None,None,None);set_st(app,session,"stopped");return Ok(())}
     let kind = spec(&agent).map(|s| s.kind);
     let mut dropped: Vec<String> = vec![];
@@ -1645,7 +1645,7 @@ pub fn decide(app: &Shared, rid: &str, choice: &str, answers: &Value, text: Opti
     let (session, kind, body, result): (String, String, String, Option<String>) = app
         .db()
         .query_row("SELECT session, kind, body, result FROM agent_asks WHERE rid = ?1", [rid], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
-        .map_err(|_| ("no_session", "这个请求已经不在了".to_string()))?;
+        .map_err(|_| ("no_session", "该请求已不存在".to_string()))?;
     if !pi::visible(&app.db(),&session){return Err(("no_session","请求不属于当前身份".into()))}
     if let Some(r) = result {
         return Ok(r);
@@ -1658,7 +1658,7 @@ pub fn decide(app: &Shared, rid: &str, choice: &str, answers: &Value, text: Opti
         return Ok("left".into());
     }
     if choice == "always" && !body["always"].is_string() {
-        return Err(("bad", "这个请求没有可以一直允许的规则".into()));
+        return Err(("bad", "该请求没有可始终允许的规则".into()));
     }
     let native = procs(|m| m.get_mut(&session).and_then(|p| p.asks.remove(rid)));
     let Some(native) = native else {
@@ -1686,7 +1686,7 @@ pub fn decide(app: &Shared, rid: &str, choice: &str, answers: &Value, text: Opti
                 (_, "allow") => (allow(None), "allowed"),
                 (_, "always") => (allow(Some(suggest)), "always"),
                 (_, "deny") => (json!({ "behavior": "deny", "message": note.clone().unwrap_or_else(|| "用户拒绝了".into()) }), "denied"),
-                _ => return Err(("bad", "这个请求不能这样答".into())),
+                _ => return Err(("bad", "该请求不支持此答复".into())),
             };
             (json!({ "type": "control_response", "response": { "subtype": "success", "request_id": id, "response": resp } }), result)
         }
@@ -1697,7 +1697,7 @@ pub fn decide(app: &Shared, rid: &str, choice: &str, answers: &Value, text: Opti
                 (_, "allow") => (json!({ "decision": "accept" }), "allowed"),
                 (_, "always") => (json!({ "decision": "acceptForSession" }), "always"),
                 (_, "deny") => (json!({ "decision": "decline" }), "denied"),
-                _ => return Err(("bad", "这个请求不能这样答".into())),
+                _ => return Err(("bad", "该请求不支持此答复".into())),
             };
             (json!({ "jsonrpc": "2.0", "id": id, "result": res }), result)
         }
@@ -1712,7 +1712,7 @@ pub fn decide(app: &Shared, rid: &str, choice: &str, answers: &Value, text: Opti
             let Some(opt) = opt else {
                 // 放回去，请求保持待答
                 procs(|m| if let Some(p) = m.get_mut(&session) { p.asks.insert(rid.to_string(), Native::Acp { id: id.clone(), options: options.clone() }); });
-                return Err(("bad", "这个请求不能这样答".into()));
+                return Err(("bad", "该请求不支持此答复".into()));
             };
             (json!({ "jsonrpc": "2.0", "id": id, "result": { "outcome": { "outcome": "selected", "optionId": opt } } }), result)
         }
@@ -1763,8 +1763,8 @@ fn codex_answers(answers: &Value) -> Value {
 const OWN_TOOLS: [&str; 3] = ["hand_back", "update_plan", "update_handoff"];
 
 async fn spawn(app: &Shared, session: &str) -> Result<(), String> {
-    let (agent, dir, mode, native) = agent_of(&app.db(), session).ok_or("这个会话已经不在了")?;
-    let sp = spec(&agent).ok_or_else(|| format!("电脑上没有 {agent} 这家 AI 了"))?;
+    let (agent, dir, mode, native) = agent_of(&app.db(), session).ok_or("该会话已不存在")?;
+    let sp = spec(&agent).ok_or_else(|| format!("该电脑上没有 {agent}"))?;
     let mut c = command(&sp.cmd);
     match sp.kind {
         Kind::Codex => {
@@ -1801,9 +1801,9 @@ async fn spawn(app: &Shared, session: &str) -> Result<(), String> {
         }
     }
     c.current_dir(&dir).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
-    let mut child = c.spawn().map_err(|e| format!("起不来 {}：{e}", label(&agent)))?;
-    let mut stdin = child.stdin.take().ok_or("拿不到输入")?;
-    let stdout = child.stdout.take().ok_or("拿不到输出")?;
+    let mut child = c.spawn().map_err(|e| format!("无法启动 {}：{e}", label(&agent)))?;
+    let mut stdin = child.stdin.take().ok_or("无法获取输入")?;
+    let stdout = child.stdout.take().ok_or("无法获取输出")?;
     let stderr = child.stderr.take();
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
     tokio::spawn(async move {
@@ -2009,7 +2009,7 @@ fn on_claude(app: &Shared, session: &str, v: Value) {
                     let sum = qs.first().and_then(|q| q["q"].as_str()).unwrap_or("AI 有问题问你").to_string();
                     ask(app, session, "question", json!({ "sum": sum, "questions": qs }), native);
                 }
-                "ExitPlanMode" => ask(app, session, "plan", json!({ "sum": "计划好了，等你批准", "plan": cut(input["plan"].as_str().unwrap_or(""), OUT_MAX) }), native),
+                "ExitPlanMode" => ask(app, session, "plan", json!({ "sum": "计划已完成，等待批准", "plan": cut(input["plan"].as_str().unwrap_or(""), OUT_MAX) }), native),
                 _ => {
                     let preview = match name {
                         "Bash" => input["command"].as_str().unwrap_or("").to_string(),
@@ -2129,15 +2129,15 @@ fn on_codex(app: &Shared, session: &str, v: Value) {
             _ if mcp => {
                 let name = format!("mcp__{}__{}", p["serverName"].as_str().unwrap_or(""), p["_meta"]["tool_name"].as_str().unwrap_or(""));
                 let input = &p["_meta"]["tool_params"];
-                ask(app, session, "perm", json!({ "sum": claude_sum(&name, input), "risk": risk(&name), "preview": cut(&input.to_string(), 2000), "always": "这个会话里都允许用这个工具" }), native);
+                ask(app, session, "perm", json!({ "sum": claude_sum(&name, input), "risk": risk(&name), "preview": cut(&input.to_string(), 2000), "always": "本会话内始终允许使用该工具" }), native);
             }
             "item/commandExecution/requestApproval" => {
                 let cmd = codex_cmd(p["command"].as_str().unwrap_or(""));
                 let preview = format!("{cmd}\n\n{}", p["reason"].as_str().unwrap_or(""));
-                ask(app, session, "perm", json!({ "sum": format!("运行 {}", cut(&cmd, 160)), "risk": "exec", "preview": cut(preview.trim(), 2000), "always": "这个会话里同类命令都允许" }), native);
+                ask(app, session, "perm", json!({ "sum": format!("运行 {}", cut(&cmd, 160)), "risk": "exec", "preview": cut(preview.trim(), 2000), "always": "本会话内始终允许同类命令" }), native);
             }
             "item/fileChange/requestApproval" => {
-                ask(app, session, "perm", json!({ "sum": "改文件", "risk": "write", "preview": cut(p["reason"].as_str().unwrap_or(""), 2000), "always": "这个会话里改这些文件都允许" }), native);
+                ask(app, session, "perm", json!({ "sum": "改文件", "risk": "write", "preview": cut(p["reason"].as_str().unwrap_or(""), 2000), "always": "本会话内始终允许修改这些文件" }), native);
             }
             "item/tool/requestUserInput" => {
                 let qs: Vec<Value> = p["questions"].as_array().into_iter().flatten().map(|q| json!({ "q": q["question"].as_str().or(q["header"].as_str()).unwrap_or(""), "options": q["options"].as_array().into_iter().flatten().map(|o| o["label"].clone()).collect::<Vec<_>>(), "descs": q["options"].as_array().into_iter().flatten().map(|o| o["description"].clone()).collect::<Vec<_>>(), "multi": false })).collect();
@@ -2146,7 +2146,7 @@ fn on_codex(app: &Shared, session: &str, v: Value) {
             }
             _ => {
                 crate::elog!("[nuttle] 项目会话：Codex 的请求 {method} 囤囤鼠不支持");
-                write(session, json!({ "jsonrpc": "2.0", "id": v["id"], "error": { "code": -32601, "message": "囤囤鼠不支持这个请求" } }));
+                write(session, json!({ "jsonrpc": "2.0", "id": v["id"], "error": { "code": -32601, "message": "囤囤鼠不支持该请求" } }));
             }
         }
         return;
@@ -2255,14 +2255,14 @@ fn on_acp(app: &Shared, session: &str, v: Value) {
         let what = procs(|m| m.get_mut(session).and_then(|p| p.calls.remove(&id)));
         if let Some(e) = v.get("error") {
             if what == Some("setmodel") {
-                emit(app, session, "text", Some(&format!("（{name} 换模型没成功：{}，这一轮用它的默认模型）", e["message"].as_str().unwrap_or("出错了"))), None, None);
+                emit(app, session, "text", Some(&format!("（{name} 更换模型失败：{}，本轮使用其默认模型）", e["message"].as_str().unwrap_or("出错了"))), None, None);
                 return acp_ready(app, session);
             }
             // 正在停的这一轮被取消，不算错
             if what == Some("prompt") && stopped_turn(session) {
                 return;
             }
-            let why = if e["code"] == -32000 { format!("先在电脑上登录 {name}（在终端里运行它自己的登录命令）") } else { format!("{name}：{}", e["message"].as_str().unwrap_or("出错了")) };
+            let why = if e["code"] == -32000 { format!("请先在电脑上登录 {name}（在终端中运行其登录命令）") } else { format!("{name}：{}", e["message"].as_str().unwrap_or("出错了")) };
             return fail(why);
         }
         let r = &v["result"];
@@ -2279,7 +2279,7 @@ fn on_acp(app: &Shared, session: &str, v: Value) {
                     _ => ("session/new", "new"),
                 };
                 if native.is_some() && kind == "new" {
-                    emit(app, session, "text", Some(&format!("（{name} 不支持接着上次，已新开一个会话，之前的对话它看不到）")), None, None);
+                    emit(app, session, "text", Some(&format!("（{name} 不支持继续上次会话，已新建会话，无法读取之前的对话）")), None, None);
                 }
                 // 同 Claude / Codex：带上本机囤囤鼠 MCP（待办 update_plan、交回 hand_back）；对方声明支持 http 才带
                 let mcp = if caps["mcpCapabilities"]["http"] == true { json!([{ "type": "http", "name": "nuttle", "url": format!("http://127.0.0.1:{}/mcp?session={session}", crate::PORT), "headers": [] }]) } else { json!([]) };
@@ -2375,7 +2375,7 @@ fn on_acp(app: &Shared, session: &str, v: Value) {
             ask(app, session, "perm", body, Native::Acp { id: v["id"].clone(), options });
         } else {
             // 初始化时声明了不提供文件与终端代理；别的请求也不支持
-            write(session, json!({ "jsonrpc": "2.0", "id": v["id"], "error": { "code": -32601, "message": "囤囤鼠不支持这个请求" } }));
+            write(session, json!({ "jsonrpc": "2.0", "id": v["id"], "error": { "code": -32601, "message": "囤囤鼠不支持该请求" } }));
         }
         return;
     }
@@ -2440,7 +2440,7 @@ fn on_acp(app: &Shared, session: &str, v: Value) {
 /// AI 自己列的待办 → 界面的「待办 n/m」。各家字段名不同：文字在 content / title / step，状态 completed / done = 做完、in_progress / inProgress = 正在做
 /// 会话经囤囤鼠 MCP 的 update_handoff 交来的项目交接页
 pub fn save_handoff(app: &Shared, session: &str, body: &str) -> Result<Value, String> {
-    let (agent, dir, ..) = agent_of(&app.db(), session).ok_or("这个会话已经不在了")?;
+    let (agent, dir, ..) = agent_of(&app.db(), session).ok_or("该会话已不存在")?;
     crate::bot_memory::set_handoff(&app.db(), &dir, body, session, &agent)
 }
 
@@ -2504,7 +2504,7 @@ fn settle_plan(app: &Shared, session: &str, kind: &str) {
 /// items 开一份新的（本轮已有没做完的就拒，只能 add / set）；add 追加到末尾；set 按编号（从 1 起）改状态。
 /// 返回现在的整份（带编号），AI 照它往下做
 pub fn plan_op(app: &Shared, session: &str, items: Vec<(String, String)>, add: Vec<String>, set: Vec<(usize, String)>) -> Result<Vec<Value>, String> {
-    agent_of(&app.db(), session).ok_or("这个会话已经不在了")?;
+    agent_of(&app.db(), session).ok_or("该会话已不存在")?;
     let mut cur = turn_plan(&app.db(), session);
     if !items.is_empty() {
         if cur.iter().any(plan_open) {
@@ -2587,7 +2587,7 @@ fn agents_ok(agents: &Value, inst: &HashMap<String, Option<String>>,pi_ready:boo
     for a in &list {
         if a=="pi"&&pi_ready{continue}
         if spec(a).is_none() || inst.get(a).cloned().flatten().is_none() {
-            return Err(format!("这台电脑没装 {}", label(a)));
+            return Err(format!("本机未安装 {}", label(a)));
         }
     }
     Ok(json!(list).to_string())
@@ -2606,11 +2606,11 @@ pub async fn add_project(app: &Shared, b: &Value) -> Result<Value, (u16, String)
     let id = hex8();
     let db = app.db();
     if db.query_row("SELECT 1 FROM agent_projects WHERE dir = ?1", [&dir], |_| Ok(())).is_ok() {
-        return Err((409, "这个目录已经登记过".into()));
+        return Err((409, "该目录已登记".into()));
     }
     // 挂到哪个项目（目录是项目下的开发连接器）：给了 project_id 就接到那个项目上，没给就新建一个同名项目
     let pid = match b["project_id"].as_i64() {
-        Some(p) => db.query_row("SELECT id FROM work_projects WHERE id=?1", [p], |r| r.get::<_, i64>(0)).map_err(|_| (404, "没有这个项目".to_string()))?,
+        Some(p) => db.query_row("SELECT id FROM work_projects WHERE id=?1", [p], |r| r.get::<_, i64>(0)).map_err(|_| (404, "没有该项目".to_string()))?,
         None => {
             db.execute("INSERT INTO work_projects (name, created, updated) VALUES (?1, ?2, ?2)", params![name, now()]).map_err(|e| (400, ie(e)))?;
             let pid = db.last_insert_rowid();
@@ -2627,7 +2627,7 @@ pub async fn add_project(app: &Shared, b: &Value) -> Result<Value, (u16, String)
 pub async fn update_project(app: &Shared, b: &Value) -> Result<Value, (u16, String)> {
     let id = b["id"].as_str().unwrap_or("");
     if app.db().query_row("SELECT 1 FROM agent_projects WHERE id = ?1", [id], |_| Ok(())).is_err() {
-        return Err((404, "没有这个项目".into()));
+        return Err((404, "没有该项目".into()));
     }
     if let Some(n) = b["name"].as_str().map(str::trim).filter(|n| !n.is_empty()) {
         let _ = app.db().execute("UPDATE agent_projects SET name = ?1 WHERE id = ?2", params![cut(n, 40), id]);
@@ -2658,7 +2658,7 @@ pub async fn update_project(app: &Shared, b: &Value) -> Result<Value, (u16, Stri
 pub fn remove_project(app: &Shared, id: &str) -> Result<Value, (u16, String)> {
     let sessions: Vec<String> = app.db().prepare("SELECT id FROM agent_sessions WHERE project = ?1").and_then(|mut s| s.query_map([id], |r| r.get(0))?.collect()).unwrap_or_default();
     if app.db().execute("DELETE FROM agent_projects WHERE id = ?1", [id]).unwrap_or(0) == 0 {
-        return Err((404, "没有这个项目".into()));
+        return Err((404, "没有该项目".into()));
     }
     for s in sessions {
         close(app, &s);
@@ -2670,11 +2670,11 @@ pub fn remove_project(app: &Shared, id: &str) -> Result<Value, (u16, String)> {
 
 /// 在电脑上接着干：关后台进程，给出命令
 pub fn handoff(app: &Shared, session: &str) -> Result<Value, (u16, String)> {
-    let (agent, dir, mode, native) = agent_of(&app.db(), session).ok_or((404, "没有这个会话".to_string()))?;
-    let n = native.ok_or((409, "这个会话还没开始，没有可接着的记录".to_string()))?;
+    let (agent, dir, mode, native) = agent_of(&app.db(), session).ok_or((404, "没有该会话".to_string()))?;
+    let n = native.ok_or((409, "该会话尚未开始，没有可继续的记录".to_string()))?;
     // 会话号只该是字母数字和 -（拼进终端命令，防注入）
     if !n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
-        return Err((409, "这个会话的记录号不对，没法在终端里接着".into()));
+        return Err((409, "该会话的记录号有误，无法在终端中继续".into()));
     }
     // 权限跟项目档位一致
     let cmd = match agent.as_str() {
@@ -2682,7 +2682,7 @@ pub fn handoff(app: &Shared, session: &str) -> Result<Value, (u16, String)> {
         "codex" => format!("codex resume {n}{}", match mode.as_str() { "all" => " --dangerously-bypass-approvals-and-sandbox", "edits" => " --sandbox workspace-write", _ => "" }),
         "claude" => format!("claude --resume {n}{}", match mode.as_str() { "all" => " --dangerously-skip-permissions", "edits" => " --permission-mode acceptEdits", _ => "" }),
         // ACP 各家没有统一的「终端里接着这个会话」命令
-        _ => return Err((409, format!("{} 没有在终端里接着这个会话的命令", label(&agent)))),
+        _ => return Err((409, format!("{} 没有在终端中继续该会话的命令", label(&agent)))),
     };
     close(app, session);
     set_st(app, session, "stopped");
@@ -2743,7 +2743,7 @@ pub async fn add_custom(app: &Shared, b: &Value) -> Result<Value, (u16, String)>
         return Err((400, "参数最多 20 个，不能带 shell 符号".into()));
     }
     if version_of(&command).await.is_none() {
-        return Err((400, format!("起不来 {command}（{command} --version 失败）：确认装好了、在 PATH 里")));
+        return Err((400, format!("无法启动 {command}（{command} --version 失败）：请确认已安装且在 PATH 中")));
     }
     let id = format!("custom:{}", hex::encode(crate::carry::random::<4>()));
     {
@@ -2764,7 +2764,7 @@ pub fn remove_custom(app: &Shared, id: &str) -> Result<Value, (u16, String)> {
     let list: Vec<Value> = serde_json::from_str(&crate::store::setting(&db, "agent_custom", "[]")).unwrap_or_default();
     let left: Vec<Value> = list.iter().filter(|c| c["id"] != id).cloned().collect();
     if left.len() == list.len() {
-        return Err((404, "没有这个自定义 AI".into()));
+        return Err((404, "没有该自定义 AI".into()));
     }
     crate::store::set_setting(&db, "agent_custom", &json!(left).to_string()).map_err(|e| (400, ie(e)))?;
     load_custom(&db);
@@ -2789,13 +2789,13 @@ pub fn save_imgs(data: &std::path::Path, imgs: &[Value]) -> Result<String, Fail>
     let _ = std::fs::create_dir_all(&dir);
     let mut out = String::new();
     for u in imgs.iter().filter_map(Value::as_str).take(6) {
-        let (head, b64) = u.split_once(',').ok_or(("bad", "图片格式不对".to_string()))?;
+        let (head, b64) = u.split_once(',').ok_or(("bad", "图片格式无效".to_string()))?;
         // 不是图（文档、表格、视频…，与 Bot 输入框收的一样）：data:<类型>;name=<文件名>;base64 存成文件，话里给路径，本机 AI 自己读
         if !head.starts_with("data:image/") {
             let name = head.split(';').find_map(|x| x.strip_prefix("name=")).map(crate::webdav::pct_decode).unwrap_or_default();
             let name: String = name.chars().filter(|c| !r#"\/:*?"<>|"#.contains(*c) && !c.is_control()).collect();
             let name = if name.trim().is_empty() { "附件".to_string() } else { name };
-            let b = base64::engine::general_purpose::STANDARD.decode(b64.trim()).map_err(|_| ("bad", "文件读不出来".to_string()))?;
+            let b = base64::engine::general_purpose::STANDARD.decode(b64.trim()).map_err(|_| ("bad", "文件无法读取".to_string()))?;
             if b.len() > 50 << 20 {
                 return Err(("too_long", "一个文件最多 50 MB".into()));
             }
@@ -2807,7 +2807,7 @@ pub fn save_imgs(data: &std::path::Path, imgs: &[Value]) -> Result<String, Fail>
             continue;
         }
         let ext = ["png", "gif", "webp"].into_iter().find(|e| head.contains(e)).unwrap_or("jpg");
-        let b = base64::engine::general_purpose::STANDARD.decode(b64.trim()).map_err(|_| ("bad", "图片读不出来".to_string()))?;
+        let b = base64::engine::general_purpose::STANDARD.decode(b64.trim()).map_err(|_| ("bad", "图片无法读取".to_string()))?;
         if b.len() > 10 << 20 {
             return Err(("too_long", "一张图最多 10 MB".into()));
         }
@@ -2844,7 +2844,7 @@ pub fn claim_item(app: &Shared, session: &str, item: i64, take_over: bool) -> Re
 /// 人在看板上把事项交给一个会话：替它认领（别人占着也换过来），并在会话里说一声
 pub async fn assign_item(app: &Shared, session: &str, item: i64) -> Result<(), String> {
     claim_item(app, session, item, true)?;
-    let (title, waits) = { let db = app.db(); (db.query_row("SELECT title FROM work_items WHERE id=?1", [item], |r| r.get::<_, String>(0)).map_err(|_| "没有这条事项")?, crate::work::waiting_on(&db, item)) };
+    let (title, waits) = { let db = app.db(); (db.query_row("SELECT title FROM work_items WHERE id=?1", [item], |r| r.get::<_, String>(0)).map_err(|_| "没有该事项")?, crate::work::waiting_on(&db, item)) };
     let text = if waits.is_empty() { format!("[Nuttle：你把 #{item}「{title}」交给了这个会话] 先 get_work_project 看事项和交接页，再开始做。") }
         else { format!("[Nuttle：你把 #{item}「{title}」交给了这个会话] 它还在等 {}，先别开工；交付后囤囤鼠会在这里叫你。", waits.iter().map(|w| format!("#{w}")).collect::<Vec<_>>().join(" ")) };
     say(app, session, &text, None).await.map_err(|e| e.1)?;
@@ -2932,11 +2932,11 @@ fn item_note(app: &Shared, session: &str, kind: &str) {
 }
 
 pub fn remove_session(app: &Shared, session: &str) -> Result<Value, (u16, String)> {
-    if !pi::visible(&app.db(),session){return Err((404,"没有这个会话".into()))}
+    if !pi::visible(&app.db(),session){return Err((404,"没有该会话".into()))}
     close(app, session);
     let db = app.db();
     if db.execute("DELETE FROM agent_sessions WHERE id = ?1", [session]).unwrap_or(0) == 0 {
-        return Err((404, "没有这个会话".into()));
+        return Err((404, "没有该会话".into()));
     }
     let _ = db.execute("DELETE FROM agent_events WHERE session = ?1", [session]);
     let _ = db.execute("DELETE FROM agent_asks WHERE session = ?1", [session]);

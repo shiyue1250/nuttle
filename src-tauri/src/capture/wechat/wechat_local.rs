@@ -546,7 +546,7 @@ fn fav_cover(xml: &str, ty: i64, wx: Option<&Path>) -> String {
 
 /// 收藏在本机缓存里的一张图：f = data/<名> 或 thumb/<名>，同聊天图片现场解 V2，不写盘
 pub fn fav_image(dir_override: Option<&str>, f: &str) -> Result<(Vec<u8>, &'static str), String> {
-    let (sub, name) = f.split_once('/').filter(|(s, n)| matches!(*s, "data" | "thumb") && n.len() == 32 && n.bytes().all(|b| b.is_ascii_hexdigit())).ok_or("图片标识不对")?;
+    let (sub, name) = f.split_once('/').filter(|(s, n)| matches!(*s, "data" | "thumb") && n.len() == 32 && n.bytes().all(|b| b.is_ascii_hexdigit())).ok_or("图片标识无效")?;
     let wx = find_db_dir(dir_override).and_then(|d| d.parent().map(Path::to_path_buf)).ok_or_else(|| no_dir("未找到微信数据目录"))?;
     let (key, xor) = img_key(&wx).ok_or("未能计算微信图片的密钥")?;
     let raw = std::fs::read(wx.join("business").join("favorite").join(sub).join(&name[..2]).join(name)).map_err(|_| "微信尚未下载该图片")?;
@@ -937,14 +937,14 @@ fn blob_or_text(r: &rusqlite::Row, i: usize) -> Vec<u8> {
 fn no_dir(msg: &str) -> String {
     #[cfg(target_os = "macos")]
     if !mac::fda_ok() {
-        return "未找到微信数据目录：囤囤鼠还没有「完全磁盘访问」权限，读不到微信的数据。请在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」里打开「囤囤鼠」（列表里已经有的，先选中点「−」删掉再加进来——升级后旧的授权不再有效，关掉再打开没用），然后彻底退出并重开囤囤鼠".into();
+        return "未找到微信数据目录：囤囤鼠没有「完全磁盘访问」权限，无法读取微信的数据。请在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」中开启「囤囤鼠」（列表中已存在时，先选中并点击「−」移除，再重新添加；升级后旧授权失效，仅关闭再开启无效），然后彻底退出并重新打开囤囤鼠".into();
     }
     // 说清找过哪里（用户已登录、目录也在，只说「确认已登录」没用）
     #[cfg(windows)]
     {
         let looked: Vec<String> = wx_roots().iter().filter(|r| r.is_dir()).map(|r| r.display().to_string()).collect();
         let where_ = if looked.is_empty() { "各盘与文档目录下都没有 xwechat_files".to_string() } else { format!("找过 {}", looked.join("、")) };
-        return format!("{msg}：{where_}。微信存储位置改到别处时，点「选择 db_storage 目录」选一下");
+        return format!("{msg}：{where_}。如微信存储位置已更改，请点击「选择 db_storage 目录」重新选择");
     }
     #[allow(unreachable_code)]
     msg.into()
@@ -1966,7 +1966,7 @@ pub fn image_md5_of(data: &Path, dir_override: Option<&str>, username: &str, msg
     if let Some(h) = cached {
         return Ok(h);
     }
-    pick(&chat_cached(data, dir_override, username, 2000, true)?).ok_or_else(|| "微信里找不到这张图了（消息太早或已删除）：在囤囤鼠里打开这个会话、加载更早的消息后再试".into())
+    pick(&chat_cached(data, dir_override, username, 2000, true)?).ok_or_else(|| "微信中已找不到该图片（消息过早或已删除），请在囤囤鼠中打开该会话并加载更早的消息后重试".into())
 }
 
 /// 聊天里的一条语音→ 16k WAV。微信 4.x 把语音存在 message/media_<n>.db 的 VoiceInfo（svr_id → voice_data，SILK），
@@ -1984,7 +1984,7 @@ pub fn chat_voice(dir_override: Option<&str>, tmp_dir: &Path, svr_id: i64) -> Re
         .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("media_") && n.ends_with(".db")))
         .collect();
     if dbs.is_empty() {
-        return Err("微信里还没有语音库（media_0.db）".into());
+        return Err("微信中尚无语音库（media_0.db）".into());
     }
     dbs.sort();
     for db in dbs {
@@ -1994,7 +1994,7 @@ pub fn chat_voice(dir_override: Option<&str>, tmp_dir: &Path, svr_id: i64) -> Re
             return Ok(crate::silk::wav(&crate::silk::decode(&b)?));
         }
     }
-    Err("语音库里没有这条（可能还没下载到本机：在微信里点开听一下再试）".into())
+    Err("语音库中没有该语音（可能尚未下载到本机，请在微信中播放后重试）".into())
 }
 
 /// 已入库的收藏：id → 内容
@@ -2216,7 +2216,7 @@ pub fn set_passphrase(app: &crate::store::Shared, hex: &str, dir_override: Optio
     let keys = WxKeys::Passphrase(pass);
     let dir = db_dir(dir_override).ok_or_else(|| no_dir("未找到微信数据目录（…/db_storage），需确认微信 4.x 已登录"))?;
     // 先验再存：错钥不写钥匙串、不污染状态、不撞并发读（这是上一版「先存后验」的坑）
-    validate_keys_open(&dir, &keys).map_err(|_| "这把密钥打不开数据库。确认整行复制完整、是当前登录账号的钥匙。".to_string())?;
+    validate_keys_open(&dir, &keys).map_err(|_| "该密钥无法打开数据库，请确认整行复制完整，且属于当前登录账号".to_string())?;
     store_keys(&keys)?;
     purge_plain(&app.data); // 换新钥：旧钥解出的明文副本按源文件时间缓存、不看钥，必须清
     let wxid = dir.parent().and_then(|p| p.file_name()).map(|s| s.to_string_lossy().into_owned());
@@ -2439,7 +2439,7 @@ const OLD_TEXT_MAX: usize = 500;
 /// 第三项：要原图却只能给缩略图时的原因——missing：微信里没点开过，微信没下载原图；wxgf：原图是 wxgf 里解不了的那种。给的就是要的那份时为空
 pub fn chat_image(dir_override: Option<&str>, username: &str, md5: &str, hd: bool) -> Result<(Vec<u8>, &'static str, &'static str), String> {
     if md5.len() != 32 || !md5.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err("图片标识不对".into());
+        return Err("图片标识无效".into());
     }
     let wx = find_db_dir(dir_override).and_then(|d| d.parent().map(Path::to_path_buf)).ok_or_else(|| no_dir("未找到微信数据目录"))?;
     let (key, xor) = img_key(&wx).ok_or("未能计算微信图片的密钥")?;
@@ -2477,7 +2477,7 @@ pub fn chat_image(dir_override: Option<&str>, username: &str, md5: &str, hd: boo
 /// 聊天里的视频：`msg/video/<年-月>/<md5>.mp4` 和封面 `<md5>_thumb.jpg`，都是没加密的原文件，直接给路径
 pub fn chat_video(dir_override: Option<&str>, md5: &str, thumb: bool) -> Result<PathBuf, String> {
     if md5.len() != 32 || !md5.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err("视频标识不对".into());
+        return Err("视频标识无效".into());
     }
     let wx = find_db_dir(dir_override).and_then(|d| d.parent().map(Path::to_path_buf)).ok_or_else(|| no_dir("未找到微信数据目录"))?;
     let name = if thumb { format!("{md5}_thumb.jpg") } else { format!("{md5}.mp4") };
@@ -2929,7 +2929,7 @@ mod tests {
         std::fs::remove_dir_all(&root).ok();
         assert_eq!(got, Ok(month.join(format!("{md5}.mp4"))));
         assert_eq!(thumb, Err("微信尚未下载该视频".into()));
-        assert_eq!(bad, Err("视频标识不对".into()));
+        assert_eq!(bad, Err("视频标识无效".into()));
     }
 
     /// 结构照真实未命名群的 ext_buffer：成员甲有群昵称，自己和成员乙没有；末尾两个 varint 字段跳过

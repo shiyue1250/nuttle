@@ -46,7 +46,7 @@ fn files(op: &windows::ApplicationModel::DataTransfer::ShareTarget::ShareOperati
         }
     }
     if out.is_empty() {
-        return Err("转发过来的文件是空的".into());
+        return Err("转发的文件为空".into());
     }
     Ok(out)
 }

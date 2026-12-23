@@ -108,7 +108,7 @@ pub fn save(db: &Connection, b: &Value) -> Result<Value, String> {
     }
     if let Some(on) = b["on"].as_bool() {
         if on && config(db)["dir"].as_str().unwrap_or("").is_empty() {
-            return Err("先选一个同步文件夹".into());
+            return Err("请先选择同步文件夹".into());
         }
         put(db, |c| c["on"] = json!(on))?;
     }
@@ -134,7 +134,7 @@ fn locked(db: &std::sync::Mutex<Connection>) -> std::sync::MutexGuard<'_, Connec
 /// 只在查库、记进度时拿库锁，写网络文件夹（NAS 掉线时可能挂几十秒）不拿
 fn export(db: &std::sync::Mutex<Connection>, root: &Path, me: &str) -> Result<usize, String> {
     let dir = root.join(me);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("同步文件夹写不进：{e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("同步文件夹无法写入：{e}"))?;
     let (name, mut cur) = {
         let c = config(&locked(db));
         (c["name"].clone(), c["sent"].as_i64().unwrap_or(0))
@@ -154,7 +154,7 @@ fn export(db: &std::sync::Mutex<Connection>, root: &Path, me: &str) -> Result<us
         }
         let bytes = gz.finish().map_err(|e| e.to_string())?;
         let (tmp, done) = (dir.join(format!("{next:06}.tmp")), dir.join(format!("{next:06}.jsonl.gz")));
-        std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, &done)).map_err(|e| format!("同步文件写不进：{e}"))?;
+        std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, &done)).map_err(|e| format!("同步文件无法写入：{e}"))?;
         n += rows.len();
         cur = last;
         next += 1;
@@ -259,10 +259,10 @@ pub fn run_once(db: &std::sync::Mutex<Connection>) -> Value {
     };
     let r = (|| -> Result<(usize, usize), String> {
         if dir.is_empty() || !Path::new(&dir).is_dir() {
-            return Err(format!("找不到同步文件夹：{dir}"));
+            return Err(format!("未找到同步文件夹：{dir}"));
         }
         let root = Path::new(&dir).join("nuttle-sync");
-        std::fs::create_dir_all(&root).map_err(|e| format!("同步文件夹写不进：{e}"))?;
+        std::fs::create_dir_all(&root).map_err(|e| format!("同步文件夹无法写入：{e}"))?;
         let got = import(db, &root, &me)?;
         let sent = export(db, &root, &me)?;
         Ok((sent, got))

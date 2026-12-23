@@ -124,7 +124,7 @@ pub async fn create(app: &Shared, a: &Value) -> Result<Value, String> {
         params![title, tasks::cut(&brief, 1500), json!(tv).to_string(), source.to_string(), json!(seen).to_string(), last_slot(&times, now()), now(), tasks::enterprise_ns(&db)],
     ).map_err(ie)?;
     Ok(json!({ "id": db.last_insert_rowid(), "times": tv, "source": source["type"], "seen_now": sample,
-        "note": if source["type"] == "mcp" { "现在已有的记下了，之后只报新出现的；没有新内容不打扰" } else { "每个时刻都会交给执行 Bot 做一次（每次都调模型）" } }))
+        "note": if source["type"] == "mcp" { "现有内容已记录，之后仅提醒新出现的内容；没有新内容时不提醒" } else { "每个时刻都会交给执行 Bot 做一次（每次都调模型）" } }))
 }
 
 pub fn list(db: &Connection) -> Value {
@@ -150,7 +150,7 @@ pub fn set(db: &Connection, b: &Value) -> Result<Value, String> {
         db.execute("UPDATE bot_subs SET on_ = ?2, last_run = CASE WHEN ?2 = 1 THEN ?3 ELSE last_run END WHERE id = ?1", params![id, on as i64, last_slot(&times, now())]).map_err(ie)?
     };
     if n == 0 {
-        return Err("没有这个定时任务".into());
+        return Err("没有该定时任务".into());
     }
     Ok(list(db))
 }

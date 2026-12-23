@@ -218,7 +218,7 @@ fn assess_revision(p:&Value) -> String {
 pub fn assess_page(db: &Connection, id: i64) -> Result<Value, String> {
     let p = crate::pieces::get(db, id)?;
     if p["kind"] != "assess" {
-        return Err("这篇不是评估".into());
+        return Err("该成品不是评估".into());
     }
     const KW: [&str; 10] = ["报价", "接单", "首单", "尾款", "预算", "签约", "收款", "定价", "合同", "交付"];
     let tips: Vec<Value> = store::rows(
@@ -247,10 +247,10 @@ pub fn convert(db: &Connection, b: &Value) -> Result<Value, String> {
         }
     }
     if p["kind"] != "assess" {
-        return Err("这篇不是评估".into());
+        return Err("该成品不是评估".into());
     }
     if p["project_id"].as_i64().is_some() {
-        return Err("这份评估已经转成项目了".into());
+        return Err("该评估已转为项目".into());
     }
     let name = b["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).ok_or("写个项目名")?;
     let a = parse_assess(p["body"].as_str().unwrap_or(""));
@@ -297,11 +297,11 @@ pub fn convert(db: &Connection, b: &Value) -> Result<Value, String> {
 /// 案例和项目一对一：以前写的案例没关联项目的，关联上之后进展跟着看板走
 pub fn link_case(db: &Connection, id: i64, project: i64) -> Result<(), String> {
     if db.query_row("SELECT 1 FROM work_projects WHERE id=?1", [project], |_| Ok(())).is_err() {
-        return Err("没有这个项目".into());
+        return Err("没有该项目".into());
     }
     let n = db.execute("UPDATE pieces SET project_id=?1, updated=?2 WHERE id=?3 AND kind='case'", params![project, now(), id]).map_err(ie)?;
     if n == 0 {
-        return Err("这篇不是案例".into());
+        return Err("该成品不是案例".into());
     }
     Ok(())
 }
@@ -400,7 +400,7 @@ const ASK_SYS: &str = "你是囤囤鼠，帮这个人用他收集的经验解决
 pub async fn ask(app: &crate::store::Shared, text: &str, topic: Option<i64>, force: Option<&str>) -> Result<Value, String> {
     let text = text.trim();
     if text.is_empty() {
-        return Err("贴一句话进来".into());
+        return Err("请粘贴需求内容".into());
     }
     if force != Some("need") {
         let (cfg, ctx) = {
@@ -434,7 +434,7 @@ pub async fn ask(app: &crate::store::Shared, text: &str, topic: Option<i64>, for
     {
         let mut g = ASSESSING.lock().unwrap_or_else(|e| e.into_inner());
         if g.as_ref().is_some_and(|a| a["error"].is_null() && now() - a["at"].as_i64().unwrap_or(0) < 600) {
-            return Err("上一条需求还在评估，等它做好".into());
+            return Err("上一条需求仍在评估，请等待完成".into());
         }
         *g = Some(json!({ "at": now(), "text": crate::insights::cut(text, 200) }));
     }
@@ -442,7 +442,7 @@ pub async fn ask(app: &crate::store::Shared, text: &str, topic: Option<i64>, for
     tokio::spawn(async move {
         // 评估作为一个任务进 Bot 任务表（离开这页也在跑，做好了通知）
         let title = format!("评估：{}", crate::insights::cut(&t, 30));
-        let r = crate::tasks::track(&a, "assess", "ui", "know", &title, crate::bot_chat::send(&a, &format!("/评估 {t}"), &[], false), |_| "评估做好了，在知识页".to_string()).await;
+        let r = crate::tasks::track(&a, "assess", "ui", "know", &title, crate::bot_chat::send(&a, &format!("/评估 {t}"), &[], false), |_| "评估已完成，结果在知识页".to_string()).await;
         let mut g = ASSESSING.lock().unwrap_or_else(|e| e.into_inner());
         *g = match r {
             Err(e) => Some(json!({ "at": now(), "text": t, "error": e })),

@@ -276,7 +276,7 @@ pub async fn load(app: &crate::store::Shared, username: &str, ask: Ask, cfg: Opt
         let origin = match ask { Ask::Force => "ui", Ask::Chat => "chat", Ask::View { .. } => "auto" };
         let at_src = msgs.clone();
         let run = run(&app.data, username, msgs, &followed, &cfg, en);
-        let mut v = crate::tasks::track(app, "group_today", origin, username, &title, run, |_| format!("「{gname}」今天的要点整理好了")).await.map_err(|e| (502, e))?;
+        let mut v = crate::tasks::track(app, "group_today", origin, username, &title, run, |_| format!("「{gname}」今天的要点已整理")).await.map_err(|e| (502, e))?;
         v["now_total"] = json!(total);
         v["name"] = json!(gname);
         v["covered"] = covered;

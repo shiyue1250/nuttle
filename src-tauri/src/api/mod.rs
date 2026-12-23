@@ -45,7 +45,30 @@ fn j(v: Value) -> Response {
 }
 
 fn err(code: StatusCode, msg: impl Into<String>) -> Response {
-    (code, Json(json!({ "error": msg.into() }))).into_response()
+    (code, Json(json!({ "error": plain(msg.into()) }))).into_response()
+}
+
+/// SQLite 的报错原话是英文，换成能照着做的一句。读到坏数据时同时记日志：
+/// 坏的可能只是系统内存里缓存的那一页、硬盘上是好的，重启电脑就重新读（2026-12-23 主库遇到过，「事物」一直打不开）
+fn plain(msg: String) -> String {
+    if msg.contains("database disk image is malformed") {
+        crate::elog!("[nuttle] 读数据库时遇到坏数据：{msg}");
+        return "读取数据库时遇到损坏的数据，请重启电脑后重试".into();
+    }
+    match msg.as_str() {
+        m if m.contains("database or disk is full") => "磁盘空间不足，请清理后重试".into(),
+        m if m.contains("disk I/O error") => "硬盘读写出错，请稍后重试".into(),
+        m if m.contains("database is locked") => "数据库繁忙，请稍后重试".into(),
+        _ => msg,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn sqlite_faults_read_as_plain_words() {
+    assert_eq!(plain("database or disk is full".into()), "磁盘空间不足，请清理后重试");
+    assert_eq!(plain("database disk image is malformed".into()), "读取数据库时遇到损坏的数据，请重启电脑后重试");
+    assert_eq!(plain("缺少 id".into()), "缺少 id");
 }
 
 /// 要用到服务器的功能（分享链接、手机配对、云端中继）进门先看登录：没登录回 401 {error, need_login}，界面弹登录、登录完把这个请求重发一次

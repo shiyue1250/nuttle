@@ -385,13 +385,13 @@ fn client() -> Result<reqwest::Client, String> {
 }
 
 async fn gh(c: &reqwest::Client, path: &str) -> Result<Value, String> {
-    let r = c.get(format!("https://api.github.com{path}")).header("accept", "application/vnd.github+json").send().await.map_err(|e| format!("连不上 GitHub：{}", crate::downloads::net_why(e)))?;
+    let r = c.get(format!("https://api.github.com{path}")).header("accept", "application/vnd.github+json").send().await.map_err(|e| format!("无法连接 GitHub：{}", crate::downloads::net_why(e)))?;
     let st = r.status();
     if st.as_u16() == 403 || st.as_u16() == 429 {
-        return Err("GitHub 限了查询次数，过一小时再试".into());
+        return Err("GitHub 查询次数已达上限，请一小时后重试".into());
     }
     if st.as_u16() == 404 {
-        return Err("GitHub 上没有这个仓库".into());
+        return Err("GitHub 上没有该仓库".into());
     }
     if !st.is_success() {
         return Err(format!("GitHub 返回 {st}"));
@@ -596,7 +596,7 @@ pub async fn install_from(app: &Shared, source: &str, cat: &str, desc: &str, en:
     let mut hub: Option<(String, String, String)> = None;
     let q = if let Some(id) = skl_id(src) {
         let sid = crate::mcp_client::external(&app.db()).into_iter().find(|(_, _, tools)| tools.iter().any(|t| t["name"] == "skillhubInstallGuide")).map(|(id, _, _)| id)
-            .ok_or("还没有在囤囤鼠里接入生财有术，取不到 SkillHub 的安装包：先在「设置 → AI 与用量 → 外部服务与技能」接入，或直接给技能 zip 的下载地址")?;
+            .ok_or("尚未接入生财有术，无法获取 SkillHub 的安装包：请先在「设置 → AI 与用量 → 外部服务与技能」接入，或直接提供技能 zip 的下载地址")?;
         let v = crate::mcp_client::call(&app.db, &sid, "skillhubInstallGuide", json!({ "packageId": id, "targets": ["nuttle:global"] })).await?;
         want_sha = v["data"]["artifactSha256"].as_str().unwrap_or("").to_lowercase();
         hub = Some((sid.clone(), id.clone(), v["data"]["version"].as_str().unwrap_or("").to_string()));
@@ -613,7 +613,7 @@ pub async fn install_from(app: &Shared, source: &str, cat: &str, desc: &str, en:
     let items = found["items"].as_array().cloned().unwrap_or_default();
     // 一个包里常带子技能：只装最外层的那个（子技能随它一起落盘）
     let depth = |v: &Value| v["path"].as_str().unwrap_or("").matches('/').count();
-    let top = items.iter().map(depth).min().ok_or("里面没有找到 SKILL.md")?;
+    let top = items.iter().map(depth).min().ok_or("其中未找到 SKILL.md")?;
     let picked: Vec<Value> = items.iter().filter(|v| depth(v) == top).map(|v| {
         let got = v["zip_source"]["archive_sha256"].as_str().unwrap_or("").to_lowercase();
         if want_sha.len() == 64 && got.len() == 64 && got != want_sha {
@@ -726,9 +726,9 @@ fn bump(db: &Connection, id: &str) {
 
 /// use_skill 的结果：SKILL.md 全文 + 同目录还有哪些文件（要用再 read_skill_file）
 pub fn read_main(app: &Shared, id: &str) -> Result<String, String> {
-    let v = all(&app.db()).get(id).cloned().ok_or("没有装这个技能")?;
+    let v = all(&app.db()).get(id).cloned().ok_or("未安装该技能")?;
     if v["on"] == false {
-        return Err(format!("「{}」关着，要先打开", v["name"].as_str().unwrap_or(id)));
+        return Err(format!("「{}」未开启，请先开启", v["name"].as_str().unwrap_or(id)));
     }
     let root = dir(&app.data).join(id);
     let main = v["main"].as_str().unwrap_or("SKILL.md");
@@ -752,7 +752,7 @@ pub fn read_main(app: &Shared, id: &str) -> Result<String, String> {
 
 /// read_skill_file：路径可以写相对仓库的，也可以写相对 SKILL.md 的（`references/x.md`、`../sepia/SKILL.md`）
 pub fn read_file(app: &Shared, id: &str, path: &str) -> Result<String, String> {
-    let v = all(&app.db()).get(id).cloned().ok_or("没有装这个技能")?;
+    let v = all(&app.db()).get(id).cloned().ok_or("未安装该技能")?;
     let root = dir(&app.data).join(id);
     let main = v["main"].as_str().unwrap_or("SKILL.md");
     let base = main.rsplit_once('/').map_or("", |x| x.0);
@@ -854,7 +854,7 @@ pub(crate) fn create_text(app: &Shared, name: &str, description: &str, body: &st
         return Err("操作内容已改变 / Operation content changed".into());
     }
     if lookup(&db, name).is_some() || lookup(&db, &cmd).is_some() || entries.contains_key(&cmd) {
-        return Err("这个名称或命令已存在，请另取名称 / Name or command already in use".into());
+        return Err("该名称或命令已存在，请更换名称 / Name or command already in use".into());
     }
     let base = dir(&app.data);
     fs::create_dir_all(&base).map_err(ie)?;
@@ -887,13 +887,13 @@ pub fn set_on(db: &Connection, id: &str, on: bool) -> Result<(), String> {
     let mut m = all(db);
     if let Some(b) = id.strip_prefix("builtin:") {
         if !BUILTIN.iter().any(|x| x.0 == b) {
-            return Err("没有这个技能".into());
+            return Err("没有该技能".into());
         }
         let mut v = m.get(id).cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
         v["on"] = json!(on);
         m.insert(id.to_string(), v);
     } else {
-        m.get_mut(id).ok_or("没有这个技能")?["on"] = json!(on);
+        m.get_mut(id).ok_or("没有该技能")?["on"] = json!(on);
     }
     save(db, &m)
 }
@@ -906,7 +906,7 @@ pub fn remove(app: &Shared, id: &str) -> Result<(), String> {
     if m.get(id).is_some_and(|v| v["src"]["kind"] == "bundled") {
         return Err("自带的不能卸载，可以关掉".into());
     }
-    m.remove(id).ok_or("没有这个技能")?;
+    m.remove(id).ok_or("没有该技能")?;
     save(&app.db(), &m)?;
     let _ = std::fs::remove_dir_all(dir(&app.data).join(slug(id)));
     Ok(())
@@ -919,14 +919,14 @@ pub fn source(app: &Shared, id: &str, path: Option<&str>) -> Result<Value, Strin
         let text = match b {
             "profile" => profile(&app.db()),
             "assess" | "case" => builtin_text(&app.db(), b).unwrap_or_else(|| builtin_default(app, b)),
-            _ => return Err("没有这个技能".into()),
+            _ => return Err("没有该技能".into()),
         };
         return Ok(json!({ "path": "", "text": text, "files": [] }));
     }
-    let v = all(&app.db()).get(id).cloned().ok_or("没有这个技能")?;
+    let v = all(&app.db()).get(id).cloned().ok_or("没有该技能")?;
     let root = dir(&app.data).join(id);
     let p = match path {
-        Some(p) => norm(p).ok_or("路径不对")?,
+        Some(p) => norm(p).ok_or("路径无效")?,
         None => v["main"].as_str().unwrap_or("SKILL.md").to_string(),
     };
     let text = std::fs::read_to_string(root.join(&p)).map_err(|_| "文件不见了")?;
@@ -957,7 +957,7 @@ pub fn snapshot(app: &Shared, id: &str, note: &str) {
 }
 pub fn versions(app: &Shared, id: &str) -> Result<Value, String> {
     if id.starts_with("builtin:") || !all(&app.db()).contains_key(id) {
-        return Err("没有这个技能".into());
+        return Err("没有该技能".into());
     }
     snapshot(app, id, "");
     let db = app.db();
@@ -969,7 +969,7 @@ pub fn versions(app: &Shared, id: &str) -> Result<Value, String> {
 /// 退回某一版：把那份正文写回主文件（写之前当前内容已有快照）
 pub fn restore(app: &Shared, id: &str, version: i64) -> Result<(), String> {
     versions(app, id)?;
-    let text: String = app.db().query_row("SELECT text FROM skill_versions WHERE skill=?1 AND id=?2", params![id, version], |r| r.get(0)).optional().map_err(ie)?.ok_or("没有这一版")?;
+    let text: String = app.db().query_row("SELECT text FROM skill_versions WHERE skill=?1 AND id=?2", params![id, version], |r| r.get(0)).optional().map_err(ie)?.ok_or("没有该版本")?;
     save_file(app, id, "", &text, false)?;
     snapshot(app, id, "退回旧版");
     Ok(())
@@ -983,7 +983,7 @@ pub fn save_file(app: &Shared, id: &str, path: &str, text: &str, reset: bool) ->
             return set_profile(&app.db(), if reset { "" } else { text });
         }
         if !matches!(b, "assess" | "case") {
-            return Err("没有这个技能".into());
+            return Err("没有该技能".into());
         }
         let def = builtin_default(app, b);
         let db = app.db();
@@ -1002,14 +1002,14 @@ pub fn save_file(app: &Shared, id: &str, path: &str, text: &str, reset: bool) ->
     snapshot(app, id, ""); // 改之前的样子先留一份
     let db = app.db();
     let mut m = all(&db);
-    let v = m.get_mut(id).ok_or("没有这个技能")?;
+    let v = m.get_mut(id).ok_or("没有该技能")?;
     let root = dir(&app.data).join(id);
-    let p = if path.is_empty() { v["main"].as_str().unwrap_or("SKILL.md").to_string() } else { norm(path).ok_or("路径不对")? };
+    let p = if path.is_empty() { v["main"].as_str().unwrap_or("SKILL.md").to_string() } else { norm(path).ok_or("路径无效")? };
     if !root.join(&p).is_file() {
-        return Err("技能里没有这个文件".into());
+        return Err("技能中没有该文件".into());
     }
     if text.len() > MAX_BYTES {
-        return Err("太长了".into());
+        return Err("内容过长".into());
     }
     std::fs::write(root.join(&p), text).map_err(ie)?;
     if v["src"]["kind"] == "github" || v["src"]["kind"] == "bundled" {
@@ -1024,18 +1024,18 @@ pub fn save_file(app: &Shared, id: &str, path: &str, text: &str, reset: bool) ->
 
 /// 检查更新：只在点的时候查（不自动更新）。apply = true 时按新版重装，开关、分类、说明不变
 pub async fn update(app: &Shared, id: &str, apply: bool, en: bool) -> Result<Value, String> {
-    let v = all(&app.db()).get(id).cloned().ok_or("没有这个技能")?;
+    let v = all(&app.db()).get(id).cloned().ok_or("没有该技能")?;
     if v["src"]["kind"] == "bundled" {
         return Err("自带的技能随应用更新".into());
     }
     if v["src"]["kind"] != "github" {
-        return Err("从本机装的技能没有来源可查，换新版请重新拖进来".into());
+        return Err("从本机安装的技能没有可查询的来源，更新请重新拖入".into());
     }
     let repo = v["src"]["repo"].as_str().unwrap_or("").to_string();
     let main = v["main"].as_str().unwrap_or("").to_string();
     let have = all(&app.db());
     find(have, &repo).await?;
-    let c = recall(&repo, &main).ok_or("仓库里已经没有这个技能了")?;
+    let c = recall(&repo, &main).ok_or("仓库中已没有该技能")?;
     let changed = c.v["pushed"] != v["src"]["pushed"] || c.v["version"] != v["src"]["version"];
     if apply && changed {
         snapshot(app, id, "");
@@ -1134,7 +1134,7 @@ pub const TOOLS: &[(&str, &str, &str, bool)] = &[
 ];
 
 pub async fn tool(app: &Shared, name: &str, args: &Value, en: bool) -> String {
-    let s = |r: Result<String, String>| r.unwrap_or_else(|e| format!("没做成：{e}"));
+    let s = |r: Result<String, String>| r.unwrap_or_else(|e| format!("未完成：{e}"));
     let n = args["name"].as_str().unwrap_or("");
     let id = || lookup(&app.db(), n).map(|x| x.0).ok_or_else(|| format!("没有装「{n}」"));
     match name {

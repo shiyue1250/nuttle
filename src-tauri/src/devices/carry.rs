@@ -38,11 +38,11 @@ fn seal(key: &[u8; 32], plain: &[u8]) -> String {
 }
 
 fn open(key: &[u8; 32], s: &str) -> Result<Vec<u8>, String> {
-    let b = B64.decode(s.trim()).map_err(|_| "密文格式不对")?;
+    let b = B64.decode(s.trim()).map_err(|_| "密文格式无效")?;
     if b.len() < 13 {
-        return Err("密文太短".into());
+        return Err("密文过短".into());
     }
-    Aes256Gcm::new(key.into()).decrypt(Nonce::from_slice(&b[..12]), &b[12..]).map_err(|_| "解不开：同步钥匙不对".into())
+    Aes256Gcm::new(key.into()).decrypt(Nonce::from_slice(&b[..12]), &b[12..]).map_err(|_| "无法解密：同步密钥不匹配".into())
 }
 
 /// 放官网的密文：先压缩再加密，前面标「z:」（二期起设置连知识一起有几百 KB）；没标的是一期的未压缩密文
@@ -82,10 +82,10 @@ pub(crate) fn wrap(me: &x25519_dalek::StaticSecret, to_pub: &[u8; 32], key: &[u8
 }
 
 pub(crate) fn unwrap(me: &x25519_dalek::StaticSecret, w: &Value) -> Result<[u8; 32], String> {
-    let from: [u8; 32] = B64.decode(w["from"].as_str().unwrap_or("")).ok().and_then(|v| v.try_into().ok()).ok_or("对方公钥不对")?;
+    let from: [u8; 32] = B64.decode(w["from"].as_str().unwrap_or("")).ok().and_then(|v| v.try_into().ok()).ok_or("对方公钥无效")?;
     let shared = me.diffie_hellman(&x25519_dalek::PublicKey::from(from));
     let k: [u8; 32] = Sha256::digest(shared.as_bytes()).into();
-    open(&k, w["box"].as_str().unwrap_or(""))?.try_into().map_err(|_| "钥匙长度不对".into())
+    open(&k, w["box"].as_str().unwrap_or(""))?.try_into().map_err(|_| "密钥长度无效".into())
 }
 
 // ── 递钥匙前核对 6 位数字（才递」）──
@@ -659,7 +659,7 @@ async fn call(base: &str, path: &str, body: Value) -> Result<Value, String> {
         200 => Ok(v),
         409 => Err("conflict".into()),
         403 if v["removed"] == true => Err(REMOVED.into()),
-        _ => Err(crate::account::fail(&v, &format!("同步服务回了 HTTP {s}"))),
+        _ => Err(crate::account::fail(&v, &format!("同步服务返回 HTTP {s}"))),
     }
 }
 
@@ -861,6 +861,23 @@ async fn round_in(app: &Shared, base: &str, tok: &str) -> Result<Value, String> 
     }
     st["asks"] = Value::Object(asks);
     save_join(&st);
+    // 管理抽屉里关掉的项：本机不收也不发；官网上别的电脑的这项原样留着
+    // 平台开关永远不跨设备（定）：采集本来就是每台各装各的（扩展、证书、模块都不随同步安装），开关跟着设备走。
+    // 事故：03:36 另一台设备的列表同步过来，这台 11 个采集模块被静默关掉，5 天没采到，没有任何记录
+    let skip: HashSet<String> = strs(&st["skip"]).into_iter().chain(["platforms".to_string()]).collect();
+    // 官网那份没换版本、本机也没变：到此为止。那份带着全部成品正文，原来每台每 30 分钟都整份下载、解密、合并一遍
+    if hello["ver"].is_i64() && hello["ver"] == st["ver"] {
+        let (a, missing) = (app.clone(), strs(&st["missing"]));
+        let (local, _) = tokio::task::spawn_blocking(move || collect(&a, &missing, true)).await.map_err(|e| e.to_string())?;
+        if settled(&st["items"], &local, &skip) {
+            st["last"] = json!(now());
+            st["err"] = json!("");
+            st["applied"] = json!([]);
+            let keep = st.clone();
+            store::with_db(app, move |db| save_state(db, &keep)).await;
+            return Ok(st);
+        }
+    }
     let got = call(base, "/api/v1/sync/get", json!({ "token": tok, "install_id": install })).await?;
     let remote: Value = match got["data"].as_str() {
         Some(d) => serde_json::from_slice(&unpack(&key, d)?).map_err(|e| e.to_string())?,
@@ -869,10 +886,6 @@ async fn round_in(app: &Shared, base: &str, tok: &str) -> Result<Value, String> 
     let missing = strs(&st["missing"]);
     let a = app.clone();
     let (mut local, fresh) = tokio::task::spawn_blocking(move || collect(&a, &missing, true)).await.map_err(|e| e.to_string())?;
-    // 管理抽屉里关掉的项：本机不收也不发；官网上别的电脑的这项原样留着
-    // 平台开关永远不跨设备（定）：采集本来就是每台各装各的（扩展、证书、模块都不随同步安装），开关跟着设备走。
-    // 事故：03:36 另一台设备的列表同步过来，这台 11 个采集模块被静默关掉，5 天没采到，没有任何记录
-    let skip: HashSet<String> = strs(&st["skip"]).into_iter().chain(["platforms".to_string()]).collect();
     local.retain(|n, _| !skip.contains(n));
     let mut shared = remote.clone();
     if let Some(o) = shared.as_object_mut() {
@@ -928,6 +941,21 @@ async fn round_in(app: &Shared, base: &str, tok: &str) -> Result<Value, String> 
     st["applied"] = json!(todo.keys().collect::<Vec<_>>());
     save_state(&app.db(), &st);
     Ok(st)
+}
+
+/// 本机各项和上次同步完时一样（按指纹）
+fn settled(seen: &Value, local: &Items, skip: &HashSet<String>) -> bool {
+    let mine: Vec<_> = local.iter().filter(|(n, _)| !skip.contains(*n)).collect();
+    seen.as_object().is_some_and(|o| o.len() == mine.len()) && mine.iter().all(|(n, v)| seen[n.as_str()]["h"] == hash(v).as_str())
+}
+
+/// 开着同步、却超过一天没成功过（顶栏「N 待重连」用）。
+/// 2026-12 内容超过官网上限，三台设备停了 5 天没同步，只有设置页里一行红字
+pub fn down(db: &Connection) -> Option<Value> {
+    let st = state(db);
+    let err = st["err"].as_str().filter(|e| !e.is_empty())?;
+    let late = now() - st["last"].as_i64().unwrap_or(0) > 86400;
+    (st["on"] == true && st["off"] != true && late).then(|| json!({ "k": "carry", "since": st["last"], "err": err }))
 }
 
 async fn round_logged(app: &Shared) {
@@ -1039,7 +1067,7 @@ pub(crate) async fn live_session(app: &Shared, url: &str, tok: &str, install: &s
     }
     let (ws, _) = match tokio::time::timeout(std::time::Duration::from_secs(20), tokio_tungstenite::connect_async(req)).await {
         Ok(Ok(x)) => x,
-        Ok(Err(e)) => return format!("推送通道连不上：{e}"),
+        Ok(Err(e)) => return format!("推送通道无法连接：{e}"),
         Err(_) => return "推送通道连接超时".into(),
     };
     // 连上时补一轮：断开期间错过的配对消息
@@ -1082,11 +1110,11 @@ where
                 None => return "推送通道断开".into(),
                 _ => {}
             },
-            Some(s) = outq.recv() => if let Err(e) = tx.send(Message::Text(s.into())).await { return format!("推送通道发不出去：{e}") },
+            Some(s) = outq.recv() => if let Err(e) = tx.send(Message::Text(s.into())).await { return format!("推送通道发送失败：{e}") },
             _ = LIVE.notified() => if !live_on(app) { let _ = tx.send(Message::Close(None)).await; return String::new() },
             _ = ping.tick() => {
                 if !live_on(app) { let _ = tx.send(Message::Close(None)).await; return String::new() }
-                if let Err(e) = tx.send(Message::Text("ping".into())).await { return format!("推送通道发不出去：{e}") }
+                if let Err(e) = tx.send(Message::Text("ping".into())).await { return format!("推送通道发送失败：{e}") }
             }
         }
     }
@@ -1158,7 +1186,7 @@ pub fn view(app: &Shared) -> Value {
 /// 管理抽屉：某一项同步 / 不同步。打开时立刻同步一轮
 pub async fn set_item(app: &Shared, id: &str, on: bool) -> Result<Value, String> {
     if !ITEMS.contains(&id) || id == "platforms" {
-        return Err("没有这一项".into());
+        return Err("没有该项".into());
     }
     {
         let _g = LOCK.lock().await;
@@ -1188,7 +1216,7 @@ pub async fn set_on(app: &Shared, on: bool) -> Result<Value, String> {
         save_state(&db, &st);
     }
     LIVE.notify_one();
-    let tok = crate::account::token().ok_or("需要先登录")?;
+    let tok = crate::account::token().ok_or("请先登录")?;
     if on {
         round(app).await?;
         WAKE.notify_one();
@@ -1214,7 +1242,7 @@ pub async fn set_on(app: &Shared, on: bool) -> Result<Value, String> {
 /// 官网上的设置用新钥匙重新加密，新钥匙按其余每台（含本机，本机没存上时下一轮还能取回）的公钥各包一份，一次交给官网。
 /// 被移除的那台旧钥匙解不开新数据，下次连上官网被拒、自己关掉同步
 pub async fn remove(app: &Shared, target: &str) -> Result<Value, String> {
-    let tok = crate::account::token().ok_or("需要先登录")?;
+    let tok = crate::account::token().ok_or("请先登录")?;
     let base = crate::account::base(&app.db());
     {
         let _g = LOCK.lock().await;
@@ -1232,7 +1260,7 @@ async fn remove_with(app: &Shared, base: &str, tok: &str, target: &str) -> Resul
     if target == install {
         return Err("不能移除本机：关掉同步开关即可".into());
     }
-    let key = get32(&install, "key").ok_or("这台电脑还没有同步钥匙，不能移除其他电脑")?;
+    let key = get32(&install, "key").ok_or("本机尚无同步密钥，不能移除其他电脑")?;
     let me = device(&install)?;
     let my_pub = B64.encode(x25519_dalek::PublicKey::from(&me).as_bytes());
     // 被别的电脑抢先放了新数据（409）就重读再来
@@ -1296,7 +1324,7 @@ async fn remove_with(app: &Shared, base: &str, tok: &str, target: &str) -> Resul
         crate::slog!("[nuttle] 多端同步：已移除一台电脑{}", if fresh.is_some() { "，并换了新的同步钥匙" } else { "" });
         return Ok(());
     }
-    Err("其他电脑正在同步，稍后再试".into())
+    Err("其他电脑正在同步，请稍后重试".into())
 }
 
 /// 旧电脑上：核对过数字后允许（下一轮把钥匙递过去）或拒绝（这次的请求不再出现）
@@ -1317,7 +1345,7 @@ fn mark(app: &Shared, id: &str, ok: bool) -> Result<(), String> {
     {
         let db = app.db();
         let mut st = state(&db);
-        let Some(a) = st["asks"].get_mut(id).filter(|a| a["code"].as_str().is_some_and(|c| !c.is_empty())) else { return Err("这台电脑的请求已经不在了".into()) };
+        let Some(a) = st["asks"].get_mut(id).filter(|a| a["code"].as_str().is_some_and(|c| !c.is_empty())) else { return Err("本机的请求已不存在".into()) };
         if ok {
             a["ok"] = json!(true);
         } else {
@@ -1426,7 +1454,7 @@ mod tests {
         use std::sync::Mutex;
         // 假官网：一个账号，设备表 + 一份密文
         #[derive(Default)]
-        struct Srv { devices: Vec<Value>, wrapped: BTreeMap<String, Value>, data: Option<String>, ver: i64, refuse: bool, pair: BTreeMap<String, Value>, removed: BTreeMap<String, Value> }
+        struct Srv { gets: i64, devices: Vec<Value>, wrapped: BTreeMap<String, Value>, data: Option<String>, ver: i64, refuse: bool, pair: BTreeMap<String, Value>, removed: BTreeMap<String, Value> }
         type Res = (axum::http::StatusCode, Json<Value>);
         let srv = Arc::new(Mutex::new(Srv::default()));
         type S = Arc<Mutex<Srv>>;
@@ -1449,7 +1477,7 @@ mod tests {
                 }
             }
             let devices: Vec<Value> = g.devices.iter().map(|d| { let mut d = d.clone(); d["pair"] = g.pair.get(d["install_id"].as_str().unwrap()).cloned().unwrap_or(Value::Null); d }).collect();
-            (axum::http::StatusCode::OK, Json(json!({ "devices": devices, "wrapped": g.wrapped.get(&id).cloned(), "has_data": g.data.is_some() })))
+            (axum::http::StatusCode::OK, Json(json!({ "devices": devices, "wrapped": g.wrapped.get(&id).cloned(), "has_data": g.data.is_some(), "ver": g.ver })))
         }
         async fn wrap_(State(s): State<S>, Json(b): Json<Value>) -> Json<Value> {
             let mut g = s.lock().unwrap();
@@ -1474,7 +1502,8 @@ mod tests {
             Json(json!({ "ok": ok }))
         }
         async fn get(State(s): State<S>, Json(b): Json<Value>) -> Res {
-            let g = s.lock().unwrap();
+            let mut g = s.lock().unwrap();
+            g.gets += 1;
             if b["install_id"].as_str().is_some_and(|i| g.removed.contains_key(i)) {
                 return (axum::http::StatusCode::FORBIDDEN, Json(json!({ "removed": true })));
             }
@@ -1525,6 +1554,20 @@ mod tests {
         round_with(&a, &base, "t").await.unwrap();
         let names: Vec<String> = state(&a.db())["list"].as_array().unwrap().iter().map(|d| d["name"].as_str().unwrap().to_string()).collect();
         assert_eq!(names, [real.clone(), real.clone()], "配好后对面的名字解得开");
+        // 两边都没变：不再整份下载；上次出的错也清掉
+        round_with(&b, &base, "t").await.unwrap();
+        round_with(&a, &base, "t").await.unwrap();
+        let gets = srv.lock().unwrap().gets;
+        {
+            let db = a.db();
+            let mut st = state(&db);
+            (st["err"], st["last"]) = (json!("断网"), json!(now() - 2 * 86400));
+            save_state(&db, &st);
+            assert_eq!(down(&db).unwrap()["err"], "断网", "一天没成功要让人看见");
+        }
+        let st = round_with(&a, &base, "t").await.unwrap();
+        assert_eq!((srv.lock().unwrap().gets, st["err"].as_str()), (gets, Some("")), "没变不取");
+        assert!(down(&a.db()).is_none());
         // 第三台 E 来配对：A 先回了 na，B 照样算出同一串数字、在 B 上点允许，E 拿到钥匙
         {
             let (es, nb) = (x25519_dalek::StaticSecret::from(random::<32>()), B64.encode(random::<16>()));

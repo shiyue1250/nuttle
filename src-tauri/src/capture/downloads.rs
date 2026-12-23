@@ -105,8 +105,8 @@ pub fn get(db: &rusqlite::Connection, did: i64) -> Option<Value> {
 
 const ACTIVE: &str = "('queued','downloading','processing')";
 
-/// 下载管理列表：state = active / done / failed / album（小红书专辑）/ 空（全部），新的在前；附各状态条数
-pub fn list(db: &rusqlite::Connection, state: &str, limit: i64) -> rusqlite::Result<Value> {
+/// 任务若干条：state = active / done / failed / album（小红书专辑）/ 空（全部），新的在前。首页只要这几条，不数各状态条数
+pub fn latest(db: &rusqlite::Connection, state: &str, limit: i64) -> rusqlite::Result<Vec<Value>> {
     let filter = match state {
         "active" => format!("WHERE state IN {ACTIVE}"),
         "done" => "WHERE state='done'".into(),
@@ -115,7 +115,13 @@ pub fn list(db: &rusqlite::Connection, state: &str, limit: i64) -> rusqlite::Res
         _ => String::new(),
     };
     let mut st = db.prepare(&format!("SELECT {COLS} FROM downloads {filter} ORDER BY created DESC LIMIT ?1"))?;
-    let items: Vec<Value> = st.query_map([limit], row_json)?.collect::<rusqlite::Result<_>>()?;
+    let items = st.query_map([limit], row_json)?.collect();
+    items
+}
+
+/// 下载管理列表：上面那些任务，附各状态条数
+pub fn list(db: &rusqlite::Connection, state: &str, limit: i64) -> rusqlite::Result<Value> {
+    let items = latest(db, state, limit)?;
     let n = |w: &str| db.query_row(&format!("SELECT COUNT(*) FROM downloads {w}"), [], |r| r.get::<_, i64>(0));
     Ok(json!({
         "items": items,
@@ -159,7 +165,7 @@ pub fn delete(app: &Shared, did: i64, delete_file: bool) -> Result<bool, String>
             // 文件夹只删专辑自己建的那一层：…/小红书专辑/<博主>/<专辑>
             let album = p.is_dir() && !j["album"].is_null() && p.ancestors().nth(2).and_then(Path::file_name).is_some_and(|n| n == crate::xhs_album::TOP);
             let r = if album { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) };
-            r.map_err(|e| format!("文件删不掉：{e}"))?;
+            r.map_err(|e| format!("文件无法删除：{e}"))?;
         }
     }
     let n = app.db().execute("DELETE FROM downloads WHERE id=?1 AND (state IN ('failed','done') OR plugin='xhs-album')", [did]).map_err(|e| e.to_string())?;
@@ -398,7 +404,7 @@ fn steps(plan: &Value, input: &Value) -> Vec<Value> {
 }
 
 pub(crate) async fn run(app: &Shared, did: i64, p: &Arc<Plugin>, plan: &Value, input: &Value, target: &Path) -> Result<(), String> {
-    let dir = target.parent().ok_or("目标目录不对")?;
+    let dir = target.parent().ok_or("目标目录无效")?;
     std::fs::create_dir_all(dir).map_err(|e| format!("无法创建下载目录（{}）：{e}", dir.display()))?;
     let part = target.with_extension("part");
     let r = async {
@@ -436,7 +442,7 @@ pub(crate) async fn run(app: &Shared, did: i64, p: &Arc<Plugin>, plan: &Value, i
 
 /// 交给视频下载组件：进度按字节记进内存，总大小、「合成中」写库；粘贴链接建的资源拿到标题、封面后补上
 async fn run_ytdlp(app: &Shared, did: i64, rid: i64, url: &str, target: &Path) -> Result<PathBuf, String> {
-    let dir = target.parent().ok_or("目标目录不对")?;
+    let dir = target.parent().ok_or("目标目录无效")?;
     std::fs::create_dir_all(dir).map_err(|e| format!("无法创建下载目录（{}）：{e}", dir.display()))?;
     tokio::task::block_in_place(|| update(app, did, "state='downloading'", &[]));
     let on_bytes = |n: u64| {
@@ -487,7 +493,7 @@ fn refused(url: &str, status: u16) -> Option<String> {
         .iter()
         .find(|(k, _)| host.contains(k))
         .map_or("原平台", |(_, n)| n);
-    Some(format!("{EXPIRED}（服务器返回 {status}）：回到{plat}重新打开这条内容并刷新一下，等它重新记下后再点「重试」"))
+    Some(format!("{EXPIRED}（服务器返回 {status}）：请回到{plat}重新打开该内容并刷新，重新记下后点击「重试」"))
 }
 
 /// 网络错误换成能看懂的一句，原文（去掉带签名的网址）进日志

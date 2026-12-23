@@ -17,7 +17,7 @@ fn conflict(message: &str) -> Error {
     Error(409, message.into())
 }
 fn missing() -> Error {
-    Error(404, "没有这条记录 / Record not found".into())
+    Error(404, "没有该记录 / Record not found".into())
 }
 impl From<rusqlite::Error> for Error {
     fn from(error: rusqlite::Error) -> Self {

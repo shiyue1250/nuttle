@@ -120,9 +120,9 @@ pub(crate) fn begin(app:&Shared,id:&str)->Result<(),String>{
     if crate::live::status()["recording"]==true{return Err("请先暂停正在记录的直播或正在处理的回放".into())}
     {let db=app.db();if !crate::live::wecom_enabled(&db)||crate::store::setting(&db,"paused","0")=="1"{return Err("请先开启企业微信直播功能".into())}}
     let current={ROOM.lock().unwrap_or_else(|p|p.into_inner()).clone()};
-    let room=current.filter(|r|r.id==id).or_else(||saved_room(app,id)).ok_or("未识别到这场回放，请重新打开回放")?;
+    let room=current.filter(|r|r.id==id).or_else(||saved_room(app,id)).ok_or("未识别到该场回放，请重新打开回放")?;
     if room.saved["complete"]==true{return Ok(())}
-    if room.media.is_empty() && !["mp4","aac"].iter().any(|ext|path(&app.data,id,ext).is_some_and(|p|p.is_file())){return Err("已识别到直播回放，正在等待平台返回视频地址；请在微信里重新打开回放".into())}
+    if room.media.is_empty() && !["mp4","aac"].iter().any(|ext|path(&app.data,id,ext).is_some_and(|p|p.is_file())){return Err("已识别到直播回放，正在等待平台返回视频地址；请在微信中重新打开回放".into())}
     if room.expected_comments!=Some(0) && cached_comments(app,&room).is_none() && crate::wecom_live::context().is_none(){return Err("请在微信里重新打开这场回放，获取有效的评论会话".into())}
     let asr=crate::llm::asr_config(&app.db(),&app.data).ok_or("请先在设置中配置语音转写")?;
     let keep_video=crate::live::video_enabled(&app.db());
@@ -179,7 +179,7 @@ async fn download(app:&Shared,r:&Room,stop:&AtomicBool)->Result<PathBuf,String>{
     let result=async{
         let mut file=std::fs::File::create(&temp).map_err(|e|e.to_string())?;let mut n=0usize;let mut first=true;let(len,mut shown)=(response.content_length().filter(|n|*n>0),0u64);
         loop {cancelled(stop)?;let chunk=tokio::time::timeout(std::time::Duration::from_secs(30),response.chunk()).await.map_err(|_|"回放下载30秒未收到数据")?.map_err(|e|e.without_url().to_string())?;let Some(b)=chunk else{break};
-            if first {first=false;if b.starts_with(b"#EXTM3U") || b.starts_with(b"<"){return Err("平台还在生成完整的回放视频（直播刚结束时只有分段播放）。过几分钟在微信里重新打开回放，再点「继续处理」".into())}}
+            if first {first=false;if b.starts_with(b"#EXTM3U") || b.starts_with(b"<"){return Err("平台仍在生成完整的回放视频（直播刚结束时只有分段播放），请几分钟后在微信中重新打开回放，再点击「继续处理」".into())}}
             n=n.checked_add(b.len()).ok_or("回放大小溢出")?;if n>4*1024*1024*1024usize{return Err("回放视频超过4GB，请分段处理".into())}file.write_all(&b).map_err(|e|e.to_string())?;
             if let Some(t)=len{let pct=(n as u64*100/t).min(100);if pct!=shown{shown=pct;update(&r.id,&format!("下载回放 {pct}%"),0.0)}}
         }file.flush().map_err(|e|e.to_string())?;if n<16{return Err("回放视频为空".into())}drop(file);std::fs::rename(&temp,&dest).map_err(|e|e.to_string())?;Ok(dest.clone())
@@ -299,7 +299,7 @@ async fn comments(app:&Shared,r:&Room,stop:&AtomicBool)->Result<(),String>{
         // 返回里没有下一页位置：把返回了哪些字段带进报错（直播刚结束、平台还在生成回放时连续三次失败，只有一句话查不了原因）
         let next=match sid(&v["next_time"]){Some(n)=>n,None=>{
             crate::elog!("[nuttle] 回放评论没有下一页位置：本页 {} 条，has_more={}，返回字段 {}",page.len(),v["has_more"],v.as_object().map(|o|o.keys().cloned().collect::<Vec<_>>().join(",")).unwrap_or_default());
-            return Err("回放评论还没取到。请在微信里把回放往后拖一下、让它正常播放起来，再点「继续处理」".into())}};
+            return Err("尚未取得回放评论，请在微信中向后拖动回放并保持播放，再点击「继续处理」".into())}};
         if !seen.insert(next.clone()) || seen.len()>1000{return Err("回放评论分页没有继续前进，已保留已取得的部分".into())}
         body.set_cursor(&next)?;
         tokio::time::sleep(std::time::Duration::from_millis(150)).await;

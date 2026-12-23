@@ -131,7 +131,7 @@ pub async fn serve(
     use axum::response::IntoResponse;
     use tower::ServiceExt;
     let Some(p) = local_file(&app.data, q.get("t").map(String::as_str).unwrap_or("")) else {
-        return (axum::http::StatusCode::NOT_FOUND, "还没下载").into_response();
+        return (axum::http::StatusCode::NOT_FOUND, "尚未下载").into_response();
     };
     match tower_http::services::ServeFile::new(p).oneshot(req).await {
         Ok(r) => r.into_response(),
@@ -156,7 +156,7 @@ pub async fn save(axum::extract::State(app): axum::extract::State<crate::store::
     {
         let mut busy = BUSY.lock().unwrap_or_else(|p| p.into_inner());
         if busy.contains(&tok) {
-            return fail(axum::http::StatusCode::CONFLICT, "正在下载这个视频".into());
+            return fail(axum::http::StatusCode::CONFLICT, "正在下载该视频".into());
         }
         busy.push(tok.clone());
     }
@@ -186,7 +186,7 @@ async fn fetch_file(dir: &std::path::Path, tok: &str, stem: &str) -> Result<std:
     use std::io::Write;
     let cookie = COOKIE.lock().unwrap_or_else(|p| p.into_inner()).clone();
     if cookie.is_empty() {
-        return Err("先在浏览器里打开一次这篇飞书文档，再点下载".into());
+        return Err("请先在浏览器中打开一次该飞书文档，再点击下载".into());
     }
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let client = reqwest::Client::builder()

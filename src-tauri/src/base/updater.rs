@@ -64,11 +64,11 @@ pub async fn check() -> Result<Value, String> {
         return Ok(json!({ "available": false, "current": current, "dev": true, "auto": auto() }));
     }
     // 更新地址跟着本包的服务器走（service.rs）；tauri.conf.json 里那条只是海外包的同一个地址
-    let endpoint = crate::service::url("/update/{{target}}-{{arch}}/{{current_version}}").parse().map_err(|e| format!("更新地址不对：{e}"))?;
+    let endpoint = crate::service::url("/update/{{target}}-{{arch}}/{{current_version}}").parse().map_err(|e| format!("更新地址无效：{e}"))?;
     let found = app.updater_builder().endpoints(vec![endpoint]).map_err(|e| e.to_string())?.build().map_err(|e| e.to_string())?
         .check().await.map_err(|e| format!("检查更新失败：{e}"))?;
     let v = match &found {
-        Some(u) => json!({ "available": true, "current": current, "version": u.version, "notes": u.body, "date": u.date.map(|d| d.to_string()),
+        Some(u) => json!({ "available": true, "current": current, "version": u.version, "notes": u.body, "notes_en": u.raw_json["notes_en"], "date": u.date.map(|d| d.to_string()),
                           "ready": ready_file(&u.version).is_some_and(|f| f.exists()), "downloading": BUSY.load(Relaxed), "auto": auto() }),
         None => json!({ "available": false, "current": current, "auto": auto() }),
     };
@@ -112,10 +112,10 @@ fn verify(data: &[u8], sig_b64: &str) -> Result<(), String> {
     use base64::Engine;
     let conf: Value = serde_json::from_str(include_str!("../../tauri.conf.json")).map_err(|e| e.to_string())?;
     let dec = |b: &str| base64::engine::general_purpose::STANDARD.decode(b.trim()).ok().and_then(|v| String::from_utf8(v).ok());
-    let pk = dec(conf["plugins"]["updater"]["pubkey"].as_str().unwrap_or("")).ok_or("更新公钥读不出")?;
+    let pk = dec(conf["plugins"]["updater"]["pubkey"].as_str().unwrap_or("")).ok_or("更新公钥无法读取")?;
     let pk = minisign_verify::PublicKey::decode(&pk).map_err(|e| format!("更新公钥无效：{e}"))?;
-    let sig = minisign_verify::Signature::decode(&dec(sig_b64).ok_or("签名读不出")?).map_err(|e| format!("签名无效：{e}"))?;
-    pk.verify(data, &sig, true).map_err(|e| format!("更新包签名不对：{e}"))
+    let sig = minisign_verify::Signature::decode(&dec(sig_b64).ok_or("签名无法读取")?).map_err(|e| format!("签名无效：{e}"))?;
+    pk.verify(data, &sig, true).map_err(|e| format!("更新包签名无效：{e}"))
 }
 
 /// 下载更新包：已下好就直接读；没下完从断开处续（官网 /download 支持 Range）。
@@ -197,7 +197,7 @@ async fn download_to(d: &std::path::Path, version: &str, url: &str, sig: &str) -
         }
         fails += 1;
         if fails >= 20 {
-            return Err("网络不稳定，下载多次中断；已下的部分保留着，稍后会接着下".into());
+            return Err("网络不稳定，下载多次中断；已下载的部分保留，稍后自动继续".into());
         }
         for _ in 0..(5 * fails).min(60) {
             if paused(version) { return Err("已暂停 / Paused".into()); }
@@ -255,9 +255,9 @@ async fn developer_build_never_downloads_or_restarts() {
     }
 }
 
-/// 版本说明：仓库根目录 CHANGELOG.md 编译时嵌入，离线也能看。「## 版本 · 日期」一节，「- 」一条
+/// 版本说明：仓库根目录 CHANGELOG.md（英文界面用 CHANGELOG.en.md）编译时嵌入，离线也能看。「## 版本 · 日期」一节，「- 」一条
 pub fn changelog() -> Value {
-    json!({ "current": env!("CARGO_PKG_VERSION"), "versions": parse_changelog(include_str!("../../../CHANGELOG.md")) })
+    json!({ "current": env!("CARGO_PKG_VERSION"), "versions": parse_changelog(include_str!("../../../CHANGELOG.md")), "versions_en": parse_changelog(include_str!("../../../CHANGELOG.en.md")) })
 }
 
 fn parse_changelog(s: &str) -> Vec<Value> {
@@ -315,5 +315,11 @@ mod tests {
         );
         let c = changelog();
         assert!(c["versions"].as_array().unwrap().iter().any(|x| x["version"] == c["current"]), "CHANGELOG.md 要有当前版本 {} 的一节", c["current"]);
+        // 英文版逐条对应：版本、条数、每条的动作都一样，漏译一条就不过
+        let shape = |k: &str| -> Vec<(String, Vec<String>)> {
+            let act = |x: &Value| x.as_str().unwrap_or("").split(['：', ':']).next().unwrap_or("").replace("New", "新增").replace("Improved", "优化").replace("Fixed", "修复");
+            c[k].as_array().unwrap().iter().map(|v| (v["version"].as_str().unwrap().into(), v["items"].as_array().unwrap().iter().map(act).collect())).collect()
+        };
+        assert_eq!(shape("versions"), shape("versions_en"), "CHANGELOG.en.md 与 CHANGELOG.md 对不上");
     }
 }

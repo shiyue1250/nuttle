@@ -174,7 +174,7 @@ pub async fn todo_do(app: &Shared, m: &Value) -> Result<Option<Value>, Fail> {
     // 审批类：已经处理过的以电脑为准回 ok
     if kind == "ap" {
         let aid: i64 = rest.parse().map_err(|_| bad())?;
-        let a = crate::platforms::approval(&app.db(), aid).ok_or(("no_todo", "这一条已经没了".to_string()))?;
+        let a = crate::platforms::approval(&app.db(), aid).ok_or(("no_todo", "该条已不存在".to_string()))?;
         if a["state"] != "pending" {
             return Ok(Some(done(Ok(()))));
         }
@@ -211,7 +211,7 @@ pub async fn todo_do(app: &Shared, m: &Value) -> Result<Option<Value>, Fail> {
         push_if_changed(app);
         return Ok(Some(done(r)));
     }
-    let Some(cur) = cur else { return Err(("no_todo", "这一条已经没了".into())) };
+    let Some(cur) = cur else { return Err(("no_todo", "该条已不存在".into())) };
     let num = || rest.parse::<i64>().map_err(|_| bad());
     let r: Result<(), String> = match (kind, choice.as_str()) {
         ("kb", "adopt" | "reject") => crate::kb::set_verdict(&app.db(), num()?, Some(choice.as_str())),
@@ -231,10 +231,10 @@ pub async fn todo_do(app: &Shared, m: &Value) -> Result<Option<Value>, Fail> {
                 (cfg, body)
             };
             match cfg {
-                None => Err("电脑上还没设置模型".into()),
-                Some(cfg) => match crate::tasks::track(app, "todo", "ui", &oid.to_string(), "按意见改稿", crate::llm::chat(&cfg, &cfg.model, REWRITE_SYS, &format!("意见：{ask}\n\n草稿：\n{body}")), |_| "改好了".to_string()).await {
+                None => Err("电脑上尚未设置模型".into()),
+                Some(cfg) => match crate::tasks::track(app, "todo", "ui", &oid.to_string(), "按意见改稿", crate::llm::chat(&cfg, &cfg.model, REWRITE_SYS, &format!("意见：{ask}\n\n草稿：\n{body}")), |_| "已修改".to_string()).await {
                     Ok(out) if !out.trim().is_empty() => crate::work::set_body(&app.db(), oid, out.trim()),
-                    Ok(_) => Err("模型没给出改好的稿子".into()),
+                    Ok(_) => Err("模型未给出修改稿".into()),
                     Err(e) => Err(e),
                 },
             }
@@ -307,15 +307,15 @@ fn b64(s: &str) -> Option<Vec<u8>> {
 /// 收一块；块先到、share 最后到
 pub fn share_part(m: &Value) -> Result<Option<Value>, Fail> {
     let (cid, i, n) = (s(m, "cid").to_string(), m["i"].as_u64().unwrap_or(u64::MAX) as usize, m["n"].as_u64().unwrap_or(0) as usize);
-    let data = b64(s(m, "data")).ok_or(("bad", "图片块解不开".to_string()))?;
+    let data = b64(s(m, "data")).ok_or(("bad", "图片分块无法解密".to_string()))?;
     if cid.is_empty() || i >= n || n > 400 {
-        return Err(("bad", "图片块编号不对".into()));
+        return Err(("bad", "图片分块编号无效".into()));
     }
     let mut g = PARTS.lock().unwrap_or_else(|e| e.into_inner());
     let e = g.get_or_insert_with(Default::default).entry(cid).or_insert_with(|| (n, Default::default()));
     e.1.insert(i, data);
     if e.1.values().map(Vec::len).sum::<usize>() > SHARE_MAX {
-        return Err(("too_big", "图片合起来超过 10 MB".into()));
+        return Err(("too_big", "图片合计超过 10 MB".into()));
     }
     Ok(None)
 }
@@ -330,7 +330,7 @@ pub async fn share(app: &Shared, p: &str, m: &Value) -> Result<Option<Value>, Fa
     let note = cut(s(m, "note").trim(), NOTE_MAX);
     let (mut chunks, total) = PARTS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).remove(&cid).map(|(n, c)| (c, n)).unwrap_or_default();
     if chunks.len() != total {
-        return Err(("too_big", "图片没收齐，请重新分享".into()));
+        return Err(("too_big", "图片未接收完整，请重新分享".into()));
     }
     let phone: String = app.db().query_row("SELECT name FROM phone_pairs WHERE id = ?1", [p], |r| r.get(0)).unwrap_or_else(|_| "手机".into());
     let dir = app.data.join("phone_share");
@@ -352,11 +352,11 @@ pub async fn share(app: &Shared, p: &str, m: &Value) -> Result<Option<Value>, Fa
                 let bytes: Vec<u8> = (next..next + n).filter_map(|i| chunks.remove(&i)).flatten().collect();
                 next += n;
                 if n == 0 || bytes.is_empty() {
-                    return Err(("too_big", "图片没收齐，请重新分享".into()));
+                    return Err(("too_big", "图片未接收完整，请重新分享".into()));
                 }
                 let ext = if s(it, "mime") == "image/png" { "png" } else { "jpg" };
                 let file = dir.join(format!("{}_{k}.{ext}", cid.replace(|c: char| !c.is_ascii_alphanumeric(), "")));
-                std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&file, &bytes)).map_err(|e| ("bad", format!("图片存不下：{e}")))?;
+                std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&file, &bytes)).map_err(|e| ("bad", format!("图片无法保存：{e}")))?;
                 lines.push(file.display().to_string());
                 ("image", json!({ "title": it["name"].as_str().unwrap_or("图片"), "file": file.display().to_string() }))
             }

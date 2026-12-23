@@ -55,8 +55,8 @@ pub fn open(app: &Shared, session: &str, cols: u16, rows: u16) -> Result<String,
     if open_now(session) {
         return Ok(String::new());
     }
-    let (agent, dir, mode, native) = crate::agent::agent_of(&app.db(), session).ok_or("没有这个会话")?;
-    let a = native.filter(|n| safe(n)).ok_or("这个会话还没开始，先在聊天里说一句")?;
+    let (agent, dir, mode, native) = crate::agent::agent_of(&app.db(), session).ok_or("没有该会话")?;
+    let a = native.filter(|n| safe(n)).ok_or("该会话尚未开始，请先在聊天中发送一条消息")?;
     let b = uuid4();
     let line = match agent.as_str() {
         "claude" => format!("claude --resume {a} --fork-session --session-id {b}{}", match mode.as_str() { "all" => " --dangerously-skip-permissions", "edits" => " --permission-mode acceptEdits", _ => "" }),

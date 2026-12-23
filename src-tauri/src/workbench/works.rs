@@ -20,7 +20,7 @@ fn ie(e: impl ToString) -> String {
 }
 
 fn load(db: &Connection, id: i64) -> Result<Value, String> {
-    let w: Option<String> = db.query_row("SELECT work FROM pieces WHERE id=?1", [id], |r| r.get(0)).map_err(|_| "没有这个成品".to_string())?;
+    let w: Option<String> = db.query_row("SELECT work FROM pieces WHERE id=?1", [id], |r| r.get(0)).map_err(|_| "没有该成品".to_string())?;
     Ok(w.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(json!({ "shots": [] })))
 }
 
@@ -82,7 +82,7 @@ fn from_shots(db: &Connection, base: &Path, p: &str, k: &str, id: &str, edit: Op
         Vec::len,
     );
     if n == 0 {
-        return Err("这条还没拆镜头：先在分镜页点「拆镜头」".into());
+        return Err("该视频尚未拆镜头，请先在分镜页点击「拆镜头」".into());
     }
     let shots: Vec<Value> = (1..=n).map(|position| {
         let choice = selection.as_ref().map(|s| &s[position - 1]);
@@ -176,7 +176,7 @@ pub fn bind_files(db: &Connection, id: i64, f: &str, files: Vec<String>) -> Resu
 
 pub fn check_folder(f: &str) -> Result<(), String> {
     if !f.is_empty() && !Path::new(f).is_dir() {
-        return Err(format!("找不到文件夹：{f}"));
+        return Err(format!("未找到文件夹：{f}"));
     }
     Ok(())
 }
@@ -253,7 +253,7 @@ pub fn scan_files(db: &Connection, id: i64, files: Vec<String>) -> Result<Value,
 pub fn use_clip(db: &Connection, id: i64, n: u64, file: &str, used: bool) -> Result<(), String> {
     let mut w = load(db, id)?;
     let c = w["shots"].as_array_mut().and_then(|l| l.iter_mut().find(|s| s["n"].as_u64() == Some(n)))
-        .and_then(|s| s["clips"].as_array_mut()).and_then(|cs| cs.iter_mut().find(|c| c["file"] == file)).ok_or("这一镜没有这个片段")?;
+        .and_then(|s| s["clips"].as_array_mut()).and_then(|cs| cs.iter_mut().find(|c| c["file"] == file)).ok_or("该镜头没有此片段")?;
     c["used"] = json!(used);
     store(db, id, &w)
 }
@@ -269,7 +269,7 @@ pub fn clip_path(db: &Connection, id: i64, file: &str) -> Result<std::path::Path
     if Path::new(file).is_absolute() {
         return Ok(Path::new(file).to_path_buf());
     }
-    let folder = w["folder"].as_str().ok_or("还没绑文件夹")?;
+    let folder = w["folder"].as_str().ok_or("尚未绑定文件夹")?;
     Ok(Path::new(folder).join(file))
 }
 
@@ -290,7 +290,7 @@ pub fn set_product(db: &Connection, id: i64, path: &str) -> Result<(), String> {
 /// 生成好的片段挂到那一镜（绝对路径，未采用）
 pub fn add_clip(db: &Connection, id: i64, n: u64, file: &str) -> Result<(), String> {
     let mut w = load(db, id)?;
-    let s = w["shots"].as_array_mut().and_then(|l| l.iter_mut().find(|s| s["n"].as_u64() == Some(n))).ok_or("没有这一镜")?;
+    let s = w["shots"].as_array_mut().and_then(|l| l.iter_mut().find(|s| s["n"].as_u64() == Some(n))).ok_or("没有该镜头")?;
     if !s["clips"].is_array() {
         s["clips"] = json!([]);
     }

@@ -61,7 +61,7 @@ fn path_of(url: &str) -> Option<PathBuf> {
 
 /// 取图（地址须先过 `allowed`）：本地有就读本地，没有就拉一次并存下
 pub async fn fetch(url: &str) -> Result<Vec<u8>, String> {
-    let path = path_of(url).ok_or("图片缓存目录没初始化")?;
+    let path = path_of(url).ok_or("图片缓存目录未初始化")?;
     if let Ok(b) = std::fs::read(&path) {
         if !b.is_empty() {
             return Ok(b);

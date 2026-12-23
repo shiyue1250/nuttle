@@ -1,7 +1,7 @@
 //! 视频下载组件：yt-dlp（目录版）+ QuickJS-ng（yt-dlp 解 YouTube 校验要的 JS 运行环境）。
 //! 宿主自带的基础能力，不是插件：YouTube 视频（看过的资源带 youtube.videoId）和「粘贴链接下载」都走它。
 //! 不打进安装包：第一次用到时从 GitHub 发布页下载，按发布接口给的 SHA256（digest）核对，解压到 `<数据目录>/components/`；
-//! 之后每 3 天在下载时顺带查一次新版（YouTube 常变，yt-dlp 要跟着更新）。状态与手动更新在「设置 → 通用」。
+//! 之后每 3 天在下载时顺带查一次新版（YouTube 常变，yt-dlp 要跟着更新）。状态与手动更新在「设置 → 组件与服务」。
 //! 实测（Apple 芯片）：单文件版每次启动约 18 秒（每次自解压、系统每次重新扫描），目录版首次 17 秒、之后 0.3 秒；
 //! QuickJS-ng 1.3 MB 能解 YouTube 校验（Deno 要 40 MB）；画面、声音分开下再用 mp4merge 合成，不用 ffmpeg。
 
@@ -52,7 +52,7 @@ fn state(data: &Path) -> Value {
     std::fs::read_to_string(state_file(data)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(json!({}))
 }
 fn save_state(data: &Path, v: &Value) -> Result<(), String> {
-    std::fs::write(state_file(data), v.to_string()).map_err(|e| format!("组件记录写不进：{e}"))
+    std::fs::write(state_file(data), v.to_string()).map_err(|e| format!("组件记录无法写入：{e}"))
 }
 
 fn installed(data: &Path) -> bool {
@@ -71,6 +71,8 @@ pub fn status(data: &Path) -> Value {
     json!({
         "installed": installed(data),
         "ytdlp": s["yt-dlp"], "quickjs": s["quickjs"], "checked": s["checked"],
+        // 新版已下好，等正在进行的下载用完再换
+        "ready": s["ready"]["yt-dlp"].is_string() || s["ready"]["quickjs"].is_string(),
         "busy": lock().try_lock().is_err(),
     })
 }
@@ -137,37 +139,77 @@ fn unzip(bytes: &[u8], dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// 新目录装好再换掉旧的：装到一半失败，旧版照常能用
-fn swap(dir: &Path, fill: impl FnOnce(&Path) -> Result<(), String>) -> Result<(), String> {
-    let tmp = dir.with_extension("new");
-    let _ = std::fs::remove_dir_all(&tmp);
-    std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
-    if let Err(e) = fill(&tmp) {
-        let _ = std::fs::remove_dir_all(&tmp);
-        return Err(e);
+/// 组件运行期间拿读锁；换新版只在没人用的时候（try_write），不让下载排队等。
+/// 正在运行的 exe 删不掉：2026-12-20 查新版和下载同时起，每次都换不上、每次重下 18 MB，版本停在 12-06
+static USING: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
+
+/// 新版先装在旁边（`<目录>.new`），装到一半失败就清掉
+fn stage(dir: &Path, fill: impl FnOnce(&Path) -> Result<(), String>) -> Result<(), String> {
+    let new = dir.with_extension("new");
+    let _ = std::fs::remove_dir_all(&new);
+    std::fs::create_dir_all(&new).map_err(|e| e.to_string())?;
+    fill(&new).inspect_err(|_| {
+        let _ = std::fs::remove_dir_all(&new);
+    })
+}
+
+/// 旧版先挪开再换上新版：哪一步不成，旧版都完整地还在
+fn swap(dir: &Path) -> Result<(), String> {
+    let (new, old) = (dir.with_extension("new"), dir.with_extension("old"));
+    let why = |e: std::io::Error| format!("无法更换组件：{e}");
+    let _ = std::fs::remove_dir_all(&old);
+    if dir.exists() {
+        std::fs::rename(dir, &old).map_err(why)?;
     }
-    let _ = std::fs::remove_dir_all(dir);
-    std::fs::rename(&tmp, dir).map_err(|e| format!("组件换不上：{e}"))
+    if let Err(e) = std::fs::rename(&new, dir) {
+        let _ = std::fs::rename(&old, dir);
+        return Err(why(e));
+    }
+    let _ = std::fs::remove_dir_all(&old);
+    Ok(())
+}
+
+/// 下好的新版换上；有下载正在用就先不换，下次用之前再换
+fn apply(data: &Path) -> Result<(), String> {
+    let mut st = state(data);
+    let ready = st["ready"].as_object().cloned().unwrap_or_default();
+    if ready.is_empty() {
+        return Ok(());
+    }
+    let Ok(_idle) = USING.try_write() else { return Ok(()) };
+    for (name, tag) in ready {
+        let dir = root(data).join(&name);
+        // 新版的目录不在了（被清理掉）：只去掉「已下好」，下次查新版时重下
+        if dir.with_extension("new").is_dir() {
+            swap(&dir)?;
+            st[name.as_str()] = tag;
+        }
+        st["ready"].as_object_mut().map(|o| o.remove(&name));
+        save_state(data, &st)?;
+    }
+    Ok(())
 }
 
 /// 装上或更新到最新版；已是最新的不重下。返回新的状态
 pub async fn update(app: &Shared) -> Result<Value, String> {
     let _one = lock().lock().await;
     let data = app.data.clone();
-    std::fs::create_dir_all(root(&data)).map_err(|e| format!("建不了组件目录：{e}"))?;
+    std::fs::create_dir_all(root(&data)).map_err(|e| format!("无法创建组件目录：{e}"))?;
     let prev = tokio::task::block_in_place(|| crate::proxy::prev_setting(&app.db()));
     let c = tokio::task::block_in_place(|| client(&prev, Duration::from_secs(600)))?;
     let mut st = state(&data);
     let (ytag, yurl, ysha) = latest(&c, YTDLP_REPO, YTDLP_ASSET).await?;
-    if st["yt-dlp"] != ytag || !ytdlp_exe(&data).is_file() {
+    let need = |st: &Value, name: &str, tag: &str, exe: PathBuf| st["ready"][name] != tag && (st[name] != tag || !exe.is_file());
+    if need(&st, "yt-dlp", &ytag, ytdlp_exe(&data)) {
         let b = fetch_checked(&c, &yurl, &ysha).await?;
-        swap(&root(&data).join("yt-dlp"), |d| unzip(&b, d))?;
-        st["yt-dlp"] = json!(ytag);
+        stage(&root(&data).join("yt-dlp"), |d| unzip(&b, d))?;
+        st["ready"]["yt-dlp"] = json!(ytag);
+        save_state(&data, &st)?;
     }
     let (qtag, qurl, qsha) = latest(&c, QJS_REPO, QJS_ASSET).await?;
-    if st["quickjs"] != qtag || !qjs_exe(&data).is_file() {
+    if need(&st, "quickjs", &qtag, qjs_exe(&data)) {
         let b = fetch_checked(&c, &qurl, &qsha).await?;
-        swap(&root(&data).join("quickjs"), |d| {
+        stage(&root(&data).join("quickjs"), |d| {
             let p = d.join(QJS_EXE);
             std::fs::write(&p, &b).map_err(|e| e.to_string())?;
             #[cfg(unix)]
@@ -177,10 +219,11 @@ pub async fn update(app: &Shared) -> Result<Value, String> {
             }
             Ok(())
         })?;
-        st["quickjs"] = json!(qtag);
+        st["ready"]["quickjs"] = json!(qtag);
     }
     st["checked"] = json!(crate::store::now());
     save_state(&data, &st)?;
+    apply(&data)?;
     drop(_one);
     Ok(status(&data))
 }
@@ -190,6 +233,12 @@ async fn ensure(app: &Shared) -> Result<(), String> {
     if !installed(&app.data) {
         update(app).await?;
         return Ok(());
+    }
+    // 上次下好、当时有下载正在用着没换上的
+    if let Ok(_one) = lock().try_lock() {
+        if let Err(e) = apply(&app.data) {
+            crate::elog!("[nuttle] 视频下载组件更新失败：{e}");
+        }
     }
     if state(&app.data)["checked"].as_i64().unwrap_or(0) + CHECK_EVERY < crate::store::now() {
         let a = app.clone();
@@ -227,7 +276,7 @@ fn readable(stderr: &str) -> String {
     let last = stderr.lines().rev().find(|l| l.contains("ERROR")).unwrap_or_else(|| stderr.lines().last().unwrap_or("")).trim();
     let net = ["timed out", "Connection refused", "Network is unreachable", "getaddrinfo", "Connection reset", "Unable to connect", "CERTIFICATE_VERIFY_FAILED"];
     if net.iter().any(|k| stderr.contains(k)) {
-        return format!("连不上该网站：需要能访问它的网络环境（说明见 {}）。{}", crate::service::url("/help/#network"), last.chars().take(160).collect::<String>());
+        return format!("无法连接该网站，需要可访问该网站的网络环境（说明见 {}）。{}", crate::service::url("/help/#network"), last.chars().take(160).collect::<String>());
     }
     if last.contains("Unsupported URL") {
         return "这个网址暂不支持下载".into();
@@ -246,11 +295,12 @@ pub async fn info(app: &Shared, url: &str) -> Result<Value, String> {
         return Ok(v.clone());
     }
     ensure(app).await?;
+    let _using = USING.read().await;
     let out = command(app).args(base_args(app)).args(["-J", "--", url]).output().await.map_err(|e| format!("视频下载组件启动失败：{e}"))?;
     if !out.status.success() {
         return Err(readable(&String::from_utf8_lossy(&out.stderr)));
     }
-    let v: Value = serde_json::from_slice(&out.stdout).map_err(|e| format!("视频信息读不懂：{e}"))?;
+    let v: Value = serde_json::from_slice(&out.stdout).map_err(|e| format!("视频信息无法解析：{e}"))?;
     let mut c = cache.lock().unwrap_or_else(|p| p.into_inner());
     c.retain(|_, (t, _)| now - *t < 300);
     c.insert(url.to_string(), (now, v.clone()));
@@ -313,7 +363,7 @@ pub async fn preview_link(app: &Shared, url: &str) -> Result<Value, String> {
         ).optional().map_err(|e| e.to_string())?;
         if dy.is_some() {
             let Some((_, name)) = &row else {
-                return Err("抖音视频要先在浏览器里打开，囤囤鼠采到后再粘贴".to_string());
+                return Err("抖音视频需先在浏览器中打开，采集后再粘贴".to_string());
             };
             title = name.clone().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| "抖音视频".to_string());
         }
@@ -341,7 +391,7 @@ pub async fn add_link(app: &Shared, url: &str, title: &str) -> Result<Value, Str
         .map_err(|e| e.to_string())?;
         return match rid {
             Some(rid) => crate::downloads::start(app, rid).await,
-            None => Err("抖音视频要先在浏览器里打开这条视频，囤囤鼠采到后再粘贴（或在详情里点下载）".into()),
+            None => Err("抖音视频需先在浏览器中打开，采集后再粘贴（或在详情中点击下载）".into()),
         };
     }
     let info = info(app, url).await?;
@@ -368,7 +418,7 @@ pub async fn add_link(app: &Shared, url: &str, title: &str) -> Result<Value, Str
     })
     .await
     .map_err(|e| e.to_string())?
-    .map_err(|e| format!("记不下这个链接（{url2}）：{e}"))?;
+    .map_err(|e| format!("无法登记该链接（{url2}）：{e}"))?;
     crate::downloads::start(app, rid).await
 }
 
@@ -418,6 +468,7 @@ fn size_of(f: &Value) -> u64 {
 
 /// 下一个格式到 out（yt-dlp 的进度一行一条，按字节回报 on_bytes(已下)）。info 用 -J 取过的，不再重新解析网页
 async fn fetch_format(app: &Shared, info_json: &Path, format_id: &str, out: &Path, on_bytes: &(dyn Fn(u64) + Sync)) -> Result<(), String> {
+    let _using = USING.read().await;
     use tokio::io::{AsyncBufReadExt, AsyncReadExt};
     let mut child = command(app)
         .args(base_args(app))
@@ -467,7 +518,7 @@ pub async fn download(
 ) -> Result<PathBuf, String> {
     let info = info(app, url).await?;
     on_info(&info);
-    let (v, a) = pick(&info).ok_or("这个页面里没有能下载的视频")?;
+    let (v, a) = pick(&info).ok_or("该页面中没有可下载的视频")?;
     let tmp_info = target.with_extension("info.json");
     std::fs::write(&tmp_info, info.to_string()).map_err(|e| e.to_string())?;
     let r = async {
@@ -578,6 +629,32 @@ mod tests {
         assert!(pick(&json!({ "formats": [] })).is_none());
     }
 
+    /// 新版下好时旧版正在用：不动旧版；用完换上，不留残余；换不上旧版还完整
+    #[test]
+    fn new_version_waits_until_the_old_one_is_idle() {
+        let d = crate::store::TempDir(std::env::temp_dir().join(format!("nuttle-comp-{}", std::process::id())));
+        let _ = std::fs::remove_dir_all(&d.0);
+        let dir = root(&d.0).join("yt-dlp");
+        std::fs::create_dir_all(dir.join("_internal")).unwrap();
+        std::fs::write(dir.join("v"), "旧").unwrap();
+        stage(&dir, |n| std::fs::write(n.join("v"), "新").map_err(|e| e.to_string())).unwrap();
+        save_state(&d.0, &json!({ "yt-dlp": "1", "ready": { "yt-dlp": "2" } })).unwrap();
+        let v = || std::fs::read_to_string(dir.join("v")).unwrap();
+        {
+            let _using = USING.try_read().unwrap();
+            apply(&d.0).unwrap();
+            assert_eq!((v().as_str(), state(&d.0)["yt-dlp"].as_str()), ("旧", Some("1")));
+        }
+        apply(&d.0).unwrap();
+        assert_eq!((v().as_str(), state(&d.0)["yt-dlp"].as_str(), status(&d.0)["ready"].as_bool()), ("新", Some("2"), Some(false)));
+        assert!(!dir.with_extension("old").exists() && !dir.with_extension("new").exists());
+        assert!(swap(&dir).is_err(), "没有新版可换");
+        assert_eq!(v(), "新", "换不上时原来的还在");
+        save_state(&d.0, &json!({ "yt-dlp": "2", "ready": { "yt-dlp": "3" } })).unwrap();
+        apply(&d.0).unwrap();
+        assert_eq!((state(&d.0)["yt-dlp"].as_str(), status(&d.0)["ready"].as_bool()), (Some("2"), Some(false)), "新版的目录丢了：重下，不卡住");
+    }
+
     #[test]
     fn youtube_and_link_resources_go_to_ytdlp() {
         assert_eq!(url_for("official.youtube", &json!({ "metadata": { "youtube.videoId": "jNQXAC9IVRw" } })).as_deref(), Some("https://www.youtube.com/watch?v=jNQXAC9IVRw"));
@@ -593,7 +670,7 @@ mod tests {
     #[test]
     fn explains_network_failures() {
         let e = readable("WARNING: x\nERROR: [youtube] abc: Unable to download webpage: <urlopen error [Errno 60] Operation timed out>");
-        assert!(e.starts_with("连不上该网站"), "{e}");
+        assert!(e.starts_with("无法连接该网站"), "{e}");
         assert_eq!(readable("ERROR: [generic] Unsupported URL: https://a.b/"), "这个网址暂不支持下载");
     }
 

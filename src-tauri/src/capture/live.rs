@@ -233,10 +233,10 @@ pub fn begin(app: &Shared, id: &str) -> Result<(), String> {
             return Err("请先开启对应的直播采集功能".into());
         }
     }
-    let h = lock(&HERE).clone().filter(|h| h.id == id && !gone(id)).ok_or("已经离开这个直播间了")?;
+    let h = lock(&HERE).clone().filter(|h| h.id == id && !gone(id)).ok_or("已离开该直播间")?;
     if let Some(r) = lock(&REC).as_ref().filter(|r| r.id == id) {
         // 刚点了暂停、这一场还在收尾（写最后一段口播和汇总）
-        return if r.stop.load(Ordering::Relaxed) { Err("正在收尾，过两秒再点".into()) } else { Ok(()) };
+        return if r.stop.load(Ordering::Relaxed) { Err("正在收尾，请两秒后重试".into()) } else { Ok(()) };
     }
     let rec = json!({ "url": format!("{}JoinLive", base(id)), "body": h.join.to_string(), "ts": now(), "source": "live" });
     crate::store::ingest_batch(&app.db(), &[rec]).map_err(|e| e.to_string())?;
@@ -308,9 +308,9 @@ pub(crate) fn remove_media(path: &std::path::Path) -> Result<(), String> {
 pub fn delete_files(data: &std::path::Path, id: &str, kind: Option<&Value>) -> Result<(), String> {
     let (delete_audio, delete_video) = media_selection(kind)?;
     if lock(&REC).as_ref().is_some_and(|r| r.id == id) {
-        return Err("正在记录这场，先暂停再删".into());
+        return Err("正在记录该场直播，请先暂停再删除".into());
     }
-    let audio = audio_path(data, id).ok_or("直播编号不对")?;
+    let audio = audio_path(data, id).ok_or("直播编号无效")?;
     if delete_video {
         let index = audio.with_extension("video.json");
         let list: Vec<Value> = match std::fs::read(&index) {
@@ -780,7 +780,7 @@ fn gone(id: &str) -> bool {
 
 async fn record(app: &Shared, id: &str, url: &str, info: &Info, base: f64, stop: &AtomicBool) -> Result<(), String> {
     // 录音文件追加（ADTS 一帧一帧，接起来照样能播）
-    let path = audio_path(&app.data, id).ok_or("直播编号不对")?;
+    let path = audio_path(&app.data, id).ok_or("直播编号无效")?;
     std::fs::create_dir_all(path.parent().unwrap_or(&app.data)).map_err(|e| e.to_string())?;
     let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&path).map_err(|e| e.to_string())?;
     session(app, id, info, base, true);
@@ -914,7 +914,7 @@ async fn pull(
         let chunk = loop {
             tokio::select! {
                 value = &mut read => break value.map_err(|e| e.without_url().to_string())?,
-                _ = &mut timeout => return Err("30 秒没收到直播数据".into()),
+                _ = &mut timeout => return Err("30 秒未收到直播数据".into()),
                 _ = tokio::time::sleep(std::time::Duration::from_millis(250)) => {
                     if gone(id) || stop.load(Ordering::Relaxed) { break None; }
                 }
@@ -992,7 +992,7 @@ pub(crate) fn replay_speech(app:&Shared,id:&str,at:i64,secs:usize,offset:f64,tex
 
 /// 一场直播的总结：口播（按时间）+ 主播 / 场控打的字 + 观众评论，交给设置里的对话模型。存在录音旁边（`<编号>.summary.md`）
 pub async fn summarize(app: &Shared, id: &str) -> Result<String, String> {
-    let path = audio_path(&app.data, id).ok_or("直播编号不对")?.with_extension("summary.md");
+    let path = audio_path(&app.data, id).ok_or("直播编号无效")?.with_extension("summary.md");
     let (cfg, input) = {
         let db = app.db();
         let cfg = crate::llm::config(&db)?;
@@ -1009,7 +1009,7 @@ pub async fn summarize(app: &Shared, id: &str) -> Result<String, String> {
         let speech = rows("live_speech", "create_time");
         let comments = rows("live_comment", "seq");
         if speech.is_empty() && comments.is_empty() {
-            return Err("这场直播还没有口播和评论".into());
+            return Err("该场直播尚无口播和评论".into());
         }
         let live: Value = db
             .query_row("SELECT data FROM entities WHERE platform=?2 AND kind='live' AND id=?1", [id, platform(id)], |r| r.get::<_, String>(0))
