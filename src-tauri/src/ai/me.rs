@@ -4,8 +4,10 @@
 //!   程序把关：每句的出处必须在原话或统计里找到原文，找不到整句不出；正文不出现别人的名字。
 //! ponytail: 时长只读这台电脑上的会话记录，多设备合并等同步带上会话时间后再做
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
+use std::sync::Mutex;
+use std::time::SystemTime;
 
 use chrono::{Datelike, Local, TimeZone, Timelike};
 use rusqlite::Connection;
@@ -80,16 +82,30 @@ pub fn spans(stamps: &[i64], a: i64) -> Value {
             "longest": longest.map(|s| json!([s.0, s.1])), "earliest": earliest.map(|s| json!([s.0, s.1])), "latest": latest.map(|s| json!([s.0, s.1])) })
 }
 
+/// 仓库最近一次引用变动：引用日志里最新的修改时间（提交、合并、拉取、别的工作区里提交都会写）；
+/// 没有引用日志（子模块的 .git 是个文件）就是 None
+fn touched(logs: &Path) -> Option<SystemTime> {
+    std::fs::read_dir(logs).ok()?.flatten().filter_map(|e| e.metadata().ok().and_then(|m| if m.is_dir() { touched(&e.path()) } else { m.modified().ok() })).max()
+}
+
 /// 这段时间各项目目录的 git 提交：[(时间, 标题)] 与新加的设计稿（docs/html 下的 .html）数
 fn commits(dirs: &[String], a: i64) -> (Vec<(i64, String)>, usize) {
+    // (项目, 从哪一刻起) → (那时最近一次引用变动, git 的回答)
+    static SEEN: Mutex<BTreeMap<(String, i64), (SystemTime, Vec<u8>)>> = Mutex::new(BTreeMap::new());
     let (mut out, mut designs) = (vec![], HashSet::new());
-    // 几个项目同时问：一个 git 进程 40~120 ms，挨个等要半秒
+    // 几个项目同时问：一个 git 进程 40~120 ms，挨个等要半秒。仓库没有新提交就用上次的回答，不再起进程
     let logs: Vec<(&String, Vec<u8>)> = std::thread::scope(|s| {
         let runs: Vec<_> = dirs
             .iter()
             .filter(|d| Path::new(d).join(".git").exists())
             .map(|d| {
                 s.spawn(move || {
+                    let (key, at) = ((d.clone(), a), touched(&Path::new(d).join(".git/logs")));
+                    if let Some((t, o)) = SEEN.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
+                        if at == Some(*t) {
+                            return Some((d, o.clone()));
+                        }
+                    }
                     let mut c = std::process::Command::new("git");
                     c.args(["-C", d, "log", "--all", &format!("--since=@{a}"), "--format=\u{1}%ct\t%s", "--name-status"]);
                     #[cfg(windows)]
@@ -97,7 +113,13 @@ fn commits(dirs: &[String], a: i64) -> (Vec<(i64, String)>, usize) {
                         use std::os::windows::process::CommandExt;
                         c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
                     }
-                    c.output().ok().map(|o| (d, o.stdout))
+                    let o = c.output().ok()?;
+                    if let Some(t) = at.filter(|_| o.status.success()) {
+                        let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+                        seen.retain(|k, _| k.1 > a - 8 * 86400);
+                        seen.insert(key, (t, o.stdout.clone()));
+                    }
+                    Some((d, o.stdout))
                 })
             })
             .collect();

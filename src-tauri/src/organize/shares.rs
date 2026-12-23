@@ -60,7 +60,7 @@ fn candidate(d: &Value) -> Option<(String, String, String, String)> {
             Some((key, url, text.to_string(), d["link_source"].as_str().unwrap_or("").to_string()))
         }
         "文件" if !text.is_empty() => Some((format!("file:{text}"), String::new(), text.to_string(), String::new())),
-        "文本" | "引用" | "合并转发" => {
+        "文本" | "引用" | "合并转发" | "群公告" | "笔记" => {
             let url = first_url(text)?;
             Some((crate::links::url_key(&url)?, url, String::new(), String::new()))
         }
@@ -69,19 +69,28 @@ fn candidate(d: &Value) -> Option<(String, String, String, String)> {
 }
 
 /// 把关注的群最近 SCAN_DAYS 天的分享并进表：新的插一行（类别空着等模型），已有的补上新出现的消息。类别、标题、说明不动。
-/// 扫消息、比对都用只读连接 `read`；有新的才调 `write` 拿全局库锁：扫 30 天的消息不挡采集写入
+/// 扫消息、比对都用只读连接 `read`；有新的才调 `write` 拿全局库锁：扫 30 天的消息不挡采集写入。
+/// 启动后第一次、关注的群变了才全扫，之后只看上次以后新进库的（原来每次打开群分享都重扫 30 天）
 pub fn sync<W: std::ops::Deref<Target = Connection>>(read: &Connection, write: impl FnOnce() -> W) -> rusqlite::Result<()> {
     let chats = crate::follows::list(read);
     if chats.is_empty() {
         return Ok(());
     }
+    // 哪个库、关注哪些群 → 看到哪一条（rowid）
+    static SEEN: std::sync::Mutex<(String, i64)> = std::sync::Mutex::new((String::new(), 0));
+    let sig = format!("{}\n{}", read.path().unwrap_or(""), chats.join("\n"));
+    let top: i64 = read.query_row("SELECT COALESCE(MAX(rowid), 0) FROM entities", [], |r| r.get(0))?;
+    let seen = SEEN.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    // 最大的一条比上次还小：清空过，编号会重用，重新全扫
+    let after = if seen.0 == sig && seen.1 <= top { seen.1 } else { 0 };
+    let done = || *SEEN.lock().unwrap_or_else(|e| e.into_inner()) = (sig, top);
     let qs = vec!["?"; chats.len()].join(",");
-    let mut args: Vec<rusqlite::types::Value> = vec![(now() - SCAN_DAYS * 86400).into()];
+    let mut args: Vec<rusqlite::types::Value> = vec![(now() - SCAN_DAYS * 86400).into(), after.into()];
     args.extend(chats.iter().cloned().map(rusqlite::types::Value::Text));
     let rows = store::rows(
         read,
         &format!(
-            "SELECT id, data FROM entities WHERE platform='wechat-local' AND kind='message' AND CAST(json_extract(data,'$.create_time') AS INTEGER) > ?1
+            "SELECT id, data FROM entities WHERE platform='wechat-local' AND kind='message' AND rowid > ?2 AND CAST(json_extract(data,'$.create_time') AS INTEGER) > ?1
              AND json_extract(data,'$.chat_id') IN ({qs}) AND COALESCE(json_extract(data,'$.self'),0) = 0
              AND (json_extract(data,'$.type') IN ('链接','小程序','文件') OR json_extract(data,'$.content') LIKE '%http%')"
         ),
@@ -105,6 +114,7 @@ pub fn sync<W: std::ops::Deref<Target = Connection>>(read: &Connection, write: i
     }
     todo.retain(|_, e| e.4);
     if todo.is_empty() {
+        done();
         return Ok(());
     }
     let ts = |m: Option<&Value>| m.and_then(|m| m["ts"].as_i64()).unwrap_or(0);
@@ -118,7 +128,9 @@ pub fn sync<W: std::ops::Deref<Target = Connection>>(read: &Connection, write: i
             params![key, url, if url.is_empty() { String::new() } else { host(&url) }, card, source, json!(ms).to_string(), ts(ms.first()), ts(ms.last()), now()],
         )?;
     }
-    tx.commit()
+    tx.commit()?;
+    done();
+    Ok(())
 }
 
 /// 还没让模型看过的
@@ -281,5 +293,8 @@ mod tests {
         assert_eq!(star_item["chats"], 2);
         assert_eq!(v["people"][0], json!({ "name": "示例群主", "count": 2 }));
         assert_eq!(list(&db, Some("g2@chatroom"), 0).unwrap()["items"].as_array().unwrap().len(), 1, "按群筛");
+        ins("g2:2", json!({ "chat_id": "g2@chatroom", "type": "文本", "content": "https://b.cn/new", "nickname": "阿杰", "create_time": t }));
+        sync(&db, || &*db).unwrap();
+        assert_eq!(pending(&db), 1, "只看上次以后进库的，也不漏新来的");
     }
 }

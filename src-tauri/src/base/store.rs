@@ -1288,6 +1288,11 @@ pub fn open(data: PathBuf) -> Result<App, Box<dyn std::error::Error>> {
         set_setting(&db, "raw_bytes_filled", "1")?;
     }
     db.execute("CREATE INDEX IF NOT EXISTS idx_raw_stats ON raw(host, path, ts, bytes)", [])?;
+    // 以前入库的话题标记去掉一次（新的入库时就去，见 upsert_entities）
+    if setting(&db, "topic_marks_cleaned", "") != "1" {
+        db.execute("UPDATE entities SET data=replace(data, ?1, '') WHERE platform IN ('xiaohongshu','weixin') AND kind IN ('note','video') AND instr(data, ?1)>0", [TOPIC_MARK])?;
+        set_setting(&db, "topic_marks_cleaned", "1")?;
+    }
     // （性能与数据访问规范 R4）：常用查询走索引不回表、不碰正文——
     // 数据页按来源分页与计数、按天统计；看过之后新增、月度回顾按 first_seen；资源按类型 / 标题；原始记录最近几条（state）只读索引；
     // 详情按父 id 找子实体（内置卡用到的 5 个父字段，部分表达式索引）
@@ -1324,10 +1329,12 @@ pub fn open(data: PathBuf) -> Result<App, Box<dyn std::error::Error>> {
     // 平台和映射卡从内置的市场快照种入（registry/），不再写死在代码里
     let seeded = crate::registry::seed(&db)?;
     if !seeded.is_empty() {
-        // 新卡对历史原始包重跑一遍，装上就能看到实体，不用重新浏览。只跑这些卡的接口路径：
-        // 全量重跑在窗口出来之前同步执行，原始记录几十万条时启动要卡好几分钟（开发库 46 万条、5 分钟）
-        let r = reparse_paths(&db, &seeded)?;
-        crate::slog!("[nuttle] 从内置映射市场种入 {} 张映射卡，重跑历史记录: {r}", seeded.len());
+        // 新卡对历史原始包重跑一遍，装上就能看到实体，不用重新浏览。先记下，窗口出来以后在后台跑（reparse_due）：
+        // 原来在这里跑完才开窗口，更新换了卡以后第一次打开要干等（真实库 25 秒）
+        crate::slog!("[nuttle] 从内置映射市场种入 {} 张映射卡，稍后在后台重跑历史记录", seeded.len());
+        let mut due: Vec<String> = serde_json::from_str(&setting(&db, "reparse_due", "[]")).unwrap_or_default();
+        due.extend(seeded);
+        set_setting(&db, "reparse_due", &json!(due).to_string())?;
     }
     crate::imgcache::init(&data);
     crate::registry::drop_stale_recipes(&data);
@@ -2083,6 +2090,11 @@ pub fn query_obj(query: &str) -> Value {
 }
 
 pub fn extract_q(db: &Connection, host: &str, path: &str, query: &str, data: &Value) -> Hit {
+    extract_with(&mapping_list(db).unwrap_or_default(), host, path, query, data)
+}
+
+/// 同 extract_q，映射表由调用方读好（重跑历史时几十万条共用一份）
+fn extract_with(maps: &[Obj], host: &str, path: &str, query: &str, data: &Value) -> Hit {
     for key in BUILTIN {
         if path.contains(key) {
             return Hit {
@@ -2097,18 +2109,18 @@ pub fn extract_q(db: &Connection, host: &str, path: &str, query: &str, data: &Va
             };
         }
     }
-    for cfg in mapping_list(db).unwrap_or_default() {
+    for cfg in maps {
         let pattern = cfg.get("pattern").and_then(Value::as_str).unwrap_or("");
         // 映射卡可以限定域名，避免 feed 这种短片段误伤别的平台
         let want_host = cfg.get("host").and_then(Value::as_str).unwrap_or("");
         if !pattern.is_empty() && path_has(path, pattern) && (want_host.is_empty() || host.contains(want_host)) {
             let kind = cfg.get("kind").and_then(Value::as_str).unwrap_or("product").to_string();
-            let (platform, entity, card, version) = mapping_meta(&cfg);
+            let (platform, entity, card, version) = mapping_meta(cfg);
             let mut ctx = Obj::new();
             ctx.insert("host".into(), json!(host));
             ctx.insert("path".into(), json!(path));
             ctx.insert("q".into(), query_obj(query));
-            return Hit { items: config_extract_ctx(&cfg, data, &ctx), source: pattern.to_string(), kind, platform, entity, card, version, mapped: true };
+            return Hit { items: config_extract_ctx(cfg, data, &ctx), source: pattern.to_string(), kind, platform, entity, card, version, mapped: true };
         }
     }
     Hit::none()
@@ -2266,6 +2278,10 @@ pub fn versions(db: &Connection, platform: &str, kind: &str, id: &str) -> rusqli
     Ok(Some(json!({ "current": { "data": serde_json::from_str::<Value>(&data).unwrap_or(Value::Null), "last_seen": last }, "versions": old })))
 }
 
+/// 小红书、视频号把话题写成「#美甲[话题]#」，入库时收成「#美甲」。只在入库这一步去：
+/// 映射卡取出来的要和公开映射库的样本一致，那是给所有版本用的约定
+const TOPIC_MARK: &str = "[话题]#";
+
 /// 实体表：字段不固定，整条存 JSON。
 /// 同键再次出现时按字段合并：新数据里有值的覆盖，没有或为 null 的保留旧值
 /// （公众号的阅读数和文章页分两路进来，各补各的字段）。
@@ -2278,6 +2294,15 @@ fn upsert_entities(db: &Connection, hit: &Hit, seen: Option<i64>) -> rusqlite::R
         let mut payload: Obj = it.iter().filter(|(k, _)| *k != "extra").map(|(k, v)| (k.clone(), v.clone())).collect();
         if let Some(extra) = it.get("extra").and_then(Value::as_object) {
             payload.extend(extra.iter().map(|(k, v)| (k.clone(), v.clone())));
+        }
+        if matches!(hit.platform.as_str(), "xiaohongshu" | "weixin") {
+            for v in payload.values_mut() {
+                if let Value::String(s) = v {
+                    if s.contains(TOPIC_MARK) {
+                        *s = s.replace(TOPIC_MARK, "");
+                    }
+                }
+            }
         }
         let old: Option<(String, i64)> = db
             .query_row("SELECT data, last_seen FROM entities WHERE platform=?1 AND kind=?2 AND id=?3", params![hit.platform, kind, id_str(rid)], |r| {
@@ -2425,9 +2450,10 @@ fn entity_filter(platform: &str, kind: &str, source: &str, keyword: &str, tag: &
     for f in filters {
         // `_keys`：只要这几条（值是 ["平台/类型/编号", …]；数据页按项目筛，由服务端自己拼进来）
         if f.field == "_keys" {
-            if f.value.is_array() {
-                sql += " AND (e.platform || '/' || e.kind || '/' || e.id) IN (SELECT value FROM json_each(?))";
-                args.push(Sql::Text(f.value.to_string()));
+            // 拆成三段按主键查：拼成一串再比对用不上索引，取 1 条也要把所有来源扫一遍（80~100 毫秒，列表和计数各一遍）
+            if let Some(keys) = f.value.as_array() {
+                sql += " AND (e.platform, e.kind, e.id) IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]') FROM json_each(?))";
+                args.push(Sql::Text(json!(keys.iter().filter_map(Value::as_str).map(|k| k.splitn(3, '/').collect()).collect::<Vec<Vec<&str>>>()).to_string()));
             }
             continue;
         }
@@ -2448,15 +2474,16 @@ fn entity_filter(platform: &str, kind: &str, source: &str, keyword: &str, tag: &
 /// `q` 非空时只要含它的值（筛选弹层边打字边找，前 50 个之外的也找得到）
 pub fn entity_field_values(db: &Connection, source: &str, field: &str, filters: &[Filt], q: &str) -> rusqlite::Result<Vec<Obj>> {
     let others: Vec<Filt> = filters.iter().filter(|f| f.field != field).cloned().collect();
-    let (mut where_sql, mut args) = entity_filter("", "", source, "", "", &others);
-    let expr = format!("json_extract(data, '$.{field}')");
+    let (where_sql, mut args) = entity_filter("", "", source, "", "", &others);
+    let mut has = "value IS NOT NULL AND CAST(value AS TEXT) <> ''".to_string();
     if !q.is_empty() {
-        where_sql += &format!(" AND CAST({expr} AS TEXT) LIKE ? ESCAPE '\\'");
+        has += " AND CAST(value AS TEXT) LIKE ? ESCAPE '\\'";
         args.push(Sql::Text(like(q)));
     }
+    // 每条只取一次这个字段：原来一条里取 4 次，825 篇公众号文章（正文 40 KB 一篇）要 0.6 秒，现在 0.12 秒
     rows(
         db,
-        &format!("SELECT {expr} AS value, COUNT(*) AS n FROM entities e{where_sql} AND {expr} IS NOT NULL AND CAST({expr} AS TEXT) <> '' GROUP BY value ORDER BY n DESC LIMIT 50"),
+        &format!("WITH v AS MATERIALIZED (SELECT json_extract(data, '$.{field}') AS value FROM entities e{where_sql}) SELECT value, COUNT(*) AS n FROM v WHERE {has} GROUP BY value ORDER BY n DESC LIMIT 50"),
         rusqlite::params_from_iter(args),
     )
 }
@@ -2608,21 +2635,42 @@ pub fn snippet(body: &str, q: &str, radius: usize) -> String {
 }
 
 /// 在原始响应正文里搜子串，按接口聚合：命中次数 + 最新一条的命中片段。相当于 F12 网络面板的搜索。
-pub fn search_raw(db: &Connection, kw: &str, limit: i64) -> rusqlite::Result<Vec<Obj>> {
-    let pat = like(kw);
-    let mut eps = rows(
-        db,
-        "SELECT host, path, COUNT(*) AS hits, MAX(ts) AS last_ts, MAX(id) AS last_id FROM raw \
-         WHERE body LIKE ?1 ESCAPE '\\' GROUP BY host, path ORDER BY last_ts DESC LIMIT ?2",
-        params![pat, limit],
-    )?;
+/// 从最新的往回搜，搜满 `budget` 就先交这一段，第二个返回值是下一段的起点（None = 搜到头了）：
+/// 正文有 2.7 GB，一次搜完要 7 秒，刚开机没有缓存时 45 秒，等全搜完才出结果等于没有结果
+pub fn search_raw(db: &Connection, kw: &str, before: Option<i64>, budget: std::time::Duration) -> rusqlite::Result<(Vec<Obj>, Option<i64>)> {
+    const STEP: i64 = 1000;
+    let (start, pat) = (std::time::Instant::now(), like(kw));
+    let (first, last): (i64, i64) = db.query_row("SELECT COALESCE(MIN(id), 0), COALESCE(MAX(id), 0) FROM raw", [], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let mut to = before.unwrap_or(last + 1).min(last + 1);
+    let mut eps: Vec<Obj> = vec![];
+    while to > first {
+        let from = to - STEP;
+        for e in rows(
+            db,
+            "SELECT host, path, COUNT(*) AS hits, MAX(ts) AS last_ts, MAX(id) AS last_id FROM raw NOT INDEXED
+             WHERE id >= ?2 AND id < ?3 AND body LIKE ?1 ESCAPE '\\' GROUP BY host, path ORDER BY last_id DESC",
+            params![pat, from, to],
+        )? {
+            match eps.iter_mut().find(|x| x["host"] == e["host"] && x["path"] == e["path"]) {
+                Some(x) => {
+                    let n = x["hits"].as_i64().unwrap_or(0) + e["hits"].as_i64().unwrap_or(0);
+                    x.insert("hits".into(), json!(n));
+                }
+                None => eps.push(e),
+            }
+        }
+        to = from;
+        if start.elapsed() >= budget {
+            break;
+        }
+    }
     for e in &mut eps {
-        // 摘录取这个接口最新命中的那条：第一步顺带记下 id，按主键取（原来按时间倒序把这个接口的正文再扫一遍）
+        // 摘录取这个接口最新命中的那条，按主键取
         let id = e.remove("last_id").and_then(|v| v.as_i64()).unwrap_or(0);
         let body: Option<String> = db.query_row("SELECT body FROM raw WHERE id=?1", [id], |r| r.get(0)).optional()?;
         e.insert("snippet".into(), json!(snippet(body.as_deref().unwrap_or(""), kw, 60)));
     }
-    Ok(eps)
+    Ok((eps, (to > first).then_some(to)))
 }
 
 // ---------------------------------------------------------------------------
@@ -2783,91 +2831,116 @@ pub fn path_has(path: &str, pattern: &str) -> bool {
     true
 }
 
-/// 找原始记录的 SQL 条件：普通片段用 instr；带 `*` 的用 LIKE 粗筛（`_`、`%` 也会被当通配，范围只大不小，
-/// 逐条再用 path_has 判）
-fn path_cond(patterns: &[String]) -> (String, Vec<String>) {
-    let cond = patterns.iter().map(|p| if p.contains('*') { "path LIKE ?" } else { "instr(path, ?) > 0" }).collect::<Vec<_>>().join(" OR ");
-    let args = patterns.iter().map(|p| if p.contains('*') { format!("%{}%", p.replace('*', "%")) } else { p.clone() }).collect();
-    (cond, args)
-}
-
-/// 只重跑路径命中这些片段的原始记录（与 extract_q 同一规则 path_has）
-pub fn reparse_paths(db: &Connection, patterns: &[String]) -> rusqlite::Result<Value> {
-    let (cond, args) = path_cond(patterns);
-    reparse_where(db, &cond, &args)
-}
-
-/// 同 reparse_paths，但只在写每一批时拿全局库锁，找命中的原始记录走只读连接（装平台包、加映射后的重跑
-/// 原来整段持锁——命中少的接口要把原始记录全扫一遍——期间采集写入与所有按钮都停住）
-pub fn reparse_paths_shared(app: &App, patterns: &[String]) -> rusqlite::Result<Value> {
-    let (cond, args) = path_cond(patterns);
-    reparse_batches(&*app.reader()?, || app.db(), &cond, &args)
-}
-
-/// 补了解析规则后，用历史原始记录全量重跑一遍；同 reparse_paths_shared 只在写每一批时拿锁
-pub fn reparse_shared(app: &App) -> rusqlite::Result<Value> {
-    reparse_batches(&*app.reader()?, || app.db(), "1", &[])
-}
-
-fn reparse_where(db: &Connection, cond: &str, args: &[String]) -> rusqlite::Result<Value> {
-    reparse_batches(db, || db, cond, args)
-}
-
-/// 按 id 分批（每批 500 行、一个事务）：以前把 48 万行原始正文（约 290MB）一次读进内存、逐行单独提交，
-/// 开发库要跑 5 分钟且全程占着库锁。SAVEPOINT 可嵌套，调用方已在事务里也能用。
-/// `read` 找原始记录，`write()` 取写入用的连接（每批取一次）
-fn reparse_batches<G: std::ops::Deref<Target = Connection>>(read: &Connection, write: impl Fn() -> G, cond: &str, args: &[String]) -> rusqlite::Result<Value> {
-    let sql = format!("SELECT id, ts, host, path, url, body FROM raw WHERE ({cond}) AND id > ? ORDER BY id LIMIT 500");
-    let mut n = 0;
-    let mut after = 0i64;
-    loop {
-        let mut p: Vec<Sql> = args.iter().map(|a| Sql::Text(a.clone())).collect();
-        p.push(Sql::Integer(after));
-        let rows: Vec<(i64, i64, String, String, String, String)> = read
-            .prepare_cached(&sql)?
-            .query_map(rusqlite::params_from_iter(p), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?
-            .collect::<rusqlite::Result<_>>()?;
-        let Some(last) = rows.last() else { break };
-        after = last.0;
-        let db = write();
-        let db = &*db;
-        db.execute_batch("SAVEPOINT reparse")?;
-        let res = (|| -> rusqlite::Result<()> {
-            for (_, ts, host, path, url, body) in &rows {
-                let Ok(data) = serde_json::from_str::<Value>(body) else { continue };
-                let hit = extract_q(db, host, path, url.split_once('?').map_or("", |(_, q)| q), &data);
-                store_at(db, &hit, Some(*ts))?;
-                n += hit.items.len() + feishu_doc(db, host, path, &data, Some(*ts))?;
-            }
-            Ok(())
-        })();
-        if let Err(e) = res {
-            db.execute_batch("ROLLBACK TO reparse; RELEASE reparse").ok();
-            return Err(e);
-        }
-        db.execute_batch("RELEASE reparse")?;
+/// 要重跑的原始记录编号，从旧到新；patterns 为 None 是全部。
+/// 先在路径索引上跳着列出有哪些路径（几百个），命中的（与 extract_q 同一规则 path_has）再按路径取编号，全程不碰正文：
+/// 原来拿片段逐行去比整张原始记录表，2.7 GB 的库光找就要二十多秒
+fn raw_ids(db: &Connection, patterns: Option<&[String]>) -> rusqlite::Result<Vec<i64>> {
+    let ids = |sql: &str, p: &[&dyn rusqlite::ToSql]| -> rusqlite::Result<Vec<i64>> { db.prepare_cached(sql)?.query_map(p, |r| r.get(0))?.collect() };
+    let Some(patterns) = patterns else { return ids("SELECT id FROM raw ORDER BY id", &[]) };
+    let paths: Vec<String> = db
+        .prepare(
+            "WITH RECURSIVE s(p) AS (SELECT MIN(path) FROM raw UNION ALL SELECT (SELECT MIN(path) FROM raw WHERE path > s.p) FROM s WHERE s.p IS NOT NULL)
+             SELECT p FROM s WHERE p IS NOT NULL",
+        )?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut out = vec![];
+    for path in paths.iter().filter(|x| patterns.iter().any(|p| path_has(x, p))) {
+        out.extend(ids("SELECT id FROM raw WHERE path = ?1", &[path])?);
     }
-    let db = write();
+    out.sort_unstable();
+    Ok(out)
+}
+
+/// 只重跑路径命中这些片段的原始记录（装平台包、加映射之后）
+pub fn reparse_paths_shared(app: &App, patterns: &[String]) -> rusqlite::Result<Value> {
+    let ids = raw_ids(&*app.reader()?, Some(patterns))?;
+    reparse(app, ids)
+}
+
+/// 补了解析规则后，用历史原始记录全量重跑一遍
+pub fn reparse_shared(app: &App) -> rusqlite::Result<Value> {
+    let ids = raw_ids(&*app.reader()?, None)?;
+    reparse(app, ids)
+}
+
+/// 应用更新换了映射卡：窗口出来以后在后台把历史原始包按新卡重跑一遍。没跑完就退出的，下次启动从头再来
+pub fn reparse_due(app: &App) {
+    let due: Vec<String> = serde_json::from_str(&app.read(|db| setting(db, "reparse_due", "[]"))).unwrap_or_default();
+    if due.is_empty() {
+        return;
+    }
+    match reparse_paths_shared(app, &due).and_then(|r| set_setting(&app.db(), "reparse_due", "[]").map(|_| r)) {
+        Ok(r) => crate::slog!("[nuttle] 新映射卡已重跑历史记录: {r}"),
+        Err(e) => crate::elog!("[nuttle] 新映射卡重跑历史记录失败，下次启动再试：{e}"),
+    }
+}
+
+/// 读正文和解析在锁外做（只读连接），写的时候才拿全局库锁；一批最多 500 条、正文合计 8 MB：
+/// 原来一次把 500 条正文读进内存（有的接口一条 1 MB）、拿着锁解析完，期间采集写入与所有按钮都停住
+fn reparse(app: &App, ids: Vec<i64>) -> rusqlite::Result<Value> {
+    let read = app.reader()?;
+    let maps = mapping_list(&read)?;
+    let mut get = read.prepare("SELECT ts, host, path, url, body FROM raw WHERE id = ?1")?;
+    let (mut ids, mut n) = (ids.into_iter().peekable(), 0);
+    while ids.peek().is_some() {
+        let (mut batch, mut size) = (vec![], 0);
+        while batch.len() < 500 && size < 8 << 20 {
+            let Some(id) = ids.next() else { break };
+            let row: Option<(i64, String, String, String, String)> =
+                get.query_row([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).optional()?;
+            let Some((ts, host, path, url, body)) = row else { continue };
+            size += body.len();
+            let Ok(data) = serde_json::from_str::<Value>(&body) else { continue };
+            let hit = extract_with(&maps, &host, &path, url.split_once('?').map_or("", |(_, q)| q), &data);
+            // 飞书文档要拿原文把分段并起来，别的解析完就用不到原文了
+            let doc = (path == crate::feishu_docs::CHUNKS).then_some(data);
+            if doc.is_some() || !hit.items.is_empty() {
+                batch.push((ts, host, path, doc, hit));
+            }
+        }
+        if batch.is_empty() {
+            continue;
+        }
+        let db = app.db();
+        let tx = db.unchecked_transaction()?;
+        for (ts, host, path, doc, hit) in &batch {
+            store_at(&tx, hit, Some(*ts))?;
+            n += hit.items.len();
+            if let Some(d) = doc {
+                n += feishu_doc(&tx, host, path, d, Some(*ts))?;
+            }
+        }
+        tx.commit()?;
+    }
     Ok(json!({
         "reparsed_items": n,
-        "products": count(&db, "SELECT COUNT(*) FROM products", [])?,
-        "entities": count(&db, "SELECT COUNT(*) FROM entities", [])?,
+        "products": count(&read, "SELECT COUNT(*) FROM products", [])?,
+        "entities": count(&read, "SELECT COUNT(*) FROM entities", [])?,
     }))
 }
 
-/// 破坏性操作前先留一份。在线备份，不用停服务；只保留最近 10 份。
-pub fn backup(app: &App, tag: &str) -> Result<String, Box<dyn std::error::Error>> {
-    std::fs::create_dir_all(&app.backups)?;
-    let name = if tag.is_empty() { format!("{}.db", stamp()) } else { format!("{}-{}.db", stamp(), tag) };
-    let dest = app.backups.join(name);
-    {
-        // 另开一个只读连接来拷：WAL 模式下读不挡写，备份期间不占应用唯一连接的锁。
-        // 以前持着锁一步拷完，63MB 的库要 12 秒，这期间采集、控制台、经代理的全机网页都卡住
-        let src = Connection::open_with_flags(&app.db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        let mut out = Connection::open(&dest)?;
-        rusqlite::backup::Backup::new(&src, &mut out)?.run_to_completion(i32::MAX, Duration::ZERO, None)?;
+/// 清空之前把要删的那些行另存一份，只保留最近 10 份。只存这些行：整库复制的话，清一个接口的几条记录也要写几 GB、
+/// 等几分钟。parts = 表、条件、条件的参数
+pub fn backup_rows(app: &App, tag: &str, parts: &[(&str, &str, &[&dyn rusqlite::ToSql])]) -> Result<String, String> {
+    std::fs::create_dir_all(&app.backups).map_err(|e| e.to_string())?;
+    let dest = app.backups.join(format!("{}-{tag}.db", chrono::Local::now().format("%Y%m%d-%H%M%S%3f")));
+    let copy = || -> rusqlite::Result<()> {
+        // 另开一个连接来拷：WAL 模式下读不挡写，备份期间不占应用唯一连接的锁
+        let db = Connection::open(&dest)?;
+        db.execute("ATTACH ?1 AS src", [app.db_path.to_string_lossy()])?;
+        for (table, cond, args) in parts {
+            db.execute(&format!("CREATE TABLE {table} AS SELECT * FROM src.{table} WHERE {cond}"), *args)?;
+        }
+        Ok(())
+    };
+    if let Err(e) = copy() {
+        let _ = std::fs::remove_file(&dest); // 写了一半的不留：磁盘满的时候就是它占着
+        return Err(format!("备份未写入，未清空任何内容：{e}"));
     }
-    let mut old: Vec<PathBuf> = std::fs::read_dir(&app.backups)?
+    let mut old: Vec<PathBuf> = std::fs::read_dir(&app.backups)
+        .into_iter()
+        .flatten()
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.extension().is_some_and(|x| x == "db"))
         .collect();
@@ -2880,6 +2953,25 @@ pub fn backup(app: &App, tag: &str) -> Result<String, Box<dyn std::error::Error>
 
 #[cfg(test)]
 mod tests {
+    /// 清空前的备份只有要删的那些行；写不成就不留半截文件
+    #[test]
+    fn backup_holds_only_the_rows_to_be_cleared() {
+        let dir = std::env::temp_dir().join(format!("nuttle-bak-{}", std::process::id()));
+        let _rm = super::TempDir(dir.clone());
+        std::fs::remove_dir_all(&dir).ok();
+        let app = super::open(dir).unwrap();
+        for (ts, path) in [(1, "/a"), (2, "/b"), (3, "/a")] {
+            app.db().execute("INSERT INTO raw (ts, source, host, path, url, body) VALUES (?1, 't', 'h.test', ?2, '', '{}')", rusqlite::params![ts, path]).unwrap();
+        }
+        let file = super::backup_rows(&app, "t", &[("raw", "path=?1", &[&"/a"])]).unwrap();
+        let bak = rusqlite::Connection::open(&file).unwrap();
+        assert_eq!(bak.query_row("SELECT COUNT(*), MAX(ts), MIN(host) FROM raw", [], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?))).unwrap(), (2, 3, "h.test".into()));
+        let files = || std::fs::read_dir(&app.backups).unwrap().count();
+        let had = files();
+        assert!(super::backup_rows(&app, "t", &[("raw", "没有这一列=1", &[])]).unwrap_err().starts_with("备份未写入，未清空任何内容："));
+        assert_eq!(files(), had);
+    }
+
     /// 同一线程拿着库锁又去拿（`if let … = f(&app.db())` 块里再 app.db()）：报错带位置，不再自己等自己卡死整个应用；之后库照常能用
     #[test]
     fn reentrant_db_panics_instead_of_deadlock() {
@@ -3014,6 +3106,21 @@ mod tests {
         assert_eq!(got(), (Some(150), Some(1100)), "重跑历史不动它");
     }
 
+    /// 小红书、视频号的话题标记不入库；别处的原样留着（聊天里贴的是人家的原话）
+    #[test]
+    fn topic_marks_are_not_stored() {
+        let db = Connection::open_in_memory().unwrap();
+        init_schema(&db).unwrap();
+        let raw = "笔记#美甲[话题]# #短甲[话题]#";
+        for (p, want) in [("xiaohongshu", "笔记#美甲 #短甲"), ("wechat-local", raw)] {
+            let mut h = Hit::none();
+            (h.platform, h.entity, h.source) = (p.into(), "note".into(), "t".into());
+            h.items = vec![json!({ "id": "n1", "title": raw }).as_object().unwrap().clone()];
+            upsert_entities(&db, &h, Some(1)).unwrap();
+            assert_eq!(versions(&db, p, "note", "n1").unwrap().unwrap()["current"]["data"]["title"], want);
+        }
+    }
+
     #[test]
     fn versions_and_seen_count() {
         let sig = |v: Value| text_sig(v.as_object().unwrap()).into_iter().map(|(k, s)| format!("{k}={s}")).collect::<Vec<_>>();
@@ -3081,6 +3188,37 @@ mod tests {
         assert_eq!(d["likes"], 9, "旧数据不覆盖新值");
         assert_eq!(d["title"], "标题", "旧数据仍补空缺");
         assert_eq!((first, last), (100, 200), "时间取原始记录的，不是重跑那一刻");
+    }
+
+    /// 换了卡：只重跑路径命中的原始记录（`*` 也算），跑完把待办清掉。正文搜索：一段一段往回搜，合起来一条不漏
+    #[test]
+    fn reparse_due_and_search_in_parts() {
+        let dir = std::env::temp_dir().join(format!("nuttle-reparse-{}", std::process::id()));
+        let _rm = TempDir(dir.clone());
+        let app = open(dir).unwrap();
+        for (id, path) in [(1, "/api/v1/list"), (2, "/api/v2/list"), (3, "/other"), (5000, "/api/v1/list")] {
+            let body = json!({ "items": [{ "id": id, "title": "标题" }] }).to_string();
+            app.db().execute("INSERT INTO raw (id, ts, source, host, path, url, body) VALUES (?1,100,'t','h',?2,?2,?3)", params![id, path, body]).unwrap();
+        }
+        app.db().execute("INSERT INTO mappings (pattern, item_path, fields, created, kind) VALUES ('/api/*/list','items','{\"id\":\"id\",\"title\":\"title\"}',1,'record')", []).unwrap();
+        set_setting(&app.db(), "reparse_due", r#"["/api/*/list"]"#).unwrap();
+        reparse_due(&app);
+        assert_eq!(count(&app.db(), "SELECT COUNT(*) FROM entities WHERE source='/api/*/list'", []).unwrap(), 3);
+        assert_eq!(setting(&app.db(), "reparse_due", ""), "[]");
+        assert_eq!(raw_ids(&app.db(), None).unwrap(), [1, 2, 3, 5000]);
+
+        let (mut hits, mut parts, mut next) = (0, 0, None);
+        loop {
+            let (found, n) = search_raw(&app.db(), "标题", next, std::time::Duration::ZERO).unwrap();
+            hits += found.iter().map(|e| e["hits"].as_i64().unwrap()).sum::<i64>();
+            (parts, next) = (parts + 1, n);
+            if next.is_none() {
+                break;
+            }
+        }
+        assert_eq!((hits, parts), (4, 5));
+        let (all, next) = search_raw(&app.db(), "标题", None, std::time::Duration::from_secs(9)).unwrap();
+        assert_eq!((all.len(), all[0]["hits"].as_i64(), next), (3, Some(2), None), "同一接口合成一条，新的在前");
     }
 
     #[test]
@@ -3193,6 +3331,8 @@ mod tests {
         let f = parse_filters(r#"[{"field":"_first_seen","op":"day","value":1000000}]"#);
         assert_eq!(f.len(), 1);
         assert_eq!(count_entities_by(&db, "", "", "s", "", "", &f).unwrap(), 1, "只算那一天进来的");
+        let k = parse_filters(r#"[{"field":"_keys","op":"eq","value":["x/note/a","x/note/没有这条","没有斜杠"]}]"#);
+        assert_eq!(count_entities_by(&db, "", "", "s", "", "", &k).unwrap(), 1, "按编号只取库里有的");
     }
 
     #[test]

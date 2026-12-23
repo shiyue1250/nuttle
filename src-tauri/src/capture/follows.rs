@@ -460,7 +460,11 @@ fn ingest_cache(app: &Shared, u: &str, path: &std::path::Path) -> Result<(), Str
     let v: Value = serde_json::from_str(&std::fs::read_to_string(path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     let generation = crate::wechat_local::cached_generation(&v);
     crate::wechat_local::check_chat_access(&app.db(), generation)?;
-    if v["v"] != 13 || v["username"] != u {
+    if v["v"] != crate::wechat_local::CHAT_CACHE_V {
+        let _ = std::fs::remove_file(path);   // 旧版本留下的，下一轮重读
+        return Ok(());
+    }
+    if v["username"] != u {
         return Err(crate::wechat_local::CHAT_CHANGED.into());
     }
     let all = v["messages"].as_array().cloned().unwrap_or_default();

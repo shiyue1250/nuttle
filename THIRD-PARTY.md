@@ -14,7 +14,7 @@ Nuttle is built on the work of others. This file lists what ships inside the app
 
 ## Rust crates
 
-Compiled into the app from crates.io. 759 crates; licences as declared by each crate:
+Compiled into the app from crates.io. 760 crates; licences as declared by each crate:
 
 | Licence | Crates |
 | --- | --- |
@@ -25,9 +25,9 @@ Compiled into the app from crates.io. 759 crates; licences as declared by each c
 | Zlib OR Apache-2.0 OR MIT | 18 |
 | Unicode-3.0 | 18 |
 | Unlicense OR MIT | 10 |
+| BSD-3-Clause | 10 |
 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | 10 |
 | Apache-2.0 | 10 |
-| BSD-3-Clause | 9 |
 | MPL-2.0 | 9 |
 | Apache-2.0/MIT | 5 |
 | Zlib | 3 |
@@ -435,6 +435,7 @@ Compiled into the app from crates.io. 759 crates; licences as declared by each c
 | [opaque-debug](https://github.com/RustCrypto/utils) | 0.3.1 | MIT OR Apache-2.0 |
 | [openssl-probe](https://github.com/rustls/openssl-probe) | 0.2.1 | MIT OR Apache-2.0 |
 | [option-ext](https://github.com/soc/option-ext.git) | 0.2.0 | MPL-2.0 |
+| [opus-rs](https://github.com/restsend/opus-rs) | 0.1.42 | BSD-3-Clause |
 | [ordered-stream](https://github.com/danieldg/ordered-stream) | 0.2.0 | MIT OR Apache-2.0 |
 | [osakit](https://github.com/mdevils/rust-osakit) | 0.3.1 | MIT OR Apache-2.0 |
 | [p256](https://github.com/RustCrypto/elliptic-curves/tree/master/p256) | 0.13.2 | Apache-2.0 OR MIT |

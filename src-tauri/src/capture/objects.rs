@@ -31,19 +31,24 @@ fn chat_parts(id: &str) -> (&str, &str) {
     id.split_once('/').unwrap_or(("", id))
 }
 
-/// 会话的名字：在做里记的名字，没有就取微信会话缓存里的，再没有用会话 id
-fn chat_name(db: &Connection, id: &str) -> String {
+/// 微信会话缓存（整份 JSON）
+fn chat_cache(db: &Connection) -> Value {
+    serde_json::from_str(&store::setting(db, "wechat_chats_cache", "{}")).unwrap_or(Value::Null)
+}
+
+/// 会话的名字：在做里记的名字，没有就取微信会话缓存里的，再没有用会话 id。一次取很多个时先读好缓存传进来
+fn chat_name(db: &Connection, id: &str, cache: Option<&Value>) -> String {
     let (p, c) = chat_parts(id);
     if let Ok(n) = db.query_row("SELECT name FROM work_convos WHERE platform=?1 AND chat_id=?2 AND name <> ''", params![p, c], |r| r.get::<_, String>(0)) {
         return n;
     }
-    let cache: Value = serde_json::from_str(&store::setting(db, "wechat_chats_cache", "{}")).unwrap_or(Value::Null);
-    cache["chats"].as_array().into_iter().flatten().find(|x| x["username"] == c).and_then(|x| x["name"].as_str()).filter(|n| !n.is_empty()).unwrap_or(c).to_string()
+    let own = cache.is_none().then(|| chat_cache(db));
+    cache.or(own.as_ref()).unwrap_or(&Value::Null)["chats"].as_array().into_iter().flatten().find(|x| x["username"] == c).and_then(|x| x["name"].as_str()).filter(|n| !n.is_empty()).unwrap_or(c).to_string()
 }
 
 fn name(db: &Connection, t: &str, id: &str) -> Option<String> {
     if t == "chat" {
-        return Some(chat_name(db, id));
+        return Some(chat_name(db, id, None));
     }
     let sql = match t {
         "topic" => "SELECT name FROM kb_topics WHERE id=?1",
@@ -323,8 +328,9 @@ pub fn list(db: &Connection) -> Value {
             out.push(json!({ "ref": r, "type": t, "id": id.to_string(), "name": name, "links": n.get(&r).copied().unwrap_or(0) }));
         }
     }
+    let cache = chat_cache(db);
     for id in chats(db) {
-        out.push(json!({ "ref": format!("chat:{id}"), "type": "chat", "id": id, "name": chat_name(db, &id), "links": chat_msgs(db, &id) }));
+        out.push(json!({ "ref": format!("chat:{id}"), "type": "chat", "id": id, "name": chat_name(db, &id, Some(&cache)), "links": chat_msgs(db, &id) }));
     }
     json!(out)
 }

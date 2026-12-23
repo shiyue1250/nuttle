@@ -160,7 +160,7 @@ fn cached(data: &std::path::Path, r: &Room, rows: &mut [Value]) {
         let Ok(ch) = serde_json::from_slice::<Value>(&bytes) else {
             continue;
         };
-        if ch["v"] != 13
+        if ch["v"] != crate::wechat_local::CHAT_CACHE_V
             || ch["username"] != r.chat
             || crate::wechat_local::cached_generation(&ch) != generation
         {
@@ -305,7 +305,7 @@ mod tests {
         let write = |g| {
             std::fs::write(
                 &cache,
-                json!({"v":13,"username":r.chat,"chat_generation":g,"messages":[m]}).to_string(),
+                json!({"v":crate::wechat_local::CHAT_CACHE_V,"username":r.chat,"chat_generation":g,"messages":[m]}).to_string(),
             )
             .unwrap()
         };

@@ -134,7 +134,7 @@ pub(super) async fn api_carry_post(State(app): State<Shared>, Json(b): Json<Valu
 // ---- 账号：邮箱验证码登录；凭证在凭据管理器、授权离线验签 ----
 
 pub(super) async fn api_account(State(app): State<Shared>) -> R {
-    blocking(move || Ok(j(crate::account::status(&app.db())))).await
+    blocking(move || Ok(j(crate::account::status(&*app.reader().map_err(ie)?)))).await
 }
 
 pub(super) async fn api_account_code(State(app): State<Shared>, Json(b): Json<Value>) -> R {

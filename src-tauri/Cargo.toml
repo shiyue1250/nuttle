@@ -30,7 +30,7 @@ axum = { version = "0.8", features = ["ws"] }
 sys-locale = "0.3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "process", "io-util"] }
 rmcp = { version = "3.3.0", default-features = false, features = ["server", "macros", "transport-streamable-http-server", "client", "transport-streamable-http-client-reqwest", "transport-io"] }
-rusqlite = { version = "0.40.2", features = ["bundled", "backup"] }
+rusqlite = { version = "0.40.2", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
 schemars = "1"
@@ -67,6 +67,8 @@ webp = "0.3"
 zstd = "0.13"
 # 视频号直播口播转文字：直播流的 AAC 解码，纯 Rust
 symphonia = { version = "0.5", default-features = false, features = ["aac"] }
+# 微信 2026-11-26 起有些语音是 Opus，纯 Rust、不带别的依赖
+opus-rs = "0.1"
 md-5 = "0.10"
 aes-gcm = "0.10"
 # 手机 App 配对（同意）：二维码里是 P-256 压缩公钥、测试向量要固定私钥，ring 都做不了
@@ -188,6 +190,10 @@ opt-level = 3
 [profile.dev.package.png]
 opt-level = 3
 
+# 解一条 25 秒的语音：不开优化要一两秒
+[profile.dev.package.opus-rs]
+opt-level = 3
+
 # 洞察要把全部内容的 JSON 解析一遍：不开优化开发版一次要好几秒
 [profile.dev.package.serde_json]
 opt-level = 3
@@ -203,6 +209,31 @@ strip = "debuginfo"
 lto = true
 codegen-units = 1
 opt-level = "s"
+
+# 正式版整体按体积优化，吃 CPU 的这几个照开发版开满：原来正式版的数据库、解析 JSON、解图反而比开发版慢
+[profile.release.package.libsqlite3-sys]
+opt-level = 3
+
+[profile.release.package.serde_json]
+opt-level = 3
+
+[profile.release.package.aes]
+opt-level = 3
+
+[profile.release.package.sha2]
+opt-level = 3
+
+[profile.release.package.pbkdf2]
+opt-level = 3
+
+[profile.release.package.md-5]
+opt-level = 3
+
+[profile.release.package.rusty_h265]
+opt-level = 3
+
+[profile.release.package.rusty_h265-accel]
+opt-level = 3
 
 [target.'cfg(unix)'.dependencies]
 # 检测浏览器在不在跑（win::any_running，macOS）：proc_listallpids / proc_name，不起子进程；

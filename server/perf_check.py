@@ -33,8 +33,8 @@ SKIP = {
 }
 # 超预算但修不了的（规范第四节「修不了写明原因」）：单独列出，不算失败
 SLOW_OK = {
-    '/api/search': '搜响应内容要把全部原始正文（约 400 MB）读一遍，光读就 0.6 s；要更快只能建全文索引（约正文 3 倍大），不值。'
-                   '界面：至少 2 个字、停 400 ms 才搜，搜的时候输入框标进行中，新的一次中止上一次',
+    '/api/search': '搜响应内容要把全部原始正文（2.7 GB）读一遍，一次搜完要 7 秒、没有缓存时 45 秒，所以一段一段交：每次最多搜 0.2 秒，'
+                   '再加上收尾那一小段。界面搜到就先列出来，换了词不再往下要',
     '/api/find': '⌘K 搜全部内容要把正文（约 200 MB）读一遍，光读就 0.3 秒；全文索引认不了两个字的中文词，不值',
 }
 
@@ -125,7 +125,7 @@ def main():
         cases.append(('/api/raw', f"原始记录 {e['path'][:40]}", f'/api/raw?{hp}&index=0', None))
         cases.append(('/api/raw', f"原始记录翻页 {e['path'][:40]}", f'/api/raw?{hp}&index=3&total={e.get("hits", 0)}', None))
         cases.append(('/api/media', f"媒体 {e['path'][:40]}", f'/api/media?{hp}', None))
-    cases.append(('/api/search', '搜响应内容「data」（全量扫正文）', '/api/search?q=data', None))
+    cases.append(('/api/search', '搜响应内容「data」（第一段）', '/api/search?q=data', None))
     # 洞察
     ins, _, _ = call('/api/insights')
     for j in ((ins or {}).get('jobs') or [])[:3]:

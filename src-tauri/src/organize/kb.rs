@@ -695,25 +695,27 @@ pub static UPTO: Mutex<Option<i64>> = Mutex::new(None);
 /// 攒了多少没编：条数、总字数、从哪一刻起。只用来选怎么跑、估 token，直接在库里数这段时间新进来的；
 /// 不像真编译那样把每条连评论拼成树（攒了 50 天、12 万条时要 8 秒，点「更新」干等）。
 /// 口径同 fresh_units：有字的才算、单条最多算 2000 字、微信只数关注 / 参与的会话、邮件只数往来信、聊天和直播里更早发的不算；
-/// 没有对应内容的资源不数、同一条存过几处不去重（真实库 118,098 对 118,117）
+/// 没有对应内容的资源不数、同一条存过几处不去重（真实库 118,098 对 118,117）。
+/// 新进来超过 2 万条时每 8 条数 1 条再乘回去：12 万条全数要 0.8 秒，抽着数误差 1% 以内，拿来估天数和 token 够了
 pub fn backlog(db: &Connection) -> Result<(usize, usize, i64), String> {
     let t = now();
     let since = config(db)["last_until"].as_i64().filter(|x| *x > 0).unwrap_or(t - FIRST_BACK);
+    let every: i64 = if store::count(db, "SELECT COUNT(*) FROM entities WHERE first_seen >= ?1", [since]).map_err(ie)? > 20_000 { 8 } else { 1 };
     let (n, chars): (i64, i64) = db
         .query_row(
             "SELECT COUNT(*), COALESCE(SUM(MIN(n, 2000)), 0) FROM (
                SELECT LENGTH(COALESCE(data ->> '$.title', '')) + LENGTH(COALESCE(data ->> '$.content', data ->> '$.desc', '')) AS n
-               FROM entities WHERE first_seen >= ?1 AND first_seen < ?2
+               FROM entities WHERE first_seen >= ?1 AND first_seen < ?2 AND rowid % ?4 = 0
                  AND NOT (platform = 'wechat-local' AND kind IN ('chat', 'message') AND COALESCE(data ->> '$.chat_id', id) NOT IN (SELECT value FROM json_each(?3)))
                  AND NOT (platform = 'mail' AND COALESCE(data ->> '$.category', 'personal') <> 'personal')
                  AND NOT (kind IN ('message', 'live_comment', 'live_speech', 'live_member') AND COALESCE(CAST(data ->> '$.create_time' AS INTEGER), ?1) < ?1)
-               UNION ALL SELECT LENGTH(title) FROM products WHERE first_seen >= ?1 AND first_seen < ?2
+               UNION ALL SELECT LENGTH(title) FROM products WHERE first_seen >= ?1 AND first_seen < ?2 AND rowid % ?4 = 0
              ) WHERE n > 0",
-            params![since, t, json!(crate::follows::read_list(db)).to_string()],
+            params![since, t, json!(crate::follows::read_list(db)).to_string(), every],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .map_err(ie)?;
-    Ok((n as usize, chars as usize, since))
+    Ok(((n * every) as usize, (chars * every) as usize, since))
 }
 
 pub fn begin(db: &Connection, model: &str) -> Result<(i64, Arc<AtomicBool>), String> {
@@ -1183,7 +1185,7 @@ pub(crate) fn repeated(db: &Connection, start: i64, end: i64) -> rusqlite::Resul
             if noise(t) {
                 continue;
             }
-            let typed = ["链接", "分享", "文件", "合并转发"].iter().any(|k| d["type"] == *k);
+            let typed = ["链接", "分享", "文件", "合并转发", "群公告", "笔记"].iter().any(|k| d["type"] == *k);
             if !typed && d["type"].is_string() {
                 continue;
             }

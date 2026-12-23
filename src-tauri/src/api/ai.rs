@@ -643,7 +643,7 @@ pub(super) async fn api_agent_assign(State(app): State<Shared>, Json(b): Json<Va
 /// 项目小组：session = 这个会话在的群（按它自己的项目在前）；project = 指定的群；before 往前翻
 pub(super) async fn api_agent_crew(State(app): State<Shared>, Query(q): Q) -> R {
     blocking(move || {
-        let db = app.db();
+        let db = app.reader().map_err(ie)?;
         let before = q.get("before").and_then(|b| b.parse().ok());
         let groups = match q.get("project").and_then(|p| p.parse::<i64>().ok()) {
             Some(p) => vec![p],

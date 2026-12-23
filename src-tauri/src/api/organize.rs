@@ -51,7 +51,7 @@ pub(super) fn insight_id(q: &HashMap<String, String>) -> Result<i64, Response> {
 pub(super) async fn api_insight_job(State(app): State<Shared>, Query(q): Q) -> R {
     blocking(move || {
         let id = insight_id(&q)?;
-        let db = app.db();
+        let db = app.reader().map_err(ie)?;
         let mut job = crate::insights::get(&db, id).map_err(ie)?.ok_or_else(|| err(StatusCode::NOT_FOUND, format!("洞察任务 {id} 不存在")))?;
         job["prompt"] = json!(crate::insights::prompt(id, store::setting(&db, "ui_lang", "zh") == "en"));
         // 定时分析：这个分析在不在按期自动跑
@@ -108,7 +108,7 @@ pub(super) async fn api_insight_run(State(app): State<Shared>, Json(b): Json<Val
 
 pub(super) async fn api_kb(State(app): State<Shared>) -> R {
     blocking(move || {
-        let db = app.db();
+        let db = app.reader().map_err(ie)?;
         Ok(j(json!({ "topics": crate::kb::topics(&db).map_err(ie)?, "config": crate::kb::config(&db),
                      "run": crate::kb::last_run(&db).map_err(ie)?, "running": crate::kb::running() })))
     })
@@ -162,7 +162,7 @@ pub(super) async fn api_kb_link(State(app): State<Shared>, Json(b): Json<Value>)
 pub(super) async fn api_kb_links(State(app): State<Shared>, Query(q): Q) -> R {
     blocking(move || {
         let g = |k: &str| q.get(k).map(String::as_str).unwrap_or("");
-        Ok(j(json!(crate::kb::links_of(&app.db(), g("platform"), g("kind"), g("id")).map_err(ie)?)))
+        Ok(j(json!(crate::kb::links_of(&*app.reader().map_err(ie)?, g("platform"), g("kind"), g("id")).map_err(ie)?)))
     })
     .await
 }
@@ -302,7 +302,7 @@ pub(super) async fn api_know_merge(State(app): State<Shared>, Json(b): Json<Valu
 
 pub(super) async fn api_know_assess(State(app): State<Shared>, Query(q): Q) -> R {
     let id = q.get("id").and_then(|v| v.parse().ok()).unwrap_or(0);
-    blocking(move || crate::know::assess_page(&app.db(), id).map(j).map_err(|e| err(StatusCode::NOT_FOUND, e))).await
+    blocking(move || crate::know::assess_page(&*app.reader().map_err(ie)?, id).map(j).map_err(|e| err(StatusCode::NOT_FOUND, e))).await
 }
 
 pub(super) async fn api_know_convert(State(app): State<Shared>, Json(b): Json<Value>) -> R {
@@ -314,7 +314,7 @@ pub(super) async fn api_know_case_link(State(app): State<Shared>, Json(b): Json<
 }
 
 pub(super) async fn api_know_records(State(app): State<Shared>) -> R {
-    blocking(move || Ok(j(crate::know::records(&app.db())))).await
+    blocking(move || Ok(j(crate::know::records(&*app.reader().map_err(ie)?)))).await
 }
 
 /// 这次更新变了什么：run 不给就取最近一次改过方案的（topic 给了只看这个主题）
@@ -322,7 +322,7 @@ pub(super) async fn api_know_changes(State(app): State<Shared>, Query(q): Q) -> 
     let topic = q.get("topic").and_then(|v| v.parse().ok());
     let run = q.get("run").and_then(|v| v.parse().ok());
     blocking(move || {
-        let db = app.db();
+        let db = app.reader().map_err(ie)?;
         let run = run.or_else(|| crate::know::last_change_run(&db, topic)).ok_or_else(|| err(StatusCode::NOT_FOUND, "尚无更新修改过方案"))?;
         Ok(j(crate::know::changes(&db, run, topic)))
     })
@@ -404,7 +404,7 @@ pub(super) async fn api_parts_kind(State(app): State<Shared>, Json(b): Json<Valu
 
 /// 拆镜头队列：同时拆几个、自动拆开关、队列里的每条
 pub(super) async fn api_shotq(State(app): State<Shared>) -> R {
-    blocking(move || crate::shotq::list(&app.db()).map(j).map_err(ie)).await
+    blocking(move || crate::shotq::list(&*app.reader().map_err(ie)?).map(j).map_err(ie)).await
 }
 
 /// {add: [{platform, kind, id, rid, title}], front} 加入（详情里点的 front=true 排最前）| {resource_ids: […]} 数据页勾选的（没下载的顺手开始下载）|
@@ -683,8 +683,7 @@ pub(super) async fn api_shares_run(State(app): State<Shared>, Json(b): Json<Valu
 pub(super) async fn api_group_members(State(app): State<Shared>, Query(q): Q) -> R {
     let u = q.get("username").filter(|u| !u.is_empty()).cloned().ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 username"))?;
     blocking(move || {
-        let mut ms = crate::work::members(&app.db(), "wechat-local", &u);
-        let dir = store::setting(&app.db(), "wechat_local_dir", "");
+        let (mut ms, dir) = app.read(|db| (crate::work::members(db, "wechat-local", &u), store::setting(db, "wechat_local_dir", "")));
         if let Ok(chat) = crate::wechat_local::chat_cached(&app.data, (!dir.is_empty()).then_some(dir.as_str()), &u, 2000, false) {
             // 按微信号归人（同名两个人分开列），带上 id 给界面关注时用
             let mut extra: Vec<(String, String, i64)> = vec![];

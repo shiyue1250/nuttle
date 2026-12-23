@@ -700,27 +700,27 @@ pub(super) async fn api_raw(State(app): State<Shared>, Query(q): Q) -> R {
     .await
 }
 
-/// 接口页搜索框边打字边搜：每次要把全部原始正文扫一遍（几秒）。新的一次开始时中止还在扫的上一次（原来几次同时扫、互相拖慢，
-/// 结果还会被界面丢掉）。被中止的那次回 409，界面不理会
-pub(super) static SEARCHING: std::sync::Mutex<Option<rusqlite::InterruptHandle>> = std::sync::Mutex::new(None);
-
+/// 接口页搜响应内容：从最新的往回搜，每次最多搜 0.2 秒就交这一段，界面带着 next 接着要。
+/// 换了关键词界面不再往下要，不用中止：原来靠连接的中止把手，连接还回池里以后会中止到别人正在跑的查询
 pub(super) async fn api_search(State(app): State<Shared>, Query(q): Q) -> R {
     blocking(move || {
         let kw = q.get("q").map(|s| s.trim()).unwrap_or("");
         if kw.is_empty() {
-            return Ok(j(json!([])));
+            return Ok(j(json!({ "items": [], "next": null })));
         }
-        let db = app.reader().map_err(ie)?;
-        if let Some(old) = SEARCHING.lock().unwrap_or_else(|p| p.into_inner()).replace(db.get_interrupt_handle()) {
-            old.interrupt();
-        }
-        match store::search_raw(&db, kw, 200) {
-            Ok(v) => Ok(j(json!(v))),
-            Err(rusqlite::Error::SqliteFailure(e, _)) if e.code == rusqlite::ErrorCode::OperationInterrupted => Err(err(StatusCode::CONFLICT, "已被新的搜索取代")),
-            Err(e) => Err(ie(e)),
-        }
+        let before = q.get("before").and_then(|v| v.parse().ok());
+        let (items, next) = store::search_raw(&*app.reader().map_err(ie)?, kw, before, std::time::Duration::from_millis(200)).map_err(ie)?;
+        Ok(j(json!({ "items": items, "next": next })))
     })
     .await
+}
+
+/// 清哪些：确认时看到的那些（编号不大于 through），之后新进来的不动——备份时还在采集，一有新记录就清不成
+fn clear_scope<'a>(target: &'a Option<(&'a str, &'a str)>, through: &'a i64) -> (&'static str, Vec<&'a dyn rusqlite::ToSql>) {
+    match target {
+        Some((host, path)) => ("id<=? AND host=? AND path=?", vec![through, host, path]),
+        None => ("id<=?", vec![through]),
+    }
 }
 
 // The endpoints page confirms the exact scope it displayed. Recheck that
@@ -731,18 +731,11 @@ fn checked_clear(
     expected: (i64, i64),
     write: bool,
 ) -> Result<usize, Response> {
-    let (sql, args) = match target {
-        Some((host, path)) => (" WHERE host=? AND path=?", vec![host, path]),
-        None => ("", Vec::new()),
-    };
-    let current: (i64, i64) = db
-        .query_row(
-            &format!("SELECT COUNT(*),COALESCE(MAX(id),0) FROM raw{sql}"),
-            params_from_iter(args.iter()),
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
+    let (cond, args) = clear_scope(&target, &expected.1);
+    let current: i64 = db
+        .query_row(&format!("SELECT COUNT(*) FROM raw WHERE {cond}"), &args[..], |row| row.get(0))
         .map_err(ie)?;
-    if current != expected {
+    if current != expected.0 {
         return Err(err(
             StatusCode::CONFLICT,
             "记录已变化，请刷新后重新核对 / Records changed. Refresh and check again.",
@@ -751,8 +744,7 @@ fn checked_clear(
     if !write {
         return Ok(0);
     }
-    db.execute(&format!("DELETE FROM raw{sql}"), params_from_iter(args))
-        .map_err(ie)
+    db.execute(&format!("DELETE FROM raw WHERE {cond}"), &args[..]).map_err(ie)
 }
 
 pub(super) async fn api_raw_delete(State(app): State<Shared>, Query(q): Q) -> R {
@@ -774,7 +766,8 @@ pub(super) async fn api_raw_delete(State(app): State<Shared>, Query(q): Q) -> R 
             };
             let expected = (number("expected")?, number("through")?);
             checked_clear(&*app.reader().map_err(ie)?, target, expected, false)?;
-            let saved = store::backup(&app, "before-clear-raw").map_err(ie)?;
+            let (cond, args) = clear_scope(&target, &expected.1);
+            let saved = store::backup_rows(&app, "before-clear-raw", &[("raw", cond, &args)]).map_err(ie)?;
             let mut db = app.db();
             let tx = db
                 .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -785,11 +778,9 @@ pub(super) async fn api_raw_delete(State(app): State<Shared>, Query(q): Q) -> R 
             return Ok(j(json!({ "ok": true, "deleted": n, "backup": saved })));
         }
         let pat = like(path);
-        let saved = store::backup(&app, "before-clear-raw").map_err(ie)?;
-        let n = app
-            .db()
-            .execute("DELETE FROM raw WHERE path LIKE ?1 ESCAPE '\\'", [&pat])
-            .map_err(ie)?;
+        let cond = "path LIKE ?1 ESCAPE '\\'";
+        let saved = store::backup_rows(&app, "before-clear-raw", &[("raw", cond, &[&pat])]).map_err(ie)?;
+        let n = app.db().execute(&format!("DELETE FROM raw WHERE {cond}"), [&pat]).map_err(ie)?;
         Ok(j(json!({ "ok": true, "deleted": n, "backup": saved })))
     })
     .await
@@ -801,14 +792,15 @@ pub(super) async fn api_parsed_delete(State(app): State<Shared>, Query(q): Q) ->
     blocking(move || {
         let src = q.get("source").map(String::as_str).unwrap_or("");
         let set = source_set(&app, src);
-        let saved = store::backup(&app, "before-clear-parsed").map_err(ie)?;
+        let (mut products, mut entities) = (("1", vec![]), ("1", vec![]));
+        if !src.is_empty() {
+            let (a, b): (&dyn rusqlite::ToSql, &dyn rusqlite::ToSql) = (&src, &set);
+            (products, entities) = (("COALESCE(source,'')=?1", vec![a]), (store::source_cond(&set), vec![b]));
+        }
+        let saved = store::backup_rows(&app, "before-clear-parsed", &[("products", products.0, &products.1), ("entities", entities.0, &entities.1)]).map_err(ie)?;
         let db = app.db();
-        let n = if src.is_empty() {
-            db.execute("DELETE FROM products", []).map_err(ie)? + db.execute("DELETE FROM entities", []).map_err(ie)?
-        } else {
-            db.execute("DELETE FROM products WHERE COALESCE(source,'')=?1", [src]).map_err(ie)?
-                + db.execute(&format!("DELETE FROM entities WHERE {}", store::source_cond(&set)), [&set]).map_err(ie)?
-        };
+        let n = db.execute(&format!("DELETE FROM products WHERE {}", products.0), &products.1[..]).map_err(ie)?
+            + db.execute(&format!("DELETE FROM entities WHERE {}", entities.0), &entities.1[..]).map_err(ie)?;
         Ok(j(json!({ "ok": true, "deleted": n, "backup": saved })))
     })
     .await
@@ -1380,7 +1372,7 @@ pub(super) async fn api_versions(State(app): State<Shared>, Query(q): Q) -> R {
         if g("platform").is_empty() || g("kind").is_empty() || g("id").is_empty() {
             return Err(err(StatusCode::BAD_REQUEST, "缺少 platform / kind / id"));
         }
-        store::versions(&app.db(), g("platform"), g("kind"), g("id")).map_err(ie)?.map(j).ok_or_else(|| err(StatusCode::NOT_FOUND, "没有该内容"))
+        store::versions(&*app.reader().map_err(ie)?, g("platform"), g("kind"), g("id")).map_err(ie)?.map(j).ok_or_else(|| err(StatusCode::NOT_FOUND, "没有该内容"))
     })
     .await
 }
@@ -1721,15 +1713,17 @@ mod endpoint_scope_tests {
         let scope = Some(("a.test", "/item"));
         checked_clear(&db, scope, (1, 1), false).unwrap();
         db.execute("INSERT INTO raw VALUES(4,'a.test','/item')", []).unwrap();
+        assert_eq!(checked_clear(&db, scope, (1, 1), true).unwrap(), 1, "核对之后新进来的不挡、也不删");
         assert_eq!(
-            checked_clear(&db, scope, (1, 1), true).unwrap_err().status(),
+            checked_clear(&db, scope, (2, 4), true).unwrap_err().status(),
             StatusCode::CONFLICT
         );
         assert_eq!(
             checked_clear(&db, None, (3, 3), true).unwrap_err().status(),
-            StatusCode::CONFLICT
+            StatusCode::CONFLICT,
+            "看到的那些里已经少了一条"
         );
-        assert_eq!(checked_clear(&db, scope, (2, 4), true).unwrap(), 2);
+        assert_eq!(checked_clear(&db, scope, (1, 4), true).unwrap(), 1);
         assert_eq!(checked_clear(&db, Some(("b.test", "/item")), (1, 3), false).unwrap(), 0);
         assert_eq!(checked_clear(&db, None, (2, 3), true).unwrap(), 2);
     }

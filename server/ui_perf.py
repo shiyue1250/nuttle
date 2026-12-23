@@ -11,6 +11,7 @@
   1. 按钮：每页可见的按钮、链接、表格行、开关逐个点（同类的只点 2 个），点开弹窗的把弹窗里的按钮也点一遍；
   2. 输入框：每页可见的文本框逐字打「ab」，记每个字；
   3. 数据页：每个来源 × 每个可筛选的列：打开筛选 → 逐字打 → 回车应用 → 点筛选标签的 ✕ 清空，记每一步到表格更新完。
+另外每一步都看有没有「长列表没跳过屏幕外的行」（80 行、1500 个元素以上又没用 content-visibility）：有就列出来，算不通过。
 写操作本身（真的写库）不在这里测：用独立实例（NUTTLE_DIR 指向库副本）手动或另写脚本。
 """
 import asyncio, json, os, sys, time, urllib.request
@@ -18,19 +19,24 @@ import websockets
 
 PORT = int(os.environ.get('NUTTLE_CDP', '9340'))
 ARGS = sys.argv[1:]
-PAGES = ARGS[ARGS.index('--pages') + 1].split(',') if '--pages' in ARGS else ['ov', 'pr', 'ep', 'dl', 'in', 'kb', 'mk', 'sc', 'wx']
+PAGES = ARGS[ARGS.index('--pages') + 1].split(',') if '--pages' in ARGS else ['ov', 'pr', 'ep', 'dl', 'in', 'kb', 'mk', 'sc', 'wx', 'pc', 'pj', 'as', 'bot', 'tm']
 BUDGET = int(ARGS[ARGS.index('--budget') + 1]) if '--budget' in ARGS else 100
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ui_perf.json')
 CAP = 70
+LONG = []
 
 INJECT = r"""
 (() => {
   const real = window.fetch.bind(window);
   window.__pending = 0; window.__ev = []; window.__lt = []; window.__blocked = [];
   performance.setResourceTimingBufferSize(100000);   // 默认只记 250 条请求，扫到后面就记不下了
+  // 用 POST 发的读取（Bot 工作台、转发、手册……）：拦下回空数据，页面就画不出来，后面全点不到
+  const RO = ['load', 'recent', 'forward.list', 'forward.read', 'flowbook.get', 'brief.open', 'brief.read', 'control.folders', 'capture.list', 'capture.inspect', 'outbox.open', 'outbox.preview', 'model'];
+  const reads = o => { try { return RO.includes(JSON.parse(o.body).action); } catch { return false; } };
   window.fetch = async (u, o) => {
+    if (typeof u === 'string') u = u.replace('auto=1', 'auto=0');   // auto=1 的读取会真的起一次 AI 整理
     const url = typeof u === 'string' ? u : u.url, m = (o?.method || 'GET').toUpperCase();
-    if (m !== 'GET' && !url.endsWith('/api/insights/preview')) {
+    if (m !== 'GET' && !url.endsWith('/api/insights/preview') && !reads(o)) {
       window.__blocked.push(m + ' ' + url.replace(location.origin, '').split('?')[0]);
       await new Promise(r => setTimeout(r, 30));
       return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
@@ -41,6 +47,8 @@ INJECT = r"""
     try { return await real(u, o); } finally { window.__pending--; }
   };
   window.open = () => null;
+  // 终端视图一连上就会起真的命令行会话：给一个连不上的
+  window.WebSocket = class extends EventTarget { constructor() { super(); this.readyState = 3; setTimeout(() => this.onclose?.({}), 0); } send() {} close() {} };
   // 文件框（「导入」）：真弹出来会挂在真实窗口上，主窗口被禁用、关不掉
   const click = HTMLInputElement.prototype.click;
   HTMLInputElement.prototype.click = function () { if (this.type !== 'file') click.call(this); };
@@ -62,10 +70,19 @@ INJECT = r"""
   const keyOf = el => {
     const oc = (el.getAttribute('onclick') || el.getAttribute('onchange') || '').replace(/'[^']*'|"[^"]*"|`[^`]*`|\d+/g, '#').slice(0, 80);
     const host = el.parentElement?.closest('[id]')?.id || '';
-    const txt = (el.getAttribute('aria-label') || el.title || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24);
+    const txt = (el.getAttribute('aria-label') || el.title || el.textContent || '').trim().replace(/\s+/g, ' ').replace(/^(.{24}).*/u, '$1');
     const g = el.closest('.page, dialog') ? '' : 'G:';
     return [g + (el.id ? '#' + el.id : `${host}>${el.tagName.toLowerCase()}.${[...el.classList].sort().join('.')}:${oc}` + (oc ? '' : ':' + txt.replace(/\d+/g, '#'))), txt];
   };
+  // 行很多、又没跳过屏幕外的列表：一次全排，几百行就卡（看板、群分享、交付物都出过）。表格行用不了这个属性，不算；每个列表只报一次
+  const told = new Set();
+  window.__long = () => [...document.querySelectorAll('body *')].flatMap(e => {
+    if (e.childElementCount < 80 || !e.checkVisibility() || e.closest('svg, table')) return [];
+    const kids = [...e.children], n = e.querySelectorAll('*').length, who = e.id ? '#' + e.id : `#${e.closest('[id]')?.id} .${[...e.classList].join('.')}`;
+    if (n < 1500 || told.has(who) || kids.filter(k => getComputedStyle(k).contentVisibility === 'auto').length > kids.length / 2) return [];
+    told.add(who);
+    return [`${who} ${kids.length} 行 ${n} 个元素`];
+  });
   window.__cands = within => {
     const all = [...(within ? document.querySelector(within) : document).querySelectorAll(SEL)], out = [], seen = {};
     all.forEach((el, i) => {
@@ -97,9 +114,9 @@ INJECT = r"""
     document.querySelectorAll('[popover]').forEach(p => { try { p.hidePopover(); } catch {} });
     if (typeof view !== 'undefined' && view !== page) tab(page);
   };
-  // 结果出来：请求都回来了、没有元素还标着进行中，且安静 250 ms；返回从 since（动作开始）到安静开始的毫秒数
+  // 结果出来：请求都回来了、看得见的元素没有还标着进行中的（切走的页里留着的「读取中…」不算），且安静 250 ms；返回从 since（动作开始）到安静开始的毫秒数
   window.__idle = (max, since) => new Promise(r => { const t0 = since ?? performance.now(); let quiet = 0; const f = () => {
-    const busy = window.__pending || document.querySelector('[aria-busy="true"]');
+    const busy = window.__pending || [...document.querySelectorAll('[aria-busy="true"]')].some(e => e.checkVisibility());
     quiet = busy ? 0 : quiet + 25; (quiet >= 250 || performance.now() - t0 > max) ? r(Math.max(0, Math.round(performance.now() - t0 - quiet))) : setTimeout(f, 25); }; f(); });
 })();
 """
@@ -154,11 +171,14 @@ async def measure(c, act, rows, rec):
         await ready(c)
         settle = None
     await asyncio.sleep(0.15)
-    d = json.loads(await c.ev(f"JSON.stringify({{ ev: __ev.filter(e => e.s >= {t0} - 5 && e.iid), lt: __lt.filter(e => e.s >= {t0}),"
+    d = json.loads(await c.ev(f"JSON.stringify({{ long: __long(), ev: __ev.filter(e => e.s >= {t0} - 5 && e.iid), lt: __lt.filter(e => e.s >= {t0}),"
                               f" res: performance.getEntriesByType('resource').filter(e => e.startTime >= {t0} && e.initiatorType === 'fetch').map(e => [e.name.replace(location.origin, '').split('?')[0], Math.round(e.duration)]) }})"))
     rec.update(inp=max((e['d'] for e in d['ev']), default=0), lt=round(max((e['d'] for e in d['lt']), default=0)), settle=settle,
                get=sorted(d['res'], key=lambda x: -x[1])[:3])
     rows.append(rec)
+    for x in d['long']:
+        LONG.append(f"{rec['page']}  {x}")
+        print('长列表没跳过屏幕外的行：', LONG[-1], flush=True)
     flag = '  ←' if rec['inp'] > BUDGET or (settle or 0) > 1000 else ''
     print(f"{rec['kind']:5} {rec['page']:10} 到下一帧 {rec['inp']:4.0f}  长任务 {rec['lt']:4}  结果 {str(settle):>5} ms  {rec['what'][:56]}{flag}", flush=True)
 
@@ -178,15 +198,19 @@ async def key(c, ch):
 
 
 async def buttons(c, page, rows, gvis, dlg_done):
-    vis, n = set(), 0
+    vis, n, stuck = set(), 0, 0
     while n < CAP:
         try:
             await c.ev(f'__reset({json.dumps(page)})')
             await c.ev('__idle(6000)', True)
             cands = await c.ev('__cands(null)')
-        except Exception:
+        except Exception as e:
+            stuck += 1
+            if stuck > 5:
+                raise SystemExit(f'{page} 页出错，走不下去：{str(e)[:300]}')
             await ready(c)
             continue
+        stuck = 0
         nxt = [x for x in cands if x['key'] not in vis and x['key'] not in gvis]
         if not nxt:
             return
@@ -287,10 +311,13 @@ async def main():
     bad = [r for r in done if r['inp'] > BUDGET or (r['settle'] or 0) > 1000]
     print(f"\n走了 {len(done)} 个交互（按钮 {sum(r['kind'] == 'click' for r in done)}、打字 {sum(r['kind'] == 'type' for r in done)}、"
           f"数据页筛选 {sum(r['kind'] == 'data' for r in done)}），跳过 {len(rows) - len(done)} 个（被遮住 / 在屏幕外）")
+    if LONG:
+        print(f'长列表没跳过屏幕外的行 {len(LONG)} 个：', *LONG, sep='\n  ')
     if bad:
         print(f'超预算（到下一帧 > {BUDGET} ms 或结果 > 1 s）{len(bad)} 个：')
         for r in sorted(bad, key=lambda r: -max(r['inp'], r['settle'] or 0)):
             print(f"  到下一帧 {r['inp']:4.0f}  结果 {r['settle']} ms  {r['page']}  {r['what'][:70]}  {r['get'][:2]}")
+    if bad or LONG:
         sys.exit(1)
     print('全部在预算以内')
 

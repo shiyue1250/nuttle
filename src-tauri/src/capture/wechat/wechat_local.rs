@@ -649,11 +649,32 @@ fn msg_type(t: i64, app: &AppMsg) -> String {
         1 => "文本".into(),
         3 => "图片".into(),
         34 => "语音".into(),
+        42 | 66 | 67 => "名片".into(),
         43 => "视频".into(),
         47 => "表情".into(),
+        48 => "位置".into(),
         49 => app.sub_label(),
+        50 => "通话".into(),
         10000 | 10002 => "系统".into(),
         _ => "其他".into(),
+    }
+}
+
+/// 没有标题、或标题没说内容的消息：群公告、笔记的正文，通话时长，位置和名片的名字，转账的金额
+fn bare_text(ty: i64, app: &AppMsg, body: &str) -> Option<String> {
+    let attr = |name: &str| body.split(&format!(" {name}=\"")).nth(1)?.split('"').next().map(unescape).filter(|v| !v.trim().is_empty());
+    match ty & 0xFFFF_FFFF {
+        42 | 66 | 67 => attr("nickname"),
+        // 只钉了图钉、没选地点时 poiname 就是「[位置]」
+        48 => Some([attr("poiname").filter(|p| p != "[位置]"), attr("label")].into_iter().flatten().collect::<Vec<_>>().join(" · ")).filter(|t| !t.is_empty()),
+        50 => tag(body, "msg"),
+        49 => match app.sub {
+            Some(87) => tag(body, "textannouncement"),
+            Some(2000) => tag(body, "feedesc"),
+            _ if app.title.is_none() => app.desc.clone(),
+            _ => None,
+        },
+        _ => None,
     }
 }
 
@@ -711,10 +732,14 @@ impl AppMsg {
         match self.sub {
             Some(5) => "链接",
             Some(6) => self.file_ext.as_deref().map(|_| "文件").unwrap_or("文件"),
+            Some(8) => "表情",
             Some(19) => "合并转发",
+            Some(24) => "笔记",
             Some(33) | Some(36) => "小程序",
-            Some(51) => "视频号",
+            Some(51) | Some(63) => "视频号",
             Some(57) => "引用",
+            Some(87) => "群公告",
+            Some(2000) => "转账",
             _ => "分享",
         }
         .into()
@@ -823,20 +848,27 @@ fn parse_appmsg(text: &str) -> AppMsg {
     }
     a.title = tag(text, "title");
     a.desc = tag(text, "des").filter(|d| !d.trim().is_empty());
-    a.url = tag(text, "url").filter(|u| u.starts_with("http"));
+    a.url = tag(text, "url").filter(|u| crate::links::url_key(u).is_some());   // 微信的「请升级」占位页不算链接
     a.source = tag(text, "sourcedisplayname").or_else(|| tag(text, "appname"));
     a.sub = tag(text, "type").and_then(|t| t.trim().parse().ok());
     a.file_ext = tag(text, "fileext");
     a
 }
 
-/// 视频号卡片 → {object_id, nickname, username, avatar, desc, duration, cover, width, height}；没有 <finderFeed> 或没有编号返回 None。
+/// 视频号卡片 → {object_id, nickname, username, avatar, desc, duration, cover, width, height}，直播（<finderLive>）多一个 live；没有编号返回 None。
 /// 卡片里的视频地址没有 token（直接取返回 400），不存
 fn finder_of(xml: &str) -> Option<Value> {
-    let s = xml.find("<finderFeed>")?;
-    let e = xml[s..].find("</finderFeed>").map_or(xml.len(), |e| s + e);
-    let f = &xml[s..e];
-    let id = tag(f, "objectId").filter(|x| x.chars().all(|c| c.is_ascii_digit()))?;
+    let part = |t: &str| {
+        let s = xml.find(&format!("<{t}>"))?;
+        Some(&xml[s..xml[s..].find(&format!("</{t}>")).map_or(xml.len(), |e| s + e)])
+    };
+    let num_id = |f: &str, t: &str| tag(f, t).filter(|x| x.chars().all(|c| c.is_ascii_digit()));
+    let Some(f) = part("finderFeed") else {
+        let f = part("finderLive")?;
+        return Some(json!({ "live": true, "object_id": num_id(f, "finderObjectID")?, "nickname": tag(f, "nickname"), "username": tag(f, "finderUsername"),
+                            "avatar": tag(f, "headUrl"), "desc": tag(f, "desc"), "cover": tag(f, "coverUrl") }));
+    };
+    let id = num_id(f, "objectId")?;
     let num = |k: &str| tag(f, k).and_then(|x| x.trim().parse::<f64>().ok());
     Some(json!({ "object_id": id, "nickname": tag(f, "nickname"), "username": tag(f, "username"), "avatar": tag(f, "avatar"),
                  "desc": tag(f, "desc"), "duration": num("videoPlayDuration"), "cover": tag(f, "coverUrl").or_else(|| tag(f, "thumbUrl")),
@@ -869,20 +901,23 @@ fn tag(xml: &str, name: &str) -> Option<String> {
     if let Some(inner) = v.strip_prefix("<![CDATA[").and_then(|x| x.strip_suffix("]]>")) {
         v = inner.to_string();
     }
-    let v = v
-        .replace("&amp;", "&")
+    let v = unescape(&v);
+    if v.is_empty() {
+        None
+    } else {
+        Some(v)
+    }
+}
+
+fn unescape(v: &str) -> String {
+    v.replace("&amp;", "&")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
         .replace("&#39;", "'")
         .replace("&#x0A;", "\n")
         .replace("&#x0D;", "")
-        .replace("&#10;", "\n");
-    if v.is_empty() {
-        None
-    } else {
-        Some(v)
-    }
+        .replace("&#10;", "\n")
 }
 
 fn md5_hex(s: &str) -> String {
@@ -1386,23 +1421,29 @@ fn read_contact_names(dir: &Path, tmp: &Path, keys: &WxKeys) -> Result<Names, St
     Ok(m)
 }
 
-/// 读一张会话表的最近 limit 条消息。real_sender_id 经本分片 Name2Id → username → 显示名；
+/// 读一张会话表的最近 limit 条消息，每条带微信排消息的序号。real_sender_id 经本分片 Name2Id → username → 显示名；
 /// 发送者 username == 登录账号 self_wxid 则标记为「我」（对话框里排右边）。
-fn read_chat_msgs(c: &Connection, table: &str, n2i: &std::collections::HashMap<i64, String>, names: &std::collections::HashMap<String, String>, self_wxid: &str, limit: usize) -> Result<Vec<Value>, String> {
+fn read_chat_msgs(c: &Connection, table: &str, names: &std::collections::HashMap<String, String>, self_wxid: &str, limit: usize) -> Result<Vec<(i64, Value)>, String> {
+    let has = |cols: &str| c.prepare(&format!("SELECT {cols} FROM [{table}] LIMIT 0")).is_ok();
     // source 里的 <atuserlist> 是这条 @ 了谁（「@你」块）；老表没有这两列就不取，免得整张表读不出来
-    let src = if c.prepare(&format!("SELECT source, WCDB_CT_source FROM [{table}] LIMIT 0")).is_ok() { "source, COALESCE(WCDB_CT_source,0)" } else { "NULL, 0" };
-    let sql = format!("SELECT local_type, create_time, COALESCE(real_sender_id,0), message_content, COALESCE(WCDB_CT_message_content,0), packed_info_data, COALESCE(server_id,0), {src} FROM [{table}] ORDER BY create_time DESC LIMIT {limit}");
+    let src = if has("source, WCDB_CT_source") { "source, COALESCE(WCDB_CT_source,0)" } else { "NULL, 0" };
+    // sort_seq 是微信自己排消息的序号，有索引。按时间排要扫整张表（十几万条的群 2 秒），同一秒发的几条顺序还会反
+    let by = if has("sort_seq") { "sort_seq" } else { "create_time*1000" };
+    let sql = format!("SELECT local_type, create_time, COALESCE(real_sender_id,0), message_content, COALESCE(WCDB_CT_message_content,0), packed_info_data, COALESCE(server_id,0), {src}, {by} FROM [{table}] ORDER BY {by} DESC LIMIT {limit}");
     let mut st = c.prepare(&sql).map_err(|e| e.to_string())?;
     let rows = st
-        .query_map([], |r| Ok((r.get::<_, i64>(0).unwrap_or(0), r.get::<_, i64>(1).unwrap_or(0), r.get::<_, i64>(2).unwrap_or(0), blob_or_text(r, 3), r.get::<_, i64>(4).unwrap_or(0), blob_or_text(r, 5), r.get::<_, i64>(6).unwrap_or(0), blob_or_text(r, 7), r.get::<_, i64>(8).unwrap_or(0))))
+        .query_map([], |r| Ok((r.get::<_, i64>(0).unwrap_or(0), r.get::<_, i64>(1).unwrap_or(0), r.get::<_, i64>(2).unwrap_or(0), blob_or_text(r, 3), r.get::<_, i64>(4).unwrap_or(0), blob_or_text(r, 5), r.get::<_, i64>(6).unwrap_or(0), blob_or_text(r, 7), r.get::<_, i64>(8).unwrap_or(0), r.get::<_, i64>(9).unwrap_or(0))))
         .map_err(|e| e.to_string())?;
+    // 编号 → 发送者：只查出现过的那几个（整张表上万行，每片每次读一遍要几十毫秒）。第一列是 username，各片列名不一样
+    let mut who = c.prepare("SELECT * FROM Name2Id WHERE rowid=?1").ok();
+    let mut n2i: std::collections::HashMap<i64, String> = Default::default();
     let mut v = vec![];
     for row in rows.flatten() {
-        let (ty, ts, sid, raw, ct, packed, svr, src, src_ct) = row;
+        let (ty, ts, sid, raw, ct, packed, svr, src, src_ct, seq) = row;
         let text = decompress(&raw, ct);
         let body = strip_sender(&text);
         let app = parse_appmsg(body);
-        let su = n2i.get(&sid).cloned().unwrap_or_default();
+        let su = n2i.entry(sid).or_insert_with(|| who.as_mut().and_then(|s| s.query_row([sid], |r| r.get(0)).ok()).unwrap_or_default()).clone();
         let is_self = !su.is_empty() && clean_wxid(&su) == self_wxid;
         let from_id = clean_wxid(&su).to_string();
         let from = if is_self {
@@ -1420,6 +1461,8 @@ fn read_chat_msgs(c: &Connection, table: &str, n2i: &std::collections::HashMap<i
             body.chars().take(TEXT_MAX).collect()
         } else if system {
             Some(sys_text(body)).filter(|t| !t.is_empty()).unwrap_or_else(|| "[系统消息]".into())
+        } else if let Some(t) = bare_text(ty, &app, body) {
+            format!("[{kind}] {}", t.chars().take(TEXT_MAX).collect::<String>())
         } else if let Some(t) = app.title.clone().filter(|s| !s.is_empty()) {
             t
         } else {
@@ -1472,22 +1515,49 @@ fn read_chat_msgs(c: &Connection, table: &str, n2i: &std::collections::HashMap<i
             m["file"] = json!({"name": app.title, "md5": tag(body,"md5"),
                 "size": tag(body,"totallen").and_then(|s|s.parse::<u64>().ok())});
         }
-        v.push(m);
+        v.push((seq, m));
     }
     Ok(v)
 }
 
+/// 一个消息分片：从什么时候开始的、有哪些会话表，和看的时候库的样子
+struct Shard {
+    sig: String,
+    start: i64,
+    chats: std::collections::HashSet<String>,
+}
+
+/// 这次运行里看过的分片。库没变、又没有要找的会话，就不用打开：光读一片的结构就要几十毫秒，
+/// 而多数会话只在一两片里、旧的几片很少再变
+fn shards_seen() -> std::sync::MutexGuard<'static, std::collections::BTreeMap<PathBuf, Shard>> {
+    static SEEN: std::sync::Mutex<std::collections::BTreeMap<PathBuf, Shard>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+    SEEN.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// 打开一个消息分片，记下它从什么时候开始、有哪些会话
+fn open_shard(src: &Path, tmp: &Path, keys: &WxKeys) -> Result<Connection, String> {
+    let sig = db_sig(src); // 取在读之前：读的时候又变了，下次对不上会再读
+    let c = open_db(src, tmp, keys)?;
+    let chats = c
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'Msg\\_%' ESCAPE '\\'")
+        .and_then(|mut s| s.query_map([], |r| r.get(0))?.collect())
+        .map_err(|e| e.to_string())?;
+    let start = c.query_row("SELECT * FROM Timestamp LIMIT 1", [], |r| r.get(0)).unwrap_or(0);
+    shards_seen().insert(src.to_path_buf(), Shard { sig, start, chats });
+    Ok(c)
+}
+
 /// 读入选中会话的消息：消息按时间散在多个 message 分片，逐片解密、读每个会话的 Msg_<md5(username)> 表，
 /// 合并后按时间倒序截到上限，每会话入一条记录。首次解密 ~2GB 几分钟。
-/// 遍历 message 分片（按 mtime 降序，某会话读够 limit 就不再解密更老分片），读出指定会话的消息。
-/// 返回每会话的消息（每分片内 DESC，合并后未排序，调用方自己排）。
+/// 遍历 message 分片（从新到旧，某会话读够 limit 就不再解密更老分片），读出指定会话的消息。
+/// 返回每会话的最近 limit 条，从新到旧。
 fn read_chats_from_shards(dir: &Path, tmp: &Path, keys: &WxKeys, usernames: &[String], names: &std::collections::HashMap<String, String>, limit: usize) -> Result<std::collections::HashMap<String, Vec<Value>>, String> {
     let resolved=dir.canonicalize().map_err(|_|"微信来源目录无法解析")?;
     let dir=resolved.as_path();
     // 自己在 Name2Id 里的 user_name 不带设备后缀（wxid_xxx），而目录名带（wxid_xxx_218a），比对前都清洗
     let self_wxid = clean_wxid(&dir.parent().and_then(|p| p.file_name()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
     let targets: Vec<(String, String)> = usernames.iter().map(|u| (u.clone(), format!("Msg_{}", md5_hex(u)))).collect();
-    let mut by_user: std::collections::HashMap<String, Vec<Value>> = usernames.iter().map(|u| (u.clone(), vec![])).collect();
+    let mut by_user: std::collections::HashMap<String, Vec<(i64, Value)>> = usernames.iter().map(|u| (u.clone(), vec![])).collect();
 
     let mut shards: Vec<PathBuf> = vec![];
     if let Ok(rd) = std::fs::read_dir(dir.join("message")) {
@@ -1498,39 +1568,42 @@ fn read_chats_from_shards(dir: &Path, tmp: &Path, keys: &WxKeys, usernames: &[St
             }
         }
     }
+    // 正在写的那片最新，看文件时间就知道；旧的几片微信也会改到，已经知道不是最新的不算
     shards.sort_by_key(|p| std::cmp::Reverse(std::fs::metadata(p).and_then(|m| m.modified()).ok()));
-
-    for (i, shard) in shards.iter().enumerate() {
+    let start = |p: &PathBuf| shards_seen().get(p).map(|s| s.start);
+    let last = shards.iter().filter_map(start).max();
+    if let Some(i) = shards.iter().position(|p| start(p).is_none_or(|s| Some(s) == last)) {
+        shards[..=i].rotate_right(1);
+    }
+    let skip = |p: &Path, e: &str| crate::elog!("[nuttle] 微信消息库 {} 读不出，跳过：{e}", p.display());
+    for i in 0.. {
         let pending: Vec<&(String, String)> = targets.iter().filter(|(u, _)| by_user.get(u).map_or(0, |v| v.len()) < limit).collect();
         if pending.is_empty() {
             break;
         }
-        let c = match open_db(shard, tmp, keys) {
+        // 再往前的按各片从什么时候开始的排：按文件时间读、够了条数就停，中间会漏掉一整年
+        if i == 1 {
+            let mut older = shards.split_off(1);
+            older.retain(|p| start(p).is_some() || open_shard(p, tmp, keys).map_err(|e| skip(p, &e)).is_ok());
+            older.sort_by_key(|p| std::cmp::Reverse(start(p)));
+            shards.append(&mut older);
+        }
+        let Some(shard) = shards.get(i) else { break };
+        if shards_seen().get(shard).is_some_and(|s| s.sig == db_sig(shard) && !pending.iter().any(|(_, t)| s.chats.contains(t))) {
+            continue;
+        }
+        let c = match open_shard(shard, tmp, keys) {
             Ok(c) => c,
             // 最新的一片读不出就报错：当成读完了，会把已有的缓存盖成只剩旧消息。更早的几片跳过，别的消息照看
             Err(e) if i > 0 => {
-                crate::elog!("[nuttle] 微信消息库 {} 读不出，跳过：{e}", shard.display());
+                skip(shard, &e);
                 continue;
             }
             Err(e) => return Err(e),
         };
-        let tables: std::collections::HashSet<String> = c
-            .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'Msg\\_%' ESCAPE '\\'")
-            .and_then(|mut s| s.query_map([], |r| r.get::<_, String>(0)).map(|rs| rs.filter_map(|x| x.ok()).collect()))
-            .unwrap_or_default();
-        // 不同分片的 Name2Id 列名不一样（有的 user_name、有的 username）；取第一列，都是 username
-        let n2i_col = c
-            .prepare("SELECT name FROM pragma_table_info('Name2Id') ORDER BY cid LIMIT 1")
-            .ok()
-            .and_then(|mut s| s.query_row([], |r| r.get::<_, String>(0)).ok())
-            .unwrap_or_else(|| "user_name".into());
-        let n2i: std::collections::HashMap<i64, String> = c
-            .prepare(&format!("SELECT rowid, [{n2i_col}] FROM Name2Id"))
-            .and_then(|mut s| s.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))).map(|rs| rs.filter_map(|x| x.ok()).collect()))
-            .unwrap_or_default();
         for (u, table) in &pending {
-            if tables.contains(table) {
-                let got = read_chat_msgs(&c, table, &n2i, names, &self_wxid, limit);
+            if shards_seen().get(shard).is_some_and(|s| s.chats.contains(table)) {
+                let got = read_chat_msgs(&c, table, names, &self_wxid, limit);
                 if let Err(e) = &got {
                     // 原来静默跳过：这个会话在这个分片里的消息全丢，界面上看着像「没有更早的消息」
                     crate::elog!("[nuttle] 微信会话 {table} 在一个分片里读不出，跳过：{e}");
@@ -1545,7 +1618,12 @@ fn read_chats_from_shards(dir: &Path, tmp: &Path, keys: &WxKeys, usernames: &[St
         drop(c);
         let _ = std::fs::remove_file(tmp);
     }
-    Ok(by_user)
+    // 调用方不要再按时间排：同一秒发的几条会乱
+    Ok(by_user.into_iter().map(|(u, mut v)| {
+        v.sort_by_key(|(seq, _)| std::cmp::Reverse(*seq));
+        v.truncate(limit);
+        (u, v.into_iter().map(|(_, m)| m).collect())
+    }).collect())
 }
 
 /// 读入选中会话的消息入库供分析。limit = 每会话最多条数（UI 传 2000 或「全部」的大数）。
@@ -1564,12 +1642,10 @@ pub fn import_chats(app: &crate::store::Shared, dir_override: Option<&str>, tmp_
     let by_user = read_chats_from_shards(&dir, &tmp, &keys, usernames, &names, limit)?;
 
     let (mut chats_n, mut total_msgs) = (0usize, 0usize);
-    for (u, mut msgs) in by_user {
+    for (u, msgs) in by_user {
         if msgs.is_empty() {
             continue;
         }
-        msgs.sort_by(|a, b| b["ts"].as_i64().unwrap_or(0).cmp(&a["ts"].as_i64().unwrap_or(0)));
-        msgs.truncate(limit);
         let name = chat_name(&names, &u);
         let db = app.db();
         check_chat_access(&db, generation)?;
@@ -1607,10 +1683,13 @@ fn message_content(m:&Value)->String {
             let inner:Vec<String>=rec.iter().map(|x|format!("{}：{}",x["from"].as_str().unwrap_or(""),x["text"].as_str().unwrap_or(""))).collect();
             crate::insights::cut(&format!("{text}\n{}",inner.join("\n")),3000)
         }
-        None=>match m["finder"]["desc"].as_str().filter(|d|!d.is_empty()) {
-            Some(d)=>crate::insights::cut(&format!("视频号 · {}：{d}",m["finder"]["nickname"].as_str().unwrap_or("")),3000),
-            None=>text.to_string(),
-        },
+        // 视频号的标题只是「当前微信版本不支持展示该内容」
+        None if m["finder"].is_object()=>{
+            let f=|k:&str|m["finder"][k].as_str().unwrap_or("");
+            let line=format!("{} · {}：{}",if m["finder"]["live"]==true{"视频号直播"}else{"视频号"},f("nickname"),f("desc"));
+            crate::insights::cut(line.trim_end_matches('：'),3000)
+        }
+        None=>text.to_string(),
     }
 }
 
@@ -1863,6 +1942,9 @@ pub fn purge_chats(db: &Connection) -> rusqlite::Result<()> {
 }
 
 /// 查看单个会话：读最近 limit 条消息、按时间正序（对话框从旧到新）返回，不入库。
+/// 会话缓存的版本：解析出的内容变了就加一，旧缓存当没有、打开时重读一次
+pub(crate) const CHAT_CACHE_V: i64 = 14;
+
 /// 单个会话的消息，带缓存（`<数据目录>/wechat-chat-cache/<会话>_<条数>.json`）：打开对话框和关注预热共用。
 /// 读消息共用一个临时解密文件，加锁串行——后台预热和用户点开撞在一起时不会互相覆盖
 pub fn chat_cached(data: &Path, dir_override: Option<&str>, username: &str, limit: usize, refresh: bool) -> Result<Value, String> {
@@ -1876,8 +1958,9 @@ pub fn chat_cached(data: &Path, dir_override: Option<&str>, username: &str, limi
     // v10：语音带 voice（server_id）与 secs，界面按它播放、转文字
     // v11：每条带 svr（消息编号）、at_me（@ 了你）、quote（引用回复了谁的哪句）
     // v13：原生账号指纹。旧缓存不能自动归为当前微信账号，须重读确认来源。
+    // v14：群公告、笔记、通话、位置、名片写出内容，不再只写类型
     if !refresh {
-        if let Some(mut v) = std::fs::read_to_string(&cache).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).filter(|v| v["v"] == 13) {
+        if let Some(mut v) = std::fs::read_to_string(&cache).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).filter(|v| v["v"] == CHAT_CACHE_V) {
             if v["username"] != username || cached_generation(&v) != generation {
                 return Err(CHAT_CHANGED.into());
             }
@@ -1917,7 +2000,7 @@ pub fn adopt_cached(app: &crate::store::Shared, username: &str) -> bool {
     let Some(v) = [1_000_000, 2000, 500].iter().find_map(|l| {
         std::fs::read_to_string(chat_cache_path(&app.data, username, *l)).ok()
             .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-            .filter(|v| v["v"] == 13 && v["username"] == username && cached_generation(v) == generation)
+            .filter(|v| v["v"] == CHAT_CACHE_V && v["username"] == username && cached_generation(v) == generation)
     }) else {
         return false;
     };
@@ -1946,12 +2029,9 @@ pub fn read_one_chat(dir_override: Option<&str>, tmp_dir: &Path, username: &str,
     let names = read_contact_names(&dir, &tmp, &keys)?;
     let by_user = read_chats_from_shards(&dir, &tmp, &keys, std::slice::from_ref(&username.to_string()), &names, limit)?;
     let mut msgs = by_user.into_values().next().unwrap_or_default();
-    // 先按时间降序取最近 limit 条，再反转成正序（对话框底部最新）
-    msgs.sort_by(|a, b| b["ts"].as_i64().unwrap_or(0).cmp(&a["ts"].as_i64().unwrap_or(0)));
-    msgs.truncate(limit);
-    msgs.reverse();
+    msgs.reverse(); // 对话框底部最新
     let name = chat_name(&names, username);
-    Ok(json!({ "v": 13, "name": name, "username": username, "count": msgs.len(), "messages": msgs }))
+    Ok(json!({ "v": CHAT_CACHE_V, "name": name, "username": username, "count": msgs.len(), "messages": msgs }))
 }
 
 /// 存进囤囤鼠的一条图片消息 → 图片文件的 md5（MCP get_image 用）。入库时没存 md5：
@@ -3103,6 +3183,30 @@ mod tests {
         assert_eq!(a.sub_label(), "链接");
     }
 
+    /// 结构照真实消息：这几类没有标题，原来只显示「[分享]」「[其他]」
+    #[test]
+    fn messages_without_a_title_show_their_content() {
+        let show = |ty: i64, body: &str| { let app = parse_appmsg(body); (msg_type(ty, &app), bare_text(ty, &app, body)) };
+        let s = |k: &str, t: &str| (k.to_string(), Some(t.to_string()));
+        assert_eq!(show(49, "<msg><appmsg appid=\"\"><type>87</type><announcement><![CDATA[<group_notice_item><datalist count=\"1\"><dataitem datatype=\"1\"><datadesc>开头</datadesc></dataitem></datalist></group_notice_item>]]></announcement><textannouncement><![CDATA[明晚 8 点开会\n请准时]]></textannouncement></appmsg></msg>"), s("群公告", "明晚 8 点开会\n请准时"));
+        assert_eq!(show(49, "<msg><appmsg><title /><des>行程草稿</des><type>24</type></appmsg></msg>"), s("笔记", "行程草稿"));
+        assert_eq!(show(49, "<msg><appmsg><title /><type>8</type></appmsg></msg>"), ("表情".into(), None));
+        assert_eq!(show(50, "<voipmsg type=\"VoIPBubbleMsg\"><VoIPBubbleMsg><msg><![CDATA[通话时长 01:01]]></msg><room_type>1</room_type></VoIPBubbleMsg></voipmsg>"), s("通话", "通话时长 01:01"));
+        assert_eq!(show(48, "<msg><location x=\"1\" y=\"2\" label=\"人民路 1 号\" poiname=\"图书馆 &amp; 咖啡\" /></msg>"), s("位置", "图书馆 & 咖啡 · 人民路 1 号"));
+        assert_eq!(show(48, "<msg><location x=\"1\" y=\"2\" label=\"人民路 1 号\" poiname=\"[位置]\" /></msg>"), s("位置", "人民路 1 号"));
+        assert_eq!(show(42, "<msg username=\"u\" nickname=\"小明\" />"), s("名片", "小明"));
+        assert_eq!(show(3, "<msg><img /></msg>"), ("图片".into(), None));
+        assert_eq!(show(49, "<msg><appmsg><title>微信转账</title><des>收到转账</des><type>2000</type><wcpayinfo><feedesc>￥12.00</feedesc></wcpayinfo></appmsg></msg>"), s("转账", "￥12.00"));
+        assert_eq!(show(49, "<msg><appmsg><title>有标题</title><des>摘要</des><type>5</type></appmsg></msg>"), ("链接".into(), None), "有标题的照旧用标题");
+        let live = "<msg><appmsg><title>当前微信版本不支持展示该内容，请升级至最新版本。</title><type>63</type><url>https://support.weixin.qq.com/security/readtemplate?t=x</url><finderLive><finderLiveID>7</finderLiveID><finderUsername>v2_x</finderUsername><finderObjectID>14</finderObjectID><nickname>某主播</nickname><desc>今晚开讲</desc><media><coverUrl>https://a.b/c.jpg</coverUrl></media></finderLive></appmsg></msg>";
+        let app = parse_appmsg(live);
+        assert_eq!((app.url.as_deref(), msg_type(49, &app).as_str()), (None, "视频号"), "占位页不当链接");
+        let f = finder_of(live).unwrap();
+        assert_eq!((f["live"].as_bool(), f["object_id"].as_str(), f["cover"].as_str()), (Some(true), Some("14"), Some("https://a.b/c.jpg")));
+        assert_eq!(message_content(&json!({ "text": app.title, "finder": f })), "视频号直播 · 某主播：今晚开讲");
+        assert_eq!(message_content(&json!({ "text": "占位", "finder": { "nickname": "某号", "desc": null } })), "视频号 · 某号");
+    }
+
     #[test]
     fn md5_filehelper_table() {
         assert_eq!(md5_hex("filehelper"), "9e20f478899dc29eb19741386f9343c8");
@@ -3329,6 +3433,46 @@ mod tests {
         same("副本坏了自己重解");
         drop(db);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// 分片按「从什么时候开始」从新到旧读，不看文件时间；同一秒发的几条按微信的序号排；没变过、又没有这个会话的片不再打开
+    #[test]
+    fn a_chat_is_read_in_order_across_shards() {
+        let base = std::env::temp_dir().join(format!("nuttle-wl-shards-{}", std::process::id()));
+        std::fs::remove_dir_all(&base).ok();
+        let (dir, tmp) = (base.join("wxid_me_ab12").join("db_storage"), base.join("tmp").join("view.tmp"));
+        std::fs::create_dir_all(dir.join("message")).unwrap();
+        let (passphrase, salt) = ([8u8; 32], [0x45u8; 16]);
+        let (key, keys) = (derive_key(&passphrase, &salt), WxKeys::Passphrase(passphrase));
+        let put = |n: i64, start: i64, chat: &str, rows: &[(i64, i64, i64, &str)]| {
+            let real = base.join(format!("{n}.db"));
+            let db = acceptance::plain(&real).unwrap();
+            let t = format!("Msg_{}", md5_hex(chat));
+            db.execute_batch(&format!("CREATE TABLE Timestamp(timestamp INTEGER); INSERT INTO Timestamp VALUES({start});
+                CREATE TABLE Name2Id(user_name TEXT); INSERT INTO Name2Id VALUES('wxid_a'),('wxid_me');
+                CREATE TABLE [{t}](local_id INTEGER PRIMARY KEY, server_id INTEGER, local_type INTEGER, sort_seq INTEGER, real_sender_id INTEGER, create_time INTEGER, message_content TEXT, packed_info_data BLOB, WCDB_CT_message_content INTEGER);")).unwrap();
+            for (ts, seq, who, text) in rows {
+                db.execute(&format!("INSERT INTO [{t}](local_type, sort_seq, real_sender_id, create_time, message_content) VALUES(1, ?1, ?2, ?3, ?4)"), rusqlite::params![seq, who, ts, text]).unwrap();
+            }
+            drop(db);
+            let page = |(p, n): (&[u8], u32)| encrypt_page(&key, p.try_into().unwrap(), n, &salt, &[n as u8; 16]);
+            std::fs::write(dir.join("message").join(format!("message_{n}.db")), std::fs::read(&real).unwrap().chunks(PAGE_SZ).zip(1u32..).flat_map(page).collect::<Vec<u8>>()).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        };
+        // 文件时间：1 最早、2 居中、5 最新；时间段：2 最早、1 居中、5 最新。最早那片还有另一个会话
+        put(1, 200, "u", &[(200, 200_000, 1, "中一"), (210, 210_000, 1, "中二")]);
+        put(2, 100, "u", &[(100, 100_000, 1, "早一"), (110, 110_000, 1, "早二"), (120, 120_000, 1, "早三")]);
+        put(5, 300, "u", &[(300, 300_002, 2, "后发"), (300, 300_001, 1, "先发")]);
+        let names = std::collections::HashMap::from([("wxid_a".to_string(), "老王".to_string())]);
+        let read = |chat: &str, limit: usize| read_chats_from_shards(&dir, &tmp, &keys, &[chat.to_string()], &names, limit).unwrap().remove(chat).unwrap();
+        let text = |v: Vec<Value>| v.iter().map(|m| format!("{}{}", m["from"].as_str().unwrap(), m["text"].as_str().unwrap())).collect::<Vec<_>>();
+        assert_eq!(text(read("u", 4)), ["我后发", "老王先发", "老王中二", "老王中一"]);
+        assert_eq!(text(read("u", 100)).len(), 7);
+        let copy = plain_path(&dir.join("message").join("message_2.db"), &tmp);
+        std::fs::remove_file(&copy).unwrap();
+        assert!(read("没聊过的人", 4).is_empty() && !copy.exists(), "没有这个会话的片不再打开");
+        assert_eq!(read("u", 100).len(), 7);
+        std::fs::remove_dir_all(&base).ok();
     }
 
     #[test]

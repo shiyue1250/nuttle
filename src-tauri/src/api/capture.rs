@@ -412,7 +412,7 @@ pub(super) fn pf(r: Result<Value, Fail>) -> R {
 pub(super) async fn api_platforms(State(app): State<Shared>) -> R {
     blocking(move || {
         let list = crate::platforms::list(&app).map_err(|(c, m)| err(c, m))?;
-        Ok(j(json!({ "platforms": list, "approvals": crate::platforms::pending(&app.db()) })))
+        Ok(j(json!({ "platforms": list, "approvals": crate::platforms::pending(&*app.reader().map_err(ie)?) })))
     })
     .await
 }
@@ -702,7 +702,7 @@ pub(super) async fn api_follows_seen(State(app): State<Shared>, Json(b): Json<Va
 /// 飞书群聊：凭据与关注的群；列群、立即同步都直接调飞书接口，失败原因原样回给界面
 pub(super) async fn api_mail(State(app): State<Shared>) -> R {
     blocking(move || {
-        Ok(j(crate::mail::config(&app.db())))
+        Ok(j(crate::mail::config(&*app.reader().map_err(ie)?)))
     }).await
 }
 
@@ -1500,7 +1500,7 @@ pub(super) async fn api_wechat_local_chats(State(app): State<Shared>, Query(q): 
 /// 查看单个会话的消息（对话框用，带「我/对方」标记）。首次解密后缓存到文件，再看秒开；?refresh=1 重读。
 /// ?limit=2000 默认最近 2000 条，?limit=all 全部（解密所有分片、慢）。
 pub(super) async fn api_wechat_local_chat(State(app): State<Shared>, Query(q): Q) -> R {
-    let generation = crate::wechat_local::chat_access(&app.db()).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+    let generation = crate::wechat_local::chat_access(&*app.reader().map_err(ie)?).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
     let username = q.get("username").cloned().unwrap_or_default();
     if username.is_empty() {
         return Err(err(StatusCode::BAD_REQUEST, "缺少 username"));
@@ -1514,7 +1514,7 @@ pub(super) async fn api_wechat_local_chat(State(app): State<Shared>, Query(q): Q
     let r = tokio::task::spawn_blocking({
         let app = app.clone();
         move || {
-            let dir = store::setting(&app.db(), "wechat_local_dir", "");
+            let dir = app.read(|db| store::setting(db, "wechat_local_dir", ""));
             crate::wechat_local::chat_cached(&app.data, (!dir.is_empty()).then_some(dir.as_str()), &username, limit, refresh)
         }
     })
@@ -1531,8 +1531,8 @@ pub(super) async fn api_wechat_local_chat(State(app): State<Shared>, Query(q): Q
         }
     }
     msg_ids(&mut r);
-    crate::wx_collect::mark_missing(&app.db(), &mut r);
-    crate::wechat_local::check_chat_access(&app.db(), generation).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+    crate::wx_collect::mark_missing(&*app.reader().map_err(ie)?, &mut r);
+    crate::wechat_local::check_chat_access(&*app.reader().map_err(ie)?, generation).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
     Ok(j(r))
 }
 
@@ -1675,7 +1675,7 @@ pub(super) async fn api_live_list(State(app): State<Shared>, Query(q): Q) -> R {
     }
     let kw = format!("%{}%", q.get("q").map(|s| s.trim()).unwrap_or("").replace(['%', '_'], ""));
     blocking(move || {
-        rows(&app.db(), "SELECT id, platform AS key, COALESCE(json_extract(data,'$.title'), json_extract(data,'$.name'), '') AS title, last_seen AS ts
+        rows(&*app.reader().map_err(ie)?, "SELECT id, platform AS key, COALESCE(json_extract(data,'$.title'), json_extract(data,'$.name'), '') AS title, last_seen AS ts
              FROM entities WHERE kind = 'live' AND COALESCE(json_extract(data,'$.title'), json_extract(data,'$.name'), '') LIKE ?1 ORDER BY last_seen DESC LIMIT 200", [kw])
             .map(|items| j(json!({ "items": items })))
             .map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
@@ -2408,12 +2408,14 @@ pub(super) fn products(app: &Shared, q: &HashMap<String, String>) -> R {
         if let Some(pid) = proj {
             filters.push(store::Filt { field: "_keys".into(), op: "eq".into(), value: json!(by_project.get(&pid).cloned().unwrap_or_default()) });
         }
-        let total =store::count_entities_by(&db, "", "", &set, keyword, get("tag"), &filters).map_err(ie)?;
+        let page_rows = store::query_entities_by(&db, "", "", &set, keyword, get("tag"), &filters, sort, desc, size, offset).map_err(ie)?;
+        // 没取满就是最后一页，总数现成；取满了才数（带筛选时数一遍等于把这个来源再扫一遍）
+        let n = page_rows.len() as i64;
+        let total = if n < size && (n > 0 || offset == 0) { offset + n } else { store::count_entities_by(&db, "", "", &set, keyword, get("tag"), &filters).map_err(ie)? };
         // 列表不带正文排版：25 篇公众号文章光 html 和 blocks 就占 1.35 MB 里的 0.95 MB，只有详情用得到。卡把它们列成列的照给
         let shown = display(src).and_then(|d| d["columns"].as_array().cloned()).unwrap_or_default();
         let heavy = |k: &str| matches!(k, "html" | "blocks") && !shown.iter().any(|c| c == k);
-        let items: Vec<Obj> = store::query_entities_by(&db, "", "", &set, keyword, get("tag"), &filters, sort, desc, size, offset)
-            .map_err(ie)?
+        let items: Vec<Obj> = page_rows
             .into_iter()
             .map(|r| {
                 let mut it = Obj::new();

@@ -22,7 +22,7 @@ pub(super) fn convo_key(q: &HashMap<String, String>) -> Result<(String, String),
 pub(super) async fn api_work_convo(State(app): State<Shared>, Query(q): Q) -> R {
     let (p, c) = convo_key(&q)?;
     blocking(move || {
-        let db = app.db();
+        let db = app.reader().map_err(ie)?;
         let cfg = crate::llm::config(&db).ok();
         let mut v = crate::work::panel(&db, &p, &c, cfg.is_some()).map_err(wk)?;
         // 开关旁写明发往哪个地址
@@ -37,7 +37,7 @@ pub(super) async fn api_work_mine(State(app): State<Shared>, Query(q): Q) -> R {
     let n = |k: &str| q.get(k).and_then(|v| v.parse::<i64>().ok());
     let (id, range) = (n("id"), n("since").zip(n("until")));
     blocking(move || {
-        let db = app.db();
+        let db = app.reader().map_err(ie)?;
         if let Some(id) = id {
             return crate::work::mine_followup(&db, id).map(j).map_err(wk);
         }
@@ -49,7 +49,7 @@ pub(super) async fn api_work_mine(State(app): State<Shared>, Query(q): Q) -> R {
 
 pub(super) async fn api_work_output_get(State(app): State<Shared>, Query(q): Q) -> R {
     let id: i64 = q.get("id").and_then(|v| v.parse().ok()).ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 id"))?;
-    blocking(move || crate::work::output(&app.db(), id).map(j).map_err(wk)).await
+    blocking(move || crate::work::output(&*app.reader().map_err(ie)?, id).map(j).map_err(wk)).await
 }
 
 pub(super) async fn api_work_convo_set(State(app): State<Shared>, Json(b): Json<Value>) -> R {
@@ -142,7 +142,7 @@ pub(super) async fn api_work_today(State(app): State<Shared>, Query(q): Q) -> R 
 
 pub(super) async fn api_work_projects(State(app): State<Shared>) -> R {
     blocking(move || {
-        let db = app.db();
+        let db = app.reader().map_err(ie)?;
         // convos 给 Bot 页：参与的会话最近一次整理，算微信 Bot 的「群聊整理」产出
         let convos = store::rows(&db, "SELECT platform, chat_id, name, last_run_at, last_stats FROM work_convos WHERE enabled=1 AND last_run_at IS NOT NULL ORDER BY last_run_at DESC", []).map_err(ie)?;
         Ok(j(json!({ "projects": crate::work::projects(&db).map_err(ie)?, "loose": crate::work::loose(&db).map_err(wk)?, "tracked": crate::work::tracked(&db).len(), "mine": crate::work::mine_outputs(&db), "convos": convos })))
@@ -179,18 +179,18 @@ pub(super) async fn api_work_project(State(app): State<Shared>, Query(q): Q) -> 
 /// 项目个人笔记（只本机界面用，不进 MCP / 互访）
 pub(super) async fn api_work_notes(State(app): State<Shared>, Query(q): Q) -> R {
     let p: i64 = q.get("project").and_then(|v| v.parse().ok()).ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 project"))?;
-    blocking(move || crate::work::notes(&app.db(), p).map(j).map_err(wk)).await
+    blocking(move || crate::work::notes(&*app.reader().map_err(ie)?, p).map(j).map_err(wk)).await
 }
 
 /// 等你拍板的决定（AI 用 ask_decision 提的）：GET 列未答的；POST answer / defer / cancel
 pub(super) async fn api_decisions(State(app): State<Shared>, Query(q): Q) -> R {
     // ?status=open|deferred|done；不带 = 待处理（旧调用照旧）
     let status = q.get("status").cloned().unwrap_or_default();
-    blocking(move || { let db = app.db(); Ok(j(json!({ "list": crate::decisions::list(&db, &status), "counts": crate::decisions::counts(&db) }))) }).await
+    blocking(move || { let db = app.reader().map_err(ie)?; Ok(j(json!({ "list": crate::decisions::list(&db, &status), "counts": crate::decisions::counts(&db) }))) }).await
 }
 pub(super) async fn api_work_prep(State(app): State<Shared>, Query(q): Q) -> R {
     let id: i64 = q.get("item").and_then(|v| v.parse().ok()).ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 item"))?;
-    blocking(move || crate::decisions::prep(&app.db(), id).map(j).map_err(|e| err(StatusCode::BAD_REQUEST, e))).await
+    blocking(move || crate::decisions::prep(&*app.reader().map_err(ie)?, id).map(j).map_err(|e| err(StatusCode::BAD_REQUEST, e))).await
 }
 pub(super) async fn api_decision_act(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     let _lease = crate::enterprise::namespace::read_lease().await;
@@ -201,7 +201,7 @@ pub(super) async fn api_decision_act(State(app): State<Shared>, Json(b): Json<Va
 pub(super) async fn api_work_rules(State(app): State<Shared>, Query(q): Q) -> R {
     let id: i64 = q.get("id").and_then(|v| v.parse().ok()).ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 id"))?;
     blocking(move || {
-        let dirs: Vec<String> = { let db = app.db(); let mut st = db.prepare("SELECT dir FROM agent_projects WHERE project_id=?1 ORDER BY created").map_err(|e| wk(e.to_string()))?; let v = st.query_map([id], |r| r.get(0)).map_err(|e| wk(e.to_string()))?.flatten().collect(); v };
+        let dirs: Vec<String> = { let db = app.reader().map_err(ie)?; let mut st = db.prepare("SELECT dir FROM agent_projects WHERE project_id=?1 ORDER BY created").map_err(|e| wk(e.to_string()))?; let v = st.query_map([id], |r| r.get(0)).map_err(|e| wk(e.to_string()))?.flatten().collect(); v };
         let mut files = vec![];
         for d in &dirs {
             for name in ["CLAUDE.md", "AGENTS.md"] {
@@ -339,7 +339,7 @@ pub(super) fn qid(q: &std::collections::HashMap<String, String>) -> Result<i64, 
 
 pub(super) async fn api_pieces_one(State(app): State<Shared>, Query(q): Q) -> R {
     let id = qid(&q)?;
-    blocking(move || crate::pieces::get(&app.db(), id).map(j).map_err(|e| err(StatusCode::NOT_FOUND, e))).await
+    blocking(move || crate::pieces::get(&*app.reader().map_err(ie)?, id).map(j).map_err(|e| err(StatusCode::NOT_FOUND, e))).await
 }
 
 pub(super) async fn api_pieces_save(State(app): State<Shared>, Json(b): Json<Value>) -> R {
@@ -594,7 +594,7 @@ pub(super) async fn api_projects(State(app): State<Shared>) -> R {
 /// 发现：你用 AI 干过活、还没加进来的目录（读各家本机会话记录的目录、会话数、时间；扫文件时不占库锁）
 pub(super) async fn api_projects_found(State(app): State<Shared>) -> R {
     blocking(move || {
-        let known: Vec<String> = app.db().prepare("SELECT dir FROM agent_projects").and_then(|mut s| s.query_map([], |r| r.get(0))?.collect()).map_err(ie)?;
+        let known: Vec<String> = app.reader().map_err(ie)?.prepare("SELECT dir FROM agent_projects").and_then(|mut s| s.query_map([], |r| r.get(0))?.collect()).map_err(ie)?;
         let (cl, cx) = crate::projects::roots();
         Ok(j(json!({ "found": crate::projects::discover(&known, (&cl, &cx)) })))
     })
@@ -605,7 +605,7 @@ pub(super) async fn api_projects_found(State(app): State<Shared>) -> R {
 pub(super) async fn api_item_ai(State(app): State<Shared>, Query(q): Q) -> R {
     let id: i64 = q.get("id").and_then(|v| v.parse().ok()).unwrap_or(0);
     blocking(move || {
-        let r = crate::projects::item_ai_rows(&app.db(), id);
+        let r = crate::projects::item_ai_rows(&*app.reader().map_err(ie)?, id);
         Ok(j(crate::projects::item_ai(r)))
     })
     .await
@@ -621,7 +621,7 @@ pub(super) async fn api_partner_pull(State(app): State<Shared>) -> R {
 }
 
 pub(super) async fn api_share_links(State(app): State<Shared>) -> R {
-    blocking(move || Ok(j(crate::share_links::list(&app.db())))).await
+    blocking(move || Ok(j(crate::share_links::list(&*app.reader().map_err(ie)?)))).await
 }
 
 /// 一条分享收到的评论（解开后的）：?id=

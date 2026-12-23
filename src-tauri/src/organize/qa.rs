@@ -70,22 +70,22 @@ fn groups(db: &Connection) -> Vec<String> {
     crate::follows::list(db).into_iter().filter(|c| c.ends_with("@chatroom")).collect()
 }
 
-/// 还没整理的新消息条数（所有关注的群加起来）。只数不取：整理时界面每 4 秒问一次，
-/// 以前把每个群的待整理消息整条读出、解析 JSON 再数
+/// 还没整理的新消息条数（所有关注的群加起来）。只数不取：整理时界面每 4 秒问一次。
+/// 一次扫最近进库的再对上各群（消息不会在发出之前进库，留一天给两边时钟的差）：
+/// 原来一个群一个群地数，要把关注的群的全部消息（5.6 万条）都解析一遍，0.2~0.35 秒；现在 6 毫秒
 pub fn pending(db: &Connection) -> i64 {
-    groups(db)
-        .iter()
-        .map(|c| {
-            store::count(
-                db,
-                "SELECT COUNT(*) FROM entities WHERE platform='wechat-local' AND kind='message' AND json_extract(data,'$.chat_id')=?1
-                   AND CAST(json_extract(data,'$.create_time') AS INTEGER) > ?2 AND CAST(json_extract(data,'$.create_time') AS INTEGER) <= ?3
-                   AND json_extract(data,'$.type') IN ('文本','引用','链接')",
-                params![c, cursor(db, c), now() - SETTLE],
-            )
-            .unwrap_or(0)
-        })
-        .sum()
+    let since: Vec<(String, i64)> = groups(db).into_iter().map(|c| { let t = cursor(db, &c); (c, t) }).collect();
+    let Some(from) = since.iter().map(|x| x.1).min() else { return 0 };
+    store::count(
+        db,
+        "WITH g(id, since) AS MATERIALIZED (SELECT json_extract(value,'$[0]'), json_extract(value,'$[1]') FROM json_each(?1))
+         SELECT COUNT(*) FROM entities e JOIN g ON g.id = json_extract(e.data,'$.chat_id')
+         WHERE e.platform='wechat-local' AND e.kind='message' AND e.first_seen > ?2
+           AND CAST(json_extract(e.data,'$.create_time') AS INTEGER) > g.since AND CAST(json_extract(e.data,'$.create_time') AS INTEGER) <= ?3
+           AND json_extract(e.data,'$.type') IN ('文本','引用','链接')",
+        params![json!(since).to_string(), from - 86400, now() - SETTLE],
+    )
+    .unwrap_or(0)
 }
 
 /// 模型回的一组 → 存的一行；编号越界、提问不在新消息里、没有回答的丢掉
@@ -239,6 +239,27 @@ pub fn list(db: &Connection, chat: Option<&str>, since: i64) -> rusqlite::Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pending_counts_followed_groups_after_their_cursor() {
+        let dir = std::env::temp_dir().join(format!("nuttle-qa-{}", std::process::id()));
+        let _rm = store::TempDir(dir.clone());
+        let app = store::open(dir).unwrap();
+        let (db, t) = (app.db(), now());
+        store::set_setting(&db, "follows_wechat", r#"["a@chatroom","b@chatroom","wxid_c"]"#).unwrap();
+        store::set_setting(&db, "qa_cursor_b@chatroom", &(t - 5000).to_string()).unwrap();
+        let ins = |id: &str, chat: &str, kind: &str, at: i64| {
+            db.execute("INSERT INTO entities (platform, kind, id, source, data, first_seen, last_seen) VALUES ('wechat-local','message',?1,'t',?2,?3,?3)", params![id, json!({ "chat_id": chat, "type": kind, "content": "x", "create_time": at }).to_string(), t]).unwrap();
+        };
+        ins("1", "a@chatroom", "文本", t - 9000);
+        ins("2", "a@chatroom", "图片", t - 9000);
+        ins("3", "b@chatroom", "文本", t - 9000);
+        ins("4", "b@chatroom", "引用", t - 4000);
+        ins("5", "x@chatroom", "文本", t - 4000);
+        ins("6", "wxid_c", "文本", t - 4000);
+        ins("7", "a@chatroom", "文本", t);
+        assert_eq!(pending(&db), 2, "图片、整理过的、没关注的群、单聊、刚发出来还没放稳的都不算");
+    }
 
     #[test]
     fn row_keeps_only_real_pairs() {

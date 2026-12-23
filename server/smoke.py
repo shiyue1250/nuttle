@@ -363,7 +363,7 @@ async def main():
 
         # --- 正文搜索 / 取单个商品 / 规则清单（这三个工具此前从没被调用过）---
         sr = val(await c.call_tool("search_raw", {"keyword": "冒烟测试商品"}))
-        assert any(e["path"] == PATH for e in sr), sr
+        assert any(e["path"] == PATH for e in sr["endpoints"]), sr
         assert "error" in val(await c.call_tool("search_raw", {"keyword": "  "})), "空关键词要报错"
 
         gs = val(await c.call_tool("search_products", {"keyword": "冒烟新接口"}))

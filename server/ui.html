@@ -1160,9 +1160,14 @@ dialog[open]::backdrop{opacity:1;transition-duration:var(--t-mid);transition-tim
    聚焦模式里详情右半边被裁掉 */
 .wx-chat{content-visibility:auto;contain-intrinsic-block-size:auto 52px}
 .wx-msg,.wc-m{contain-intrinsic-block-size:auto 44px}
+.wx-msg{contain-intrinsic-block-size:auto 65px}
 .wx-msg:not(:nth-last-child(-n+40)),.wc-m:not(:nth-last-child(-n+40)){content-visibility:auto;overflow-clip-margin:100px}  /* 100px：悬停的编号在气泡外侧 */
 .wx-full .wx-msg{content-visibility:visible!important}
 .cm:not(.subs .cm){content-visibility:auto;contain-intrinsic-block-size:auto 80px}
+/* 群分享、群问答、项目交付物一次列出几百条：同样屏幕外的不排（646 条第一次排出来 0.35 秒）；开着 ⋯ 菜单的那张不能裁 */
+.pj-outs>.st-card:not(:hover,:focus-within,:has(details[open])){content-visibility:auto;contain-intrinsic-block-size:auto 116px}
+:is(.sh-r,.qa-r):not(:hover,:focus-within){content-visibility:auto;contain-intrinsic-block-size:auto 62px}
+.qa-r{contain-intrinsic-block-size:auto 92px!important}
 @media(max-width:720px){.wx-hits{display:none}}
 /* 聊天图片：固定高度先占位，图片陆续加载时不把对话往上顶；点开看高清 */
 .wx-voice{display:inline-flex;flex-direction:column;gap:var(--sp-1);align-items:flex-start}.wx-voice audio{height:32px;max-width:240px}.wx-vtext{white-space:pre-wrap}
@@ -2138,6 +2143,7 @@ dialog.drawer>.dft:not(:has(>:not([hidden]))){display:none}
 /* 主题页的相关：默认一行、右边渐隐，点空白处展开全部 */
 .kb-need+.ob-rel{margin-top:calc(-1 * var(--sp-2))}
 #wxRel .ob-rel{margin:0 0 var(--sp-2)}
+.ob-rel:empty{display:none}   /* 还没取到、多半也没有：先不占位，免得下面的内容跳一下 */
 #wxRel .ob-rel:not(.open) .chip:not(.t-project){display:none}
 .ob-fold::after{content:" ›";display:inline-block;transition:transform var(--t-fast) var(--ease)}.ob-rel.open .ob-fold::after{transform:rotate(90deg)}
 .ob-rel button.chip{cursor:pointer;border:none;gap:4px}
@@ -2178,6 +2184,7 @@ dialog.drawer>.dft:not(:has(>:not([hidden]))){display:none}
 .kb-ls:has(.kb-none-r){background:transparent;outline:0}
 .kb-none-r{padding:28px 16px;text-align:center}
 .kb-r{position:relative;padding:12px 48px 12px 16px;border-top:1px solid var(--line);cursor:pointer}
+.kb-r:not(:hover,:focus-within,:has(details[open])){content-visibility:auto;contain-intrinsic-block-size:auto 71px}
 .kb-r:first-child{border-top:0}
 .kb-r:hover .kb-rt{color:var(--accent)}
 .kb-r.rejected{opacity:.6}
@@ -2952,7 +2959,7 @@ html.fs-on>body>:not(.fs-host){content-visibility:hidden}
 .mb-chips b{color:var(--fg);margin-left:4px}
 /* 待处理：类型图标 + 两行字，整行可点；超过 5 行先藏起，「全部」后在卡片里滚动 */
 .td-list{display:flex;flex-direction:column;gap:2px;margin:0 -6px;padding:0 6px}
-.td-r{display:flex;align-items:center;gap:12px;padding:8px 6px;margin:0 -6px;flex:none;border-radius:var(--r-sm);cursor:pointer;min-width:0}
+.td-r{display:flex;align-items:center;gap:12px;padding:8px 6px;margin:0 -6px;flex:none;cursor:pointer;min-width:0}   /* 行间有分隔线，不带圆角：带了线头是弯的 */
 .td-r:hover{background:var(--panel2)}
 .td-r+.td-r{border-top:1px solid var(--line)}  /* 一条一条分开 */
 .td-ic{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;flex:none}
@@ -3050,8 +3057,8 @@ html.fs-on>body>:not(.fs-host){content-visibility:hidden}
 #cardFlow .fw-bars{height:30px}
 #cardFlow .fw-st>.fw-bars{grid-row:1 / 3}
 #cardFlow .fw-st>.fw-pl{grid-column:1 / -1;display:flex;flex-wrap:wrap;max-height:26px;overflow:hidden;gap:6px;margin-top:10px}   /* 只留一行：放不下的整颗折到第二行被裁掉，平台都还在下拉里 */
-#cardFlow .fw-pl button{flex:none;height:26px;padding:0 10px;font-size:var(--fs-xs);color:var(--dim)}
-#cardFlow .fw-pl button b{margin-left:4px;font-family:var(--mono);font-weight:600;color:var(--fg)}
+#cardFlow .fw-pl button{flex:none;height:26px;min-height:0;padding:0 10px;font-size:var(--fs-xs);color:var(--dim)}
+#cardFlow .fw-pl button b{margin-left:4px;font-weight:600;color:var(--fg)}
 #cardFlow .fw-ax{display:none}
 .mini-list .it{padding:8px 0;border-top:1px solid var(--line);font-size:var(--fs-sm);min-width:0}
 .mini-list .it:first-child{border-top:none}
@@ -5476,11 +5483,22 @@ dialog.dlg-s{width:min(420px,92vw)}
 #page-rd.rd-sol .rd-sol-h{font-size:24px;line-height:1.35;margin:0 0 14px;letter-spacing:-.02em}
 #page-rd.rd-sol .rd-q{margin:16px 0;padding:14px 18px;border-left:3.5px solid var(--brand);background:var(--surface-2);border-radius:0 12px 12px 0}
 #page-rd.rd-sol .rd-q blockquote{border:0;padding:0;margin:0;font-size:14.5px;line-height:1.75;color:var(--ink-2)}
-/* ══════════ 还原设计稿：群详情消息栏的标题行 / 筛选条 / 底栏（只在并排版式里出现）══════════ */
+/* ══════════ 还原设计稿：群详情消息栏的标题行 / 筛选条 / 底栏（并排版式三条都在；窄窗口合成一行，见下）══════════ */
 .wx-msgbox{display:contents}
 .wx-msgbox>.l2-panel-hd,.wx-msgbox>.pj-tools,.wx-msgbox>.pane-foot{display:none}
 #page-wx .wx-view.wx-both #wxMsgBox>.l2-panel-hd,#page-wx .wx-view.wx-both #wxMsgBox>.pj-tools,#page-wx .wx-view.wx-both #wxMsgBox>.pane-foot{display:flex;flex:none}
-#page-wx #wxMsgQ{width:200px}
+#page-wx #wxMsgQ{width:236px}
+/* 窄窗口：类型、搜索、总结合成一行。原来只在并排版式里有，窗口窄于 1100 就没处筛、没处搜 */
+#page-wx .wx-view:not(.wx-both) #wxMsgBox{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) auto;flex:1;min-width:0;min-height:0;overflow:hidden;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-lg)}
+#page-wx .wx-view:not(.wx-both) #wxMsgBox>:is(.pj-tools,.l2-panel-hd){display:flex;padding:8px 12px;border-bottom:1px solid var(--line)}
+#page-wx .wx-view:not(.wx-both) #wxMsgBox>.l2-panel-hd{grid-area:1/2}
+#page-wx .wx-view:not(.wx-both) #wxMsgBox>.l2-panel-hd>b{display:none}
+#page-wx .wx-view:not(.wx-both) #wxMsgBox>.pj-tools{grid-area:1/1;flex-wrap:nowrap}
+#page-wx .wx-view:not(.wx-both) #wxMsgBox :is(.pj-tools-l,.plat-pills){flex:none;flex-wrap:nowrap}
+#page-wx .wx-view:not(.wx-both) #wxMsgBox .pj-tools-r{flex:0 1 236px;min-width:90px}
+#page-wx .wx-view:not(.wx-both) #wxConvoView{background:none}
+#page-wx .wx-view:not(.wx-both) #wxMsgBox #wxMsgQ{width:100%;min-width:0}
+#page-wx .wx-view:not(.wx-both) #wxMsgBox>.wx-convo{grid-area:2/1/3/3;border-radius:0}
 #page-wx .wx-view.wx-both #wxToday .gt-wrap{grid-template-columns:minmax(0,1fr)}   /* 右栏只有 330px：「今天」里的两列（话题 | 关注的人）叠成一列，原来第一列被挤成 0 宽 */
 #page-wx .wx-view:not(.convo) #wxMode{display:none}
 /* ══════════ 还原设计稿：分镜页（原型 renderL3Storyboard）══════════ */
@@ -6249,7 +6267,7 @@ body.ds-focus .app>.main{max-width:100%}
 #page-ov #nwStage .hw-card[data-hw=projects]:before{display:none}
 #page-ov #nwStage .hw-card .vc-tag{color:var(--ink);background:none;border:0;padding:0;font-size:var(--nds-h3);font-weight:600}
 #page-ov #nwStage .hw-card :is(.hw-sub,.hw-none,.hw-pj-meta,.hw-pj-goal,.hw-pj-cnt,.hw-pj-nx,.hw-r2 small){color:var(--ink-m)}
-@media(max-width:1180px){#ndsDate{display:none}}
+@media(max-width:900px){#ndsDate{display:none}}
 @media(max-height:770px),(max-width:880px){
   #nwHome .nds-day{gap:8px;margin-bottom:10px}
   #nwHome .nds-layout{gap:6px}
@@ -6764,10 +6782,10 @@ body:is(.at-pr,#page-pr.act) #page-pr{margin:0;gap:0}
 :root[data-nds] .chat-main-col .bt-box .bc-in{flex:none;width:calc(100% - 40px);max-width:980px;padding:12px 14px 10px;margin:5px auto 18px;gap:6px;background:var(--surface);box-shadow:none;border:1px solid var(--line-2);border-radius:var(--r-lg)}
 :root[data-nds] .chat-main-col .bt-box .bc-in:focus-within{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 10%,transparent)}
 :root[data-nds] .chat-main-col .bt-box .bc-in textarea{height:auto;border:none;line-height:1.6;color:var(--ink);font-size:var(--nds-body);min-height:max(37px,var(--in-h,0px));max-height:min(32vh,max(200px,var(--in-h,0px)));font-weight:400}
-:root[data-nds] .chat-main-col .bt-box .bc-in :is(.bc-clip,.ds-mention,.nds-model,.bc-mdl>summary,.bc-ctx){height:32px;display:inline-flex;align-items:center;padding:0 7px;border:0;border-radius:var(--nds-round);font-size:var(--nds-small);font-weight:500;box-shadow:none;color:var(--ink-2);background:none}
+:root[data-nds] .chat-main-col .bt-box .bc-in :is(.bc-clip,.bc-scope,.nds-chat-skill .nds-link,.ds-mention,.nds-model,.bc-mdl>summary,.bc-ctx){height:32px;display:inline-flex;align-items:center;padding:0 7px;border:0;border-radius:var(--nds-round);font-size:var(--nds-small);font-weight:500;box-shadow:none;color:var(--ink-2);background:none}
 :root[data-nds] .chat-main-col .bt-box .bc-in .ds-mention{font-size:17px}
 :root[data-nds] .chat-main-col .bt-box .bc-in .nds-model{order:2;color:var(--brand);background:var(--brand-soft)}
-:root[data-nds] .chat-main-col .bt-box .bc-in :is(.bc-clip,.ds-mention,.nds-model,.bc-mdl>summary):hover{background:var(--nds-hover)}
+:root[data-nds] .chat-main-col .bt-box .bc-in :is(.bc-clip,.bc-scope,.nds-chat-skill .nds-link,.ds-mention,.nds-model,.bc-mdl>summary):hover{background:var(--nds-hover)}
 :root[data-nds] .chat-main-col .bt-box .bc-in>button.pri{display:flex;align-items:center;gap:6px;height:34px;min-width:34px;padding:0 12px;font-size:var(--nds-ui);background:var(--brand);color:var(--btn-fg);border-radius:var(--nds-round);border:0;font-weight:600;box-shadow:none}
 #asList>input{width:calc(100% - 24px);padding:8px 10px;margin:4px 12px 8px;border:1px solid var(--line-2);border-radius:var(--nds-round);background:var(--surface);color:var(--ink)}
 #asList .as-row[hidden],#asList .as-grp[hidden]{display:none!important}
@@ -6816,7 +6834,7 @@ body:is(.at-pr,#page-pr.act) #page-pr{margin:0;gap:0}
 /* Capability center, workflow pages and shared permission surfaces */
 .nds-workspace button.nds-rail-close{display:none}
 body[data-peek="as"] #asLay .nds-rail-close,body[data-peek="bc"] #ndsBotAside .nds-rail-close{display:inline-flex;position:fixed;top:calc(var(--nds-top) + 12px);right:14px;z-index:54;background:var(--surface);border:1px solid var(--line)}
-body[data-peek] :is(#asRail,#btTk)>.tr-hd{padding-right:40px}
+body[data-peek] :is(#asRail>.tr-hd,#btTk>.bt-jobs:not([hidden])>.tr-hd,#btTk>.bt-jobs[hidden]~.tr-hd){padding-right:46px}   /* 给右上角的关闭按钮让位：只让最上面那一行 */
 body[data-peek] :is(#asRail,#btTk):focus{outline:none}
 #btTabs [data-bt-tab]{display:inline-flex;align-items:center;gap:5px}
 #btTabs .nds-glyph{width:16px;height:16px}
@@ -7144,6 +7162,7 @@ body.nds-reading #page-rd .rd .rd-paper{max-width:900px;border:none;padding-top:
 #page-wx #wxOff:not([hidden]){display:flex;align-items:center;justify-content:center;min-height:200px;margin:0}
 #page-wx #wxOff .nds-empty i{width:46px;height:46px;display:grid;place-items:center;color:var(--brand);background:var(--brand-soft);border-radius:12px}
 #page-wx .wx-chatlist>.wx-chat,#page-wx .wx-msgbox .wx-msg{padding:16px 18px;border-color:var(--line);font-size:var(--nds-body)}
+#page-wx .wx-msgbox .wx-msg{padding-block:3px}   /* 一条一句的群聊：上下 16 时一屏只看得到四五条 */
 @media(max-width:1099px){
  #page-kb #kbTopicsView .kb-g{grid-template-columns:minmax(0,1fr) 235px}
  #ndsBriefLayout:has(#cardDigest:not([hidden])){grid-template-columns:minmax(0,1fr) 280px;gap:10px}
@@ -8396,7 +8415,7 @@ body:not(.nds-reading) #page-rd.rd-linked .rd .rd-paper{padding:clamp(24px,3.25v
 .chat-layout .task-rail>.tr-hd .nds-link{font-size:var(--nds-small);display:flex;align-items:center;gap:5px;font-weight:400}
 .chat-layout .task-rail>.tr-hd .nds-link svg{width:14px}
 .chat-layout .task-rail>.tr-body:not(.bt-tkd){flex:0 1 auto;min-height:68px;max-height:52%;padding:0 0 14px}
-.chat-layout .task-rail>.ds-mini{padding:18px 0;gap:9px;min-height:56px;flex:1 1 auto;max-height:none}
+.chat-layout .task-rail>.ds-mini{padding:18px 0;gap:9px;min-height:112px;flex:1 1 auto;max-height:none}   /* 112 = 标题加「管理成员与工作组」那一行：矮窗口里让任务列表去滚，不切掉这一行 */
 .chat-layout .task-rail>.ds-mini>.ds-row:first-child b{font-size:var(--nds-h3);font-weight:600}
 .chat-layout .ds-mini>.ds-cell.ds-neutral{background:var(--brand-soft);min-height:44px;border:none}
 .chat-layout .ds-mini .ds-cell{font-size:var(--nds-ui);border:none;box-shadow:none}
@@ -8776,6 +8795,7 @@ button.crew-who{cursor:pointer}button.crew-who:hover{color:var(--brand);text-dec
 :root[data-nds][data-board=roomy] #page-wk #wkBd .bd-c .cd.nds-task-card>.t{-webkit-line-clamp:5}
 .nds-task-top,.nds-task-person,.nds-task-top .nds-link,.nds-task-top .kb-blk-badge,.nds-task-meta,.nds-board-hint{display:flex;align-items:center;gap:6px;min-width:0}
 .nds-task-card{container-type:inline-size}
+.nds-task-card:not(:hover,:focus-within,:has(details[open])){content-visibility:auto;contain-intrinsic-block-size:auto 138px}   /* 屏幕外的卡片不排版；开着 ⋯ 菜单的那张不能裁 */
 @container (max-width:210px){.nds-task-top .nds-delivered{display:none}}
 .nds-task-top{font-size:var(--nds-small);color:var(--ink-m);min-height:22px;flex-wrap:wrap}
 #page-wk #wkBd .nds-task-top button.nds-link{height:auto;min-height:24px;padding:0;font-size:var(--nds-small);font-weight:500;background:none;border:0;color:var(--brand)}
@@ -9831,7 +9851,7 @@ body.at-dl #subData{margin-bottom:14px}
 }
 #nwHome #ndsDayTime{display:inline-flex;align-items:center;gap:9px;flex:none;color:var(--ink-m)}
 #nwHome #ndsDayTime::after{content:'';width:5px;height:5px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg);margin-top:-4px}
-@media(max-width:1180px){#nwHome #ndsDayTime{display:none}}
+@media(max-width:900px){#nwHome #ndsDayTime{display:none}}   /* 最小窗口（940）里也放得下；「本次打开」只有这一个入口，不能跟着窗口消失 */
 #resumeRows .nds-resume-row{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line)}
 #resumeDialog #resumeRows .nds-resume-row button{min-width:0;border-bottom:0}
 #resumeDialog #resumeRows .nds-resume-row button:first-child{flex:1;padding-right:8px}
@@ -9849,7 +9869,7 @@ body.at-dl #subData{margin-bottom:14px}
 #ndsActions[data-kind=daily] #ndsActionBody button{width:auto;min-height:var(--nds-compact);padding:4px 9px;font-size:var(--nds-small);color:var(--brand)}
 #ndsActions[data-kind=daily] #ndsActionBody .nds-day-tabs>button[aria-pressed=true]{background:var(--brand-soft);font-weight:600}
 #ndsActions[data-kind=daily] #ndsActionBody .nds-day-tabs>button:not([aria-pressed]){margin-left:auto}
-#ndsActions[data-kind=daily] #ndsActionBody .nds-day-row{border-bottom:1px solid var(--line);padding:19px 0}
+#ndsActions[data-kind=daily] #ndsActionBody .nds-day-row{border-bottom:1px solid var(--line);padding:19px 0;content-visibility:auto;contain-intrinsic-block-size:auto 150px}
 #ndsActions[data-kind=daily] #ndsActionBody .nds-day-head{gap:9px}
 #ndsActions[data-kind=daily] .nds-day-head strong{font-size:var(--nds-body);line-height:1.6;font-weight:600;overflow-wrap:anywhere}
 #ndsActions[data-kind=daily] .nds-day-head small{flex:1;min-width:0;font-size:var(--nds-small);color:var(--ink-m);overflow-wrap:anywhere}
@@ -12614,8 +12634,13 @@ async function loadPr() {
       if (seq !== prSeq || src !== (prWant ?? $('src').value)) return;
       prOk = { ...cond, src: r.source ?? cond.src, empty: !r.sources?.some(x=>x.n>0) }; prStale = null; prStateShow();   // 结果、计数、条件一起换
       products = r.list; prTotal = r.total || 0; kind = r.kind; columns = r.columns || [];
-      // 「全部内容」的表格：各来源字段拼在一起没法看，只留共有的几列；来源列在画表时补
-      if (r.source === '*') columns = ['title', 'author', 'account', 'create_time'].filter(c => columns.includes(c)); colLabels = r.labels; colTypes = r.types || {}; prThread = !!r.thread; prDownloadable = !!r.downloadable;
+      // 「全部内容」的表格：各来源字段拼在一起没法看，只留共有的几列；来源列在画表时补。公众号写号名（同 auOf），没标题的写正文开头
+      if (r.source === '*') {
+        columns = ['title', 'author', 'create_time'].filter(c => columns.includes(c));
+        for (const x of products) { x.title ||= prTeaser(x.content || x.desc).slice(0, 80); if (x.__platform === 'weixin-mp') x.author = x.account || x.author; }
+        r.labels = { zh: { title: '标题', author: '作者', create_time: '发布时间' }, en: { title: 'Title', author: 'Author', create_time: 'Published' } };   // 各来源叫法不同（主播、UP 主……），合在一起用通用的
+      }
+      colLabels = r.labels; colTypes = r.types || {}; prThread = !!r.thread; prDownloadable = !!r.downloadable;
       $('btnFav').textContent = (prFav?'★ ':'☆ ')+W('已收藏','Starred');
       $('btnFav').classList.toggle('act', prFav);
       $('btnFav').setAttribute('aria-pressed', prFav);
@@ -13095,7 +13120,7 @@ function epRows(kw){
   $('epPurge').disabled=epBusy||!state.stats.raw||!!smp;
   $('epEnable').textContent=filtered?W('采集筛选结果','Enable results'):W('全部采集','Enable all');
   $('epDisable').textContent=filtered?W('停采筛选结果','Pause results'):W('全部停采','Pause all');
-  const empty=`<tr><td colspan="7" class="ep-empty">${filtered?dsMiss(W('没有匹配的请求','No matching requests'),'epFilter(true)'):dsNone('database',W('尚未收到请求','No requests yet'),W('检查来源是否开启，再在对应网站刷新页面','Check that the source is on, then refresh the website'),pubButton(W('来源管理','Manage sources'),"tab('mk')"))}</td></tr>`;
+  const empty=`<tr><td colspan="7" class="ep-empty">${$('kw').hasAttribute('aria-busy')?tmLoadingState(['搜索中…','Searching…']):filtered?dsMiss(W('没有匹配的请求','No matching requests'),'epFilter(true)'):dsNone('database',W('尚未收到请求','No requests yet'),W('检查来源是否开启，再在对应网站刷新页面','Check that the source is on, then refresh the website'),pubButton(W('来源管理','Manage sources'),"tab('mk')"))}</td></tr>`;
   put($('epBody'),page.length?page.map((e,i)=>{
     const h=hit(e),label=ifaceLabel(e)?.text;
     const mapped=e.mapped?(staleFor(e)?W('映射待核对','Check mapping'):W('已映射','Mapped')):W('无匹配映射','No mapping');
@@ -13117,7 +13142,7 @@ function epRows(kw){
       <td><div class="acts"><button type="button" class="ghost-pill" aria-expanded="${!!detail}" onclick="epCheck(this)">${detail?W('收起','Less'):W('核对','Check')}</button>${more}</div></td>
     </tr>${detail}`;
   }).join(''):empty);
-  $('epFootN').textContent=W(rows.length+' 条接口 · 启用 '+active+' / '+available.length,rows.length+' interfaces · '+active+' / '+available.length+' enabled');
+  $('epFootN').textContent=!rows.length&&$('kw').hasAttribute('aria-busy')?'\u00a0':W(rows.length+' 条接口 · 启用 '+active+' / '+available.length,rows.length+' interfaces · '+active+' / '+available.length+' enabled');
   $('epSeg').querySelector('[data-t="ep"]').textContent=W('已发现接口 ('+endpoints.length+')','Interfaces ('+endpoints.length+')');
 }
 function clearRaw(host,path,through){
@@ -14568,7 +14593,7 @@ function thComment(c, focus) {
   return `<div class="cm${c.id === focus ? ' focus' : ''}" id="cm-${esc(c.id)}">
     ${c.head ? `<img class="av" src="${esc(cimg(c.head))}" referrerpolicy="no-referrer" alt="">` : '<span class="av"></span>'}
     <div><div class="who${likeR ? ' lr' : ''}" translate="no"><b>${esc(c.nickname || '')}</b>${c.reply_to_nickname ? `${L(['回复', 'replying to'])} <b>${esc(c.reply_to_nickname)}</b>` : ''}${esc([c.ip_location, thTime(c.create_time)].filter(Boolean).join(' · '))}${likeR ? `<span class="cm-like">👍 ${thNum(c.like_count)}</span>` : ''}</div>
-      <div class="txt" translate="no">${esc(c.content || '')}</div>
+      <div class="txt" translate="no">${wxEmo(esc(c.content || ''))}</div>
       ${imgs.map((u, i) => `<img class="cm-img" src="${esc(cimg(u))}" referrerpolicy="no-referrer" loading="lazy" alt="" onclick="picOpen(${esc(JSON.stringify(imgs.map(cimg)))}, ${i})">`).join('')}
       ${c.gif ? `<video class="cm-img" src="${esc(c.gif)}" autoplay loop muted playsinline></video>` : ''}
       <div class="meta">${likeR ? '' : `<span>👍 ${thNum(c.like_count)}</span>`}${+c.reply_count > 0 ? `<span>${L([`${+c.reply_count} 条回复`, `${+c.reply_count} replies`])}</span>` : ''}
@@ -14776,7 +14801,7 @@ function thLive(r) {
     // 评论前面是收到的钟点（录音里的位置暂停 / 重启后和钟点对不上，显示位置会被当成钟点）；
     // 有录音位置的点了从那里听，名字灰色加冒号，和说的话分开
     const hm = t => new Date(+t * 1000).toTimeString().slice(0, 8);
-    return lvPut(rows.length ? [...rows].sort((a, b) => (+a.seq || 0) - (+b.seq || 0)).map(c => `<div class="lv-cm">${c.offset != null ? `<button class="at" onclick="lvSeek(${+c.offset})" title="${L([`从 ${lvClock(+c.offset)} 回听`, `Play from ${lvClock(+c.offset)}`])}">${c.create_time ? hm(c.create_time) : lvClock(+c.offset)}</button>` : c.create_time ? `<span class="at">${hm(c.create_time)}</span>` : ''}${+c.identity === 3 ? `<span class="tag">${L(['主播', 'Host'])}</span>` : ''}${lv(c)}<span class="who">${esc(c.nickname || '')}${L(['：', ': '])}</span>${esc(c.content || '')}</div>`).join('')
+    return lvPut(rows.length ? [...rows].sort((a, b) => (+a.seq || 0) - (+b.seq || 0)).map(c => `<div class="lv-cm">${c.offset != null ? `<button class="at" onclick="lvSeek(${+c.offset})" title="${L([`从 ${lvClock(+c.offset)} 回听`, `Play from ${lvClock(+c.offset)}`])}">${c.create_time ? hm(c.create_time) : lvClock(+c.offset)}</button>` : c.create_time ? `<span class="at">${hm(c.create_time)}</span>` : ''}${+c.identity === 3 ? `<span class="tag">${L(['主播', 'Host'])}</span>` : ''}${lv(c)}<span class="who">${esc(c.nickname || '')}${L(['：', ': '])}</span>${wxEmo(esc(c.content || ''))}</div>`).join('')
       : `<div class="empty">${kids(thTab === 'mb' ? 'live_member' : 'live_comment').skipped ? L(['读取中…', 'Loading…']) : thTab === 'mb' ? L(['暂无进场', 'No arrivals yet']) : L(['暂无评论', 'No comments yet'])}</div>`);
   }
   // 商品：直播间商品卡推送记下的讲解时段（点时间跳录音）、下单次数；按第一次讲的先后，没讲过只被下单的在后
@@ -19096,7 +19121,7 @@ async function wfAction(d,key){
   else if(cmd==='check'){return wfReceipt(d,r,a,{action:'check',op:a.op});}
   // 全部验收后存为成品（NDS 30 proof）：取没有下游的那几步的验收版本，存一篇成品草稿；存过就直接打开
   else if(cmd==='piece'&&r.accepted){
-    if(r.piece){wfClose();tab('pc');return pcLoad(r.piece);}
+    if(r.piece){wfClose();return pcGo(r.piece);}
     const all=wfSteps(r),last=all.filter(x=>!all.some(y=>y.deps.includes(x.id)));
     const body=last.map(x=>(last.length>1?`## ${x.name}\n\n`:'')+(wfLast(r,x.id)?.text||'')).join('\n\n');
     const piece=await postJ('/api/pieces',{kind:'other',title:r.plan.name.slice(0,120),body,source:'workflow'});
@@ -19793,7 +19818,7 @@ async function loadDownloads(){
   put($('dlStatus'),dlPaused===null?W('服务待更新','Update required'):dlPaused?W('队列已暂停','Queue paused'):W('下载队列','Queue'));
   $('dlStatus').classList.toggle('warn',!!dlPaused);
   $('dlUrlBtn').disabled=dlParsing||dlPaused===null;
-  $('dlUrl').placeholder=W('粘贴视频或小红书专辑链接','Paste a video or Xiaohongshu album link');
+  $('dlUrl').placeholder=W('粘贴视频或小红书专辑链接','Paste a video or RedNote album link');
   $('dlUrl').setAttribute('aria-label',W('媒体链接','Media link'));
   $('dlQ').placeholder=W('搜索文件名、来源…','File or source…');
   $('dlQ').setAttribute('aria-label',W('搜索下载','Search downloads'));
@@ -20423,7 +20448,7 @@ function wxOpenConvo(u, name, from) {
   // 统一对象层第二步：这个会话和哪些主题、在做、事物相关
   put($('wxRel'), obRel('chat:wechat-local/' + u)); obFill();
 }
-// 微信自带的小表情在正文里是 [强]、[捂脸]：换成相近的 emoji，原文在悬停提示里；对不上的照原样
+// 微信自带的小表情在正文里是 [强]、[捂脸]，小红书是 [笑哭R]，抖音是 [比心]：换成相近的 emoji，原文在悬停提示里；对不上的照原样
 const WX_EMO = { 微笑: '🙂', 撇嘴: '😕', 色: '😍', 发呆: '😳', 得意: '😎', 流泪: '😢', 害羞: '☺️', 闭嘴: '🤐', 睡: '😴', 大哭: '😭', 尴尬: '😅', 发怒: '😠',
   调皮: '😜', 呲牙: '😁', 惊讶: '😲', 难过: '🙁', 囧: '😳', 抓狂: '😫', 吐: '🤮', 偷笑: '🤭', 愉快: '😊', 白眼: '🙄', 傲慢: '😤', 困: '😪', 惊恐: '😱',
   憨笑: '😄', 悠闲: '😌', 咒骂: '🤬', 疑问: '❓', 嘘: '🤫', 晕: '😵', 衰: '😩', 骷髅: '💀', 敲打: '🔨', 再见: '👋', 擦汗: '😓', 鼓掌: '👏', 坏笑: '😏',
@@ -20432,16 +20457,24 @@ const WX_EMO = { 微笑: '🙂', 撇嘴: '😕', 色: '😍', 发呆: '😳', �
   汗: '😓', 天啊: '😱', Emm: '🤔', 社会社会: '😎', 旺柴: '🐶', 好的: '👌', 打脸: '🤕', 哇: '🤩', 翻白眼: '🙄', 让我看看: '👀', 叹气: '😮‍💨', 苦涩: '😣',
   裂开: '🫠', 嘴唇: '👄', 爱心: '❤️', 心碎: '💔', 拥抱: '🤗', 强: '👍', 弱: '👎', 握手: '🤝', 胜利: '✌️', 抱拳: '🙏', 拳头: '👊', OK: '👌', 合十: '🙏',
   啤酒: '🍺', 咖啡: '☕', 蛋糕: '🎂', 玫瑰: '🌹', 凋谢: '🥀', 菜刀: '🔪', 炸弹: '💣', 便便: '💩', 月亮: '🌙', 太阳: '☀️', 庆祝: '🎉', 礼物: '🎁',
-  红包: '🧧', 發: '💰', 烟花: '🎆', 爆竹: '🧨', 猪头: '🐷', 跳跳: '💃', 发抖: '🥶', 转圈: '💫' };
+  红包: '🧧', 發: '💰', 烟花: '🎆', 爆竹: '🧨', 猪头: '🐷', 跳跳: '💃', 发抖: '🥶', 转圈: '💫',
+  比心: '🫰', 赞: '👍', 点赞: '👍', 強: '👍', ThumbsUp: '👍', 笑哭: '😂', 笑哭了: '😂', 破涕為笑: '😂', 哭惹: '😭', 哭哭: '😭', 泪奔: '😭', 大笑: '😆', 尬笑: '😅', 汗颜: '😅', 流汗: '😓',
+  飞吻: '😘', 派对: '🥳', 感谢: '🙏', 黄脸祈祷: '🙏', Worship: '🙏', 打call: '🙌', 一起加油: '💪', doge: '🐶', Doge: '🐶', Facepalm: '🤦', 掩面: '🤦', 看: '👀', 暗中观察: '👀', 思考: '🤔', 举手: '🙋',
+  石化: '🗿', 舔屏: '🤤', 色色: '😍', Grin: '😁', 愛心: '❤️', 钱: '💰' };
 // 只处理 esc() 之后的文本
-const wxEmo = h => h.replace(/\[([^[\]&<>]{1,4})\]/g, (s, k) => WX_EMO[k] ? `<span class="wx-emo" title="${s}">${WX_EMO[k]}</span>` : s);
+const wxEmo = h => h.replace(/\[([^[\]&<>]{1,8})\]/g, (s, k) => { const e = WX_EMO[k] || WX_EMO[k.replace(/R$/, '')]; return e ? `<span class="wx-emo" title="${s}">${e}</span>` : s; });
 // 聊天图片：缩略图；点开用看大图弹窗（有高清给高清），左右切换这个会话里的图；微信没下载过的退回「[图片]」
 const wxImg = m => `<img class="wx-img" src="/api/wechat-local/img?u=${encodeURIComponent(wxConvoU)}&md5=${esc(m.img)}" loading="lazy" alt="${W('[图片]','[Image]')}" onclick="wxImgBig(this)" onerror="wxImgGone(this)">`;
 function wxImgGone(el, t = W('[图片]','[Image]')) { const s = document.createElement('span'); s.className = 'wx-bubble'; s.textContent = t; el.replaceWith(s); }
 // 聊天视频：微信存的 mp4 直接内嵌播放（能拖动、全屏）；微信没下载过的退回「[视频]」
-const wxVideo = m => `<video class="wx-vid" src="/api/wechat-local/video?md5=${esc(m.video)}" poster="/api/wechat-local/video?md5=${esc(m.video)}&thumb=1" controls preload="metadata" onloadedmetadata="wxVidCheck(this)" onerror="wxImgGone(this, '[视频]')"></video>`;
+const wxVideo = m => `<video class="wx-vid" src="/api/wechat-local/video?md5=${esc(m.video)}" poster="/api/wechat-local/video?md5=${esc(m.video)}&thumb=1" controls preload="metadata" onloadedmetadata="wxVidCheck(this)" onerror="wxImgGone(this, W('[视频]','[Video]'))"></video>`;
 // 聊天语音：解成 WAV 内嵌播放；「转文字」走设置里的语音转写，转过的直接回
-const wxVoice = m => `<span class="wx-bubble wx-voice"><audio src="/api/wechat-local/voice?id=${esc(m.voice)}" controls preload="none" onerror="wxImgGone(this.parentNode, W('[语音]','[Voice]'))"></audio><button class="mini" onclick="wxVoiceText(this, '${esc(m.voice)}')">${L(['转文字', 'Transcribe'])}</button></span>`;
+const wxVoice = m => `<span class="wx-bubble wx-voice"><audio src="/api/wechat-local/voice?id=${esc(m.voice)}" controls preload="none" onerror="wxVoiceGone(this)"></audio><button class="mini" onclick="wxVoiceText(this, '${esc(m.voice)}')">${L(['转文字', 'Transcribe'])}</button></span>`;
+// 点了播放却放不出来：写明原因（多半是微信还没把它下载到本机）
+async function wxVoiceGone(el) {
+  const why = await fetch(el.getAttribute('src')).then(r => r.ok ? '' : r.text(), () => '');
+  wxImgGone(el.parentNode, W('[语音]','[Voice]') + (why ? ' ' + oneLang(why) : ''));
+}
 // 链接 / 公众号文章 → 卡片：标题 + 摘要 + 来源公众号，点开交系统浏览器（关注群里的文章只留卡片，要处理再手动走采集）
 const wxLinkCard = m => `<div class="wx-bubble wx-linkcard" role="button" tabindex="0" onclick="openUrl(${jsq(m.url)})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openUrl(${jsq(m.url)})}" title="${esc(m.miss ? oneLang(m.miss) : m.url)}" translate="no">
   <div class="wx-lc-t">${esc(m.text || L(['链接', 'Link']))}</div>
@@ -20449,9 +20482,9 @@ const wxLinkCard = m => `<div class="wx-bubble wx-linkcard" role="button" tabind
   <div class="wx-lc-s">${esc(m.link_source || L(['链接', 'Link']))} · ${m.miss ? `<span class="warn-t">${W('未收录','Not saved')}</span> · ` : ''}${L(['打开 ↗', 'Open ↗'])}</div></div>`;
 // 视频号卡片 → 封面（有 http 地址才显示）+ 描述 + 作者 + 时长（视频本身地址带 token，不能直开，只规整展示）
 const wxFinderCard = m => { const f = m.finder || {}; const cover = /^https?:/.test(f.cover || '') ? `<img class="wx-lc-cover" src="${esc(f.cover)}" alt="" loading="lazy" onerror="this.remove()">` : '';
-  return `<div class="wx-bubble wx-linkcard wx-finder" translate="no">${cover}
-  <div class="wx-lc-t">${esc(f.desc || m.text || L(['视频号', 'Channels']))}</div>
-  <div class="wx-lc-s">${L(['视频号', 'Channels'])}${f.nickname ? ' · ' + esc(f.nickname) : ''}${f.duration ? ' · ' + Math.round(f.duration) + 's' : ''}</div></div>`; };
+  return `<div class="wx-bubble wx-linkcard wx-finder" style="cursor:default" translate="no">${cover}
+  <div class="wx-lc-t">${esc(f.desc || f.nickname || m.text)}</div>
+  <div class="wx-lc-s">${f.live ? L(['视频号直播', 'Channels live']) : L(['视频号', 'Channels'])}${f.desc && f.nickname ? ' · ' + esc(f.nickname) : ''}${f.duration ? ' · ' + Math.round(f.duration) + 's' : ''}</div></div>`; };
 async function wxVoiceText(b, id) {
   b.disabled = true; b.textContent = L(['转写中…', 'Transcribing…']);
   const r = await post('/api/wechat-local/voice', { id });
@@ -20777,7 +20810,7 @@ function mdvShow(d){
     ${mdvChart(r)}
     <div class="mdv-line mdv-key"><h3 class="grow">${W('关键时刻','Key moments')}</h3><small>${esc(note)}</small></div>
     ${keyTimes.map((x,i)=>`<button type="button" class="mdv-item" onclick="mdvWatch(${x.at})" aria-pressed="${i===topIdx}">
-      <b>${mdvClock(x.at)}</b><span class="grow" translate="no">${esc(x.text)}</span>${ndsIcon(r.expires?'book':'circlePlay')}</button>`).join('')||
+      <b>${mdvClock(x.at)}</b><span class="grow" translate="no">${wxEmo(esc(x.text))}</span>${ndsIcon(r.expires?'book':'circlePlay')}</button>`).join('')||
       `<p>${esc(r.replayError||W('暂无时间标记，可查看现有回放和评论','No time codes. Check the recording or comments.'))}</p>`}
     <section class="mdv-note"><div class="mdv-line"><b class="grow">${W('复盘结论','Review')}</b>
       ${r.quote?`<span class="mdv-pill">${verified?W('已核对口播','Verified'):W('待核对','To verify')}</span>`:''}</div>
@@ -21166,7 +21199,7 @@ function mdvSidebar(d,tab=d.tab){
     const lines=rows.map(x=>{
       const title=tab==='comments'?[x.who,x.likes?W(x.likes+' 赞',x.likes+' likes'):''].filter(Boolean).join(' · '):'';
       return `<button class="mdv-item" type="button" ${x.at==null?'disabled':`onclick="mdvSeek(${x.at})"`}>
-        ${x.at==null?'':`<b>${mdvClock(x.at)}</b>`}<span class="grow" translate="no">${title?`<small>${esc(title)}</small>`:''}${esc(x.text)}</span></button>`;
+        ${x.at==null?'':`<b>${mdvClock(x.at)}</b>`}<span class="grow" translate="no">${title?`<small>${esc(title)}</small>`:''}${wxEmo(esc(x.text))}</span></button>`;
     }).join('');
     $('mdvCues').innerHTML=lines||`<p>${esc(tab==='comments'?W('暂无评论','No comments yet'):r.replayError||W('暂无口播内容','No transcript yet'))}</p>`;
   }
@@ -23144,7 +23177,7 @@ function bcHtml() {
         const chip = [...new Set(skUsed)].map(n => `<span class="sk-used" translate="no"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 1.5l1.6 4.2 4.4.3-3.4 2.8 1.1 4.3L8 10.7l-3.7 2.4 1.1-4.3L2 6l4.4-.3z"/></svg>${esc(skName(n))}</span>`).join('');
         skUsed = [];
         // 这一轮新建的成品：回复下面一张成品卡，点了去成品页
-        const pcs = (x.m.msg.pieces || []).map(p => `<div class="bc-a bt-card"><b translate="no">${L(PC_KIND[p.kind] || PC_KIND.other)} · ${L(PC_ST[p.status] || PC_ST.draft)} · #${p.id}</b><span translate="no">${esc(p.title || L(['未命名', 'Untitled']))}</span> <a class="f-go" onclick="tab('pc');pcLoad(${+p.id})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['打开 ›', 'Open ›'])}</a></div>`).join('');
+        const pcs = (x.m.msg.pieces || []).map(p => `<div class="bc-a bt-card"><b translate="no">${L(PC_KIND[p.kind] || PC_KIND.other)} · ${L(PC_ST[p.status] || PC_ST.draft)} · #${p.id}</b><span translate="no">${esc(p.title || L(['未命名', 'Untitled']))}</span> <a class="f-go" onclick="pcGo(${+p.id})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['打开 ›', 'Open ›'])}</a></div>`).join('');
         const pl = x.m.msg.plan || [], plan = pl.length ? `<details class="bc-pland"><summary>${bcPlanSum(pl)}</summary>${bcPlanHtml(pl)}</details>` : '';
         out.push(btAuto(x.m.msg.content) || bm(`${chip}${plan}<div class="bc-a" translate="no">${bcMd(x.m.msg.content)}</div>${pcs}`,x.m.id));
         prevBot = true;
@@ -24739,6 +24772,7 @@ let wxMsgTyV = 'all';
 function wxMsgFilter(ty) {
   if (ty) {wxMsgTyV = ty;if(view==='wx')ndsTrailSync();}
   const box = $('wxConvoMsgs'), q = ($('wxMsgQ')?.value || '').trim().toLowerCase(), ms = wxRecMsgs || [];
+  const flt = wxMsgTyV !== 'all' || !!q;
   let n = 0, all = 0;
   box.querySelectorAll('.wx-msg').forEach(el => {
     const m = ms[+el.dataset.i]; if (!m) return; all++;
@@ -24746,6 +24780,10 @@ function wxMsgFilter(ty) {
       && (!q || ((m.text || '') + ' ' + (m.from || '') + ' ' + (m.title || '')).toLowerCase().includes(q));
     el.style.display = ok ? '' : 'none'; if (ok) n++;
   });
+  // 筛选时只留符合的消息：「撤回了一条消息」这类系统行也收起；一条都没有时写明，并能清掉筛选
+  box.querySelectorAll('.wx-sys').forEach(el => { el.hidden = flt; });
+  box.querySelector(':scope>.wx-none')?.remove();
+  if (flt && all && !n) box.insertAdjacentHTML('beforeend', `<div class="wx-none">${dsMiss(L(['没有匹配的消息', 'No matching messages']), "$('wxMsgQ').value='';wxMsgFilter('all')")}</div>`);
   const c = (wxChatData || []).find(x => x.username === wxConvoU);
   put($('wxMsgHd'), `<b>${L(['消息', 'Messages'])}${c?.members ? ` <span style="font-weight:500;color:var(--ink-3);font-size:12.5px">(${L([`${c.members} 人`, `${c.members} members`])})</span>` : ''}</b><button class="sec-link" onclick="botAskFromK(L(['总结「', 'Summarize “']) + ${jsq(c?.name || '')} + L(['」今天的结论和待办', '”: today’s conclusions and to-dos']))">${L([wxConvoU.endsWith('@chatroom') ? '总结此群' : '总结对话', 'Summarize'])}</button>`);
   put($('wxMsgTy'), [['all', L(['全部', 'All'])], ['voice', L(['语音', 'Voice'])], ['forward', L(['转发', 'Shared'])], ['reg', L(['已登记', 'Registered'])]].map(([k, t]) => `<button class="p-pill${wxMsgTyV === k ? ' act' : ''}" style="height:28px;padding:0 10px;font-size:12px" onclick="wxMsgFilter('${k}')">${t}</button>`).join(''));
@@ -27500,7 +27538,7 @@ async function homeOpen(src, a, kind, id) {
 }
 // ── 简报与分析：往期简报（程序拼的）与分析（你的 AI 或你的模型处理），每条原话都能点回原文 ──
 let ins = null, inCur = null, inJob = null;
-const platName = p => { if (p === 'products') return L(['商品表', 'Product table']); if (p === 'link') return L(['粘贴链接', 'Pasted link']); if (p === 'xhs-album') return L(['小红书专辑', 'Xiaohongshu album']); const c = catOf(p); return c ? L(c.name) : p; };
+const platName = p => { if (p === 'products') return L(['商品表', 'Product table']); if (p === 'link') return L(['粘贴链接', 'Pasted link']); if (p === 'xhs-album') return L(['小红书专辑', 'RedNote album']); const c = catOf(p); return c ? L(c.name) : p; };
 // 报错带服务端原文（400 是纯文本）
 async function req(u, opt) {
   const r = await fetch(u, opt), t = await r.text();
@@ -28603,7 +28641,7 @@ function tgDetails(t){
       ${TG_MAT.map((x,n)=>`<option value="${n}" ${(t.maturity||0)===n?'selected':''}>${esc(n?L(x):W('未设','Unset'))}</option>`).join('')}</nt-select></label>
       <button type="button" class="nds-link" onclick="tgAdd(this,${id})">${ndsIcon('add')}${W('添加别名','Add alias')}</button></div>
     <div class="tg-alias">${known.map(x=>`<span class="review-tag" translate="no">${esc(x.alias)}${known.length>1?`<button type="button" aria-label="${esc(W('移除别名 ','Remove alias ')+x.alias)}" onclick="tgRemove(${id},${jsq(x.alias)})">×</button>`:''}</span>`).join('')}</div>`:'';
-  const links=t.cases?.map(c=>`<button type="button" class="review-link" onclick="tab('pc');pcOpen(${c.id})">${esc(c.title)} ↗</button>`).join('')||'';
+  const links=t.cases?.map(c=>`<button type="button" class="review-link" onclick="pcGo(${c.id})">${esc(c.title)} ↗</button>`).join('')||'';
   put($('tgMain'),tgHeader(t.name)+ask+mat+
     (confirmed?`<section class="brief-block"><h3>${W('相关原话','Source records')}<small>${t.mentions}</small></h3>${refs.map(g=>
       `<details open><summary>${esc(platName(g.platform))} · ${g.count}${g.count>g.items.length?W('（最近 ',' (latest ')+g.items.length+')':''}</summary>${g.items.map(tgOriginal).join('')}</details>`).join('')||`<p>${W('尚未找到提及','No references found yet')}</p>`}</section>`:'')+
@@ -29105,7 +29143,7 @@ async function knWrite() {
   const a = kn.ans, body = `${a.q}\n\n${(a.steps || []).map((s, i) => `${i + 1}. ${s.text}`).join('\n')}`;
   const r = await post('/api/pieces', { kind: 'article', title: a.q.slice(0, 40), body }).catch(e => ({ error: e.message }));
   if (r.error) return toast('✗ ' + r.error);
-  tab('pc'); pcLoad(r.id);
+  pcGo(r.id);
 }
 // ── 评估 ──
 const KN_V = { ready: ['现成', 'Ready'], adapt: ['改造', 'Adapt'], new: ['新做', 'New'], blocked: ['有前提', 'Blocked'] };
@@ -29203,7 +29241,7 @@ function knRenderReview(external=false){
     <h2 translate="no">${esc(heading)}</h2><p translate="no">${esc(a.conclusion)}</p>
     <section class="brief-block"><h3>${ndsIcon('layers')}${W('功能点与依据','Features & evidence')}</h3>
     ${list||`<p>${W('没有可拆分的功能点','No individual features extracted')}</p>`}${tips}
-      <div class="brief-line"><button type="button" class="nds-link" onclick="tab('pc');pcOpen(${p.id})">${W('查看原稿','Open original')} ↗</button><button type="button" class="nds-link" onclick="ndsInsightGo('topics')">${W('经验核对','Review experience')} ↗</button><button type="button" class="nds-link" onclick="ndsInsightGo('things')">${W('事物与别名','Things & aliases')} ↗</button></div></section>
+      <div class="brief-line"><button type="button" class="nds-link" onclick="pcGo(${p.id})">${W('查看原稿','Open original')} ↗</button><button type="button" class="nds-link" onclick="ndsInsightGo('topics')">${W('经验核对','Review experience')} ↗</button><button type="button" class="nds-link" onclick="ndsInsightGo('things')">${W('事物与别名','Things & aliases')} ↗</button></div></section>
     <div class="brief-line brief-block"><button type="button" class="ghost-pill" onclick="knCopyAssess()">${W('复制内部评估','Copy internal assessment')}</button>
     <button type="button" class="nds-link" onclick="pcEdit(${p.id})">${W('编辑成品','Edit piece')} ↗</button></div>`;
   const side=`<h3>${ndsIcon('list')}${W('内部评估','Internal assessment')}</h3>
@@ -29450,7 +29488,8 @@ async function knUpdate() {
   const tok = n => n >= 10000 ? L([`约 ${Math.round(n / 10000)} 万 token`, `~${Math.round(n / 1000)}k tokens`]) : L([`约 ${n} token`, `~${n} tokens`]);
   const [cap, week, all] = p.options;
   const opt = (id, t, s, c) => `<label class="me-row" style="cursor:pointer;align-items:center"><input type="radio" name="knMode" value="${id}"${id === 'cap' ? ' checked' : ''}><div class="lb"><b>${t}</b><small>${s}</small></div><span class="mono sub">${c}</span></label>`;
-  $('knUpT').textContent = L([`待更新 ${p.n.toLocaleString()} 条`, `${p.n.toLocaleString()} items waiting`]);
+  const big = p.n >= 1000, n = (big ? Math.round(p.n / 100) * 100 : p.n).toLocaleString();
+  $('knUpT').textContent = L([`待更新${big ? '约' : ''} ${n} 条`, `${big ? 'About ' : ''}${n} items waiting`]);
   put($('knUpB'), `<p class="sub" style="margin:0 0 8px" translate="no">${esc(p.model)}</p>`
     + opt('cap', L([`分几天更新，每天最多 3,000 条`, 'Spread over days, up to 3,000 a day']), L([`约 ${cap.days} 天完成`, `about ${cap.days} days`]), L(['每天', 'per day ']) + tok(cap.tokens_per_day))
     + opt('week', L(['只更新最近 7 天', 'Only the last 7 days']), L([`跳过更早的 ${week.skip_days} 天`, `skip the earlier ${week.skip_days} days`]), tok(week.tokens))
@@ -30532,7 +30571,7 @@ function pjNum(p,k){
 }
 function pjNameCell(p,extra=''){
   const g=p.progress||{},total=(g.raised||0)+(g.doing||0)+(g.delivered||0)+(g.mine||0),accepted=g.accepted||0;
-  const desc=p.status==='done'?W('已完成','Completed'):accepted?W(`已验收 ${accepted} / ${accepted+total}`,`${accepted} of ${accepted+total} accepted`)
+  const desc=p.status==='done'?W('已完成','Completed'):accepted?W(`已验收 ${accepted} / ${g.need}`,`${accepted} of ${g.need} accepted`)
       :total?W(`${total} 项待跟进`,`${total} open`):g.blocked?W('受阻','Blocked'):W('暂无事项','No items');
   const due=p.overdue?`<span class="pj-late">${W('已逾期','Overdue')} ${Number(p.overdue)}</span>`:'';
   return `<td><i class="pj-emblem">${ndsIcon(p.__team?'users':p.dirs?.length?'folder':p.topics?.length?'book':'layers')}</i>
@@ -31438,7 +31477,7 @@ function asRailRender() {
   }
   const items = (pg?.items || []).filter(i => ['need', 'block', 'todo'].includes(i.kind) && !i.dismissed);
   const st = i => i.kind === 'block' && !FU_DONE.includes(i.status) ? [L(['受阻', 'Blocked']), 'var(--alert)'] : i.status === 'delivered' ? [L(['待验收', 'To sign off']), 'var(--acorn)'] : i.status === 'doing' ? [L(['在做', 'Doing']), 'var(--brand)'] : i.status === 'accepted' || FU_DONE.includes(i.status) ? [L(['已验收', 'Accepted']), 'var(--ink-3)'] : [L(['要做', 'To do']), 'var(--ink-2)'];
-  const done = items.filter(i => i.status === 'accepted').length;
+  const needs = items.filter(i => i.kind === 'need' && i.status !== 'dropped'), done = needs.filter(i => i.status === 'accepted').length;   // 验收只对需求说：待办、受阻办完不叫验收，算进分母永远到不了头
   if(pid==null)return put(el,`<div class="tr-hd">${asRailTabs()}</div><div class="tr-body"><p class="sub">${W('此会话尚未关联项目','No project linked to this chat')}</p></div>`);
   if (pg && !items.length) {
     return put(el, `<div class="tr-hd">${asRailTabs()}<button class="nds-link" onclick="pjRuleOpen(${pid})">${W('规则','Rules')}</button></div>
@@ -31449,7 +31488,7 @@ function asRailRender() {
   const row = (i, ok) => `<div class="tr-row" role="button" tabindex="0" title="${esc(i.title)}" onclick="fuCard(${i.id})" onkeydown="keyAct(event,this)"><span class="tr-row-t" translate="no">${esc(i.title)}</span>${ok ? `<button type="button" class="mini" onclick="event.stopPropagation();fuSet(${i.id},{status:'accepted'},true).then(()=>asItemsFresh(${pid},Date.now()))">${L(['验收', 'Accept'])}</button>` : st(i)[0] === L(['受阻', 'Blocked']) ? `<span class="tg w">${st(i)[0]}</span>` : ''}</div>`;
   const sec = (t, list, ok) => list.length ? `<div class="tr-sec">${t}<em class="num">${list.length}</em></div>${list.map(i => row(i, ok && i.kind === 'need')).join('')}` : '';
   put(el, `<div class="tr-hd">${asRailTabs()}<span class="tr-hd-r">${pid != null ? `<button class="mini" onclick="pjRuleOpen(${pid})">${L(['规则', 'Rules'])}</button>` : ''}</span></div><div class="tr-body">${pg ? sec(L(['在做', 'Doing']), doing) + sec(L(['等你验收', 'For you to check']), live, true) + (todo.length ? `<div class="tr-row tr-more" role="button" tabindex="0" onclick="wkGo(${pid})" onkeydown="keyAct(event,this)"><span class="tr-row-t">${L(['要做', 'To do'])}<em class="num">${todo.length}</em></span><span aria-hidden="true">›</span></div>` : '') : `<div style="padding:20px 10px;font-size:12px;color:var(--ink-3);text-align:center">${L(['读取中…', 'Loading…'])}</div>`}</div>`
-    + `<div class="tr-ft"><span>${L([`已验收 ${done}/${items.length}`, `${done}/${items.length} accepted`])}</span><button style="border:0;background:transparent;color:var(--brand);font-weight:650" onclick="wkGo(${pid})">${L(['看板 ›', 'Board ›'])}</button></div>`);
+    + `<div class="tr-ft"><span>${L([`已验收 ${done}/${needs.length}`, `${done}/${needs.length} accepted`])}</span><button style="border:0;background:transparent;color:var(--brand);font-weight:650" onclick="wkGo(${pid})">${L(['看板 ›', 'Board ›'])}</button></div>`);
 }
 // 模型 · 思考强度（同手机）：没选过显示电脑上的默认；已有会话改了下一句生效，新会话随第一句带上
 function asMdl(s, agent) {
@@ -31720,7 +31759,7 @@ const pjTriRow = (name, small, btns, link) => `<div class="ai-row"><span class="
 // 交付物 = 关联到这个项目的成品（在前）+ 周报与报告
 // 交付物抽屉：和成品页同一种卡片（小一号）；成品带编号，周报 / 交付报告带起止日
 const pjOutCard = (art, tags, time, title, ft, open, oid) => `<article class="st-card wk-or" role="button" tabindex="0"${oid ? ` data-oid="${oid}"` : ''} onclick="${open}" onkeydown="keyAct(event,this)"><div class="st-art">${art}</div><div class="st-info"><div><div class="st-top"><span class="st-tags">${tags}</span><time>${time}</time></div><h3 class="st-title-2l" translate="no">${esc(title)}</h3></div><div class="st-ft">${ft}</div></div></article>`;
-const pjPcRow = p => pjOutCard(pcArt(p), `<span class="pc-no">#${p.id}</span><span class="lvl-badge">${L(PC_KIND[p.kind] || PC_KIND.other)}</span>`, fmtAgo(p.updated), p.title || L(['未命名', 'Untitled']), PC_DOC.has(p.kind) ? '' : `<span class="st-status-pill ${pcStCls(p.status)}">${L(PC_ST[p.status] || PC_ST.draft)}</span>`, `tab('pc');pcLoad(${p.id})`);
+const pjPcRow = p => pjOutCard(pcArt(p), `<span class="pc-no">#${p.id}</span><span class="lvl-badge">${L(PC_KIND[p.kind] || PC_KIND.other)}</span>`, fmtAgo(p.updated), p.title || L(['未命名', 'Untitled']), PC_DOC.has(p.kind) ? '' : `<span class="st-status-pill ${pcStCls(p.status)}">${L(PC_ST[p.status] || PC_ST.draft)}</span>`, `pcGo(${p.id})`);
 const pjRpRow = o => { const n = L(WK_OUT[o.kind] || [o.kind, o.kind]); return pjOutCard(pcArt({ kind: 'report', title: o.title || n }), `<span class="lvl-badge">${n}</span>`, fmtAgo(o.created), (o.kind !== 'client_report' && o.title) || n, `<span class="st-status-pill ${o.status === 'delivered' ? 'pub' : 'draft'}">${o.status === 'delivered' ? L(['已交付', 'Delivered']) : L(['草稿', 'Draft'])}</span><span class="num">${o.since ? `${wkDay(o.since)}–${wkDay(o.until - 1)}` : ''}</span>`, `wkOutOpen(${o.id})`, o.id); };
 function pjOutList(pid) { const pg = bdPg[pid], o = pg?.outputs || [], ps = [...(pg?.pieces || [])].sort((a, b) => b.id - a.id), n = o.length + ps.length; pjTriDlg(L([`「${pg.project.name}」的交付物`, `Deliverables of “${pg.project.name}”`]), L([`${n} 份`, `${n} items`]), `<div class="pj-outs" onclick="if(event.target.closest('.wk-or'))dlgPjCv.close()">${ps.map(pjPcRow).join('')}${o.map(pjRpRow).join('')}</div>`); }
 function pjTriDlg(title, hint, body) { $('pjCvT').textContent = title; $('pjCvH').textContent = hint; put($('pjCvB'), body); if (!dlgPjCv.open) { dlgPjCv.showModal(); document.activeElement?.blur(); } }
@@ -38115,6 +38154,11 @@ async function pcOpen(id) {
   if (id !== pc.cur?.id) { pc.mode = 'view'; pc.sec = null; }   // 换一篇先看；已发且有数据的先看「发布跟踪」
   await pcLoad(id);
 }
+// 从别的页打开一篇：tab 自己会 pcLoad()，带上要的那篇，不再另起一次读取（原来列表取两遍）
+async function pcGo(id) {
+  if (await pcFlush(true)) { pc.mode = 'view'; pc.sec = null; pc.want = id; }
+  tab('pc');
+}
 // 从别处「在成品里编辑」：直接进编辑态
 async function pcEdit(id) {
   if (!await pcFlush(true)) return tab('pc');   // 另一篇还有没存上的，先回去处理
@@ -38815,25 +38859,29 @@ function hl(text, q) {
   return out + esc(s.slice(i));
 }
 // 和 F12 网络面板的搜索一样：在所有响应正文里找，结果按接口聚合
-// 搜响应内容要把全部原始正文扫一遍（几秒）：至少 2 个字、停 400 ms 才搜；搜的时候列表上方说一句；
-// 新的一次开始时服务端中止上一次（409），回来的旧结果丢掉
+// 从最新的往回搜，每次要一段（约 0.2 秒），搜到就先列出来，搜的时候输入框一直标进行中；至少 2 个字、停 400 ms 才搜；
+// 换了词就不再往下要，回来的旧结果丢掉
 let searchSeq = 0;
 function searchContent() {
   clearTimeout(searchT);
   const kw = $('kw').value.trim().toLowerCase(), my = ++searchSeq;
   if (view !== 'ep' || kw.length < 2) { hits = {}; hitsKw = ''; $('kw').removeAttribute('aria-busy'); return; }
   searchT = setTimeout(async () => {
+    const found = {}, show = () => view === 'ep' && render();
     $('kw').setAttribute('aria-busy', 'true');
-    let r;
+    show();
     try {
-      const res = await fetch('/api/search?q=' + encodeURIComponent(kw));
-      if (my !== searchSeq || res.status === 409) return;
-      r = await res.json();
-    } catch (e) { if (my === searchSeq) toast(L(['搜索未完成：', 'Search failed: ']) + e.message); return; }
-    finally { if (my === searchSeq) $('kw').removeAttribute('aria-busy'); }
-    if (r.error) return toast(r.error);
-    hits = {}; r.forEach(e => hits[e.host + e.path] = e); hitsKw = kw;
-    render();
+      for (let next = ''; next != null;) {
+        const r = await fetch(`/api/search?q=${encodeURIComponent(kw)}&before=${next}`).then(x => x.json());
+        if (my !== searchSeq) return;
+        if (r.error) throw Error(r.error);
+        r.items.forEach(e => { const h = found[e.host + e.path]; if (h) h.hits += e.hits; else found[e.host + e.path] = e; });
+        hits = found; hitsKw = kw; next = r.next;
+        if (r.items.length && next != null) show();
+      }
+    } catch (e) { if (my !== searchSeq) return; toast(L(['搜索未完成：', 'Search failed: ']) + e.message); }
+    $('kw').removeAttribute('aria-busy');
+    show();
   }, 400);
 }
 
@@ -44154,7 +44202,7 @@ const svcTraceSource=k=>({
   'wechat-local':W('微信本机','WeChat local'),'wechat-chat':W('微信导入','WeChat import'),weixin:W('微信','WeChat'),
   telegram:'Telegram',feishu:W('飞书','Feishu'),files:W('文件','Files'),mail:W('邮箱','Mail'),dom:W('网页内容','Page'),
   proxy:W('本机代理','Local proxy'),extension:W('浏览器扩展','Extension'),sync:W('同步','Sync'),
-  xiaohongshu:W('小红书','Xiaohongshu'),douyin:W('抖音','Douyin'),youtube:'YouTube',bilibili:'Bilibili',taobao:W('淘宝','Taobao')
+  xiaohongshu:W('小红书','RedNote'),douyin:W('抖音','Douyin'),youtube:'YouTube',bilibili:'Bilibili',taobao:W('淘宝','Taobao')
 })[k]||W('其他来源','Other source');
 async function svcTraceInit(d){
   d.day=svcInputDay(Date.now());d.catalog=[];

@@ -584,8 +584,8 @@ mod tests {
                             { "id": n[0], "token": "t=", "title": "帐篷", "type": "normal", "cover": format!("{SIGNED}/jpg-a!x") }, { "id": n[1], "token": "t", "title": "帐篷", "type": "normal" },
                             { "id": n[2], "token": "t", "title": "没了", "type": "normal" }, { "id": n[3], "token": "t", "title": "", "type": "video" }] }),
                         "note" => {
-                            while hold2.load(Relaxed) { tokio::time::sleep(Duration::from_millis(20)).await; }
                             asked2.lock().unwrap().push(id.clone());
+                            while hold2.load(Relaxed) { tokio::time::sleep(Duration::from_millis(20)).await; }
                             let state = if id == n[0] { state_of(&id, "帐篷", &["jpg-a", "heic-b"]) } else if id == n[1] { state_of(&id, "帐篷", &["jpg-c"]) } else if id == n[3] { state_of(&id, "", &["heic-d"]) } else { String::new() };
                             let page = if state.is_empty() { "https://www.xiaohongshu.com/404?error_code=300031" } else { "https://www.xiaohongshu.com/explore/x" };
                             json!({ "tab": 7, "status": 200, "page": page, "state": state })
@@ -639,7 +639,7 @@ mod tests {
         asked.lock().unwrap().clear();
         hold.store(true, Relaxed);
         let did = downloads::start(&app, rid).await.unwrap()["id"].as_i64().unwrap();
-        while downloads::job(&app.db(), rid).unwrap()["total"].is_null() { tokio::time::sleep(Duration::from_millis(20)).await; }
+        while asked.lock().unwrap().is_empty() { tokio::time::sleep(Duration::from_millis(20)).await; } // 等第一篇真的读起来再取消，早一步就一篇都不读
         assert!(downloads::delete(&app, did, false).unwrap());
         hold.store(false, Relaxed);
         drop(slot().acquire().await.unwrap());

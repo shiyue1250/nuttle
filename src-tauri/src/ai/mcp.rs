@@ -451,6 +451,8 @@ pub struct SearchRaw {
     pub keyword: String,
     /// Maximum number of endpoints to return, default 50
     pub limit: Option<i64>,
+    /// Continue an unfinished search in older records: the next_before of the previous result
+    pub before: Option<i64>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -1489,12 +1491,14 @@ impl McpServer {
         }))
     }
 
-    #[tool(description = "Search all captured raw response bodies for a keyword; returns hit counts and snippets grouped by endpoint. Like the search box in the browser's DevTools Network panel: if you know a value shown on the page (a product name, order number, amount), use it to find which endpoint returned it, then read the full response with sample_raw.")]
+    #[tool(description = "Search all captured raw response bodies for a keyword; returns hit counts and snippets grouped by endpoint. Like the search box in the browser's DevTools Network panel: if you know a value shown on the page (a product name, order number, amount), use it to find which endpoint returned it, then read the full response with sample_raw. Searches from the newest record back for up to 10 seconds; when next_before is not null, older records are still unsearched: call again with before=next_before (hits then count that older part only).")]
     fn search_raw(&self, Parameters(p): Parameters<SearchRaw>) -> T {
         if p.keyword.trim().is_empty() {
             return ok(json!({ "error": "keyword is required" }));
         }
-        ok(json!(store::search_raw(&*self.app.reader().map_err(ie)?, p.keyword.trim(), p.limit.unwrap_or(50)).map_err(ie)?))
+        let (mut found, next) = store::search_raw(&*self.app.reader().map_err(ie)?, p.keyword.trim(), p.before, std::time::Duration::from_secs(10)).map_err(ie)?;
+        found.truncate(p.limit.unwrap_or(50).max(1) as usize);
+        ok(json!({ "endpoints": found, "next_before": next }))
     }
 
     #[tool(description = "Search captured products. min_commission_rate is a percentage (39 means 39%); max_price is in yuan and min_shop_rating is out of 5. order_by can be commission / commission_rate / month_sales / cumulative_sales / shop_rating, always descending.")]

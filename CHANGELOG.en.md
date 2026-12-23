@@ -3,8 +3,8 @@
 English counterpart of `CHANGELOG.md`, shown in the English interface: same versions, same number of items, same order (`cargo test` checks this).
 
 ## 0.5.22 · Unreleased
-- New: Xiaohongshu albums: choose Download on a creator's album to save every note's text and its original images without watermarks
-- Improved: Xiaohongshu images are saved as originals without watermarks
+- New: RedNote albums: choose Download on a creator's album to save every note's text and its original images without watermarks
+- Improved: RedNote images are saved as originals without watermarks
 - Improved: Much lower background CPU use and disk activity (WeChat chats, follows, shared sources)
 - Improved: Reading WeChat on this computer now uses a pasted key
 - Improved: Things, Usage and Group shares open at once with what is already there
@@ -37,6 +37,13 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Improved: Text is no longer cut off in the English interface and in small windows; release notes are available in English
 - Improved: Interface wording and error messages are consistent and formal
 - Improved: Text and buttons use one typeface
+- Improved: Projects, Knowledge, group Q&A, deliverables and other long lists open faster
+- Improved: The first start after an update is faster
+- Improved: Searching response content on the Endpoints page shows matches as they are found
+- Improved: WeChat chats open faster and show more messages per screen
+- Improved: Emoji codes in comments appear as emoji
+- Improved: The all-platform table in Captured keeps only the columns every platform shares
+- Improved: Clearing raw records backs up only those records instead of copying the whole database
 - Fixed: Posts with comments opened without their text
 - Fixed: Task records stayed at "Running" after the page was reloaded
 - Fixed: Chinese measure words left in the English interface
@@ -70,6 +77,16 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Fixed: No notice when an article forwarded to File Transfer could not be saved
 - Fixed: The last categories in Settings were out of reach in the smallest window
 - Fixed: The last column was missing when comparing workflow plans
+- Fixed: WeChat messages sent in the same second appeared in the wrong order
+- Fixed: Some WeChat chats were missing a stretch of older messages
+- Fixed: WeChat voice messages in the new format could not be played or transcribed
+- Fixed: WeChat announcements, notes, calls, locations, contact cards, transfers and Channels live shares showed no content
+- Fixed: In narrow windows, WeChat chats had no filters, search or summary, and Now had no "This visit"
+- Fixed: Filtering a WeChat chat without matches left the page blank
+- Fixed: The "Accepted" count beside project sessions was wrong
+- Fixed: The Bot could not click buttons inside cards on web pages
+- Fixed: Topic markers appeared in RedNote text
+- Fixed: Raw records could not be cleared while new ones kept arriving
 
 ## 0.5.21 · 2026-12-02
 - New: TunTunShu, the edition for mainland China, available at tuntunshu.cn and connected to servers in China
@@ -116,13 +133,13 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - New: My devices: see whether your other computers are online and let them access each other (off by default for newly paired computers)
 - New: Topics, projects and a group's day can be shared as links that update with the content, with optional comments
 - New: The Nuttle Bot can look at images and videos
-- New: Publish kits: video, cover and text laid out like the Xiaohongshu publish page, with title and body copied separately and daily numbers after publishing
+- New: Publish kits: video, cover and text laid out like the RedNote publish page, with title and body copied separately and daily numbers after publishing
 - New: Briefs list what is rising in the period
 - New: One-click comment expansion for Douyin and Instagram; TikTok expands second-level replies
 - Improved: Cloud AIs are read-only by default, exclude WeChat chats, and each has its own key
 - Improved: When a cloud AI or device sync keeps disconnecting, Nuttle suggests a direct connection for nuttle.dev
 - Fixed: The WeChat program was not found when it was installed outside drive C
-- Fixed: Numbers after publishing were not recorded when a platform sent them as text (for example Xiaohongshu likes)
+- Fixed: Numbers after publishing were not recorded when a platform sent them as text (for example RedNote likes)
 - Fixed: Recorded live video was sometimes empty, and live session details did not open
 
 ## 0.5.14 · 2026-10-29
@@ -162,7 +179,7 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 
 ## 0.5.10 · 2026-10-28
 - Fixed: The browser extension re-injected every open page when a page was opened or platforms changed, which caused stutter and higher memory use
-- Improved: The floating Nuttle button only appears on Xiaohongshu, where it has functions
+- Improved: The floating Nuttle button only appears on RedNote, where it has functions
 - Improved: Pasting a Douyin link downloads the video you have already viewed
 
 ## 0.5.9 · 2026-10-28
@@ -214,7 +231,7 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Improved: Platform cards keep only install and on/off; tasks for your AI moved to Settings → Connect your AI
 - Improved: Interface texts use written language
 - Fixed: Plugins such as WeChat Channels could not be installed or updated
-- Fixed: An uninstalled Xiaohongshu plugin appeared under Advanced
+- Fixed: An uninstalled RedNote plugin appeared under Advanced
 
 ## 0.5.3 · 2026-10-26
 - Fixed: Very old content shows its date instead of "thousands of days ago"
@@ -227,9 +244,9 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Improved: Only "Your call" remains; no more accepting or rejecting one by one
 - Improved: Knowledge updates check existing plans first and merge duplicates
 - Improved: Items from group chats only include what concerns you
-- Improved: Xiaohongshu and WeChat chats are separate sources on the Data page
+- Improved: RedNote and WeChat chats are separate sources on the Data page
 - Improved: The browser extension updates together with the app
-- Fixed: Xiaohongshu covers broke after a few days
+- Fixed: RedNote covers broke after a few days
 - Fixed: Recently captured did not show content that was seen again
 
 ## 0.5.1 · 2026-10-25

@@ -376,6 +376,7 @@ function pageSnap(full, start) {
   const ROLE = { A: 'link', BUTTON: 'button', TEXTAREA: 'textbox', SELECT: 'combobox', SUMMARY: 'button' };
   const ACT = new Set(['button', 'link', 'tab', 'menuitem', 'option', 'checkbox', 'radio', 'switch', 'textbox', 'combobox', 'searchbox']);
   const BOX = { DIALOG: 'dialog', FORM: 'form', NAV: 'nav', MAIN: 'main', LI: '-', TR: 'row' };
+  const CTL = 'a[href],button,input,select,textarea,[role=button],[role=link],[role=checkbox],[role=switch]';
   const roleOf = (e) => {
     const r = e.getAttribute('role'); if (r && ACT.has(r)) return r;
     if (e.tagName === 'A') return e.hasAttribute('href') ? 'link' : '';
@@ -450,7 +451,13 @@ function pageSnap(full, start) {
       if (role === 'checkbox' || role === 'radio' || role === 'switch') s += (inp || e).checked || e.getAttribute('aria-checked') === 'true' ? ' checked' : ' unchecked';
       if (role === 'clickable' && (e.matches('[class*=checked],[class*=selected],[class*=active]') || e.querySelector('[class*=checked],[class*=selected],[class*=active]'))) s += ' selected';
       if (e.disabled || e.getAttribute('aria-disabled') === 'true') s += ' disabled';
-      put(depth, s); return;   // 名字已经带上里面的文字，不再往里走
+      put(depth, s);
+      // 名字已经带上里面的文字，不再往里走；套在卡片链接、标签里的按钮除外（专辑卡片上的「下载」、标签上的 ×），不单独列就点不到。同名的只是链接包着按钮，不重复列
+      if (['link', 'button', 'tab', 'option', 'menuitem'].includes(role)) for (const x of e.querySelectorAll(CTL)) {
+        const up = x.parentElement.closest(CTL);
+        if ((up === e || !e.contains(up)) && (nameOf(x) || iconName(x)) !== nameOf(e)) walk(x, depth + 1);
+      }
+      return;
     }
     if (/^H[1-6]$/.test(tag)) { put(depth, `heading "${clean(e.innerText, 200)}"`); return; }
     if (tag === 'IMG') { const a = clean(e.alt, 100); if (a) put(depth, `image "${a}"`); return; }
@@ -551,8 +558,9 @@ async function pageAct(action, n, text, enter, files, append) {
   if (why) return { error: why };
   if (action === 'click') {
     // 链接要开新窗口（target=_blank）：页面里代点没有「用户点过」这个身份，浏览器当弹窗拦掉、什么都不发生（实测百度搜索结果）——把网址交回扩展，由扩展来开
-    const a = e.closest('a[href]'), tg = a && (a.target || document.querySelector('base[target]')?.target);
-    if (a && tg === '_blank' && /^https?:/.test(a.href)) return { open: a.href };
+    // 点的是套在链接里的按钮就不算点链接
+    const a = e.closest('a[href],button,input,select,textarea,[role=button]'), tg = a?.matches('a[href]') && (a.target || document.querySelector('base[target]')?.target);
+    if (tg === '_blank' && /^https?:/.test(a.href)) return { open: a.href };
     // 按真人点一下的顺序发全套事件，落在鼠标实际会点到的那个最里层元素上：组件库的下拉、开关多半听的是按下（mousedown / pointerdown），
     // 只发一个 click 没反应（实测小红书发布页的「公开可见」「允许正文复制」）
     const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
