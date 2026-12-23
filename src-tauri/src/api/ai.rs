@@ -262,7 +262,7 @@ pub(super) async fn api_mcp_oauth_callback(State(app): State<Shared>, Query(q): 
     };
     let (title, msg) = match &r {
         Ok(()) => ("授权成功", "囤囤鼠已连上，可以关掉这一页。".to_string()),
-        Err(e) => ("授权没有成功", format!("{e}。回到囤囤鼠的 设置 → AI → 外部服务 再试一次。")),
+        Err(e) => ("授权没有成功", format!("{e}。回到囤囤鼠的「设置 → AI 与用量 → 外部服务与技能」再试一次。")),
     };
     let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
     Html(format!(r#"<!doctype html><meta charset="utf-8"><title>{title}</title><body style="font-family:system-ui,'PingFang SC','Microsoft YaHei',sans-serif;display:grid;place-items:center;height:90vh;margin:0;background:#f4f5f6;color:#1f2622"><div style="text-align:center"><h2 style="margin:0 0 8px">{title}</h2><p style="color:#555">{}</p></div></body>"#, esc(&msg)))

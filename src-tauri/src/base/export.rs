@@ -97,7 +97,7 @@ pub fn export_all(db: &Connection, exports: &std::path::Path) -> Result<Value, S
     let manifest = json!({
         "app": "Nuttle 囤囤鼠", "version": env!("CARGO_PKG_VERSION"), "exported_at": store::now(), "format": "JSON Lines（每行一条 JSON）",
         "files": counts,
-        "not_included": ["原始接口响应（raw）：体量大，需要时在「设置 → 开发者 → 原始接口与发现」按接口导出",
+        "not_included": ["原始接口响应（raw）：体量大，需要时在「设置 → 语言与维护 → 高级接口 → 原始接口」按接口导出",
                           "配置（推送地址、模型、其余设置项）：地址里可能带密钥；关注的会话、作者、关键词和简报的时间表在 follows.json", "下载的媒体文件：在下载目录里"],
         "ref": "每条内容的唯一引用是 nuttle:<platform>/<kind>/<id>，与「复制给 Agent」一致",
         "links": "跨平台关联：同一条内容（公众号文章本身、微信收藏、聊天里转发）在多处出现的一组；key 是公众号链接规整成的 {biz}_{mid}_{idx}，等于公众号文章的 id",

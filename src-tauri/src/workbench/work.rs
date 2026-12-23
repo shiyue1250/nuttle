@@ -214,7 +214,7 @@ pub fn set_convo(db: &Connection, b: &Value, model_ready: bool) -> Result<(), St
     }
     if let Some(on) = b["enabled"].as_bool() {
         if on && !model_ready {
-            return Err("尚未配置模型。在「设置 → 模型」中填写地址、Key 与主模型".into());
+            return Err("尚未配置模型。在「设置 → AI 与用量 → 配置模型」中填写地址、Key 与主模型".into());
         }
         let since = match b["days"].as_i64() {
             None | Some(30) => t - FIRST_DAYS * 86400,
@@ -1228,7 +1228,7 @@ const LIVE_PLATFORMS: [&str; 3] = ["weixin", "wechat-miniapp", "douyin"];
 
 /// 录过的直播：(平台, 编号, 标题, 主播, 开始时间, 录了多少秒)，新的在前
 fn lives_all(db: &Connection) -> Vec<(String, String, String, String, i64, i64)> {
-    db.prepare("SELECT platform, id, COALESCE(json_extract(data,'$.title'),''), COALESCE(json_extract(data,'$.author'),''), COALESCE(json_extract(data,'$.start'), first_seen), COALESCE(json_extract(data,'$.audio_secs'),0) FROM entities WHERE platform IN ('weixin','wechat-miniapp','douyin') AND kind='live' ORDER BY 5 DESC")
+    db.prepare("SELECT platform, id, COALESCE(json_extract(data,'$.title'),''), COALESCE(json_extract(data,'$.author'),''), COALESCE(json_extract(data,'$.start'), first_seen), CAST(COALESCE(NULLIF(json_extract(data,'$.audio_secs'),0),json_extract(data,'$.replay.duration'),0) AS INTEGER) FROM entities WHERE platform IN ('weixin','wechat-miniapp','douyin') AND kind='live' ORDER BY 5 DESC")
         .and_then(|mut s| s.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect())
         .unwrap_or_default()
 }

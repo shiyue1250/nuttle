@@ -28,7 +28,7 @@ SKIP = {
     '/api/wechat-local/video': '微信视频文件',
     '/api/events': '推送通道，一直开着，不会答完',
     '/api/follows/remote': '问另一台电脑（走网络）',
-    '/': '页面本身', '/vendor/driver.js': '静态文件', '/vendor/driver.css': '静态文件', '/i18n-en.js': '静态文件',
+    '/': '页面本身', '/vendor/driver.js': '静态文件', '/vendor/driver.css': '静态文件', '/i18n-en.js': '静态文件', '/i18n-en-err.json': '静态文件',
 }
 # 超预算但修不了的（规范第四节「修不了写明原因」）：单独列出，不算失败
 SLOW_OK = {

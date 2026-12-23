@@ -363,7 +363,7 @@ fn clauses(tokens: &[String], ts: &[f32], off: f64, end: f64) -> Vec<(f64, f64, 
 /// 一窗：(去标签的全文, 逐字 token, 逐字时间)
 fn decode(data: &Path, id: &str, hotwords: &str, rate: u32, pcm: &[i16]) -> Result<(String, Vec<String>, Option<Vec<f32>>), String> {
     if !ready(data, id) {
-        return Err(format!("本机转写模型「{}」尚未下载：在「设置 → 模型 → 语音转写」中下载", model(id)?.name));
+        return Err(format!("本机转写模型「{}」尚未下载：在「设置 → AI 与用量 → 配置模型 → 语音转写」中下载", model(id)?.name));
     }
     if id == "xasr" {
         return decode_online(data, id, hotwords, rate, pcm);
@@ -398,7 +398,7 @@ fn online(data: &Path, id: &str) -> Result<Arc<OnlineRecognizer>, String> {
         return Ok(r.clone());
     }
     if !ready(data, id) {
-        return Err(format!("本机转写模型「{}」尚未下载：在「设置 → 模型 → 语音转写」中下载", model(id)?.name));
+        return Err(format!("本机转写模型「{}」尚未下载：在「设置 → AI 与用量 → 配置模型 → 语音转写」中下载", model(id)?.name));
     }
     let d = dir(data, id);
     let p = |f: &str| Some(d.join(f).to_string_lossy().into_owned());

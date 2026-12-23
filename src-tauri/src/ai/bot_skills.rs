@@ -596,7 +596,7 @@ pub async fn install_from(app: &Shared, source: &str, cat: &str, desc: &str, en:
     let mut hub: Option<(String, String, String)> = None;
     let q = if let Some(id) = skl_id(src) {
         let sid = crate::mcp_client::external(&app.db()).into_iter().find(|(_, _, tools)| tools.iter().any(|t| t["name"] == "skillhubInstallGuide")).map(|(id, _, _)| id)
-            .ok_or("还没有在囤囤鼠里接入生财有术，取不到 SkillHub 的安装包：先在 设置 → 外部服务 接入，或直接给技能 zip 的下载地址")?;
+            .ok_or("还没有在囤囤鼠里接入生财有术，取不到 SkillHub 的安装包：先在「设置 → AI 与用量 → 外部服务与技能」接入，或直接给技能 zip 的下载地址")?;
         let v = crate::mcp_client::call(&app.db, &sid, "skillhubInstallGuide", json!({ "packageId": id, "targets": ["nuttle:global"] })).await?;
         want_sha = v["data"]["artifactSha256"].as_str().unwrap_or("").to_lowercase();
         hub = Some((sid.clone(), id.clone(), v["data"]["version"].as_str().unwrap_or("").to_string()));

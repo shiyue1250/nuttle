@@ -2,6 +2,12 @@
 // EN：界面上出现的中文原文（整段或拼接片段）→ 英文；EN_RE：带参数的整行句式，参数里的用户数据原样保留。
 // 运行时由 ui.html 的 tr() 使用：先整行查 EN，再试 EN_RE，最后按 EN 的片段拼；拼完仍有中文（混着用户数据）就整行不译。
 window.EN = {
+  "还没认出发布的是哪一条，或还没记到数": "The published post is not identified yet, or no figures are recorded",
+  "未关联对标作品，无法判断问题在脚本、选题还是发布时间。": "No benchmark is linked, so the cause cannot be narrowed down to script, topic or posting time.",
+  "触达已到对标一半以上或还在加速：加投流、趁热再发一条同款（同钩子换场景）。": "Reach is over half the benchmark or still speeding up. Promote it, and post a second one soon with the same hook in a new scene.",
+  "有人看但没成交：内容能留人，问题多半在货——换更贴这批观众的品，脚本先不动。": "People watch but do not buy. The content holds them, so the product is the likely problem. Change the product and keep the script.",
+  "看了的人互动不差，但触达上不去：问题在前几秒没留住人，照对标的钩子重做开头。": "Viewers engage, but reach stays low. The first seconds lose people. Redo the opening after the benchmark hook.",
+  "触达和互动都不到对标：照对标的钩子与节奏重写脚本，再发一版。": "Reach and engagement are both below the benchmark. Rewrite the script after its hook and pacing, then post again.",
   // 从原话登记 / 更新事项
   "从原话登记": "Log from a message",
   "新建事项": "New item",
@@ -732,6 +738,21 @@ window.EN = {
   "搜索采集内容或输入操作…": "Search captured content, or type an action…",
   "搜索采集内容、跳转页面、执行操作": "Search captured content, jump to a page, run an action",
   "新建分析": "New analysis",
+  "＋ 新建分析": "+ New analysis",
+  "全部项目": "All projects",
+  "全部来源": "All sources",
+  "解析链接": "Parse link",
+  "取消选择": "Clear selection",
+  "本机采集证书": "Local capture certificate",
+  "邮箱地址": "Email address",
+  "项目笔记": "Project notes",
+  "绑定群聊": "Link chats",
+  "返回连接": "Back to connections",
+  "保存设置": "Save settings",
+  "媒体链接": "Media link",
+  "搜索下载": "Search downloads",
+  "管理范围": "Manage scope",
+  "这个会话里改文件都允许": "Allow file edits in this session",
   "做法": "Method",
   "范围": "Scope",
   "近 30 天": "Last 30 days",
@@ -1175,7 +1196,14 @@ window.EN = {
   "磁盘空间不足：剩余不到 1 GB，先停下了": "Low disk space: less than 1 GB left, so the download stopped.",
   "应用退出时下载被中断，可以重试": "Nuttle closed during the download. Choose Retry to continue."
 };
+const _wan = x => /万$/.test(x) ? +(parseFloat(x) * 10).toFixed(1) + 'k' : x, _unit = u => u === '播放' ? 'views' : 'likes';   // 发布后复盘里的「1.9 万」「播放 / 点赞」
 window.EN_RE = [
+  [/^发布第 (\d+) 天，满 3 天给复盘$/, "Day $1 after posting. The review comes after 3 days"],
+  [/^你的作品：(播放|点赞) (.+)$/, (_, u, x) => `Your piece: ${_wan(x)} ${_unit(u)}`],
+  [/^对标：(播放|点赞) (.+)，你是它的 (\d+)%$/, (_, u, x, r) => `Benchmark: ${_wan(x)} ${_unit(u)}. Yours is ${r}% of that`],
+  [/^最近一天新增 (播放|点赞) (.+?)(?:（前一天 (.+)）)?$/, (_, u, x, y) => `Last day: +${_wan(x)} ${_unit(u)}${y ? ` (+${_wan(y)} the day before)` : ''}`],
+  [/^互动率（赞 \+ 评 \+ 转 ÷ 播放）：你 (.+)%，对标 (.+)%$/, "Engagement (likes + comments + shares ÷ views): you $1%, benchmark $2%"],
+  [/^对标的钩子：(.+)$/, "Benchmark hook: $1"],
   [/^下载地址已过期（服务器返回 (\d+)）：回到(.+)重新打开这条内容并刷新一下，等它重新记下后再点「重试」$/, "This download link has expired (server returned $1). Open the item in $2 again and refresh it. Once it is saved again, choose Retry."],
   [/^没读到这个专辑的笔记（(.+)）：在 Chrome 里打开它看一眼，再点「重试」$/, "Couldn't read this album ($1). Check it in Chrome, then choose Retry."],
   [/^连着 (\d+) 篇读不到，先停下了：在 Chrome 里打开小红书看一眼，再点「重试」$/, "$1 notes in a row couldn't be read, so the download stopped. Check Xiaohongshu in Chrome, then choose Retry."],
@@ -1342,6 +1370,8 @@ window.EN_RE = [
   [/^包 id 只能用小写字母、数字和短横线：(.+)$/, 'Pack id may only contain lowercase letters, digits and hyphens: $1'],
   [/^域名不合法：(.+)（例如 shop\.example\.com，或 \*\.example\.com 匹配所有子域）$/, 'Invalid domain: $1 (e.g. shop.example.com, or *.example.com for all subdomains)'],
   [/^缺少字段 (.+)$/, 'Missing field $1'],
+  [/^以后都允许：(.+)$/, 'Always allow: $1'],
+  [/^以后都允许（(.+) 自己记）$/, 'Always allow (remembered by $1)'],
   [/^fields\.(.+) 必须是字符串源路径，现在是 (.+)$/, 'fields.$1 must be a string source path, got $2'],
   [/^id 必须以 (.+) 开头，现在是 (.+)$/, 'id must start with $1, got $2'],
   [/^不支持的 apiVersion：(.+)（这个版本的 Nuttle 只认 (.+)，请升级应用）$/, 'Unsupported apiVersion: $1 (this version of Nuttle only supports $2 — please update the app)'],

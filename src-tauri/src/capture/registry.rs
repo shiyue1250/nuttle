@@ -488,7 +488,7 @@ fn build_bundled_index() -> Value {
 
 /// 当前索引：「更新平台列表」存下的远端索引，缺的平台包与平台用内置的补上（同 id 以远端为准，补的插在内置顺序里前一个的后面）。
 /// 远端缓存只在手动检查更新时刷新：缓存过一次的老用户，应用升级后新加的平台（如邮箱、TikTok）原来会被旧缓存盖住，
-/// 包装上了却找不到所属平台，掉进「设置 → 开发者 → 清单外的插件」（Windows 发现）。
+/// 包装上了却找不到所属平台，掉进「设置 → 语言与维护 → 高级接口 → 清单外的插件」（Windows 发现）。
 /// ponytail: 远端有意下架的平台会被内置补回、直到应用更新；真要下架时给 index.json 加生成时间，改成按新旧取
 pub fn current_index(db: &Connection) -> Value {
     let b = bundled_index();
@@ -1099,7 +1099,7 @@ pub fn card_files(target: &Path) -> Vec<std::path::PathBuf> {
 #[cfg(test)]
 mod tests {
 
-    /// 应用自带的每个平台包都要有平台认领，否则装上后掉进「设置 → 开发者 → 清单外的插件」
+    /// 应用自带的每个平台包都要有平台认领，否则装上后掉进「设置 → 语言与维护 → 高级接口 → 清单外的插件」
     /// （——生财有术 scys 漏登）
     #[test]
     fn every_bundled_pack_has_a_platform() {

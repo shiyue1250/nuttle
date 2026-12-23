@@ -141,7 +141,10 @@ async fn run_inner(node:&Path,adapter:&Path,config:&Path,h:Arc<Host>,initial:Val
             // 会话的最后使用时间：原来每轮新起进程时由 ready 写，进程留着时没有 ready，在这里写（12 小时没用过才先压缩，见 mod.rs main_session）
             if main{let _=h.app.db().execute("UPDATE bot_contexts SET updated=?2 WHERE namespace=?1 AND key='session'",rusqlite::params![h.stamp.namespace,crate::store::now()]);}
             if main{if let Some(steps)=v["steps"].as_str().filter(|s|!s.is_empty()){let _=h.app.db().execute("INSERT INTO bot_contexts VALUES(?1,'steps',?2,0,?3) ON CONFLICT(namespace,key) DO UPDATE SET summary=excluded.summary,updated=excluded.updated",rusqlite::params![h.stamp.namespace,steps,crate::store::now()]);}}
-            break h.check().map(|_|v["text"].as_str().unwrap_or("").to_owned())}
+            // 后台任务被停下（同一个错误连着出现、步数用完）没有结果：按失败记，说明写停在哪；对话里照旧把说明发给用户
+            let text=v["text"].as_str().unwrap_or("").to_owned();
+            if h.task_id!=0&&h.project_session.is_none()&&v["stopped"]==true{break Err(text)}
+            break h.check().map(|_|text)}
     };
     // 旧会话文件打不开时不能每轮都卡在它上面：没等到 ready 就失败，下一轮开新会话
     // 连着 3 次都起不来才换新会话：原来失败一次就丢，一次和会话文件无关的启动错误（工具重名）让 Bot 丢了此前的全部会话上下文

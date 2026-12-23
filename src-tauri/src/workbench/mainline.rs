@@ -231,7 +231,7 @@ pub async fn dispatch(app: &Shared, ids: &[i64], project: Option<&str>, agent: O
         let Some((pid, pname, agents)) = p.cloned() else {
             let names: Vec<&str> = projects.iter().map(|(_, n, _)| n.as_str()).collect();
             set_next(names.iter().take(4).map(|n| format!("交给 {n}")).collect());
-            return Err(if names.is_empty() { "电脑上还没登记项目：在电脑端囤囤鼠「设置 → 手机 → 项目」里加一个".into() } else { format!("有几个项目，说派到哪个：{}", names.join("、")) });
+            return Err(if names.is_empty() { "电脑上还没有选好工作目录的项目：在电脑端囤囤鼠的「项目」里打开一个，选工作目录".into() } else { format!("有几个项目，说派到哪个：{}", names.join("、")) });
         };
         let list: Vec<String> = serde_json::from_str(&agents).unwrap_or_default();
         let agent = match agent.map(str::trim).filter(|s| !s.is_empty()) {

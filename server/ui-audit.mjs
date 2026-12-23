@@ -15,7 +15,7 @@ import { join } from 'node:path';
 const prof = mkdtempSync(join(tmpdir(), 'nuttle-ui-audit-'));
 const bin = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
-const chrome = spawn(bin, ['--headless=new', '--remote-debugging-port=9334', '--no-proxy-server', `--user-data-dir=${prof}`, '--window-size=1280,860', 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(bin, ['--headless=new', '--remote-debugging-port=9334', '--no-proxy-server', '--disable-component-update', '--disable-features=OptimizationGuideModelDownloading', `--user-data-dir=${prof}`, '--window-size=1280,860', 'about:blank'], { stdio: 'ignore' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let ws;
 for (let i = 0; i < 40 && !ws; i++) {
@@ -29,7 +29,7 @@ const pend = {};
 sock.onmessage = e => {
   const m = JSON.parse(e.data);
   if (m.method === 'Fetch.requestPaused') {
-    const { requestId, request: q } = m.params, disk = { '/': ['ui.html', 'text/html'], '/i18n-en.js': ['i18n-en.js', 'text/javascript'] }[new URL(q.url).pathname];
+    const { requestId, request: q } = m.params, disk = { '/': ['ui.html', 'text/html'], '/i18n-en.js': ['i18n-en.js', 'text/javascript'], '/live-report.js': ['live-report.js', 'text/javascript'], '/i18n-en-err.json': ['i18n-en-err.json', 'application/json'] }[new URL(q.url).pathname];
     if (disk) return cmd('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: disk[1] + '; charset=utf-8' }], body: readFileSync(new URL(disk[0], import.meta.url)).toString('base64') });
     return q.method === 'GET' ? cmd('Fetch.continueRequest', { requestId, ...(q.url.includes('auto=1') && { url: q.url.replace('auto=1', 'auto=0') }) })
       : cmd('Fetch.fulfillRequest', { requestId, responseCode: 409, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: btoa('{"error":"audit"}') });
@@ -70,8 +70,9 @@ const AUDIT = `(() => {
   return out;
 })()`;
 
-await cmd('Fetch.enable', { patterns: ['http://127.0.0.1:8787/', '*/i18n-en.js*', '*/api/*'].map(urlPattern => ({ urlPattern })) });
-const end = async () => { sock.close(); chrome.kill(); await sleep(500); rmSync(prof, { recursive: true, force: true }); };
+await cmd('Fetch.enable', { patterns: ['http://127.0.0.1:8787/', '*/i18n-en*', '*/live-report.js*', '*/api/*'].map(urlPattern => ({ urlPattern })) });
+// 让 Chrome 自己退：直接结束主进程会留下子进程占着临时目录，删不掉
+const end = async () => { const gone = new Promise(r => chrome.once('exit', r)); cmd('Browser.close'); await Promise.race([gone, sleep(5000)]); chrome.kill(); rmSync(prof, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); };
 
 // 在页面里跑：一套演示从头走到尾。真实的名字只在页面里比对，报告只说露出的是哪一类，不带内容；界面自己就有的词不算
 const REAL = `(async () => {

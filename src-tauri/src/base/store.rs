@@ -2200,9 +2200,11 @@ impl Redactor {
 /// 每条内容最多留几个旧版本
 const VERSIONS_KEEP: i64 = 20;
 
-/// 文字指纹：只看顶层的字符串字段（标题、正文、作者…）。数字字段不算
+/// 文字指纹：只看顶层的字符串字段（标题、正文、作者…）。数字不算，小红书把点赞数写成字符串，按字段名排除；
+/// 网址也不算：封面、头像的签名每次采到都变，真正改过文字的版本会被这种「改动」挤出上限
 fn text_sig(o: &Obj) -> Vec<(&String, &str)> {
-    let mut v: Vec<(&String, &str)> = o.iter().filter_map(|(k, v)| v.as_str().map(|s| (k, s))).collect();
+    let mut v: Vec<(&String, &str)> = o.iter().filter(|(k, _)| !k.ends_with("_count")).filter_map(|(k, v)| v.as_str().map(|s| (k, s)))
+        .filter(|(_, s)| !s.starts_with("http://") && !s.starts_with("https://")).collect();
     v.sort();
     v
 }
@@ -2974,6 +2976,8 @@ mod tests {
 
     #[test]
     fn versions_and_seen_count() {
+        let sig = |v: Value| text_sig(v.as_object().unwrap()).into_iter().map(|(k, s)| format!("{k}={s}")).collect::<Vec<_>>();
+        assert_eq!(sig(json!({ "title": "a", "cover": "https://x/1?sign=1", "like_count": "12" })), sig(json!({ "title": "a", "cover": "https://x/1?sign=2", "like_count": "13" })), "签名和计数变了不算改动");
         let db = Connection::open_in_memory().unwrap();
         init_schema(&db).unwrap();
         let put = |title: &str, likes: i64, at: i64| {

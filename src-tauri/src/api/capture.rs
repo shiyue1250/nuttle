@@ -1660,7 +1660,7 @@ pub(super) async fn api_live_list(State(app): State<Shared>, Query(q): Q) -> R {
                 "WITH sessions AS (SELECT e.id,e.platform AS key,coalesce(json_extract(e.data,'$.title'),json_extract(e.data,'$.name'),'') AS title,
                     coalesce(json_extract(e.data,'$.author'),json_extract(e.data,'$.anchor'),'') AS author,
                     coalesce(json_extract(e.data,'$.start'),e.last_seen,e.first_seen,0) AS ts,
-                    json_extract(e.data,'$.audio_secs') AS secs,json_extract(e.data,'$.online_max') AS peak,
+                    CAST(coalesce(nullif(json_extract(e.data,'$.audio_secs'),0),json_extract(e.data,'$.replay.duration')) AS INTEGER) AS secs,json_extract(e.data,'$.online_max') AS peak,
                     json_extract(e.data,'$.replay.expired') AS expired,json_extract(e.data,'$.recording') AS recording
                     FROM entities e WHERE e.kind='live')
                  SELECT * FROM sessions WHERE ?1='' OR instr(lower(replace(title||author||id,' ','')),lower(?1))>0 OR
@@ -1779,7 +1779,7 @@ pub(super) async fn api_wechat_local_voice_text(State(app): State<Shared>, Json(
         if !access.valid(&app).await { return Err(changed()); }
         return Ok(j(json!({ "text": text })));
     }
-    let asr = crate::llm::asr_config(&app.db(), &app.data).ok_or_else(|| err(StatusCode::BAD_REQUEST, "还没设置语音转写：到「设置 → 语音转写」选本机模型或填在线服务"))?;
+    let asr = crate::llm::asr_config(&app.db(), &app.data).ok_or_else(|| err(StatusCode::BAD_REQUEST, "还没设置语音转写：到「设置 → AI 与用量 → 配置模型 → 语音转写」选本机模型或填在线服务"))?;
     let wav = voice_wav(&app, id).await.map_err(|e| err(StatusCode::NOT_FOUND, &e))?;
     if !access.valid(&app).await { return Err(changed()); }
     let (text, _) = crate::llm::transcribe(&asr, &wav).await.map_err(|e| err(StatusCode::BAD_GATEWAY, &e))?;

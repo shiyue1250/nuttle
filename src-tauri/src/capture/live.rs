@@ -1075,7 +1075,7 @@ pub async fn summarize(app: &Shared, id: &str) -> Result<String, String> {
             s += "\n";
         }
         // 评论按分钟分组（有录音位置的）；同一分钟里一样的话并成一条标 ×n（一键评论、扣 1 刷屏）
-        let secs = live["audio_secs"].as_i64().unwrap_or(i64::MAX / 2);   // 个别评论的录音位置是错的（比整场还长），不分组
+        let secs = secs(&live).unwrap_or(i64::MAX / 2);   // 个别评论的录音位置是错的（比整场还长），不分组
         let mut groups: Vec<(Option<i64>, Vec<(String, String, usize)>)> = vec![];
         for c in &comments {
             let who = if c["identity"] == 3 { "主播".to_string() } else { c["nickname"].as_str().unwrap_or("").to_string() };
@@ -1161,6 +1161,12 @@ pub async fn summarize(app: &Shared, id: &str) -> Result<String, String> {
     Ok(md)
 }
 
+/// 这场多长（秒）：录下来的看录音长度，回放只有 replay.duration，再没有就用起止时间
+pub(crate) fn secs(live: &Value) -> Option<i64> {
+    let span = || Some(live["end"].as_i64()? - live["start"].as_i64()?);
+    [live["audio_secs"].as_i64(), live["replay"]["duration"].as_f64().map(|n| n.round() as i64), span()].into_iter().flatten().find(|n| *n > 0)
+}
+
 /// 一场直播每分钟的成交、评论数、进场数（录音位置，分钟）：总结的「成交时刻」输入与总结页签的图共用。
 /// {products: [{title, img, sold}], minutes: [{m, sold: [[商品序号, 件数]], comments, arrivals}]}；什么都没有时 minutes 为空
 pub fn moments(db: &Connection, id: &str) -> Value {
@@ -1196,7 +1202,7 @@ pub fn moments(db: &Connection, id: &str) -> Value {
             by.entry(m).or_default().0.push(json!([i, k]));
         }
     }
-    let secs = live["audio_secs"].as_i64().unwrap_or(0) + 600;
+    let secs = secs(&live).unwrap_or(0) + 600;   // 个别评论的位置是错的（比整场还长），不算
     let counts: Vec<(String, i64, i64)> = db
         .prepare("SELECT kind, CAST(json_extract(data, '$.offset') AS INTEGER) / 60, COUNT(*) FROM entities WHERE platform = ?1 AND kind IN ('live_comment', 'live_member') AND json_extract(data, '$.live_id') = ?2 AND CAST(json_extract(data, '$.offset') AS INTEGER) BETWEEN 0 AND ?3 GROUP BY 1, 2")
         .and_then(|mut s| s.query_map(rusqlite::params![platform(id), id, secs], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect())
@@ -1500,6 +1506,13 @@ mod tests {
             {"offset":12,"viewers":80},{"offset":60,"viewers":0},{"offset":187,"viewers":128}
         ]));
         assert!(audience(&db,"wecom-56789").unwrap().is_empty());
+        // 回放没有 audio_secs，长度在 replay.duration：整场都要算进来，位置明显错的那条不算
+        for (k,id,data) in [("live","wecom-7",json!({"audio_secs":null,"replay":{"duration":13663.0}})),("live_comment","a",json!({"live_id":"wecom-7","offset":30})),
+            ("live_comment","b",json!({"live_id":"wecom-7","offset":13000})),("live_comment","c",json!({"live_id":"wecom-7","offset":99_999_999}))] {
+            db.execute("INSERT INTO entities(platform,id,kind,source,data) VALUES ('wechat-miniapp',?1,?2,'test',?3)",rusqlite::params![id,k,data.to_string()]).unwrap();
+        }
+        let whole = moments(&db,"wecom-7")["minutes"].as_array().unwrap().iter().map(|m|m["comments"].as_i64().unwrap()).collect::<Vec<_>>();
+        assert_eq!((whole.len(),whole.iter().sum::<i64>()),(217,2));
         db.execute("INSERT INTO entities(platform,id,kind,source,data) VALUES ('weixin','56789','live','test','{}')",[]).unwrap();
         db.execute("DELETE FROM entities WHERE kind='live'",[]).unwrap();
         assert!(audience(&db,"56789").unwrap().is_empty());

@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use crate::store;
 
 pub const CALLBACK: &str = "/api/mcp-oauth/callback";
-pub const NEED: &str = "授权已过期，请到 设置 → AI → 外部服务 重新授权";
+pub const NEED: &str = "授权已过期，请到「设置 → AI 与用量 → 外部服务与技能」重新授权";
 /// 提前这么多秒就续，免得调用到一半过期
 const EARLY: i64 = 120;
 

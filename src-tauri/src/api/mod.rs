@@ -105,6 +105,8 @@ pub fn router(app: Shared) -> Router {
         .route("/vendor/driver.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../../../server/vendor/driver.js")) }))
         // 英文界面对照表，与控制台一起内嵌
         .route("/i18n-en.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../../../server/i18n-en.js")) }))
+        // 后端报错的英文，只有英文界面会取
+        .route("/i18n-en-err.json", get(|| async { ([(header::CONTENT_TYPE, "application/json; charset=utf-8")], include_str!("../../../server/i18n-en-err.json")) }))
         // 直播总结报告的排版（按 Gemini 设计稿）：样式 + 排版函数；开发时同首页一样从磁盘读（NUTTLE_UI_FILE 同目录）
         .route("/live-report.js", get(|| async {
             let f = std::env::var("NUTTLE_UI_FILE").ok().and_then(|p| std::fs::read_to_string(std::path::Path::new(&p).with_file_name("live-report.js")).ok());

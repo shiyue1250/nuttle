@@ -522,22 +522,24 @@ fn table_html(out: &mut String, rows: &mut Vec<(usize, Vec<String>)>, align: &mu
             if j > 0 && col.contains(&Some(true)) && !col.contains(&Some(false)) { "right" } else { "left" }
         }
     }).collect();
-    // 长文字的列给个最小宽度：列多时宁可横向滚动，也不把一句话挤成一竖条
-    let wide: Vec<bool> = (0..n).map(|j| n >= 5 && rows[1..].iter().any(|r| r.1.get(j).is_some_and(|c| c.chars().count() > 24))).collect();
+    // 每列最长的一行有几个字（行内记号不算）：短列不折行；第一列是长句时照常折行，否则别的列会被挤成一个字宽
+    let len: Vec<usize> = (0..n).map(|j| rows.iter().filter_map(|r| r.1.get(j)).flat_map(|c| c.split("<br>")).map(|l| l.chars().filter(|c| !"*`[]! ".contains(*c)).count()).max().unwrap_or(0)).collect();
+    // 长文字的列给个最小宽度：列多、或旁边有不折行的短列时，宁可横向滚动，也不把一句话挤成一竖条
+    let wide: Vec<u32> = (0..n).map(|j| if !rows[1..].iter().any(|r| r.1.get(j).is_some_and(|c| c.chars().count() > 24)) { 0 } else if n >= 5 { 220 } else if len[1..].iter().any(|&k| k <= 8) { 140 } else { 0 }).collect();
     out.push_str(&format!("<section{} style=\"margin:20px 16px;overflow-x:auto\"><table style=\"width:100%;margin:0;border-collapse:collapse;font-size:14px;line-height:24px;letter-spacing:0.5px;color:#1a1a1a\">", if edit { " data-tb" } else { "" }));
     for (i, (ln, r)) in rows.iter().enumerate() {
         out.push_str(&if edit { format!("<tr data-l=\"{ln}\">") } else { "<tr>".to_string() });
         let hi = i > 0 && r.first().is_some_and(|c| c.starts_with("! "));
         for (j, c) in r.iter().enumerate() {
-            let nw = if j == 0 { "white-space:nowrap;" } else { "" };
             let ta = al[j];
+            let nw = if len[j] <= 12 && j == 0 || len[j] <= 8 && j > 0 && ta != "right" { "white-space:nowrap;" } else if j == 0 { "min-width:140px;" } else { "" };
             let c = if hi && j == 0 { &c[2..] } else { c.as_str() };
             if i == 0 {
                 out.push_str(&format!("<th style=\"{nw}padding:8px 10px;background:{C};color:#fff;font-weight:700;text-align:{ta};border:0\">{}</th>", cell_html(c)));
             } else {
                 let num = if ta == "right" { ";white-space:nowrap;font-variant-numeric:tabular-nums" } else { "" };
                 let bg = if hi { ";background:#fff7ea" } else { "" };
-                let num = if wide[j] { format!("{num};min-width:220px") } else { num.to_string() };
+                let num = if wide[j] > 0 { format!("{num};min-width:{}px", wide[j]) } else { num.to_string() };
                 out.push_str(&format!("<td style=\"{nw}padding:8px 10px;border:0;border-bottom:1px solid #e3e6ea;vertical-align:top;text-align:{ta}{num}{bg}\">{}</td>", cell_html(c)));
             }
         }
@@ -1336,6 +1338,8 @@ mod tests {
         assert!(h.contains("text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums\">1,200</td>") && h.contains("text-align:left\">2026-12-07</td>"), "{h}");
         assert!(h.contains("background:#e6f5ef;color:#00735a") && h.contains(">成功</span>") && h.contains("background:#fdecea;color:#b3261e") && h.contains(">稳</span> [1]"), "{h}");
         assert!(h.contains(";background:#fff7ea\">b</td>") && h.contains("a<br><span") && !h.contains("data-l"), "{h}");
+        let lg = to_wechat("| 功能点 | 结论 | 依据 |\n|---|---|---|\n| 数字人形象与声音制作（定妆照、多套造型） | ＋ 新开发 | 图像模型出定妆照与多套造型，开源语音合成做零样本音色复刻 |");
+        assert!(lg.contains("<td style=\"min-width:140px;padding") && lg.contains("<td style=\"white-space:nowrap;padding:8px 10px;border:0;border-bottom:1px solid #e3e6ea;vertical-align:top;text-align:left\">＋ 新开发") && lg.contains(";min-width:140px\">图像"), "{lg}");
         let pv = to_preview(tb, &|_| None);
         assert!(pv.contains("<section data-tb") && pv.contains("<tr data-l=\"2\">") && pv.contains("<tr data-l=\"5\">"), "{pv}");
         assert!(to_wechat("| a | b |\n|:-:|--:|\n| x | y |").contains("text-align:center\">x</td><td style=\"padding:8px 10px;border:0;border-bottom:1px solid #e3e6ea;vertical-align:top;text-align:right"));

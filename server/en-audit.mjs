@@ -32,6 +32,21 @@ for (const m of html.matchAll(/\s(?:placeholder|title|aria-label)="([^"]*)"/g)) 
 // 代码里没包 L() 的提示：toast / askPop / ask 的固定中文，模板里的固定文字
 for (const m of code.matchAll(/(?:toast|textContent\s*=|title:|msg:|placeholder:|ok:)\s*\(?\s*'([^'\n]*[一-鿿][^'\n]*)'/g)) add(m[1].split('\\\\').join('\\'), 'js');
 for (const m of code.matchAll(/>([^<>`${}]*[一-鿿][^<>`${}]*)</g)) add(m[1], 'js模板');
+// 英文留空会退回中文：没有对应英文单位的，写 zu('件') 或给一个空格
+for (const f of ['ui.html', 'live-report.js']) for (const [all] of fs.readFileSync(dir + f, 'utf8').matchAll(/\b[LWT]\(\[?'[^'\n]*[一-鿿][^'\n]*', *''\]?\)/g)) miss.add('英文留空 ' + f + ' | ' + all);
+// 后端返回的报错（Err / err(StatusCode…) / ok_or / map_err 等里的中文）：要在 i18n-en-err.json 里有同一句，带 {…} 的占位一一对应
+const ERR = JSON.parse(fs.readFileSync(dir + 'i18n-en-err.json', 'utf8')), rs = dir + '../src-tauri/src/';
+for (const f of fs.readdirSync(rs, { recursive: true }).filter(f => f.endsWith('.rs') && !/tests?\.rs$|[\\/]tests[\\/]/.test(f))) {
+  const code = fs.readFileSync(rs + f, 'utf8').split(/#\[cfg\(test\)\]\s*(?:pub )?mod /)[0].replace(/^\s*\/\/.*$/gm, '');
+  for (const [, raw] of code.matchAll(/(?:\bErr\(|\bbad\(|\berr\(StatusCode::\w+,|\bfail\(StatusCode::\w+,|ok_or(?:_else)?\((?:\|\|)?|map_err\(\|[^|]*\|)\s*(?:&?format!\(\s*)?"((?:[^"\\]|\\[^])*)"/g)) {
+    const s = raw.replace(/\\\r?\n\s*/g, '').replace(/\\"/g, '"').replace(/\\n/g, '\n').replace(/\\\\/g, '\\');
+    if (CJK.test(s) && ERR[s] === undefined && !/ \/ [A-Z]/.test(s) && !ok(s.replace(/\{[^{},]*\}/g, '3'))) miss.add('报错 ' + f.replace(/\\/g, '/') + ' | ' + s);
+  }
+}
+for (const [zh, en] of Object.entries(ERR)) {
+  const n = (zh.match(/\{[^{},]*\}/g) || []).length, used = new Set([...en.matchAll(/\$(\d+)/g)].map(m => +m[1]));
+  if (used.size !== n || [...used].some(i => i < 1 || i > n)) miss.add('占位对不上 | ' + zh + ' → ' + en);
+}
 const out = [...miss].sort();
 out.forEach(x => console.log(x));
 console.error(`翻不过去 ${out.length} 处`);

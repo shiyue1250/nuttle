@@ -613,7 +613,7 @@ fn live_report(db: &Connection, base: &Path, ns: &str, b: &Value) -> ResultOf<Va
         .chain(item["online_max"].as_i64().filter(|v| *v > 0))
         .max();
     let mut body = max.map(|n| format!("在线峰值 {n} 人。")).unwrap_or_else(|| "未提供在线峰值。".into());
-    if let Some(n) = item["audio_secs"].as_i64().filter(|n| *n > 0) {
+    if let Some(n) = crate::live::secs(&item) {
         write!(body, "\n记录时长 {} 分 {} 秒。", n / 60, n % 60).ok();
     }
     if let Some(n) = item["orders"].as_i64().filter(|n| *n >= 0) {

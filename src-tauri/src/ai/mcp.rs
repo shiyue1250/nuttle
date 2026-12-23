@@ -162,7 +162,7 @@ fn strip_result(r: &mut CallToolResult, msg: &str) {
         .collect();
 }
 
-const WECHAT_DENIED: &str = "这台囤囤鼠没让云端 AI 看微信聊天（包括由它整理出的在做）。要放开，请用户在囤囤鼠「设置 → 云端 AI → 管理」把范围改成全部。";
+const WECHAT_DENIED: &str = "这台囤囤鼠没让云端 AI 看微信聊天（包括由它整理出的在做）。要放开，请用户在囤囤鼠「设置 → AI 与用量 → 云端 AI 中继 → 管理」把范围改成全部。";
 
 /// 另一台电脑来读、没允许微信聊天时的话
 const WECHAT_DENIED_DEVICE: &str = "这台电脑没让你读它的微信聊天（包括由它整理出的在做）。要放开，请用户在这台囤囤鼠「我的设备 → 谁能访问这台」把范围改成全部。";
@@ -172,7 +172,7 @@ fn denied(caller: Caller, tool: &str, k: Kind) -> String {
     match (k, caller) {
         (Kind::Local, _) => format!("{tool} 只限本机调用：结果是那台电脑上的文件路径，从这里打不开。"),
         (_, Caller::Device) => format!("这台电脑给你的权限是只读，{tool} 会改动数据，不能调用。要放开，请用户在这台囤囤鼠「我的设备 → 谁能访问这台」里改成完全信任。"),
-        _ => format!("这把密钥的权限不够调用 {tool}（会改动数据）。要放开，请用户在囤囤鼠「设置 → 云端 AI」里把这把改成完全信任。"),
+        _ => format!("这把密钥的权限不够调用 {tool}（会改动数据）。要放开，请用户在囤囤鼠「设置 → AI 与用量 → 云端 AI 中继」里把这把改成完全信任。"),
     }
 }
 
@@ -2189,7 +2189,7 @@ impl McpServer {
         };
         let Some(args) = p.arguments else { return ok(json!({ "server": sid, "tool": tool, "does": def["desc"], "read_only": def["read_only"], "input_schema": def["schema"] })) };
         if def["read_only"] != true && store::with_db(&self.app, |db| crate::platforms::policy(db)["pi_native"] != "auto").await {
-            return ok(json!({ "error": "这个工具会改动对方那边的内容，而用户把「Bot 执行工具」设成了逐次询问：请把要做的事告诉用户，由用户在囤囤鼠 Bot 里做，或在 设置 → AI 权限 里放开" }));
+            return ok(json!({ "error": "这个工具会改动对方那边的内容，而用户把「Bot 执行工具」设成了逐次询问：请把要做的事告诉用户，由用户在囤囤鼠 Bot 里做，或在「设置 → AI 与用量 → AI 权限策略」里放开" }));
         }
         match crate::mcp_client::call(&self.app.db, sid, tool, args).await {
             Ok(v) => ok(v),

@@ -537,7 +537,7 @@ fn sys_text(body: &str) -> String {
             _ => {}
         }
     }
-    let best = segs.into_iter().map(|t| t.trim().to_string()).max_by_key(|t| t.chars().count()).unwrap_or_default();
+    let best = segs.into_iter().map(|t| t.trim().to_string()).filter(|t| !t.chars().all(|c| c.is_ascii_digit())).max_by_key(|t| t.chars().count()).unwrap_or_default();
     let t = best.replace("&quot;", "\"").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">");
     t.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(200).collect()
 }
@@ -3017,6 +3017,7 @@ mod tests {
     fn system_message_text() {
         assert_eq!(sys_text("<sysmsg type=\"revokemsg\"><revokemsg>&quot;小明&quot; 撤回了一条消息</revokemsg><announcement_id>0</announcement_id></sysmsg>"), "\"小明\" 撤回了一条消息", "别的标签里的数值不拼进来");
         assert_eq!(sys_text("\"林勇\" 邀请 \"Ao\" 加入了群聊"), "\"林勇\" 邀请 \"Ao\" 加入了群聊");
+        assert_eq!(sys_text("<sysmsg type=\"x\"><a>1797929399</a><b>0</b></sysmsg>"), "", "只有时间戳的系统消息没有可显示的文字");
         assert_eq!(msg_type(10000, &AppMsg::default()), "系统");
     }
 

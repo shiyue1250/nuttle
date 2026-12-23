@@ -558,7 +558,7 @@ fn dispatch(app: &Shared, a: &Value) -> Result<Value, String> {
     let brief = a["brief"].as_str().unwrap_or("").trim().to_string();
     let (cfg, en) = {
         let db = app.db();
-        let cfg = crate::llm::config(&db).ok().filter(|c| crate::llm::consented(&db, c)).ok_or("尚未配置模型（或还没确认把数据发给模型），请先到 设置 → AI 配置")?;
+        let cfg = crate::llm::config(&db).ok().filter(|c| crate::llm::consented(&db, c)).ok_or("尚未配置模型（或还没确认把数据发给模型），请先到「设置 → AI 与用量 → 配置模型」")?;
         (cfg, store::setting(&db, "ui_lang", "zh") == "en")
     };
     match k.id {
