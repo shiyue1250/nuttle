@@ -109,7 +109,7 @@ function lvReport(opt) {
   const kpi = (label, val, unit, sub) => `<div class="kpi"><span class="sm">${label}</span><b>${val}${unit ? `<small>${unit}</small>` : ''}</b><div class="row sm">${sub || ''}</div></div>`, per = (v, u) => T(`平均每分钟 ${r1(v)}`, `${r1(v)} per minute`);
   const kpis = (dur ? kpi(T('时长', 'Length'), clk(Math.round(dur))) : '')
     + (totalSold ? kpi(T('已售', 'Sold'), fmt(totalShown), T('件', ' '), hero >= 0 && shown(ps[hero]) < totalShown ? `${E(short(ps[hero].title))} ${Math.round(shown(ps[hero]) / totalShown * 100)}%` : '') + (tot(peak || {}) ? kpi(T('最高一分钟', 'Best minute'), fmt(tot(peak)), T('件', 'sold'), pill(peak.m * 60, hm(peak.m))) : '') : '')
-    + (totalC ? kpi(T('评论', 'Comments'), fmt(totalC), '', `${per(avgC)}${pill(peakC.m * 60, T(`峰值 ${hm(peakC.m)}`, `Peak ${hm(peakC.m)}`))}`) : '')
+    + (totalC ? kpi(T('评论', 'Comments'), fmt(Math.max(totalC, live.comments || 0)), '', `${per(avgC)}${pill(peakC.m * 60, T(`峰值 ${hm(peakC.m)}`, `Peak ${hm(peakC.m)}`))}`) : '')
     + (hasA ? kpi(T('进场', 'Arrivals'), fmt(totalA), '', per(avgA)) : '')
     + (mo.online_max ? kpi(T('最高在线', 'Peak viewers'), fmt(mo.online_max)) : '') + (mo.likes ? kpi(T('点赞', 'Likes'), fmt(mo.likes)) : '');
   let h = `<section class="card top">${share ? `<h1>${E([live.author, live.title].filter(Boolean).join(' · ') || T('直播', 'Live stream'))}</h1>` : ''}${arr(rep.tags).length ? `<div class="row">${rep.tags.map(t => `<span class="tag">${E(t)}</span>`).join('')}</div>` : ''}

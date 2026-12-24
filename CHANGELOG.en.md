@@ -46,7 +46,7 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Improved: Exporting dozens of pieces at once no longer freezes the page
 - Improved: With "Last 2,000" or "All" selected, new WeChat messages are added at the end, and the view stays put while you read earlier ones
 - Improved: WeChat chats open faster and show more messages per screen
-- Improved: Emoji codes in comments appear as emoji
+- Improved: Emoji codes in comments, search results and quotes appear as emoji
 - Improved: The all-platform table in Captured keeps only the columns every platform shares
 - Improved: Clearing raw records backs up only those records instead of copying the whole database
 - Fixed: Posts with comments opened without their text

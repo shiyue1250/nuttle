@@ -12402,7 +12402,7 @@ async function capPoll() {
 function capShow() {
   const a = appOf(capAcc.platform, capAcc.kind), el = $('capNote');   // 按应用：视频号、公众号、微信聊天各是各的
   put(el, `${appIco(a, 'ic')}
-    <div class="b"><b class="h" translate="no">${esc(a.name)}</b>${capAcc.title ? `<div class="s" translate="no">${esc(capAcc.title)}</div>` : ''}</div>`);
+    <div class="b"><b class="h" translate="no">${esc(a.name)}</b>${capAcc.title ? `<div class="s" translate="no">${wxEmo(esc(capAcc.title))}</div>` : ''}</div>`);
   capLatest = capAcc; capAcc = null;
   if (!capOn) {
     capOn = true;
@@ -12453,7 +12453,7 @@ function capRender() {
     const i = idx[0], x = capItems[i], [t, s] = capLines(x), n = idx.length;
     return `<div class="cp-g${n > 1 ? ' many' : ''}${idx.some(k => capItems[k].new) ? ' new' : ''}" onclick="${n > 1 ? `capOpenApp=${jsq(a.key)};capRender()` : `capGo(${i})`}" title="${esc(n > 1 ? L([`${a.name} · ${n} 条`, `${a.name} · ${n}`]) : a.name)}" role="button" tabindex="0" onkeydown="keyAct(event,this)">
       <span class="cp-ai">${appIco(a)}${n > 1 ? `<em>${n}</em>` : ''}</span>
-      <div class="cp-gb"><div class="t" translate="no">${esc(t)}</div><div class="s" translate="no">${esc(s)}</div></div><div class="w">${when(x)}</div></div>`;
+      <div class="cp-gb"><div class="t" translate="no">${wxEmo(esc(t))}</div><div class="s" translate="no">${wxEmo(esc(s))}</div></div><div class="w">${when(x)}</div></div>`;
   };
   const stack = ({ a, idx }) => capOpenApp !== a.key ? card(a, idx)
     : `<div class="cp-open" data-k="${esc(a.key)}"><div class="cp-gh"><b translate="no">${esc(a.name)}</b>
@@ -12948,7 +12948,7 @@ function prItem(r, ro, lbl, dl, hl) {
   return `<div class="pr-it data-row${sel ? ' sel' : ''}${hl}" data-p="${esc(r.__platform)}" data-k="${esc(r.__kind)}" data-i="${esc(r.__id)}" tabindex="0" onkeydown="if(event.target===this&&event.key==='Enter')this.click()">`
     + `<button type="button" class="chk-btn${sel ? ' on' : ''}" aria-label="${esc(L(['选中', 'Select']))}" aria-pressed="${!!sel}" ${can ? '' : 'disabled'} onclick="event.stopPropagation();prPick(${jsq(prKey(r))},!this.classList.contains('on'));render()">${sel ? '✓' : ''}</button>`
     + `<div class="fl-av" style="width:32px;height:32px;font-size:11.5px" aria-hidden="true" translate="no">${esc([...a.name][0] || '·')}</div>`
-    + `<div class="data-row-main"><div class="data-row-t" translate="no">${esc(title)}</div>${teaser&&teaser!==title?`<div class="nds-record-teaser" translate="no">${esc(teaser.slice(0,140))}</div>`:''}<div class="data-row-sub" translate="no"><span>${meta.join(' · ')}</span>${r.__registered===true?`<small class="nds-has-task">${ndsIcon('check')}${W('已登记','Linked')}</small>`:''}</div></div>`
+    + `<div class="data-row-main"><div class="data-row-t" translate="no">${wxEmo(esc(title))}</div>${teaser&&teaser!==title?`<div class="nds-record-teaser" translate="no">${wxEmo(esc(teaser.slice(0,140)))}</div>`:''}<div class="data-row-sub" translate="no"><span>${meta.join(' · ')}</span>${r.__registered===true?`<small class="nds-has-task">${ndsIcon('check')}${W('已登记','Linked')}</small>`:''}</div></div>`
     + (dl && r.__rid ? `<span class="pr-acts">${dlCell({ id: r.__rid, download: r.__download })}</span>` : '')
     + `<span class="data-row-time" title="${esc(when.tip)}">${esc(when.s)}</span>`
     + `<button type="button" class="star-btn${fav ? ' on' : ''}" title="${fav ? L(['取消收藏', 'Unstar']) : L(['收藏', 'Star'])}" onclick="event.stopPropagation();toggleTag(${jsq(r.__platform)},${jsq(r.__kind)},${jsq(r.__id)},'收藏',${fav ? 1 : 0})">${fav ? '★' : '☆'}</button></div>`;
@@ -13624,7 +13624,7 @@ async function pfRecent(id){
 }
 const pfRecentHtml=id=>pfRows?.id!==id?`<div class="empty">${L(['读取中…','Loading…'])}</div>`:
   pfRows.bad?`<div class="empty">${L(['读取失败','Read failed'])} <button class="mini" onclick="pfRecent(${jsq(id)})">${L(['重试','Retry'])}</button></div>`:
-  pfRows.rows.map(x=>`<button type="button" class="pf-rec" onclick="homeOpen('entity',${jsq(x.platform)},${jsq(x.kind)},${jsq(x.id)})">${appIco(appOf(x.platform,x.kind),'sm')}<b translate="no">${esc(x.title||kindName(x.kind))}</b><small translate="no">${esc([x.author,x.time&&fmtAgo(x.time)].filter(Boolean).join(' · '))}</small></button>`).join('')||
+  pfRows.rows.map(x=>`<button type="button" class="pf-rec" onclick="homeOpen('entity',${jsq(x.platform)},${jsq(x.kind)},${jsq(x.id)})">${appIco(appOf(x.platform,x.kind),'sm')}<b translate="no">${wxEmo(esc(x.title||kindName(x.kind)))}</b><small translate="no">${esc([x.author,x.time&&fmtAgo(x.time)].filter(Boolean).join(' · '))}</small></button>`).join('')||
   `<div class="empty">${L(['暂无记录','Nothing yet'])}</div>`;
 function pfGo(id) {
   if (id && !pfCur) pfFrom = { id, top:document.querySelector('#mkBody .pane-scroll')?.scrollTop, y: pgY(), more: !!document.querySelector('#mkBody .mk-more')?.open };
@@ -14146,6 +14146,7 @@ function thCiteFind(roots, quote) {
     if (n.parentNode.closest('.th-cite')) continue;
     const blk = n.parentNode.closest('p,li,blockquote,h1,h2,h3,h4,.txt,div') || root;
     let g = groups.get(blk); if (!g) groups.set(blk, g = { flat: '', pos: [] });
+    if (n.parentNode.className === 'wx-emo') { [...n.parentNode.title].forEach((c, i) => { g.pos.push([n, i && n.length - 1]); g.flat += c; }); continue; }   // 表情按代码比，标的时候标整个
     for (let i = 0; i < n.nodeValue.length; i++) if (!/\s/.test(n.nodeValue[i])) { g.pos.push([n, i]); g.flat += n.nodeValue[i]; }
   }
   let best = null;
@@ -14454,7 +14455,7 @@ function renderThread() {
   // 没有封面、也没录画面时只留一条浅色的「无封面」；录了画面，录像盖住封面，框按录像的比例（lvPart）
   const cite = thCite?.key === `${r.platform}/${r.kind}/${r.id}` ? thCite : null;
   put($('thLeft'), `${cite ? thCiteHtml(cite) : ''}${pics.length || res || (cover && it[cover]) || isLive ? `<div class="th-media${pics.length ? ' th-car' : ''}${isVid ? ' th-mv' : ''}${vs ? ' sized' : ''}" style="${isVid ? vbox : ar}">${media}</div>` : ''}
-    <div class="th-title" translate="no">${esc(head)}</div>${thText(r)}${['post', 'note', 'article', 'link'].includes(r.kind) && r.platform !== 'x' && !it.blocks && !prBodyText(it) ? textGap(!r.device && thUrl(r)) : ''}${thAtts(r)}
+    <div class="th-title" translate="no">${wxEmo(esc(head))}</div>${thText(r)}${['post', 'note', 'article', 'link'].includes(r.kind) && r.platform !== 'x' && !it.blocks && !prBodyText(it) ? textGap(!r.device && thUrl(r)) : ''}${thAtts(r)}
     <div class="th-meta" translate="no">${cols.filter(c => it[c] != null && it[c] !== '' && ['int', 'duration_s', 'unix_s'].includes(types[c]) && (types[c] === 'int' || +it[c]))
       .map(c => `<span>${types[c] === 'int' ? `${esc(lbl[c] || c)} <b>${esc(Number.isFinite(+it[c]) ? new Intl.NumberFormat(LANG === 'en' ? 'en' : 'zh-CN', { notation: 'compact', maximumFractionDigits: 1 }).format(+it[c]) : String(it[c]))}</b>` : esc(types[c] === 'unix_s' ? (times > 1 ? `${lbl[c] || c} ` : '') + fmtAgo(+it[c]) : thValue(it[c], types[c]))}</span>`).join('&nbsp;· ')}</div>${thFields(r)}
     ${thState(r)}${thAlso(r)}<div class="th-kb" id="thKb"></div><div class="th-parts" id="thParts" hidden></div>${thVer.key === `${r.platform}/${r.kind}/${r.id}` ? thVer.html : ''}${r.platform === 'wechat-chat' && r.kind === 'chat' ? wcLeft(r) : ''}`);
@@ -14540,7 +14541,7 @@ function thText(r) {
   const it = r.item || {}, t = it.title || '', c = (it.content || '').trim();
   if (r.kind === 'article' || r.platform === 'x' || !t || !c || c === t) return '';
   const body = c.startsWith(t) ? c.slice(t.length).trim() : c;
-  return `<div class="th-text" translate="no">${r.platform === 'mail' ? thMail(body) : esc(body)}</div>`;
+  return `<div class="th-text" translate="no">${r.platform === 'mail' ? thMail(body) : wxEmo(esc(body))}</div>`;
 }
 // 邮件的网址常带几百个字符的跟踪参数，占正文一半以上（实测 400 封里 130 封）：「文字 (网址)」收成文字后的 ↗，单独的长网址只留域名；点开照旧，悬停看全
 function thMail(s) {
@@ -14965,7 +14966,7 @@ const lvSumHtml = text => bcMd(text).replace(/(<[^>]*>)|\[?(\d{1,2}):([0-5]\d):(
 const LV_VARS = ['--panel', '--panel2', '--line', '--line2', '--fg', '--dim', '--mute', '--accent', '--accent-fg', '--accent-soft', '--tint', '--tint-fg', '--font'];
 const lvRepDoc = (r, share) => {
   const it = r.item || {}, cs = getComputedStyle(document.documentElement);
-  return lvReport({ rep: lvSum.rep, mo: lvSum.mo, live: { title: it.title, author: it.author, secs: it.audio_secs || it.replay?.duration || Math.max(0, it.end_time - it.start_time) || 0 }, goods: it.products || [], share,
+  return lvReport({ rep: lvSum.rep, mo: lvSum.mo, live: { title: it.title, author: it.author, comments: r.children?.find(c => c.kind === 'live_comment')?.captured, secs: it.audio_secs || it.replay?.duration || Math.max(0, it.end_time - it.start_time) || 0 }, goods: it.products || [], share,
     vars: share ? '' : `--bg:${cs.getPropertyValue('--panel')};${LV_VARS.map(k => `${k}:${cs.getPropertyValue(k)}`).join(';')}`, dark: !share && document.documentElement.dataset.theme === 'night' });
 };
 function lvPic(u) { picOpen([cimg(u)], 0); }   // 报告在 iframe 里，够不着 cimg，点图走这里
@@ -21860,7 +21861,7 @@ function wkItem(it, page, move) {
   const late = move && it.due && it.due < new Date().toLocaleDateString('sv') && !wkFin(it.status);
   const mv = move && (wkPjs || []).length ? `<a class="wk-mv" role="button" tabindex="0" onclick="event.stopPropagation();wkLooseMove(this,${it.id})" onkeydown="event.stopPropagation();keyAct(event,this)">${L(['归到项目…', 'Move to project…'])}</a>` : '';
   return `<div class="wk-it" onclick="wkJump(${it.id}${q && q.id != null ? ',' + jsq(q.id) : ''})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${late ? `<span class="f-st warn">${L(['过期', 'Overdue'])}</span>` : ''}<span class="wk-k ${it.kind}">${L(WK_KIND[it.kind] || [it.kind, it.kind])}</span><span class="t" translate="no">${esc(it.title)}<i>${esc(meta)}${it.by === 'human' ? L([' · 已手动修改', ' · edited by you']) : ''}</i>`
-    + `${ai ? `<i class="ai">${L(['AI 认为：', 'AI thinks: '])}${wkSt(ai.to_status)}</i>` : ''}${q ? `<span class="wk-q" title="${esc(q.quote)}">「${esc(q.quote)}」</span>` : ''}</span>${mv}${menu}</div>`;
+    + `${ai ? `<i class="ai">${L(['AI 认为：', 'AI thinks: '])}${wkSt(ai.to_status)}</i>` : ''}${q ? `<span class="wk-q" title="${esc(q.quote)}">「${wxEmo(esc(q.quote))}」</span>` : ''}</span>${mv}${menu}</div>`;
 }
 // 群右栏（第 8、9 页）：没跟进时一句说明 + 「跟进该群」；跟进后只说这个群要你做什么（同首页「今天」的同一份数据）、三个数点了去看板。
 // 「只存进知识 / 不再跟进」、成员与客户、立即整理收在右上「⋯」
@@ -22137,7 +22138,7 @@ async function rdVerdict(id, v) {
 // 原话照录；超过 240 字先显示 8 行，「展开」看全文
 const rdQuote = e => {
   const long = [...(e.quote || '')].length > 240;
-  return `<figure class="rd-q"><blockquote${long ? ' class="long"' : ''} translate="no">${e.quote ? esc(e.quote) : `<span class="sub">${L(['（未记录原话文字）', '(No text recorded)'])}</span>`}</blockquote>`
+  return `<figure class="rd-q"><blockquote${long ? ' class="long"' : ''} translate="no">${e.quote ? wxEmo(esc(e.quote)) : `<span class="sub">${L(['（未记录原话文字）', '(No text recorded)'])}</span>`}</blockquote>`
     + `<figcaption>${esc(srcKind(e.platform, e.kind))}${e.time ? ' · ' + esc(kbDate(e.time)) : ''}<span class="grow"></span>`
     + (long ? `<a role="button" tabindex="0" onkeydown="keyAct(event,this)" onclick="rdQuoteMore(this)">${L(['展开', 'Expand'])}</a>` : '')
     + `<a role="button" tabindex="0" onkeydown="keyAct(event,this)" data-q="${esc(e.quote || '')}" onclick="citeOpen();thCite={quote:this.dataset.q};openThread({platform:${jsq(e.platform)},kind:${jsq(e.kind)},id:${jsq(e.id)}${e.device ? `,device:${jsq(e.device)}` : ''}})">${L(['查看原文 ›', 'Open source ›'])}</a></figcaption></figure>`;
@@ -24718,7 +24719,7 @@ const fuRow = ({ t, sm = '', st = '', cls = '', act = '', go = '', open = '', fa
 // 一行事项：已到期 / 说法不一致 / 已承诺
 function fuItemRow(i, g) {
   const open = `fuCard(${i.id})`;
-  if (g === 'off') { const e = fuPend(i); return fuRow({ t: esc(i.title) + (e?.quote ? `<small>「${esc(e.quote)}」</small>` : ''), st: L([`客户 ${fuMd(e.msg_ts)} 说`, `client ${fuMd(e.msg_ts)}`]), cls: 'warn', act: L(['查看 ›', 'View ›']), go: open, open }); }
+  if (g === 'off') { const e = fuPend(i); return fuRow({ t: esc(i.title) + (e?.quote ? `<small>「${wxEmo(esc(e.quote))}」</small>` : ''), st: L([`客户 ${fuMd(e.msg_ts)} 说`, `client ${fuMd(e.msg_ts)}`]), cls: 'warn', act: L(['查看 ›', 'View ›']), go: open, open }); }
   // 天数从记下这条（答应的那天）起算（原来只写「19 天」看不出起点）
   if (g === 'mine') { const d = Math.floor((Date.now() / 1000 - i.created) / 86400); return fuRow({ t: esc(i.title), st: d ? L([`承诺后 ${d} 天`, `promised ${d}d ago`]) : L(['今天承诺', 'promised today']), cls: d >= 7 ? 'hot' : '', act: L(['标记完成 ›', 'Mark done ›']), go: `fuSet(${i.id},{status:'done'})`, open }); }
   const [st, cls] = fuDue(i.due), late = st && cls === 'hot' && i.due < fuYmd(new Date());
@@ -26135,7 +26136,7 @@ function nwCard(w) {
     const barsH = bars.length ? `<div class="hw-bar-list">${bars.map(([k, n]) => `<div class="hw-bar-row"><span class="hw-bar-n" translate="no">${esc(appOf(k).name)}</span><div class="hw-bar-track"><i style="width:${Math.max(3, n / mx * 100).toFixed(0)}%"></i></div><b class="num">${n}</b></div>`).join('')}</div>` : none(L(['今天暂无新记录', 'Nothing captured today']));
     const foot = `<div class="hw-mini-foot"><span class="num">${yd ? L([`较昨日 ${tot >= yd ? '+' : ''}${Math.round((tot - yd) / yd * 100)}%`, `${tot >= yd ? '+' : ''}${Math.round((tot - yd) / yd * 100)}% vs yesterday`]) : ''}</span><span class="num">${L([`${Object.keys(td).length} 个来源`, `${Object.keys(td).length} sources`])}</span></div>`;
     return art('', `<div class="vc-top"><span class="hw-hd"><h3 class="vc-title">${L(m.name)}</h3><span class="lvl-badge num">${tot.toLocaleString()}</span></span><button class="sec-link" onclick="tab('pr')">${L(['查看 ›', 'View ›'])}</button></div>
-      ${mini ? `<div class="hw-list-scroll">${barsH}</div>${foot}` : `<div class="hw-2col-inner"><div class="hw-2col-col">${barsH}</div><div class="hw-2col-col">${(home?.recent_entities || []).slice(0, 6).map(e => `<div class="hw-compact-item" role="button" tabindex="0" onclick="homeOpen('entity',${jsq(e.key)},${jsq(e.kind)},${jsq(e.id)})" onkeydown="keyAct(event,this)"><span class="lvl-badge" translate="no">${esc(appOf(e.key, e.kind).name)}</span><span class="hw-compact-t" translate="no">${esc(e.title || '')}</span></div>`).join('')}</div></div>`}`);
+      ${mini ? `<div class="hw-list-scroll">${barsH}</div>${foot}` : `<div class="hw-2col-inner"><div class="hw-2col-col">${barsH}</div><div class="hw-2col-col">${(home?.recent_entities || []).slice(0, 6).map(e => `<div class="hw-compact-item" role="button" tabindex="0" onclick="homeOpen('entity',${jsq(e.key)},${jsq(e.kind)},${jsq(e.id)})" onkeydown="keyAct(event,this)"><span class="lvl-badge" translate="no">${esc(appOf(e.key, e.kind).name)}</span><span class="hw-compact-t" translate="no">${wxEmo(esc(e.title || ''))}</span></div>`).join('')}</div></div>`}`);
   }
   // AI 用量：数据与设置里的用量抽屉同一份（/api/ai-usage，只读记录不探额度），点开就是那个抽屉。
   // 图：近 7 天按 AI 叠起来的柱（带星期）+ 各家占比环 + 订阅额度环；1×1 只留今天、柱和最紧的额度
@@ -26214,7 +26215,7 @@ let tdTab = 'act';
 const tdPn = i => esc((fuData?.projects || []).find(p => p.id === i.project_id)?.name || '');
 function tdItem(i, g) {
   const open = `fuCard(${i.id})`;
-  if (g === 'off') { const e = fuPend(i); return fuRow({ t: esc(i.title) + (e?.quote ? `<small>「${esc(e.quote)}」</small>` : ''), st: L([`客户 ${fuMd(e.msg_ts)} 说`, `client ${fuMd(e.msg_ts)}`]), cls: 'warn', open }); }
+  if (g === 'off') { const e = fuPend(i); return fuRow({ t: esc(i.title) + (e?.quote ? `<small>「${wxEmo(esc(e.quote))}」</small>` : ''), st: L([`客户 ${fuMd(e.msg_ts)} 说`, `client ${fuMd(e.msg_ts)}`]), cls: 'warn', open }); }
   if (g === 'mine') { const d = Math.floor((Date.now() / 1000 - i.created) / 86400); return fuRow({ t: esc(i.title), sm: tdPn(i), st: d ? L([`承诺后 ${d} 天`, `promised ${d}d ago`]) : L(['今天承诺', 'promised today']), cls: d >= 7 ? 'hot' : '', open }); }
   const [st, cls] = fuDue(i.due), late = cls === 'hot' && i.due < fuYmd(new Date());
   return fuRow({ t: esc(i.title), sm: tdPn(i), st: late ? L([`截止 ${i.due.slice(5)} · 已过 ${fuLateDays(i.due)} 天`, `due ${i.due.slice(5)} · ${fuLateDays(i.due)}d overdue`]) : st, cls, open });
@@ -27007,7 +27008,7 @@ function fuCard(id) {
     ${it.kind==='need' && it.project_id>0 && !smp && !tm?.shares?.['project:'+it.project_id] ? `<label>${W('验收条件','Acceptance criteria')}<textarea id="fuCriteria" rows="2" maxlength="2000" onchange="fuSet(${id},{criteria:this.value})">${esc(it.criteria||'')}</textarea></label><button class="ghost-pill" id="dvOpen" onclick="dvOpen(${id},${+it.project_id})">${L(['交付与验收','Deliveries & review'])} ›</button>` : ''}
     <div id="fuAi"></div>
     <div class="kb-h cd-h">${L(['经过', 'History'])}</div>
-    <div class="cd-tl">${ev.map(e => `<div class="e"><time title="${esc(new Date(e.msg_ts * 1000).toLocaleString())}">${fuMd(e.msg_ts)}</time><div translate="no">${line(e)}${e.quote ? `<q>${esc(e.quote)}</q>` : ''}${e.platform==='nuttle-piece' && /^piece:\d+$/.test(e.ref_id) ? `<button class="sec-link" onclick="casePiece(${+e.ref_id.slice(6)})">${L(['查看成品','Open piece'])} ›</button>` : e.ref_id ? (e.kind === 'ai_start' || e.kind === 'ai_done' ? ` <a class="f-go" onclick="drClose('drFuCard');asOpen(${it.project_id},${jsq(e.ref_id)})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['会话 ›', 'Session ›'])}</a>` : ` <a class="f-go" onclick="wkJump(${id},${jsq(String(e.id))})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['原话 ›', 'Source ›'])}</a>`) : ''}</div></div>`).join('')}</div>
+    <div class="cd-tl">${ev.map(e => `<div class="e"><time title="${esc(new Date(e.msg_ts * 1000).toLocaleString())}">${fuMd(e.msg_ts)}</time><div translate="no">${line(e)}${e.quote ? `<q>${wxEmo(esc(e.quote))}</q>` : ''}${e.platform==='nuttle-piece' && /^piece:\d+$/.test(e.ref_id) ? `<button class="sec-link" onclick="casePiece(${+e.ref_id.slice(6)})">${L(['查看成品','Open piece'])} ›</button>` : e.ref_id ? (e.kind === 'ai_start' || e.kind === 'ai_done' ? ` <a class="f-go" onclick="drClose('drFuCard');asOpen(${it.project_id},${jsq(e.ref_id)})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['会话 ›', 'Session ›'])}</a>` : ` <a class="f-go" onclick="wkJump(${id},${jsq(String(e.id))})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['原话 ›', 'Source ›'])}</a>`) : ''}</div></div>`).join('')}</div>
     <div class="cd-note"><input id="fuNote" placeholder="${L(['补充说明：电话内容、改动内容…', 'Add a note: a call, a change…'])}" onkeydown="if(event.key==='Enter')fuNote(${id})"><button class="mini" onclick="fuNote(${id})">${L(['记下', 'Save'])}</button></div>
     <div class="cd-low">${['raised', 'doing', 'open'].includes(it.status) && it.kind !== 'decision' ? `<a class="f-go" onclick="fuSet(${id},{status:'dropped'})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['不做了', 'Drop'])}</a>` : ''}<a class="f-go" onclick="fuSet(${id},{dismissed:true});drClose('drFuCard')" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['标为无关', 'Dismiss'])}</a></div>`);
   if (!$('drFuCard').open) drOpen('drFuCard');
@@ -28635,7 +28636,7 @@ function tgRows(){
 function tgOriginal(x){
   const where=[x.author||platName(x.platform),x.time?fmtAgo(x.time):''].filter(Boolean).join(' · ');
   return `<div class="review-original"><div class="brief-line"><b>${ndsIcon('reply')} ${esc(where)}</b>
-    <button type="button" class="nds-link" onclick="homeOpen('entity',${jsq(x.platform)},${jsq(x.kind)},${jsq(x.id)})">${W('原话','Original')} ↗</button></div><p translate="no">${esc(ndsOriginalText(x)||x.id)}</p></div>`;
+    <button type="button" class="nds-link" onclick="homeOpen('entity',${jsq(x.platform)},${jsq(x.kind)},${jsq(x.id)})">${W('原话','Original')} ↗</button></div><p translate="no">${wxEmo(esc(ndsOriginalText(x)||x.id))}</p></div>`;
 }
 function tgCard(t,tag,compare=false){
   const refs=(t.groups||[]).flatMap(g=>g.items),cases=t.cases||[];
@@ -29256,7 +29257,7 @@ function knRenderReview(external=false){
   const points=a.points||[], refs=new Map();
   for(const ref of (p.refs||[]).filter(ref=>ref.ref)){const k=ref.label||ref.ref;refs.set(k,[...(refs.get(k)||[]),ref]);}
   const item=(name,x,from)=>`<article class="review-original"><div class="brief-line"><b translate="no">${esc(name)}</b>${x?`<span class="review-est">${tag(L(KN_V[x.verdict]||KN_V.new))}<b class="num">${esc(knDays(x.lo,x.hi))}${x.lo==null?'':W(' 人天',' days')}</b></span>`:''}</div>
-    ${x?.basis?`<p translate="no">${esc(x.basis)}</p>`:''}${from.map(ref=>ref.quote?`<blockquote translate="no">${esc(ref.quote)}</blockquote>`:'').join('')}
+    ${x?.basis?`<p translate="no">${esc(x.basis)}</p>`:''}${from.map(ref=>ref.quote?`<blockquote translate="no">${wxEmo(esc(ref.quote))}</blockquote>`:'').join('')}
     ${from.length?`<div class="review-refs">${from.map((ref,i)=>`<button type="button" class="nds-link" onclick="pcRef(${jsq(ref.ref)})">${W('原话','Original')}${from.length>1?' '+(i+1):''} ↗</button>`).join('')}</div>`:''}</article>`;
   const list=points.map(x=>{const from=refs.get(x.point)||[];refs.delete(x.point);return item(x.point,x,from);}).join('')+[...refs].map(([k,from])=>item(k,null,from)).join('');
   const tips=(r.tips||[]).map(t=>`<button type="button" class="review-link" onclick="rdClaim(${t.id})"><b translate="no">${esc(t.title)} ↗</b>
@@ -29463,7 +29464,7 @@ async function knCase(id) {
     + `<nav class="kn-sec" id="knSec"></nav>`
     + `<article class="kn-body" translate="no">${p.body ? mdLite(p.body.split(/\n## 内部依据/)[0]) : `<p class="sub">${L(['正文还空着', 'Body is empty'])}</p>`}</article>`
     // 引用原话（R73-03）：只列已有的结构化引用，点开回原文；是某条事项的原话，不代表整个项目已验收；没有就如实说，不从正文推断
-    + `<section class="kn-refs" translate="no"><h3>${L(['引用原话', 'Quoted sources'])}</h3>${(p.refs || []).map(r => `<blockquote>${r.quote ? `<p>「${esc(r.quote)}」</p>` : ''}<a class="olink" onclick="pcRef(${jsq(r.ref)})" onkeydown="keyAct(event,this)" role="link" tabindex="0">${esc(r.label || r.ref)} ›</a></blockquote>`).join('')
+    + `<section class="kn-refs" translate="no"><h3>${L(['引用原话', 'Quoted sources'])}</h3>${(p.refs || []).map(r => `<blockquote>${r.quote ? `<p>「${wxEmo(esc(r.quote))}」</p>` : ''}<a class="olink" onclick="pcRef(${jsq(r.ref)})" onkeydown="keyAct(event,this)" role="link" tabindex="0">${esc(r.label || r.ref)} ›</a></blockquote>`).join('')
       || `<p class="sub">${L(['未附引用记录', 'No quoted sources attached'])}</p>`}</section></div>`);
   // 章节按钮：从正文的小标题取，点了跳到那一节（焦点也过去）；没有小标题就不出这一排
   const hs = [...$('knView').querySelectorAll('.kn-body h3, .kn-refs h3')];
@@ -33372,7 +33373,7 @@ function fcPageList() {
     // 每行都有图：有封面用封面，没有用这个应用的图标（方案 6.7：不能只写「图片」两个字）
     return fcD.list.length ? fcD.list.map(e => `<div class="fc-row" onclick="homeOpen('entity',${jsq(e.platform)},${jsq(e.kind)},${jsq(e.id)})" role="button" tabindex="0" onkeydown="keyAct(event,this)">
         <span class="th">${e.cover ? `<img src="${esc(cimg(e.cover))}" referrerpolicy="no-referrer" loading="lazy" alt="">` : appIco(appOf(e.platform, e.kind))}</span>
-        <div style="min-width:0"><div class="tt" translate="no">${esc(e.title || e.id)}</div><div class="mt">${[kindName(e.kind), e.author, e.time ? fmtAgo(e.time) : ''].filter(Boolean).map(esc).join(' · ')}</div></div></div>`).join('')
+        <div style="min-width:0"><div class="tt" translate="no">${wxEmo(esc(e.title || e.id))}</div><div class="mt">${[kindName(e.kind), e.author, e.time ? fmtAgo(e.time) : ''].filter(Boolean).map(esc).join(' · ')}</div></div></div>`).join('')
       + (fcD.more ? `<div style="text-align:center;padding-top:var(--sp-2)"><button class="ghost mini" onclick="fcData(true)">${L(['加载更多', 'Load more'])}</button></div>` : '')
       : empty(fcD.kw.trim() ? L(['未找到', 'Nothing found']) : L(['该平台暂无内容', 'Nothing from this platform yet']));
   }
@@ -33465,8 +33466,8 @@ function renderFocus() {
     const n = e.n > 1 ? (e.kind === 'chat' ? L([`${e.n} 条消息`, `${e.n} messages`]) : L([`${e.n} 张图`, `${e.n} images`])) : '';
     const ft = `<div class="ft">${[kindName(e.kind), n, e.ts ? fmtAgo(e.ts) : ''].filter(Boolean).map(esc).join(' · ')}</div>`;
     return `<div class="fc-c" onclick="homeOpen('entity',${jsq(e.key)},${jsq(e.kind)},${jsq(e.id)})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${e.cover
-      ? `<img src="${esc(cimg(e.cover))}" referrerpolicy="no-referrer" loading="lazy" alt=""><div class="ov">${e.title ? `<p class="ct" translate="no">${esc(String(e.title).slice(0, 200))}</p>` : ''}${ft}</div>`
-      : `<p class="tx" translate="no">${esc(String(e.title).slice(0, 300))}</p>${ft}`}</div>`;
+      ? `<img src="${esc(cimg(e.cover))}" referrerpolicy="no-referrer" loading="lazy" alt=""><div class="ov">${e.title ? `<p class="ct" translate="no">${wxEmo(esc(String(e.title).slice(0, 200)))}</p>` : ''}${ft}</div>`
+      : `<p class="tx" translate="no">${wxEmo(esc(String(e.title).slice(0, 300)))}</p>${ft}`}</div>`;
   };
   // AI 状态点：有要你拍板的事 →「N 件等你拍板」，点了到「要你处理」；没有就是「AI · 多久前读过」；没接过 AI 时不出现
   const atodo = td.n, alast = home.flow?.agent?.last;
@@ -33621,8 +33622,14 @@ function ndsOriginals(q,scope,chat){
   if(chat)args.set('chat',chat);
   return req('/api/find?'+args.toString());
 }
+// 选中的文字：表情换回平台的代码，才和存着的原话对得上
+function selText(){
+  const s=getSelection(),d=document.createElement('div');if(!s.rangeCount)return '';
+  d.append(s.getRangeAt(0).cloneContents());d.querySelectorAll('.wx-emo').forEach(e=>e.replaceWith(e.title));
+  return d.textContent.trim();
+}
 function ndsSelection(el,x){
-  const sel=getSelection(),selected=sel?.toString().trim();
+  const sel=getSelection(),selected=selText();
   if(!selected||!el||!el.contains(sel.anchorNode)||!el.contains(sel.focusNode))return '';
   return ndsOriginalText(x).includes(selected)?selected:'';
 }
@@ -33755,7 +33762,7 @@ function kpRender(found){
     const first=items[i-1]?.t!==x.t,mark=x.t==='item'&&kpPair.some(r=>kpIdentity(r)===kpIdentity(x)),info=ndsFindInfo(x);
     return (first?`<div class="cap">${tags[x.t]}</div>`:'')+
      `<div class="kp-i${i===kpSel?' on':''}"><button type="button" class="nds-match" aria-pressed="${i===kpSel}" onclick="ndsMatch(${i})">
-      <span class="tt" translate="no">${ndsFindSnip(ndsFindTitle(x))}</span>${info?`<small translate="no">${esc(info)}</small>`:''}
+      <span class="tt" translate="no">${wxEmo(ndsFindSnip(ndsFindTitle(x)))}</span>${info?`<small translate="no">${esc(info)}</small>`:''}
       </button>${x.t==='item'?`<button type="button" class="mini kp-pin" aria-pressed="${mark}" onclick="kpCompare(${i})">${mark?W('移除','Remove'):W('对照','Compare')}</button>`:''}</div>`;
   }).join('');
   const error=l.failed?`<button class="mini" onclick="kpInput()">${W('原话搜索失败，重试','Source search failed. Retry')}</button>`:'';
@@ -33787,10 +33794,10 @@ function kpPreview(){
   const canQuote=source&&resumeAllowed()&&teamPageScope&&!fcMQ.matches&&!!ndsOriginalText(x);
   const pinned=kpPair.some(r=>kpIdentity(r)===kpIdentity(x));
   put($('kpPrev'),list+`<article><small>${kind}${x.id?' · #'+esc(x.id):''}</small>
-    <h3 translate="no">${ndsFindSnip(ndsFindTitle(x))}</h3>
+    <h3 translate="no">${wxEmo(ndsFindSnip(ndsFindTitle(x)))}</h3>
     <div class="sub" translate="no">${esc(ndsFindInfo(x))}</div>
     ${x.cover?`<img src="${esc(cimg(x.cover))}" referrerpolicy="no-referrer" alt="">`:''}
-    ${source&&ndsOriginalText(x)?`<p class="nds-original" translate="no">${ndsFindSnip(ndsOriginalText(x))}</p>
+    ${source&&ndsOriginalText(x)?`<p class="nds-original" translate="no">${wxEmo(ndsFindSnip(ndsOriginalText(x)))}</p>
       ${x.source_truncated?`<small>${W('此处为节选，可打开原文查看全部','Excerpt shown. Open the source for the full text.')}</small>`:''}`:''}
     ${x.body?`<p translate="no">${ndsFindSnip(x.body)}</p>`:''}
     ${source?`<div class="nds-find-source"><button type="button" class="nds-link" onclick="kpRef(${kpSel})">${W('复制引用编号','Copy reference')}</button>
@@ -37115,7 +37122,7 @@ function pcReadView(c, opt) {
   return hd + `<section class="pane-split pc-read${pc.large ? ' pc-large' : ''}${pcRailHid() ? ' rail-off' : ''}"><div class="paper-box"><div class="paper-scroll pc-rd"><div class="paper-in">${sec === 'after' ? `<h2 class="pc-h" translate="no">${esc(title)}</h2>` + pcAfterView(c) : `${meta}<h2 class="pc-h" translate="no">${esc(title)}</h2>${kit ? pcKitView(c) : ''}${pc.ver ? pcVerBar(c) : ''}<div class="pc-pv" id="pcPv" translate="no"></div>`}</div></div></div>`
     + `<aside class="pane-box"><div class="pane-scroll pc-evidence"><div class="pc-evidence-head"><b>${W('核对来源','Check sources')}</b>${!pc.ver&&c.refs.length===1?`<button class="nds-link" onclick="pcRef(${jsq(c.refs[0].ref)})">${W('原始记录','Original')}${ndsIcon('expand')}</button>`:''}</div>
     ${pc.ver?`<p class="pc-no-ref">${W('历史版本需核对当时的正文与出处','Check the text and citations of this saved version')}</p>`:
-    c.refs.length?`<div class="pc-citations">${c.refs.map((r,i)=>`<button type="button" class="pc-cite" onclick="pcRef(${jsq(r.ref)})"><span translate="no">${esc(r.label||r.ref||'#'+(i+1))}</span>${r.quote?`<q translate="no">${esc(r.quote)}</q>`:pcRefFrom(r.ref)}</button>`).join('')}</div>`:`<p class="pc-no-ref">${W('未附引用记录','No sources attached')}</p>`}
+    c.refs.length?`<div class="pc-citations">${c.refs.map((r,i)=>`<button type="button" class="pc-cite" onclick="pcRef(${jsq(r.ref)})"><span translate="no">${esc(r.label||r.ref||'#'+(i+1))}</span>${r.quote?`<q translate="no">${wxEmo(esc(r.quote))}</q>`:pcRefFrom(r.ref)}</button>`).join('')}</div>`:`<p class="pc-no-ref">${W('未附引用记录','No sources attached')}</p>`}
     ${pcRail(c)}</div>
     <div class="pc-rail-act"><button class="ghost-pill" onclick="pcMode('edit')">${W('编辑','Edit')}</button>
       <button class="ghost-pill" onclick="pcExport('md')">${W('复制全文','Copy all')}</button>
@@ -37127,7 +37134,7 @@ function pcSec(s) {
 // 文末：分享状态、引用（没有就如实写）、历史版本；视频作品另带发布地址（它没有阅读态主按钮）
 function pcSide(c, url, open) {
   return `${url && c.url ? `<span>${L(['发布地址', 'Published at'])}：<a class="olink" onclick="openUrl(${jsq(c.url)})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(c.url)}</a></span>` : ''}${pcShLine(c)}
-    ${c.refs.length ? `<details${open ? ' open' : ''}><summary>${L([`引用 ${c.refs.length} 处`, `${c.refs.length} sources`])}</summary>${c.refs.map(r => `<div translate="no"><a class="olink" onclick="pcRef(${jsq(r.ref)})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(r.label || r.ref)}</a>${r.quote ? ` · 「${esc(r.quote)}」` : ''}</div>`).join('')}</details>` : `<span>${L(['未附引用记录', 'No sources attached'])}</span>`}
+    ${c.refs.length ? `<details${open ? ' open' : ''}><summary>${L([`引用 ${c.refs.length} 处`, `${c.refs.length} sources`])}</summary>${c.refs.map(r => `<div translate="no"><a class="olink" onclick="pcRef(${jsq(r.ref)})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(r.label || r.ref)}</a>${r.quote ? ` · 「${wxEmo(esc(r.quote))}」` : ''}</div>`).join('')}</details>` : `<span>${L(['未附引用记录', 'No sources attached'])}</span>`}
     ${c.versions.length ? `<details${open ? ' open' : ''}><summary>${L([`历史版本 ${c.versions.length}`, `${c.versions.length} versions`])}</summary>${c.versions.map(v => `<div>v${v.version} · ${fmtAgo(v.created)} · ${esc(v.by === 'human' ? L(['你', 'you']) : v.by.replace('agent:', ''))} · ${v.chars} ${L(['字', 'chars'])} <a class="pc-open" onclick="pcMode('view').then(() => pcVer(${v.version}))" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['打开', 'Open'])}</a></div>`).join('')}</details>` : ''}`;
 }
 // 编辑态：标题、正文两个框 + 保存状态 + 「完成编辑」（存不上会问放弃还是留下，见 pcFlush）；小红书带字数上限
@@ -42662,8 +42669,7 @@ function ndsRecordLinks(box,detail,q,current,st){
 
 function ndsRecordForm(box,button,pid,detail,q,current,st){
   const form=document.createElement('form');
-  const first=$('ndsPassage').firstChild;
-  const text=(first?.nodeType===3?first.textContent:$('ndsDetail').querySelector('h2')?.textContent)||'';
+  const text=[...$('ndsPassage').childNodes].filter(n=>n.nodeType===3).map(n=>n.data).join('').trim()||$('ndsDetail').querySelector('h2')?.textContent||'';
   const hint=prTeaser(text).split(/[。！？\n]/)[0].slice(0,64);
   button.hidden=true;button.after(form);
   form.innerHTML=`<label>${W('项目','Project')}<nt-select name="project" required disabled></nt-select></label>
@@ -42791,7 +42797,7 @@ function ndsSelectRecord(idx,move=false,retry=false) {
       <header><span class="nds-initial" translate="no">${esc([...who][0]||'·')}</span><b translate="no">${esc(who)}</b><time>${esc(time)}</time>
         <button type="button" class="nds-link" data-copy disabled>${ndsIcon('clip')}${W('复制原文','Copy text')}</button>
       </header>
-      ${message?'':`<h2 translate="no">${esc(name)}</h2>`}<div id="ndsRecordGap" hidden></div><div id="ndsPassage" translate="no"></div>
+      ${message?'':`<h2 translate="no">${wxEmo(esc(name))}</h2>`}<div id="ndsRecordGap" hidden></div><div id="ndsPassage" translate="no"></div>
       <div id="ndsRelated" hidden></div>
       <div class="nds-ractions">
         <button class="nds-link" type="button" data-near aria-expanded="false" aria-controls="ndsNearby" hidden></button>
@@ -42804,7 +42810,7 @@ function ndsSelectRecord(idx,move=false,retry=false) {
   const body=$('ndsPassage'),info=$('ndsRelated'),nearby=$('ndsNearby'),follow=$('ndsRecordFollow');
   const near=p.querySelector('[data-near]'),open=p.querySelector('[data-open]');
   if(message){open.classList.add('nds-focus-btn');p.classList.add('nds-message');}else p.classList.remove('nds-message');
-  const fill=s=>{body.textContent=s&&(message||s!==name)?s:'';body.hidden=!body.textContent;};
+  const fill=s=>{body.innerHTML=s&&(message||s!==name)?wxEmo(esc(s)):'';body.hidden=!body.textContent;};
   if(!retry)fill(summary);
   else p.querySelector('article').focus({preventScroll:true});
   const activeRow=()=>st.nodes[st.idx];
@@ -42993,7 +42999,7 @@ function ndsSelectRecord(idx,move=false,retry=false) {
         cite.disabled=false;
         cite.onclick=()=>{
           const selected=getSelection();
-          const selection=selected?.rangeCount&&body.contains(selected.getRangeAt(0).commonAncestorContainer)?selected.toString().trim():'';
+          const selection=selected?.rangeCount&&body.contains(selected.getRangeAt(0).commonAncestorContainer)?selText():'';
           const title=(selection&&excerpts.some(line=>line.includes(selection))?selection:
             excerpts.find(line=>line===text)||excerpts[0]).slice(0,1500);
           const recheck=async()=>{
@@ -45061,7 +45067,7 @@ function ndsMiniPick(index,part=''){
   hits.innerHTML=`<article>
     <div class="nds-meet-line" translate="no"><b>${esc(x.author||srcKind(x.platform,x.kind))}</b>
       <small>${esc(meetTime(x.time))}</small><span>${esc(x.author?meetSourceName(x):'')}</span></div>
-    <p id="ndsMeetText" translate="no" tabindex="0">${esc(text)}</p>
+    <p id="ndsMeetText" translate="no" tabindex="0">${wxEmo(esc(text))}</p>
     ${x.source_truncated&&!part?`<small>${W('内容较长，仅显示节选','Long source. Excerpt shown.')}</small>`:''}
     <div class="nds-meet-line">
       <button type="button" class="nds-link" id="ndsMeetOriginal">${part?W('恢复整条','Show full selection'):W('原话','Original')+' ↗'}</button>
@@ -45069,7 +45075,7 @@ function ndsMiniPick(index,part=''){
     </div>
     <small role="alert" id="ndsMeetAlert"></small>
   </article>`+m.results.map((r,i)=>r===x?'':`<button type="button" class="nds-meet-another" onclick="ndsMiniPick(${i})">
-    <span translate="no">${esc([r.author,ndsOriginalText(r).slice(0,175)].filter(Boolean).join(' · '))}</span><i>›</i></button>`).join('');
+    <span translate="no">${wxEmo(esc([r.author,ndsOriginalText(r).slice(0,175)].filter(Boolean).join(' · ')))}</span><i>›</i></button>`).join('');
   hits.parentElement.scrollTop=0;
   const body=$('ndsMeetText');
   const mark=()=>{
