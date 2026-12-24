@@ -1571,6 +1571,18 @@ pub fn like(s: &str) -> String {
     format!("%{}%", s.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"))
 }
 
+/// 一条记录（entities.data）的文字里有没有这个词；arg 是 LIKE 的参数（见 like），语句里会用到几次。
+/// 先拿整份 JSON 粗筛，对上的再逐个字段核一遍：只粗筛的话，字段名和公众号文章的排版代码也算命中，
+/// 搜 content 出来 149,325 条，真有这个词的 424 条。编号和数字要整个对上；类型代码、令牌、图片网址不算，原文链接算
+pub fn text_like(arg: &str) -> String {
+    // 词里的引号、反斜杠在 JSON 里前面多一个反斜杠
+    let raw = format!(r#"replace(replace({arg}, '\\', '\\\\'), '"', '\\"')"#);
+    format!(r#"(data LIKE {raw} ESCAPE '\' AND EXISTS (SELECT 1 FROM json_tree(data) j WHERE j.atom LIKE {arg} ESCAPE '\'
+        AND j.key NOT IN ('html','t','bypass','media_v2') AND j.key NOT LIKE '%type' AND j.key NOT LIKE '%token'
+        AND (j.atom NOT LIKE 'http%' OR j.atom LIKE '% %' OR j.key IN ('url','link','source_url','title','content','text','x'))
+        AND (j.type='text' AND j.key NOT LIKE '%id' OR length(j.atom)=length(replace({arg}, '\', ''))-2)))"#)
+}
+
 /// 一批采集记录入库（插件 POST /ingest 与系统代理共用）：存原始记录，再按映射卡提取。返回存了几条
 pub fn ingest_batch(db: &Connection, batch: &[Value]) -> rusqlite::Result<usize> {
     let tx = db.unchecked_transaction()?;
@@ -2443,8 +2455,8 @@ fn entity_filter(platform: &str, kind: &str, source: &str, keyword: &str, tag: &
         }
     }
     if !keyword.is_empty() {
-        sql += " AND data LIKE ? ESCAPE '\\'";
         args.push(Sql::Text(like(keyword)));
+        sql += &format!(" AND {}", text_like(&format!("?{}", args.len())));
     }
     // 表头筛选：按卡里的字段；`_first_seen` 是进库时间列（数据页概览条点柱子筛那一天）
     for f in filters {
@@ -2509,16 +2521,32 @@ pub fn query_entities_by(
     db: &Connection, platform: &str, kind: &str, source: &str, keyword: &str, tag: &str, filters: &[Filt], order_by: &str, desc: bool, limit: i64, offset: i64,
 ) -> rusqlite::Result<Vec<Obj>> {
     let (where_sql, mut args) = entity_filter(platform, kind, source, keyword, tag, filters);
-    let mut sql = format!("SELECT {ENTITY_COLS} FROM entities e{where_sql}");
-    if order_by.is_empty() {
-        sql += " ORDER BY last_seen DESC";
-    } else {
-        sql += &format!(" ORDER BY json_extract(data, '$.{}') {}", order_by.replace('\'', "''"), if desc { "DESC" } else { "ASC" });
-    }
-    sql += " LIMIT ? OFFSET ?";
+    let sql = format!("SELECT {ENTITY_COLS} FROM entities e{where_sql}{} LIMIT ? OFFSET ?", entity_order(order_by, desc));
     args.push(Sql::Integer(limit));
     args.push(Sql::Integer(offset));
     entity_rows(db, rows(db, &sql, rusqlite::params_from_iter(args))?)
+}
+
+fn entity_order(order_by: &str, desc: bool) -> String {
+    if order_by.is_empty() {
+        return " ORDER BY last_seen DESC".into();
+    }
+    format!(" ORDER BY json_extract(data, '$.{}') {}", order_by.replace('\'', "''"), if desc { "DESC" } else { "ASC" })
+}
+
+/// 数据页带词搜索：对上的全部行号，按页面的次序。总数和每一页要的是同一遍比对（0.3 秒），一次拿全，翻页用 entity_at 直接取
+pub fn entity_ids(db: &Connection, source: &str, keyword: &str, tag: &str, filters: &[Filt], order_by: &str, desc: bool) -> rusqlite::Result<Vec<i64>> {
+    let (where_sql, args) = entity_filter("", "", source, keyword, tag, filters);
+    db.prepare(&format!("SELECT e.rowid FROM entities e{where_sql}{}", entity_order(order_by, desc)))?.query_map(rusqlite::params_from_iter(args), |r| r.get(0))?.collect()
+}
+
+/// 按行号取，次序照给的；取的时候已经删了的跳过
+pub fn entity_at(db: &Connection, ids: &[i64]) -> rusqlite::Result<Vec<Obj>> {
+    let mut out = vec![];
+    for id in ids {
+        out.extend(rows(db, &format!("SELECT {ENTITY_COLS} FROM entities e WHERE rowid=?1"), [id])?);
+    }
+    entity_rows(db, out)
 }
 
 const ENTITY_COLS: &str = "platform, kind, id, source, card, card_version, first_seen, last_seen, seen_count, \
@@ -3315,6 +3343,35 @@ mod tests {
         }
         assert!(sql.contains("CAST(json_extract(data, '$.like_count') AS REAL) >= ?") && sql.contains("LIKE ? ESCAPE"), "{sql}");
         assert_eq!(args.len(), 3);
+    }
+
+    /// 搜的是记录里的文字，字段名、网页排版代码、图片网址不算；列表、总数、全局搜索同一条规则（TC-ING-77）
+    #[test]
+    fn keyword_matches_text_not_markup() {
+        let dir = std::env::temp_dir().join(format!("nuttle-kw-{}", std::process::id()));
+        let _rm = TempDir(dir.clone());
+        let app = open(dir).unwrap();
+        let db = app.db();
+        let d = json!({ "title": "露营 50%_off", "content": "带 Style 的正文，他说\"好\"，放在 C:\\资料", "html": "<section class=\"rich\">带 Style 的正文</section>", "url": "https://a.cn/p/77",
+            "cover": "https://img.cn/pic.jpg", "tags": ["户外"], "note_type": "normal", "user_id": "u_88test", "price": 2980, "desc": "https://b.cn/9 这家不错" });
+        let add = |kind: &str, id: i64, d: &Value| db.execute("INSERT INTO entities (platform, kind, id, source, data, first_seen, last_seen) VALUES ('x',?1,?2,'s',?3,?2,?2)", rusqlite::params![kind, id, d.to_string()]).unwrap();
+        add("post", 1, &d);
+        for (kw, n) in [
+            ("content", 0), ("section", 0), ("rich", 0), ("img.cn", 0), ("normal", 0), ("88test", 0), ("298", 0), ("\"title\"", 0), ("50%xoff", 0),
+            ("style", 1), ("露营", 1), ("50%_off", 1), ("a.cn/p/77", 1), ("户外", 1), ("u_88test", 1), ("2980", 1), ("说\"好\"", 1), ("c:\\资料", 1), ("这家不错", 1),
+        ] {
+            assert_eq!(count_entities_by(&db, "", "", "s", kw, "", &[]).unwrap(), n, "总数：{kw}");
+            assert_eq!(entity_ids(&db, "s", kw, "", &[], "", true).unwrap().len() as i64, n, "列表：{kw}");
+            assert_eq!(crate::api::find_rows(&db, kw).unwrap().len() as i64, n, "全局搜索：{kw}");
+        }
+        for i in 2..32 {
+            add(if i % 2 == 0 { "message" } else { "post" }, i, &json!({ "content": "露营", "create_time": 100 - i }));
+        }
+        let ids = entity_ids(&db, "s", "露营", "", &[], "", true).unwrap();
+        let shown: Vec<String> = entity_at(&db, &ids[..3]).unwrap().iter().map(|r| r["id"].as_str().unwrap().into()).collect();
+        assert_eq!((ids.len(), shown), (31, vec!["31".to_string(), "30".into(), "29".into()]), "最近看到的在前，翻页按同一次序");
+        let hits: Vec<String> = crate::api::find_rows(&db, "露营").unwrap().iter().map(|r| r["id"].as_str().unwrap().into()).collect();
+        assert_eq!((hits.len(), hits[0].as_str(), hits[15].as_str(), hits[16].as_str()), (26, "31", "1", "2"), "内容在前，按最近看到；消息最多 10 条，按发送时间");
     }
 
     #[test]

@@ -1019,8 +1019,8 @@ pub(super) async fn api_find(State(app): State<Shared>, Query(q): Q) -> R {
             if kw.is_empty() {
                 return Ok(j(json!([])));
             }
-            rows(&db, "SELECT platform, kind, id, last_seen, data FROM entities WHERE platform='wechat-local' AND kind='message' AND json_extract(data,'$.chat_id')=?1 AND data LIKE ?2 ESCAPE '\\' \
-                       ORDER BY CAST(json_extract(data,'$.create_time') AS INTEGER) DESC LIMIT 50", params![chat, like(kw)])
+            rows(&db, &format!("SELECT platform, kind, id, last_seen, data FROM entities WHERE platform='wechat-local' AND kind='message' AND json_extract(data,'$.chat_id')=?1 AND {} \
+                       ORDER BY CAST(json_extract(data,'$.create_time') AS INTEGER) DESC LIMIT 50", store::text_like("?2")), params![chat, like(kw)])
                 .map_err(ie)?
                 .into_iter()
                 .map(with_fields)
@@ -1037,7 +1037,7 @@ pub(super) async fn api_find(State(app): State<Shared>, Query(q): Q) -> R {
             }
             if !kw.is_empty() {
                 args.push(Sql::Text(like(kw)));
-                sql += &format!(" AND data LIKE ?{} ESCAPE '\\'", args.len());
+                sql += &format!(" AND {}", store::text_like(&format!("?{}", args.len())));
             }
             sql += &format!(" ORDER BY last_seen DESC LIMIT 20 OFFSET {}", (page - 1) * 20);
             rows(&db, &sql, params_from_iter(args)).map_err(ie)?.into_iter().map(with_fields).collect()
@@ -1064,25 +1064,25 @@ pub(super) async fn api_find(State(app): State<Shared>, Query(q): Q) -> R {
 
 /// 按关键词搜全部实体（控制台 Ctrl K 与 MCP search 共用）。
 /// 聊天消息单独一组、最多 10 条：关注的群一次存进几百条、「最后看到」都是刚才，混排会把帖子文章全挤掉。
-/// 一次扫描分两组：内容按最后看到、消息按发送时间，各取前几条。开窗只排 rowid 与排序键，选中的再回表取正文
+/// 内容从最近看到的往前找，够 20 条就停；消息按发送时间取。常见的词 0.13 秒，原来每次把整张表读完再排（0.6 秒）
 pub(crate) fn find_rows(db: &rusqlite::Connection, kw: &str) -> rusqlite::Result<Vec<Value>> {
     // 词是确认过的事物的名字或别名时，按它全部确认过的别名一起搜（搜「CC」和「Claude Code」命中同一批）
     let terms: Vec<String> = crate::things::expand(db, kw).iter().map(|t| like(t)).collect();
-    let ors = (1..=terms.len()).map(|i| format!("data LIKE ?{i} ESCAPE '\\'")).collect::<Vec<_>>().join(" OR ");
-    // 视频的转写稿也搜（底稿）：台词里说过的一句话能找到这条视频
+    let ors = (1..=terms.len()).map(|i| store::text_like(&format!("?{i}"))).collect::<Vec<_>>().join(" OR ");
+    // 视频的转写稿也搜（底稿）：台词里说过的一句话能找到这条视频。先把对上的几条查好，不逐行去问
     let said = (1..=terms.len()).map(|i| format!("v.transcript LIKE ?{i} ESCAPE '\\'")).collect::<Vec<_>>().join(" OR ");
-    let ors = format!("({ors}) OR EXISTS (SELECT 1 FROM video_base v WHERE v.platform = entities.platform AND v.kind = entities.kind AND v.id = entities.id AND ({said}))");
-    Ok(rows(db, &format!("SELECT e.platform, e.kind, e.id, e.last_seen, e.data FROM (SELECT rowid AS rid, kind='message' AS m,
-                 ROW_NUMBER() OVER (PARTITION BY kind='message' ORDER BY CASE WHEN kind='message' THEN CAST(json_extract(data,'$.create_time') AS INTEGER) ELSE last_seen END DESC) AS rn
-               FROM entities WHERE {ors}) w JOIN entities e ON e.rowid = w.rid
-               WHERE w.rn <= CASE WHEN w.m THEN 10 ELSE 20 END ORDER BY w.m, w.rn"), rusqlite::params_from_iter(terms.iter()))?
-    .into_iter()
-    .map(|mut r| {
-        let f = r.remove("data").and_then(|d| d.as_str().and_then(|s| serde_json::from_str::<Value>(s).ok())).unwrap_or(Value::Null);
-        r.insert("fields".into(), f);
-        Value::Object(r)
-    })
-    .collect())
+    let ors = format!("({ors} OR rowid IN (SELECT e.rowid FROM video_base v JOIN entities e ON e.platform = v.platform AND e.kind = v.kind AND e.id = v.id WHERE {said}))");
+    let find = |rest: &str| rows(db, &format!("SELECT platform, kind, id, last_seen, data FROM entities WHERE {ors} AND {rest}"), params_from_iter(terms.iter()));
+    let mut hits = find("kind<>'message' ORDER BY last_seen DESC, rowid LIMIT 20")?;
+    hits.extend(find("kind='message' ORDER BY CAST(json_extract(data,'$.create_time') AS INTEGER) DESC LIMIT 10")?);
+    Ok(hits
+        .into_iter()
+        .map(|mut r| {
+            let f = r.remove("data").and_then(|d| d.as_str().and_then(|s| serde_json::from_str::<Value>(s).ok())).unwrap_or(Value::Null);
+            r.insert("fields".into(), f);
+            Value::Object(r)
+        })
+        .collect())
 }
 
 /// 一条搜索结果的精简样子：标题、作者、时间、封面；本机微信的消息带会话 id（点开回到对话框里那一句）
@@ -1108,7 +1108,7 @@ fn project_find_rows(
         let mut terms = Vec::new();
         for term in crate::things::expand(db, kw) {
             args.push(Sql::Text(like(&term)));
-            terms.push(format!("e.data LIKE ?{} ESCAPE '\\'", args.len()));
+            terms.push(store::text_like(&format!("?{}", args.len())));
         }
         if terms.is_empty() { return Ok(Vec::new()); }
         filter = format!(" AND ({})", terms.join(" OR "));

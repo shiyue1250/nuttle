@@ -2331,8 +2331,9 @@ pub(super) fn products(app: &Shared, q: &HashMap<String, String>) -> R {
     let display = |src: &str| cards.get(src).and_then(|c| crate::registry::card_display(c));
     // 来源清单（各来源条数）：整表分组，按数据游标缓存——没进新数据直接给，进了、删了就当场重算
     let a = app.clone();
+    let cur = data_cursor(&db);
     let cached = PR_SOURCES
-        .get("", &data_cursor(&db), 300, false, move || a.reader().and_then(|db| product_sources(&db)).map(|v| json!(v)).map_err(|e| e.to_string()))
+        .get("", &cur, 300, false, move || a.reader().and_then(|db| product_sources(&db)).map(|v| json!(v)).map_err(|e| e.to_string()))
         .map_err(ie)?;
     let sources: Vec<Obj> = serde_json::from_value((*cached).clone()).unwrap_or_default();
     let is_child = |name: &str| cards.get(name).and_then(|c| crate::registry::bundled_card(c)).is_some_and(|c| c["relations"]["parent"].is_object());
@@ -2415,10 +2416,25 @@ pub(super) fn products(app: &Shared, q: &HashMap<String, String>) -> R {
         if let Some(pid) = proj {
             filters.push(store::Filt { field: "_keys".into(), op: "eq".into(), value: json!(by_project.get(&pid).cloned().unwrap_or_default()) });
         }
-        let page_rows = store::query_entities_by(&db, "", "", &set, keyword, get("tag"), &filters, sort, desc, size, offset).map_err(ie)?;
-        // 没取满就是最后一页，总数现成；取满了才数（带筛选时数一遍等于把这个来源再扫一遍）
-        let n = page_rows.len() as i64;
-        let total = if n < size && (n > 0 || offset == 0) { offset + n } else { store::count_entities_by(&db, "", "", &set, keyword, get("tag"), &filters).map_err(ie)? };
+        let (page_rows, total) = if keyword.is_empty() {
+            let page_rows = store::query_entities_by(&db, "", "", &set, keyword, get("tag"), &filters, sort, desc, size, offset).map_err(ie)?;
+            // 没取满就是最后一页，总数现成；取满了才数（带筛选时数一遍等于把这个来源再扫一遍）
+            let n = page_rows.len() as i64;
+            let total = if n < size && (n > 0 || offset == 0) { offset + n } else { store::count_entities_by(&db, "", "", &set, keyword, get("tag"), &filters).map_err(ie)? };
+            (page_rows, total)
+        } else {
+            // 最近搜的那一次：翻页时条件没变、也没进新数据，不再比对
+            static LAST: std::sync::LazyLock<std::sync::Mutex<(String, Arc<Vec<i64>>)>> = std::sync::LazyLock::new(Default::default);
+            let key = format!("{}|{cur}|{set}|{keyword}|{}|{filters:?}|{sort}|{desc}", app.data.display(), get("tag"));
+            let last = LAST.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            let ids = if last.0 == key { last.1 } else {
+                let ids = Arc::new(store::entity_ids(&db, &set, keyword, get("tag"), &filters, sort, desc).map_err(ie)?);
+                *LAST.lock().unwrap_or_else(|e| e.into_inner()) = (key, ids.clone());
+                ids
+            };
+            let from = ids.len().min(offset as usize);
+            (store::entity_at(&db, &ids[from..ids.len().min(from + size as usize)]).map_err(ie)?, ids.len() as i64)
+        };
         // 列表不带正文排版：25 篇公众号文章光 html 和 blocks 就占 1.35 MB 里的 0.95 MB，只有详情用得到。卡把它们列成列的照给
         let shown = display(src).and_then(|d| d["columns"].as_array().cloned()).unwrap_or_default();
         let heavy = |k: &str| matches!(k, "html" | "blocks") && !shown.iter().any(|c| c == k);

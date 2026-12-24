@@ -1758,7 +1758,7 @@ impl McpServer {
             return ok(json!({ "entities": out, "cursor": cursor }));
         }
         let out = store::query_entities(
-            &self.app.db(), &s(&p.platform), &s(&p.kind), &s(&p.source), &s(&p.keyword), &s(&p.tag), &s(&p.order_by),
+            &*self.app.reader().map_err(ie)?, &s(&p.platform), &s(&p.kind), &s(&p.source), &s(&p.keyword), &s(&p.tag), &s(&p.order_by),
             p.desc.unwrap_or(true), p.limit.unwrap_or(50), 0,
         )
         .map_err(ie)?;

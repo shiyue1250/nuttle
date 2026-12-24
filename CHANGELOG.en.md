@@ -40,6 +40,7 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Improved: Projects, Knowledge, group Q&A, deliverables and other long lists open faster
 - Improved: The first start after an update is faster
 - Improved: Searching response content on the Endpoints page shows matches as they are found
+- Improved: Search is faster (Ctrl K and Captured)
 - Improved: WeChat chats open faster and show more messages per screen
 - Improved: Emoji codes in comments appear as emoji
 - Improved: The all-platform table in Captured keeps only the columns every platform shares
@@ -88,6 +89,7 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Fixed: The Bot could not click buttons inside cards on web pages
 - Fixed: Topic markers appeared in RedNote text
 - Fixed: Raw records could not be cleared while new ones kept arriving
+- Fixed: Searching for an English word also matched field names, IDs and layout code in the data
 
 ## 0.5.21 · 2026-12-02
 - New: TunTunShu, the edition for mainland China, available at tuntunshu.cn and connected to servers in China

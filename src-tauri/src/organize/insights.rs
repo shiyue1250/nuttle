@@ -228,8 +228,9 @@ pub fn resolve(db: &Connection, scope: &Scope) -> rusqlite::Result<Vec<Value>> {
     }
     // 关键词同理：会话按消息里有没有这个词，不按会话名
     if !scope.keywords.is_empty() {
-        cond += &format!(" AND ({}", vec!["data LIKE ?"; scope.keywords.len()].join(" OR "));
-        cargs.extend(scope.keywords.iter().map(|k| Sql::Text(format!("%{}%", k.replace('%', "").replace('_', "")))));
+        let one = store::text_like("?");
+        cond += &format!(" AND ({}", vec![one.as_str(); scope.keywords.len()].join(" OR "));
+        cargs.extend(scope.keywords.iter().flat_map(|k| vec![Sql::Text(store::like(k)); one.matches('?').count()]));
         if !chat_cards.is_empty() {
             cond += &format!(" OR card IN ({})", vec!["?"; chat_cards.len()].join(","));
             cargs.extend(chat_cards.iter().cloned().map(Sql::Text));

@@ -74,12 +74,13 @@ INJECT = r"""
     const g = el.closest('.page, dialog') ? '' : 'G:';
     return [g + (el.id ? '#' + el.id : `${host}>${el.tagName.toLowerCase()}.${[...el.classList].sort().join('.')}:${oc}` + (oc ? '' : ':' + txt.replace(/\d+/g, '#'))), txt];
   };
-  // 行很多、又没跳过屏幕外的列表：一次全排，几百行就卡（看板、群分享、交付物都出过）。表格行用不了这个属性，不算；每个列表只报一次
+  // 行很多、又没跳过屏幕外的列表：一次全排，几百行就卡（看板、群分享、交付物都出过）。只数每次都要排的行；表格行用不了这个属性，不算；每个列表只报一次
   const told = new Set();
   window.__long = () => [...document.querySelectorAll('body *')].flatMap(e => {
     if (e.childElementCount < 80 || !e.checkVisibility() || e.closest('svg, table')) return [];
-    const kids = [...e.children], n = e.querySelectorAll('*').length, who = e.id ? '#' + e.id : `#${e.closest('[id]')?.id} .${[...e.classList].join('.')}`;
-    if (n < 1500 || told.has(who) || kids.filter(k => getComputedStyle(k).contentVisibility === 'auto').length > kids.length / 2) return [];
+    const kids = [...e.children].filter(k => getComputedStyle(k).contentVisibility !== 'auto'), n = kids.reduce((a, k) => a + 1 + k.querySelectorAll('*').length, 0);
+    const who = e.id ? '#' + e.id : `#${e.closest('[id]')?.id} .${[...e.classList].join('.')}`;
+    if (n < 1500 || told.has(who)) return [];
     told.add(who);
     return [`${who} ${kids.length} 行 ${n} 个元素`];
   });
