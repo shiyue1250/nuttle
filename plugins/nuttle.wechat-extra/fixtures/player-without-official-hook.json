@@ -1,0 +1,23 @@
+{
+  "observation": {
+    "stage": "response",
+    "request": {
+      "method": "GET",
+      "url": "https://res.wx.qq.com/t/wx_fed/finder/web/web-finder/res/js/FinderHome.publish.abc.js?v=1.0.6-1-playback-n12",
+      "host": "res.wx.qq.com",
+      "path": "/t/wx_fed/finder/web/web-finder/res/js/FinderHome.publish.abc.js",
+      "headers": {}
+    },
+    "response": {
+      "statusCode": 200,
+      "headers": {},
+      "contentType": "application/javascript",
+      "body": "a({__name:\"VideoPlayer\",props:{feed:{},active:{type:Boolean}},setup(n,{expose:t,emit:e}){const l=n,u=e;[\"loadstart\",\"play\",\"playing\",\"pause\",\"ended\"].forEach(Fe=>{var Qe;(Qe=P.value)==null||Qe.on(Fe,()=>{var wt,Mt;if(ot()){u(Fe)}})})}}),b({__name:\"ImagePlayer\"})"
+    }
+  },
+  "expected": {
+    "resourceCount": 0,
+    "decision": "continue",
+    "patchBodyContains": "{var Qe;(Qe=P.value)==null||Qe.on(Fe,()=>{Fe===\"playing\"&&__nuttleProps.active&&self.__nuttlePlay(__nuttleProps.feed,Qe);var wt,Mt;"
+  }
+}

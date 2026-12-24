@@ -33236,6 +33236,7 @@ function srcIssues() {
     mcp: x => [L([`${x.name || x.id} 自动囤失败`, `${x.name || x.id}: auto-collect failed`]), 'extOpen()'],
     share: x => [L([`分享「${x.name || ''}」未更新`, `Shared page “${x.name || ''}” is not updating`]), ''],
     backup: () => [L(['主库备份失败', 'Database backup failed']), `tab('sc');scGo('scOut');bkOpen()`], restore: () => [L(['主库恢复未完成', 'Database restore didn’t finish']), `tab('sc');scGo('scOut');bkOpen()`],
+    channels: () => [L(['视频号的视频未采集', 'Channels videos are not being captured']), `pfCur='weixin';tab('mk');renderMarket()`, 'weixin'],
     push: x => [L([`推送「${x.name}」未送达`, `Pushes to “${x.name}” are not arriving`]), `drOpen('drPush')`], partner: x => [L([`伙伴「${x.name}」的留言未收取`, `Notes from ${x.name} are not coming in`]), 'ptOpen()'] };
   for (const x of home?.down || []) if (at[x.k]) {
     const [t, go, pf] = at[x.k](x);

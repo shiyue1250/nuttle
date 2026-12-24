@@ -10,8 +10,9 @@
 //! ponytail: 只处理 Windows 路径；Mac 的配置位置未核实，查到后在 config_files 里加。
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
+use std::sync::Mutex;
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::store::Shared;
 
@@ -82,6 +83,51 @@ pub fn check(app: &Shared) {
             }
         }
     }
+}
+
+/// 连着打开几次视频页、一条都没收到：(次数, 第一次, 最近一次)，收到一条就清零。
+/// 微信换了播放页脚本时插件的钩子会对不上：页面照常播放，只是没有数据，不数就没人知道
+type Blank = (i64, i64, i64);
+static BLANK: Mutex<Blank> = Mutex::new((0, 0, 0));
+
+/// 代理看到视频号的请求时调：打开视频页记一次，插件报来视频或图文就清零
+pub fn seen(post: bool, path: &str) {
+    tally(&mut BLANK.lock().unwrap_or_else(|p| p.into_inner()), post, path, chrono::Utc::now().timestamp());
+}
+
+fn tally(b: &mut Blank, post: bool, path: &str, now: i64) {
+    if post && path.ends_with("/res-downloader/wechat") {
+        *b = (0, 0, 0);
+    } else if path == "/web/pages/feed" {
+        *b = (b.0 + 1, if b.0 == 0 { now } else { b.1 }, now);
+    }
+}
+
+/// 视频采不到了：连着 2 次没收到，最近一次打开也过了 1 分钟（留给它播起来）。插件关着不算
+pub fn down() -> Option<Value> {
+    let b = *BLANK.lock().unwrap_or_else(|p| p.into_inner());
+    if !crate::plugins::loaded().iter().any(|p| p.id == "nuttle.wechat-extra" && p.enabled) {
+        return None;
+    }
+    blank(b, chrono::Utc::now().timestamp())
+}
+
+fn blank((n, since, last): Blank, now: i64) -> Option<Value> {
+    (n >= 2 && now - last > 60).then(|| json!({ "k": "channels", "since": since, "n": n, "err": format!("连续 {n} 次打开都未收到视频 / {n} videos opened in a row, none received") }))
+}
+
+#[test]
+fn counts_opens_until_a_video_arrives() {
+    let mut b = (0, 0, 0);
+    tally(&mut b, false, "/web/pages/feed", 100);
+    tally(&mut b, false, "/res-downloader/wechat", 101);
+    assert!(blank(b, 1000).is_none(), "只有一次不算；页面开头的探测是 GET，不算收到");
+    tally(&mut b, false, "/web/pages/feed", 200);
+    tally(&mut b, false, "/web/report-perf", 201);
+    assert!(blank(b, 230).is_none(), "刚打开，还没播起来");
+    assert_eq!(blank(b, 300).unwrap()["since"], 100);
+    tally(&mut b, true, "/nuttle/wechat/res-downloader/wechat", 310);
+    assert!(blank(b, 400).is_none(), "收到一条就好了");
 }
 
 #[test]

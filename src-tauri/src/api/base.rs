@@ -1,5 +1,7 @@
 //! 首页、数据浏览与搜索、导出、设置、更新与窗口。
 use super::*;
+use rusqlite::OptionalExtension;
+use std::sync::atomic::AtomicUsize;
 
 /// 使用统计：按路由模板计一次（如 `GET /api/work`），不带参数和 id；采集入口与 /api/usage 自己不计
 pub(super) async fn usage_count(req: Request, next: Next) -> Response {
@@ -392,6 +394,7 @@ fn stopped(db: &rusqlite::Connection) -> Vec<Value> {
         v.extend(store::stuck("files", &last("files", "last_scan")));
     }
     v.extend(crate::backup::down(db));
+    v.extend(crate::wx_finder::down());
     v
 }
 
@@ -1065,20 +1068,49 @@ pub(super) async fn api_find(State(app): State<Shared>, Query(q): Q) -> R {
 
 /// 按关键词搜全部实体（控制台 Ctrl K 与 MCP search 共用）。
 /// 聊天消息单独一组、最多 10 条：关注的群一次存进几百条、「最后看到」都是刚才，混排会把帖子文章全挤掉。
-/// 内容从最近看到的往前找，够 20 条就停；消息按发送时间取。常见的词 0.13 秒，原来每次把整张表读完再排（0.6 秒）
+/// 内容从最近看到的往前一段一段找，够 20 条就停；消息按发送时间取，要全部看一遍。两样都由几条线程分着读（store::sweep）
 pub(crate) fn find_rows(db: &rusqlite::Connection, kw: &str) -> rusqlite::Result<Vec<Value>> {
     // 词是确认过的事物的名字或别名时，按它全部确认过的别名一起搜（搜「CC」和「Claude Code」命中同一批）
-    let terms: Vec<String> = crate::things::expand(db, kw).iter().map(|t| like(t)).collect();
+    let terms: Vec<Sql> = crate::things::expand(db, kw).iter().map(|t| Sql::Text(like(t))).collect();
     let ors = (1..=terms.len()).map(|i| store::text_like(&format!("?{i}"))).collect::<Vec<_>>().join(" OR ");
     // 视频的转写稿也搜（底稿）：台词里说过的一句话能找到这条视频。先把对上的几条查好，不逐行去问
     let said = (1..=terms.len()).map(|i| format!("v.transcript LIKE ?{i} ESCAPE '\\'")).collect::<Vec<_>>().join(" OR ");
     let ors = format!("({ors} OR rowid IN (SELECT e.rowid FROM video_base v JOIN entities e ON e.platform = v.platform AND e.kind = v.kind AND e.id = v.id WHERE {said}))");
-    let find = |rest: &str| rows(db, &format!("SELECT platform, kind, id, last_seen, data FROM entities WHERE {ors} AND {rest}"), params_from_iter(terms.iter()));
-    let mut hits = find("kind<>'message' ORDER BY last_seen DESC, rowid LIMIT 20")?;
-    hits.extend(find("kind='message' ORDER BY CAST(json_extract(data,'$.create_time') AS INTEGER) DESC LIMIT 10")?);
+    // 一段：by 从 from（含）到 to（不含）
+    let (a, b) = (terms.len() + 1, terms.len() + 2);
+    let find = |db: &rusqlite::Connection, by: &str, from: i64, to: i64, rest: &str| {
+        let args = terms.iter().cloned().chain([Sql::Integer(from), Sql::Integer(to)]);
+        rows(db, &format!("SELECT platform, kind, id, last_seen, data, CAST(json_extract(data,'$.create_time') AS INTEGER) AS sent FROM entities \
+             WHERE {by}>=?{a} AND {by}<?{b} AND {ors} AND {rest}"), params_from_iter(args))
+    };
+    // 内容按最后看到的时间切，每段约 5000 条
+    let mut cuts = vec![i64::MAX];
+    let mut st = db.prepare_cached("SELECT last_seen FROM entities WHERE last_seen<?1 ORDER BY last_seen DESC LIMIT 1 OFFSET 5000")?;
+    while let Some(t) = st.query_row([cuts[cuts.len() - 1]], |r| r.get(0)).optional()? {
+        cuts.push(t);
+    }
+    cuts.push(i64::MIN);
+    let found = AtomicUsize::new(0);
+    let parts = store::sweep(db, cuts.len() - 1, || found.load(Relaxed) >= 20, |db, i| {
+        let v = find(db, "last_seen", cuts[i + 1], cuts[i], "kind<>'message' ORDER BY last_seen DESC, rowid LIMIT 20")?;
+        found.fetch_add(v.len(), Relaxed);
+        Ok(v)
+    })?;
+    let mut hits: Vec<Obj> = parts.into_iter().flatten().take(20).collect();
+    // 消息按行号切，各段最晚的几条合起来再排一次
+    let (first, last) = store::ends(db, "entities")?;
+    let step = ((last - first) / 16).max(5000) + 1;
+    let parts = store::sweep(db, ((last - first) / step + 1) as usize, || false, |db, i| {
+        let from = first + i as i64 * step;
+        find(db, "rowid", from, from + step, "kind='message' ORDER BY sent DESC, rowid LIMIT 10")
+    })?;
+    let mut msgs: Vec<Obj> = parts.into_iter().flatten().collect();
+    msgs.sort_by_key(|r| std::cmp::Reverse(r["sent"].as_i64()));
+    hits.extend(msgs.into_iter().take(10));
     Ok(hits
         .into_iter()
         .map(|mut r| {
+            r.remove("sent");
             let f = r.remove("data").and_then(|d| d.as_str().and_then(|s| serde_json::from_str::<Value>(s).ok())).unwrap_or(Value::Null);
             r.insert("fields".into(), f);
             Value::Object(r)

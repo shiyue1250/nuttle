@@ -1093,7 +1093,7 @@ mod tests {
         let db = db();
         let base = std::env::temp_dir().join(format!("nuttle-shots-base-{}", std::process::id()));
         let _rm = crate::store::TempDir(base.clone());
-        db.execute("INSERT INTO entities (platform, kind, id, source, data) VALUES ('weixin','video','v1','t',?1)", [json!({ "title": "一条视频" }).to_string()]).unwrap();
+        db.execute("INSERT INTO entities (platform, kind, id, source, data, first_seen, last_seen) VALUES ('weixin','video','v1','t',?1,1,1)", [json!({ "title": "一条视频" }).to_string()]).unwrap();
         let d = dir(&base, "weixin", "video", "v1");
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("shots.json"), json!({ "vkind": "讲解", "shots": [{ "t0": 0, "t1": 2, "speech": "门罗币怎么提币" }, { "t0": 2, "t1": 4, "speech": "" }] }).to_string()).unwrap();

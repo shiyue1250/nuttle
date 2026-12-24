@@ -50,6 +50,8 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Improved: Emoji codes in comments, search results and quotes appear as emoji
 - Improved: The all-platform table in Captured keeps only the columns every platform shares
 - Improved: Clearing raw records backs up only those records instead of copying the whole database
+- Improved: Faster search for rare words and in raw records
+- Improved: An alert when Channels capture stops, and built-in plugins update with the app
 - Fixed: Posts with comments opened without their text
 - Fixed: Task records stayed at "Running" after the page was reloaded
 - Fixed: Chinese measure words left in the English interface
@@ -99,6 +101,7 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Fixed: Background tasks, usage details, skill categories and project reports stayed in Chinese in the English interface
 - Fixed: Labels such as “Failed” and “Not connected” were gray; they are red now
 - Fixed: The capture certificate stayed on the computer after Nuttle was uninstalled (Windows)
+- Fixed: Channels videos were no longer captured after WeChat updated its player page
 
 ## 0.5.21 · 2026-12-02
 - New: TunTunShu, the edition for mainland China, available at tuntunshu.cn and connected to servers in China

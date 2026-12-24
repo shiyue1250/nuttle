@@ -1,7 +1,7 @@
 //! SQLite 落库 + 字段提取 + 备份 + 重跑。sniff.py 里除了路由和 MCP 之外的全部逻辑。
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicI64;
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -2663,34 +2663,86 @@ pub fn snippet(body: &str, q: &str, radius: usize) -> String {
     s
 }
 
+/// 一张表最小和最大的行号，空表都是 0。两头要分开取：写成一句 `MIN(id), MAX(id)`，SQLite 会把索引从头扫到尾
+/// （原始记录 34 万条，热的时候 0.12 秒、没有缓存 1.1 秒，搜索每要一段都白扫一遍）
+pub fn ends(db: &Connection, table: &str) -> rusqlite::Result<(i64, i64)> {
+    db.query_row(
+        &format!("SELECT COALESCE((SELECT MIN(rowid) FROM {table}), 0), COALESCE((SELECT MAX(rowid) FROM {table}), 0)"),
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )
+}
+
+/// 一段一段地找，几条只读连接同时读：`f(连接, 第几段)`，段从 0 排起。`stop` 说够了就不再取下一段，已经取走的做完，
+/// 所以交回的总是最前面连着的几段。库里各类记录交错着存，系统把文件缓存收走以后搜一个冷门词要零散读四万多次盘，
+/// 一条线程 7 秒、八条 2 秒多。只有一段，或库在内存里（测试），就在原来的连接上做
+pub fn sweep<T: Send>(
+    db: &Connection,
+    n: usize,
+    stop: impl Fn() -> bool + Sync,
+    f: impl Fn(&Connection, usize) -> rusqlite::Result<T> + Sync,
+) -> rusqlite::Result<Vec<T>> {
+    let next = AtomicUsize::new(0);
+    let work = |db: &Connection| -> rusqlite::Result<Vec<(usize, T)>> {
+        let mut got = vec![];
+        loop {
+            let i = next.fetch_add(1, Relaxed);
+            if i >= n {
+                return Ok(got);
+            }
+            got.push((i, f(db, i)?));
+            if stop() {
+                return Ok(got);
+            }
+        }
+    };
+    let mut out = match db.path().filter(|p| n > 1 && !p.is_empty()) {
+        None => work(db)?,
+        Some(path) => std::thread::scope(|s| {
+            let one = || {
+                let db = open_reader(Path::new(path))?;
+                // 整趟在一个读事务里：边找边有新内容进来，也不会漏掉或重复正在挪位置的那条
+                db.execute_batch("PRAGMA cache_size=-4096; BEGIN")?;
+                work(&db)
+            };
+            let ways: Vec<_> = (0..n.min(8)).map(|_| s.spawn(one)).collect();
+            ways.into_iter().map(|w| w.join().expect("搜索线程不会中途退出")).collect::<rusqlite::Result<Vec<_>>>()
+        })?
+        .into_iter()
+        .flatten()
+        .collect(),
+    };
+    out.sort_unstable_by_key(|x| x.0);
+    Ok(out.into_iter().map(|x| x.1).collect())
+}
+
 /// 在原始响应正文里搜子串，按接口聚合：命中次数 + 最新一条的命中片段。相当于 F12 网络面板的搜索。
 /// 从最新的往回搜，搜满 `budget` 就先交这一段，第二个返回值是下一段的起点（None = 搜到头了）：
-/// 正文有 2.7 GB，一次搜完要 7 秒，刚开机没有缓存时 45 秒，等全搜完才出结果等于没有结果
+/// 正文有 2.8 GB，全搜完要好几秒，没有缓存时十几秒，等全搜完才出结果等于没有结果
 pub fn search_raw(db: &Connection, kw: &str, before: Option<i64>, budget: std::time::Duration) -> rusqlite::Result<(Vec<Obj>, Option<i64>)> {
     const STEP: i64 = 1000;
     let (start, pat) = (std::time::Instant::now(), like(kw));
-    let (first, last): (i64, i64) = db.query_row("SELECT COALESCE(MIN(id), 0), COALESCE(MAX(id), 0) FROM raw", [], |r| Ok((r.get(0)?, r.get(1)?)))?;
-    let mut to = before.unwrap_or(last + 1).min(last + 1);
-    let mut eps: Vec<Obj> = vec![];
-    while to > first {
-        let from = to - STEP;
-        for e in rows(
+    let (first, last) = ends(db, "raw")?;
+    let top = before.unwrap_or(last + 1).min(last + 1);
+    let n = ((top - first).max(0) as usize).div_ceil(STEP as usize);
+    let parts = sweep(db, n, || start.elapsed() >= budget, |db, i| {
+        let to = top - i as i64 * STEP;
+        rows(
             db,
             "SELECT host, path, COUNT(*) AS hits, MAX(ts) AS last_ts, MAX(id) AS last_id FROM raw NOT INDEXED
              WHERE id >= ?2 AND id < ?3 AND body LIKE ?1 ESCAPE '\\' GROUP BY host, path ORDER BY last_id DESC",
-            params![pat, from, to],
-        )? {
-            match eps.iter_mut().find(|x| x["host"] == e["host"] && x["path"] == e["path"]) {
-                Some(x) => {
-                    let n = x["hits"].as_i64().unwrap_or(0) + e["hits"].as_i64().unwrap_or(0);
-                    x.insert("hits".into(), json!(n));
-                }
-                None => eps.push(e),
+            params![pat, to - STEP, to],
+        )
+    })?;
+    let to = top - parts.len() as i64 * STEP;
+    let mut eps: Vec<Obj> = vec![];
+    for e in parts.into_iter().flatten() {
+        match eps.iter_mut().find(|x| x["host"] == e["host"] && x["path"] == e["path"]) {
+            Some(x) => {
+                let n = x["hits"].as_i64().unwrap_or(0) + e["hits"].as_i64().unwrap_or(0);
+                x.insert("hits".into(), json!(n));
             }
-        }
-        to = from;
-        if start.elapsed() >= budget {
-            break;
+            None => eps.push(e),
         }
     }
     for e in &mut eps {
@@ -3225,7 +3277,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("nuttle-reparse-{}", std::process::id()));
         let _rm = TempDir(dir.clone());
         let app = open(dir).unwrap();
-        for (id, path) in [(1, "/api/v1/list"), (2, "/api/v2/list"), (3, "/other"), (5000, "/api/v1/list")] {
+        for (id, path) in [(1, "/api/v1/list"), (2, "/api/v2/list"), (3, "/other"), (20_000, "/api/v1/list")] {
             let body = json!({ "items": [{ "id": id, "title": "标题" }] }).to_string();
             app.db().execute("INSERT INTO raw (id, ts, source, host, path, url, body) VALUES (?1,100,'t','h',?2,?2,?3)", params![id, path, body]).unwrap();
         }
@@ -3234,7 +3286,7 @@ mod tests {
         reparse_due(&app);
         assert_eq!(count(&app.db(), "SELECT COUNT(*) FROM entities WHERE source='/api/*/list'", []).unwrap(), 3);
         assert_eq!(setting(&app.db(), "reparse_due", ""), "[]");
-        assert_eq!(raw_ids(&app.db(), None).unwrap(), [1, 2, 3, 5000]);
+        assert_eq!(raw_ids(&app.db(), None).unwrap(), [1, 2, 3, 20_000]);
 
         let (mut hits, mut parts, mut next) = (0, 0, None);
         loop {
@@ -3245,7 +3297,7 @@ mod tests {
                 break;
             }
         }
-        assert_eq!((hits, parts), (4, 5));
+        assert_eq!((hits, parts), (4, 3), "20 段，一趟 8 条线程各搜一段");
         let (all, next) = search_raw(&app.db(), "标题", None, std::time::Duration::from_secs(9)).unwrap();
         assert_eq!((all.len(), all[0]["hits"].as_i64(), next), (3, Some(2), None), "同一接口合成一条，新的在前");
     }
@@ -3373,6 +3425,33 @@ mod tests {
         assert_eq!((ids.len(), shown), (31, vec!["31".to_string(), "30".into(), "29".into()]), "最近看到的在前，翻页按同一次序");
         let hits: Vec<String> = crate::api::find_rows(&db, "露营").unwrap().iter().map(|r| r["id"].as_str().unwrap().into()).collect();
         assert_eq!((hits.len(), hits[0].as_str(), hits[15].as_str(), hits[16].as_str()), (26, "31", "1", "2"), "内容在前，按最近看到；消息最多 10 条，按发送时间");
+    }
+
+    /// 内容多到要分段、几条线程一起找时，和整张表排出来的一条不差：不漏、不重，同一秒的也不乱序
+    #[test]
+    fn search_in_parts_equals_one_full_sort() {
+        let dir = std::env::temp_dir().join(format!("nuttle-sweep-{}", std::process::id()));
+        let _rm = TempDir(dir.clone());
+        let app = open(dir).unwrap();
+        let db = app.db();
+        db.execute_batch(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<24000)
+             INSERT INTO entities (platform, kind, id, source, data, first_seen, last_seen)
+             SELECT 'x', CASE WHEN i%3=0 THEN 'message' ELSE 'post' END, i, 's',
+                    json_object('content', CASE WHEN i%500=0 THEN '很少' WHEN i%4=0 THEN '常见' ELSE '别的' END, 'create_time', i*7919%1000),
+                    1, i*7919%6000 FROM n",
+        )
+        .unwrap();
+        for (kw, n) in [("常见", 30), ("很少", 30), ("没有", 0)] {
+            let mut want: Vec<String> = vec![];
+            for rest in ["kind<>'message' ORDER BY last_seen DESC, rowid LIMIT 20", "kind='message' ORDER BY json_extract(data,'$.create_time') DESC, rowid LIMIT 10"] {
+                let mut st = db.prepare(&format!("SELECT id FROM entities WHERE json_extract(data,'$.content')=?1 AND {rest}")).unwrap();
+                want.extend(st.query_map([kw], |r| r.get(0)).unwrap().map(Result::unwrap));
+            }
+            let got: Vec<String> = crate::api::find_rows(&db, kw).unwrap().iter().map(|r| r["id"].as_str().unwrap().into()).collect();
+            assert_eq!(got, want, "{kw}");
+            assert_eq!(got.len(), n, "{kw}");
+        }
     }
 
     #[test]

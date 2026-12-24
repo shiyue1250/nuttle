@@ -13,9 +13,14 @@
 // 官方插件 1.0.x（2026-10）改了写法：不再改写页面里的 body:JSON.stringify({objectDesc…})，而是往播放器脚本注入
 // wechatPlaybackPageBridge，report(feed,…) 只挑几个字段发到 channels.weixin.qq.com/res-downloader/wechat，
 // 上面两条 HOOKS 找不到原文、视频卡也收不到 nuttle 字段——视频号视频一条都提取不出来（评论不受影响）。
-// 对策：在它去重之后那行 sent.set(feedId, body); 后面，把整条 feed 按旧格式 {objectDesc, createtime, nuttle}
+// 对策：在它去重之后那行 sent.set(feedId, body); 后面，把整条 feed 按旧格式 {objectDesc, createtime, nuttle}（pagePlay）
 // 另发到 wxapp.tc.qq.com/nuttle/wechat/res-downloader/wechat：落在本插件 /nuttle/wechat* 的应答范围里（不发到网站），
 // 路径里又含 /res-downloader/wechat，原有视频卡照常命中。不动官方插件自己的上报（它有 64 KB 上限）。
+//
+// 微信 2026-12 换了播放页脚本：播放器组件多了 expose、事件处理换了写法，官方插件（到 1.0.7）的播放器钩子挂不上，
+// 视频一条都不来（评论、直播照常）。对策：本插件自己也挂一个（hookPlayer），不再只靠官方那个。只认两样新旧两版都有的东西：
+// 组件的 setup(props…) 和 ["loadstart",…].forEach(事件=>{…on(事件,()=>{。挂在事件处理的最前面，页面后面怎么写都不影响。
+// 两个钩子都挂上时同一条只发一次（pagePlay 按视频 id 去重）。
 //
 // 直播间（对着北鼎直播间的真实脚本核对）：评论、在线人数、商品都走两个通道类共用的
 // async post(t){try{return await this.invoke(t)}…，接口名在 t.name。挂在这里，只把 LIVE 里的几个接口
@@ -23,7 +28,7 @@
 // GetLiveMsg 是评论消息流，页面每隔一两秒拉一次增量；宿主入库前整理评论、去掉 liveCookies（live.rs）。
 // 离开直播间：原来只能等 90 秒没消息才算人走了。直播页关掉（pagehide）时发一条 Leave（sendBeacon，页面卸载时也送得出）；
 // 不在 LIVE 里、名字带 live 的接口只发名字和直播编号（other），用来找出退出直播间时页面调了哪个接口（关窗口不一定有 pagehide）。
-var REV = "n10";
+var REV = "n12";
 
 var LIVE = ["GetLiveMsg", "JoinLive", "FinderGetLiveInfo", "FinderGetLiveOnlineMember", "FinderLiveGetShopShelf"];
 var POST_HOOK = /async post\((\w+)\)\{try\{return await this\.invoke\(\1\)\}/g;
@@ -49,8 +54,7 @@ var HOOKS = [
    "body:JSON.stringify({objectDesc:res.data.object.objectDesc,createtime:res.data.object.createtime,nuttle:self.__nuttleSnap(res.data.object),nuttleRest:self.__nuttleSnap(Object.assign({},res.data,{object:undefined}))})"],
   // 官方插件 1.0.x 的 wechatPlaybackPageBridge（见文件头）：每条视频去重后发一次
   ["sent.set(feedId, body);",
-   "sent.set(feedId, body);try{fetch(\"https://wxapp.tc.qq.com/nuttle/wechat/res-downloader/wechat\",{method:\"POST\",mode:\"no-cors\"," +
-   "body:JSON.stringify({objectDesc:feed.objectDesc,createtime:feed.createtime,nuttle:self.__nuttleSnap(feed)})})}catch(e){}"]
+   "sent.set(feedId, body);self.__nuttlePlay(feed);"]
 ];
 
 // 官方插件改写后的评论函数：async finderGetCommentDetail(参数){var res=await…;if(res&&res.data&&res.data.object&&res.data.object.objectDesc){
@@ -72,6 +76,38 @@ function hookCommentPages(body) {
       "body:JSON.stringify({request:self.__nuttleSnap(" + arg + "),nuttleRest:self.__nuttleSnap(res.data)})});}" +
       "if(res&&res.data&&res.data.object&&res.data.object.objectDesc){");
   });
+}
+
+// 在页面里跑：一条视频开始播放，整条对象发给囤囤鼠。带 player = 官方插件没挂上，再照它的格式报给它，视频才能下载
+function pagePlay(feed, player) {
+  try {
+    var id = String(feed && feed.id || ""), sent = self.__nuttlePlayed || (self.__nuttlePlayed = new Set());
+    if (!id || !feed.objectDesc || feed.isImage || sent.has(id)) return;
+    sent.add(id);
+    fetch("https://wxapp.tc.qq.com/nuttle/wechat/res-downloader/wechat", {method: "POST", mode: "no-cors",
+      body: JSON.stringify({objectDesc: feed.objectDesc, createtime: feed.createtime, nuttle: self.__nuttleSnap(feed)})});
+    if (!player) return;
+    var m = feed.media, raw = feed.objectDescMedia || {}, src = player.currentSource().src;
+    self.__resdWechatSender.send({event: "playing", feedId: id, playbackUrl: src, pageUrl: location.href, createtime: feed.createtime,
+      objectDesc: {description: String(feed.objectDesc.description || "").slice(0, 4096), media: [{
+        mediaType: 4, url: m.url, urlToken: m.urlToken, decodeKey: m.decodeKey, fileSize: raw.url === m.url ? raw.fileSize || 0 : 0,
+        coverUrl: m.fullCoverUrl || m.coverUrl || m.fullThumbUrl || m.thumbUrl,
+        spec: (m.spec || []).concat(m.hdrSpec && m.hdrSpec.hdrList || []).slice(0, 128).map(function (s) {
+          return {fileFormat: s.fileFormat, width: s.width, height: s.height, bitRate: s.bitRate, codingFormat: s.codingFormat, dynamicRangeType: s.dynamicRangeType};
+        })
+      }]}}).catch(function () {});
+  } catch (e) {}
+}
+
+function hookPlayer(body) {
+  var start = body.indexOf('__name:"VideoPlayer"');
+  if (start < 0) return body;
+  var official = body.indexOf("/* resd-wechat-playing:main */") >= 0;
+  var end = body.indexOf('__name:"', start + 8), part = body.slice(start, end < 0 ? body.length : end);
+  var next = part.replace(/(\["loadstart",[^\]]*\]\.forEach\(([$\w]+)=>\{[^{}]*\|\|([$\w]+)\.on\(\2,\(\)=>\{)/,
+    '$1$2==="playing"&&__nuttleProps.active&&self.__nuttlePlay(__nuttleProps.feed' + (official ? "" : ",$3") + ');');
+  var done = next === part ? part : next.replace(/setup\(([$\w]+),\{[^{}]*\}\)\{/, "$&const __nuttleProps=$1;");
+  return done === next ? body : body.slice(0, start) + done + body.slice(start + part.length);
 }
 
 function endsWith(s, x) { return s.length >= x.length && s.slice(s.length - x.length) === x; }
@@ -104,7 +140,9 @@ function onObservation(observation, api) {
       return "async post(" + arg + "){try{var __r=await this.invoke(" + arg + ");self.__nuttleLive&&self.__nuttleLive(" + arg + ",__r);return __r}";
     });
     if (next.indexOf("self.__nuttleLive(") >= 0 && next.indexOf("self.__nuttleLive=") < 0) next = LIVE_FN + next;
+    next = hookPlayer(next);
     for (var i = 0; i < HOOKS.length; i++) next = next.split(HOOKS[i][0]).join(HOOKS[i][1]);
+    if (next.indexOf("self.__nuttlePlay(") >= 0) next = "self.__nuttlePlay=" + pagePlay.toString() + ";\n" + next;
     if (next.indexOf("__nuttleSnap(") >= 0 && next.indexOf("self.__nuttleSnap=") < 0) next = SNAP + next;
   }
   if (next === body) return { decision: "continue" };

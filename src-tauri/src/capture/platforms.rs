@@ -116,9 +116,8 @@ struct World {
     http_on: HashSet<String>,
     /// 用户关掉的模块（平台/模块）。共用同一域名的模块光看域名分不清谁关了，要单独记
     off: HashSet<String>,
-    /// 视频号识别异常：近 24 小时官方插件报了几次播放（≥ 2 才算），却一条视频号视频都没识别出来。
-    /// 官方「微信视频号」插件改写法、配套插件没开 / 没更新、映射卡失配都会落到这里
-    channels_stalled: i64,
+    /// 视频号采不到了：连着打开几次都没收到视频（wx_finder::down 的 n；0 = 正常）
+    channels_blank: i64,
 }
 
 impl World {
@@ -142,15 +141,8 @@ impl World {
         let mail = crate::mail::enabled(&db);
         let files = crate::files::enabled(&db);
         let http_on = crate::connector::enabled_packs(&db);
-        let channels_stalled = db
-            .query_row(
-                "SELECT CASE WHEN EXISTS (SELECT 1 FROM entities WHERE platform='weixin' AND kind='video' AND last_seen > ?1) THEN 0
-                        ELSE (SELECT count(*) FROM raw WHERE +path='/res-downloader/wechat' AND ts > ?1) END",   // +：按时间索引只看近一天，不按路径翻全部历史（真实库 2.6 秒 → 0.5 毫秒）
-                [store::now() - 86400],
-                |r| r.get(0),
-            )
-            .unwrap_or(0);
-        Ok(World { packs, pack_src, plugins, plugin_src, hosts, wechat_local, wechat_fav, feishu, wx_live, wecom_live: crate::live::wecom_enabled(&db), douyin_live: crate::live::douyin_enabled(&db), mail, files, http_on, off, channels_stalled })
+        let channels_blank = crate::wx_finder::down().and_then(|x| x["n"].as_i64()).unwrap_or(0);
+        Ok(World { packs, pack_src, plugins, plugin_src, hosts, wechat_local, wechat_fav, feishu, wx_live, wecom_live: crate::live::wecom_enabled(&db), douyin_live: crate::live::douyin_enabled(&db), mail, files, http_on, off, channels_blank })
     }
 
     fn pack_hosts(&self, id: &str) -> Vec<String> {
@@ -227,10 +219,10 @@ fn state_of(w: &World, plat: &Value, counts: &HashMap<String, i64>) -> Value {
         .map(|m| {
             let missing: Vec<Value> = w.missing(m).into_iter().map(|(k, id)| json!({ "kind": k, "id": id })).collect();
             let enabled = w.enabled(plat["id"].as_str().unwrap_or(""), m);
-            let n = w.channels_stalled;
-            let warn = (plat["id"] == "weixin" && m["id"] == "channels" && enabled && n >= 2).then(|| json!({
-                "zh": format!("近 24 小时视频号播放了 {n} 次，但未识别出视频：可能是「微信视频号」插件需要更新，或「视频号完整数据」未开启 / 不是最新版；请先点击「更新」，仍未恢复请反馈"),
-                "en": format!("{n} Channels plays in the last 24 hours, but no video was recognized: the WeChat Channels plugin may have changed, or the Channels full data plugin is off or outdated. Try Update first; report it if that doesn't help"),
+            let n = w.channels_blank;
+            let warn = (plat["id"] == "weixin" && m["id"] == "channels" && enabled && n > 0).then(|| json!({
+                "zh": format!("连续 {n} 次打开视频号都未收到视频：微信可能更换了播放页。请先点击「更新」，仍未恢复请反馈"),
+                "en": format!("{n} Channels videos opened in a row, none received: WeChat may have changed its player page. Try Update first; report it if that doesn't help"),
             }));
             json!({ "id": m["id"], "name": m["name"], "desc": m["desc"], "risk": m["risk"], "local": m["local"], "scope": m["scope"], "packs": m["packs"], "plugins": m["plugins"],
                     "installed": w.installed(m), "enabled": enabled, "missing": missing, "updates": w.updates(m), "warn": warn })
@@ -477,6 +469,7 @@ pub fn set_part(app: &Shared, id: &str, pid: &str, on: bool) -> Result<Value, Fa
 }
 
 /// 升级补齐：平台清单给已连接的模块新加了内置插件（如快手加了「快手视频与评论」），启动时直接装上；
+/// 已装的内置插件随应用换成新版——网站一改版采集就停，修好的钩子要跟着应用到，不等用户去平台页点更新。
 /// 用户关掉过的模块，新插件也保持关闭。没连接过的模块（一个插件都没装）不动。返回装上的插件 id
 pub fn complete_bundled(app: &Shared) -> Vec<String> {
     let Ok(w) = World::load(app) else { return vec![] };
@@ -487,6 +480,14 @@ pub fn complete_bundled(app: &Shared) -> Vec<String> {
         let id = plat["id"].as_str().unwrap_or("");
         for m in plat["parts"].as_array().into_iter().flatten() {
             let missing = w.missing(m);
+            for p in w.updates(m).iter().filter(|u| u["kind"] == "plugin").filter_map(|u| u["id"].as_str()) {
+                if w.plugin_src.get(p).is_some_and(|s| s.1) && !done.iter().any(|d| d == p) {
+                    match crate::plugins::install_bundled_plugin(&app.db(), &app.data, p) {
+                        Ok(_) => done.push(p.into()),
+                        Err(e) => crate::elog!("[nuttle] 更新内置插件 {p} 失败：{e}"),
+                    }
+                }
+            }
             // 连接过 = 模块里的插件装过一个。模块标了 plugins_follow_packs（原来只有平台包、后来才加插件，如 Amazon）
             // 时，包都装着也算——只看插件的话老用户永远补不上。不能对所有模块这样算：带插件的模块（飞书文档、公众号……）
             // 没装插件就是用户没连接，平台包是新库都种着的
@@ -915,21 +916,14 @@ mod tests {
         let on = |id: &str| crate::plugins::list(&a.data).iter().find(|p| p["id"] == id).map(|p| p["enabled"] == true);
         assert_eq!((on("nuttle.youtube"), on("nuttle.kuaishou"), on("nuttle.instagram")), (Some(true), Some(false), None), "关掉过的模块补装后仍关着");
         assert!(complete_bundled(&a).is_empty(), "装齐了不再重复");
-    }
-
-    /// 官方插件报了播放、却一条视频号视频都没识别出来 → 计数；识别出过一条就不算
-    #[test]
-    fn channels_stall_counts_plays_without_videos() {
-        let (_rm, a) = app("stall");
-        let stalled = || World::load(&a).unwrap().channels_stalled;
-        assert_eq!(stalled(), 0, "没播放");
-        let now = store::now();
-        for (t, path) in [(now - 60, "/res-downloader/wechat"), (now - 30, "/res-downloader/wechat"), (now - 90_000, "/res-downloader/wechat"), (now - 10, "/nuttle/wechat/res-downloader/wechat")] {
-            a.db().execute("INSERT INTO raw (ts, source, host, path, url, body) VALUES (?1, 'proxy', 'channels.weixin.qq.com', ?2, '', '{}')", params![t, path]).unwrap();
-        }
-        assert_eq!(stalled(), 2, "只数 24 小时内官方插件的上报，配套插件的不算");
-        a.db().execute("INSERT INTO entities (platform, kind, id, source, data, first_seen, last_seen) VALUES ('weixin', 'video', '1', 's', '{}', ?1, ?1)", [now - 20]).unwrap();
-        assert_eq!(stalled(), 0, "识别出视频就不算异常");
+        // 已装的是旧版：换成应用里的新版，关着的仍关着
+        let f = a.data.join("plugins/nuttle.kuaishou/plugin.json");
+        let mut old: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        let now = std::mem::replace(&mut old["version"], json!("0.0.1"));
+        std::fs::write(&f, old.to_string()).unwrap();
+        crate::plugins::reload(&a.db(), &a.data);
+        assert_eq!(complete_bundled(&a), vec!["nuttle.kuaishou"]);
+        assert_eq!((on("nuttle.kuaishou"), crate::plugins::list(&a.data).iter().find(|p| p["id"] == "nuttle.kuaishou").unwrap()["version"].clone()), (Some(false), now));
     }
 
     /// 老用户缓存过远端索引，应用升级后新加的平台（邮箱、TikTok）不能被旧缓存盖掉（原来掉进「清单外的插件」）

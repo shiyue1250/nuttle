@@ -552,7 +552,7 @@ pub fn run() {
             }
             let added = platforms::complete_bundled(&state);
             if !added.is_empty() {
-                crate::slog!("[nuttle] 已连接的平台补装了内置插件：{}", added.join("、"));
+                crate::slog!("[nuttle] 已连接的平台补装 / 更新了内置插件：{}", added.join("、"));
             }
             // 随应用带的 Bot 技能（写文章手册）：没装就装，应用里换了新版就跟着换（本机改过的不动）
             bot_skills::seed(&state);

@@ -12,12 +12,12 @@
       "statusCode": 200,
       "headers": {},
       "contentType": "text/html",
-      "body": "<script src=\"a.js?v=1.0.2-1\"></script><script src=\"b.js?v=1.0.2-1-n10\"></script>"
+      "body": "<script src=\"a.js?v=1.0.2-1\"></script><script src=\"b.js?v=1.0.2-1-n12\"></script>"
     }
   },
   "expected": {
     "resourceCount": 0,
     "decision": "continue",
-    "patchBodyContains": "a.js?v=1.0.2-1-n10\"></script><script src=\"b.js?v=1.0.2-1-n10\""
+    "patchBodyContains": "a.js?v=1.0.2-1-n12\"></script><script src=\"b.js?v=1.0.2-1-n12\""
   }
 }
