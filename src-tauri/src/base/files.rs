@@ -141,7 +141,7 @@ pub fn pick(en: bool, save: bool) -> Result<Option<String>, String> {
     #[cfg(target_os = "macos")]
     let out = std::process::Command::new("osascript").args(["-e", &format!("POSIX path of (choose folder with prompt \"{note}\")")]).output();
     #[cfg(windows)]
-    let out = dialog(&format!("New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = '{note}'"), "SelectedPath");
+    let out = dialog(&format!("New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = '{note}'"), "SelectedPath", None);
     #[cfg(not(any(target_os = "macos", windows)))]
     let out: std::io::Result<std::process::Output> = Err(std::io::Error::other("该系统不支持，请直接填写路径"));
     let out = out.map_err(|e| format!("无法打开选择框：{e}"))?;
@@ -149,26 +149,30 @@ pub fn pick(en: bool, save: bool) -> Result<Option<String>, String> {
     Ok((!p.is_empty()).then_some(p))
 }
 
-/// 选一份主库备份：主库坏到打不开、界面进不去时用（backup::rescue）。取消回 None
+/// 选一份主库备份：主库坏到打不开、界面进不去时用（backup::rescue）。last = 最近备好的那份，框停在它上面。取消回 None
 #[cfg(feature = "gui")]
-pub fn pick_backup(en: bool) -> Result<Option<String>, String> {
+pub fn pick_backup(en: bool, last: Option<&Path>) -> Result<Option<String>, String> {
     let note = if en { "The Nuttle database is damaged. Choose a backup to restore" } else { "囤囤鼠的主库已损坏，选择一份备份恢复" };
     #[cfg(target_os = "macos")]
-    let out = std::process::Command::new("osascript").args(["-e", &format!("POSIX path of (choose file with prompt \"{note}\")")]).output();
+    let out = {
+        let at = if last.is_some() { " default location (POSIX file (item 1 of argv))" } else { "" };
+        let ask = format!("POSIX path of (choose file with prompt \"{note}\"{at})");
+        std::process::Command::new("osascript").args(["-e", "on run argv", "-e", &ask, "-e", "end run"]).args(last.and_then(Path::parent)).output()
+    };
     #[cfg(windows)]
-    let out = dialog(&format!("New-Object System.Windows.Forms.OpenFileDialog; $d.Title = '{note}'; $d.Filter = '*.db.zst|*.db.zst'"), "FileName");
+    let out = dialog(&format!("New-Object System.Windows.Forms.OpenFileDialog; $d.Title = '{note}'; $d.Filter = '*.db.zst|*.db.zst'; if ($env:NUTTLE_AT) {{ $f = Get-Item -LiteralPath $env:NUTTLE_AT; $d.InitialDirectory = $f.DirectoryName; $d.FileName = $f.Name }}"), "FileName", last);
     #[cfg(not(any(target_os = "macos", windows)))]
     let out: std::io::Result<std::process::Output> = Err(std::io::Error::other(note));
     let p = String::from_utf8_lossy(&out.map_err(|e| format!("无法打开选择框：{e}"))?.stdout).trim().to_string();
     Ok((!p.is_empty()).then_some(p))
 }
 
-/// Windows 的系统选择框：make 建好 $d，确定后把它的 field 写到标准输出
+/// Windows 的系统选择框：make 建好 $d（at 在环境变量 NUTTLE_AT 里），确定后把它的 field 写到标准输出
 #[cfg(windows)]
-fn dialog(make: &str, field: &str) -> std::io::Result<std::process::Output> {
+fn dialog(make: &str, field: &str, at: Option<&Path>) -> std::io::Result<std::process::Output> {
     use std::os::windows::process::CommandExt;
     let ps = format!("Add-Type -AssemblyName System.Windows.Forms; $d = {make}; if ($d.ShowDialog((New-Object System.Windows.Forms.Form -Property @{{TopMost=$true}})) -eq 'OK') {{ [Console]::OutputEncoding = [Text.Encoding]::UTF8; $d.{field} }}");
-    std::process::Command::new("powershell").args(["-NoProfile", "-STA", "-Command", &ps]).creation_flags(0x0800_0000).output()
+    std::process::Command::new("powershell").args(["-NoProfile", "-STA", "-Command", &ps]).env("NUTTLE_AT", at.unwrap_or(Path::new(""))).creation_flags(0x0800_0000).output()
 }
 
 /// 在主线程弹 NSOpenPanel 等它关掉（调用方在 spawn_blocking 里，阻塞等没关系）。应用在前台时面板直接拿到键盘焦点；

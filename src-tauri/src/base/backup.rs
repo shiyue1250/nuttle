@@ -20,6 +20,8 @@ const EXT: &str = ".db.zst";
 const READY: &str = "nuttle.db.restored";
 /// 恢复之前的主库
 const BEFORE: &str = "nuttle-before-restore-";
+/// 最近一份好备份的完整路径。主库坏到打不开时读不到设置，靠它把选择框停在那一份上
+const LAST: &str = "nuttle-last-backup.txt";
 const WEEK: i64 = 7 * 86400;
 /// 往回找重复的范围：2 的 27 次方 = 128 MB，解压工具默认认到这么大。同一份库不开是 10.2%，开了 5.5%
 const WINDOW: u32 = 27;
@@ -380,6 +382,9 @@ fn copy(db_path: &Path, dir: &Path, tag: &str, keep: u64, est: u64) -> Result<Va
         let _ = std::fs::remove_file(&part);
         return Err(e);
     }
+    if let Err(e) = std::fs::write(db_path.with_file_name(LAST), dir.join(&name).to_string_lossy().as_bytes()) {
+        crate::elog!("[nuttle] 备份的位置没记下：{e}");
+    }
     for c in copies(dir, tag).iter().filter(|c| c["own"] == true).skip(keep as usize) {
         if let Err(e) = std::fs::remove_file(dir.join(c["name"].as_str().unwrap_or(""))) {
             crate::elog!("[nuttle] 旧备份没删掉：{e}");
@@ -571,7 +576,8 @@ pub fn rescue(data: &Path, e: &(dyn std::error::Error + 'static)) -> bool {
         return true;
     }
     let en = !sys_locale::get_locale().is_some_and(|l| l.to_lowercase().starts_with("zh"));
-    match crate::files::pick_backup(en).and_then(|f| f.map(|f| unpack(Path::new(&f), data, "")).transpose()) {
+    let last = std::fs::read_to_string(data.join(LAST)).ok().map(PathBuf::from).filter(|p| p.is_file());
+    match crate::files::pick_backup(en, last.as_deref()).and_then(|f| f.map(|f| unpack(Path::new(&f), data, "")).transpose()) {
         Ok(f) => f.is_some(),
         Err(e) => {
             crate::elog!("[nuttle] 备份没恢复成：{e}");
@@ -656,6 +662,7 @@ mod tests {
         let list: Vec<&Value> = v["list"].as_array().unwrap().iter().filter(|c| c["own"] == true).collect();
         assert_eq!((list.len(), other.exists()), (2, true), "留两份，别的电脑的不动");
         assert_eq!(std::fs::read_dir(&out).unwrap().count(), 3, "没有半截文件");
+        assert_eq!(std::fs::read_to_string(data.join(LAST)).unwrap(), out.join(list[0]["name"].as_str().unwrap()).to_str().unwrap());
         let (real, guess) = (list[0]["bytes"].as_f64().unwrap() / list[0]["db"].as_f64().unwrap(), sample(&app.reader().unwrap()).unwrap());
         assert!(guess > real / 2.0 && guess < real * 2.0, "估 {guess}，实际 {real}");
 
