@@ -98,6 +98,7 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Fixed: For very large responses, the right side listed only the fields of the first 50 records
 - Fixed: Background tasks, usage details, skill categories and project reports stayed in Chinese in the English interface
 - Fixed: Labels such as “Failed” and “Not connected” were gray; they are red now
+- Fixed: The capture certificate stayed on the computer after Nuttle was uninstalled (Windows)
 
 ## 0.5.21 · 2026-12-02
 - New: TunTunShu, the edition for mainland China, available at tuntunshu.cn and connected to servers in China
