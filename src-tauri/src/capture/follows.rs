@@ -24,7 +24,16 @@ fn chat_cache(db: &Connection) -> Value {
 
 /// 会话表里这个会话最后一条消息的时间；没有这个会话是 0。微信一有变化，看门狗 1.5 秒内就重读会话表
 pub fn last_time(db: &Connection, id: &str) -> i64 {
-    chat_cache(db)["chats"].as_array().into_iter().flatten().find(|c| c["username"] == id).and_then(|c| c["last_time"].as_i64()).unwrap_or(0)
+    // 整份几百 KB，首页一次要问九个会话：没换就用上次拆好的
+    static LAST: std::sync::LazyLock<std::sync::Mutex<(String, HashMap<String, i64>)>> = std::sync::LazyLock::new(Default::default);
+    let raw = store::setting(db, "wechat_chats_cache", "{}");
+    let mut last = LAST.lock().unwrap_or_else(|p| p.into_inner());
+    if last.0 != raw {
+        let v: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+        last.1 = v["chats"].as_array().into_iter().flatten().filter_map(|c| Some((c["username"].as_str()?.to_string(), c["last_time"].as_i64()?))).collect();
+        last.0 = raw;
+    }
+    last.1.get(id).copied().unwrap_or(0)
 }
 
 /// 本机会话缓存里有的、关注着的会话：{id: {n, d: 本机}}
@@ -429,7 +438,7 @@ fn warm(app: &Shared, mut failed: HashMap<String, i64>, minutes: i64) -> HashMap
         let lm = last.get(u).copied().unwrap_or(0);
         let seen = WARMED.lock().unwrap_or_else(|e| e.into_inner()).get(u).copied();
         if stale(cached, lm, seen) {
-            if let Err(e) = crate::wechat_local::chat_cached(&app.data, (!dir.is_empty()).then_some(dir.as_str()), u, WARM_LIMIT, cached.is_some()) {
+            if let Err(e) = crate::wechat_local::chat_cached(&app.data, (!dir.is_empty()).then_some(dir.as_str()), u, WARM_LIMIT, false) {
                 crate::elog!("[nuttle] 预热关注的会话 {u} 失败：{e}");
                 failed.insert(u.clone(), now());
                 continue;

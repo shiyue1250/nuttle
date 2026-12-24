@@ -1630,8 +1630,12 @@ pub fn ingest_latest(app: &Shared, p: &str, c: &str, cursor: i64, since: i64) {
         return;
     }
     let dir = store::setting(&app.db(), "wechat_local_dir", "");
-    let limit = if since == 0 { 1_000_000 } else { 2000 };
-    let Ok(v) = crate::wechat_local::chat_cached(&app.data, (!dir.is_empty()).then_some(dir.as_str()), c, limit, false) else { return };
+    let read = |limit| crate::wechat_local::chat_cached(&app.data, (!dir.is_empty()).then_some(dir.as_str()), c, limit, false);
+    // 从头整理的读全部；整理过的只差上次之后那一段，2000 条不够才读全部
+    let from = cursor.max(since);
+    let gap = |v: &Value| v["messages"].as_array().is_some_and(|m| m.len() >= 2000 && m[0]["ts"].as_i64().unwrap_or(0) > from);
+    let r = if from == 0 { read(1_000_000) } else { read(2000).and_then(|v| if gap(&v) { read(1_000_000) } else { Ok(v) }) };
+    let Ok(v) = r else { return };
     let fresh: Vec<Value> = v["messages"].as_array().into_iter().flatten().filter(|m| m["ts"].as_i64().unwrap_or(0) > cursor).cloned().collect();
     if !fresh.is_empty() {
         let name = v["name"].as_str().unwrap_or(c).to_string();

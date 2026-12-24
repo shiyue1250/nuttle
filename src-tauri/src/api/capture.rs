@@ -1515,7 +1515,14 @@ pub(super) async fn api_wechat_local_chat(State(app): State<Shared>, Query(q): Q
         let app = app.clone();
         move || {
             let dir = app.read(|db| store::setting(db, "wechat_local_dir", ""));
-            crate::wechat_local::chat_cached(&app.data, (!dir.is_empty()).then_some(dir.as_str()), &username, limit, refresh)
+            let dir = (!dir.is_empty()).then_some(dir.as_str());
+            // 存着的先给；旧了已经在后台重读，界面见到 updating 过一会儿再来取
+            if !refresh {
+                if let Some(v) = crate::wechat_local::chat_saved(&app.data, dir, &username, limit)? {
+                    return Ok(v);
+                }
+            }
+            crate::wechat_local::chat_cached(&app.data, dir, &username, limit, refresh)
         }
     })
     .await

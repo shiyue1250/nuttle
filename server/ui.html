@@ -9733,6 +9733,7 @@ body:is(.at-pr,#page-pr.act) #page-pr#page-pr:is(.has-ffThread,.has-mediaDesk){m
 #viewEp th:nth-child(7){width:132px}
 #page-ep #viewEp th{color:var(--ink-m);font-size:var(--nds-small)}
 #page-ep #epBody td{line-height:1.55;vertical-align:middle;overflow-wrap:anywhere}
+#page-ep #viewEp :is(th,td):nth-child(3){padding-inline:6px;overflow-wrap:normal}   /* 六位数也写得下一行 */
 #epBody :is(.mono,time,small){font-size:var(--nds-small);color:var(--ink-m)}
 #epBody td small,#epBody td .ell{display:block}
 #epBody td .ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -21587,14 +21588,14 @@ async function wxConvoLoad(refresh, quiet) {
   clearTimeout(wxConvoT);
   if (my !== wxConvoSeq || wxConvoU !== u || !wxShown()) return;   // 换了会话或范围、或已经离开：这份是旧的
   if (!r || r.error) {
-    const why = r?.error || L(['读取失败', 'Couldn’t load']);
+    const why = oneLang(r?.error) || L(['读取失败', 'Couldn’t load']);
     if (quiet) $('wxHdSub').textContent = why;
     else $('wxConvoMsgs').innerHTML = `<div class="empty">${esc(why)} <button class="mini" onclick="wxConvoLoad(true)">${L(['重试', 'Retry'])}</button></div>`;
     return;
   }
   const box = $('wxConvoMsgs'), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-  // 条数下拉框里已经写了，页头不再重复；只在后台读新消息时说一声
-  $('wxHdSub').textContent = r.updating ? L(['正在读取新消息…', 'Reading new messages…']) : '';
+  // 条数下拉框里已经写了，页头不再重复；后台读新消息超过 0.7 秒才说一声，免得一闪
+  $('wxHdSub').textContent = r.updating && quiet ? L(['正在读取新消息…', 'Reading new messages…']) : oneLang(r.late) || '';
   const kws = follows?.keywords || [], grp = u.endsWith('@chatroom'), fp = new Set(gtFollowed());
   wxRecMsgs = r.messages;
   wxChatGeneration = wxRemote ? undefined : r.chat_generation;
@@ -21609,8 +21610,8 @@ async function wxConvoLoad(refresh, quiet) {
   wxMsgFilter();
   if (wxJumpTo) wxJump(r.messages);
   else if (!quiet || atEnd) box.scrollTop = box.scrollHeight;
-  // 后台正在读：几秒后安静地再取一次（只读缓存，不解密），读完的新消息就补上了
-  if (r.updating) wxConvoT = setTimeout(() => wxConvoLoad(false, true), 3000);
+  // 后台正在读（多半半秒内读完）：过一会儿安静地再取一次（只读缓存，不解密），读完的新消息就补上了；没读完就隔 3 秒再取
+  if (r.updating) wxConvoT = setTimeout(() => wxConvoLoad(false, true), quiet ? 3000 : 700);
 }
 // 关键词命中：这段对话里含关注的关键词的消息，新的在上；点一条滚到那句
 function wxHitsRender(msgs, kws) {

@@ -166,6 +166,13 @@ const FONT = `(() => { const f = {}, w = document.createTreeWalker(document.body
   return Object.entries(f).map(([n, el]) => ({ k: '字体不一致', el: el + ' ' + n })); })()`;
 // 应用里不许要横向滚动才看得见的东西（鼠标滚轮滚不动）：设置页的分类曾在最小窗口里藏掉 9 个。代码块、终端除外
 const SIDE = `[...document.querySelectorAll('.app *, dialog[open] *')].filter(e => e.clientWidth > 60 && e.scrollWidth > e.clientWidth + 2 && !e.closest('pre,.xterm') && /auto|scroll/.test(getComputedStyle(e).overflowX) && e.checkVisibility()).map(e => ({ k: '要横向滚动', el: (e.id || e.className) + ' ' + e.clientWidth + '/' + e.scrollWidth }))`;
+// 数字、日期、价格不许折成两行：接口表的「次数」到五位数曾折成「1234 / 5」
+const WRAP = `(() => { const out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), r = document.createRange();
+  while (w.nextNode()) { const n = w.currentNode, t = n.data.trim(), e = n.parentElement;
+    if (t.length < 2 || t.length > 18 || !/^[¥$+−-]?\\d[\\d.,:%/−-]*( ?[万亿KM])?$/.test(t) || !e.getClientRects().length || e.closest('pre,.xterm')) continue;
+    r.selectNodeContents(n); const l = [...r.getClientRects()];
+    if (l.length > 1 && l.at(-1).top - l[0].top > l[0].height / 2) out.push({ k: '数字折行', el: (e.closest('[id]')?.id || '') + ' ' + e.tagName + '.' + e.className }); }
+  return out; })()`;
 // 顶栏在真实窗口里要给右上角的窗口按钮留位置：默认大小与最小窗口、中英文各走一遍，各项不许压在一起（英文项目看板的搜索框曾盖住「来源」）
 const BAR = `(() => { const l = [...document.querySelectorAll('#topStrip :is(.top-l,.top-r)>*')].filter(e => e.getClientRects().length).map(e => [e.id || e.className, e.getBoundingClientRect()]).sort((a, b) => a[1].left - b[1].left);
   return l.flatMap(([n, r], i) => l[i + 1]?.[1].left < r.right - 1 || r.right > innerWidth - 136 ? [{ k: '顶栏重叠', el: n + ' / ' + (l[i + 1]?.[0] || '窗口按钮') }] : []); })()`;
@@ -179,7 +186,7 @@ for (const lang of ['zh', 'en']) {
     for (let i = 0; i < 40 && !pages; i++) { await sleep(250); pages = await ev("typeof PAGES === 'object' && typeof LANG === 'string' && LANG === '" + lang + "' && PAGES"); }
     if (!pages) { add(`${w} ${lang}`, [{ k: '页面没打开', el: lang }]); continue; }
     await ev("document.documentElement.classList.add('tauri')");
-    for (const t of pages) { await ev(`tab('${t}')`); await sleep(500); for (const c of [BAR, FONT, SIDE]) add(`${t}@${w} ${lang}`, await ev(c)); }
+    for (const t of pages) { await ev(`tab('${t}')`); await sleep(500); for (const c of [BAR, FONT, SIDE, WRAP]) add(`${t}@${w} ${lang}`, await ev(c)); }
   }
 }
 console.log(JSON.stringify(Object.values(all), null, 1));

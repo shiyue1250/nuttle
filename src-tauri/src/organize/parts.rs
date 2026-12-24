@@ -1120,8 +1120,8 @@ mod tests {
         save_scan(&base, rf, &json!({ "dur": 8, "title": "t", "shots": shots })).unwrap();
         let wav = wav_of(16000, &vec![0i16; 16000 * 8]);
         assert_eq!(pcm(&wav).unwrap(), (16000, vec![0i16; 16000 * 8]));
-        // 服务一：带分句时间
-        let srv = Router::new().route("/v1/audio/transcriptions", post(|| async {
+        // 服务一：带分句时间。上传内容要收完再答：不收就断开连接，发送方偶尔报错（macOS CI）
+        let srv = Router::new().route("/v1/audio/transcriptions", post(|_: axum::body::Bytes| async {
             axum::Json(json!({ "text": "x", "segments": [{ "start": 0.1, "end": 0.9, "text": "爷爷您没事吧" }, { "start": 2.5, "end": 4.0, "text": "这杯子" }, { "start": 4.0, "end": 5.5, "text": "跟了我三十年" }] }))
         }));
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

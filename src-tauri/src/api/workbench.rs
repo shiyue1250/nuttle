@@ -95,8 +95,43 @@ pub(super) async fn api_work_register(State(app): State<Shared>, Json(b): Json<V
     blocking(move || crate::work::register(&app.db(), &b).map(|id| j(json!({ "ok": true, "id": id }))).map_err(wk)).await
 }
 
-/// 每个群「@ 你的」上次算出来的：（消息缓存的修改时间 | 授权 | 从哪天起, 结果）
-static AT_YOU: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, (String, Value)>>> = std::sync::LazyLock::new(Default::default);
+/// 每个群「@ 你的」上次算出来的。（会话, 存档条数）→（存档的修改时间 | 授权 | 从哪天起, 存档读到哪, 结果；None = 这份存档没盖住从那天起的全部消息）
+type AtYou = (String, i64, Option<Value>);
+static AT_YOU: std::sync::LazyLock<std::sync::Mutex<HashMap<(String, usize), AtYou>>> = std::sync::LazyLock::new(Default::default);
+
+/// 一个群从 since 起「@ 你的」。不等微信：存档比会话表（last）旧就在后台重读，首页隔十来秒再来取就是新的。
+/// 后台一直跟着更新的是 500 条那份，两天超过 500 条的群才用 2000 条的
+fn at_you(app: &Shared, dir: Option<&str>, id: &str, last: i64, since: i64, access: i64) -> Option<Value> {
+    for limit in [500, 2000] {
+        let file = std::fs::metadata(crate::wechat_local::chat_cache_path(&app.data, id, limit)).and_then(|m| m.modified()).ok();
+        let (key, stamp) = ((id.to_string(), limit), format!("{file:?}|{access}|{since}"));
+        // 存档没变就用上次算的：一个群 2000 条，解析加编号要两三百毫秒
+        let known = AT_YOU.lock().unwrap_or_else(|e| e.into_inner()).get(&key).filter(|k| file.is_some() && k.0 == stamp).cloned();
+        let (_, upto, list) = match known {
+            Some(k) => k,
+            None => {
+                let Ok(Some(mut chat)) = crate::wechat_local::chat_saved(&app.data, dir, id, limit) else {
+                    let _ = crate::wechat_local::read_later(&app.data, dir, id, limit);
+                    return None;
+                };
+                let all = chat["messages"].as_array_mut()?;
+                let whole = limit == 2000 || all.len() < limit || all.first().is_some_and(|m| m["ts"].as_i64().unwrap_or(0) < since);
+                all.retain(|m| m["system"] != true && m["ts"].as_i64().unwrap_or(0) >= since);
+                msg_ids(&mut chat);
+                let k = (stamp, chat["last"].as_i64().unwrap_or(-1), chat["messages"].as_array().filter(|_| whole).map(|m| crate::group_today::at_you(m)));
+                AT_YOU.lock().unwrap_or_else(|e| e.into_inner()).insert(key, k.clone());
+                k
+            }
+        };
+        if upto < last {
+            let _ = crate::wechat_local::read_later(&app.data, dir, id, limit);
+        }
+        if list.is_some() {
+            return list;
+        }
+    }
+    None
+}
 
 /// 首页「今天」：事项 + 跟进的群里昨天到现在 @ 你的消息（消息自带的 @ 名单，引用回复过的带你回的那句，同 group_today::at_you）
 /// ?have= 界面手里那份的版本号：没变就只回「@你」，事项和项目不重做
@@ -109,28 +144,17 @@ pub(super) async fn api_work_today(State(app): State<Shared>, Query(q): Q) -> R 
         let convos = store::rows(&db, "SELECT chat_id, name FROM work_convos WHERE platform=?1 AND enabled=1", [crate::work::PLATFORM]).map_err(ie)?;
         let dir = store::setting(&db, "wechat_local_dir", "");
         let access = crate::wechat_local::chat_access(&db).ok();
+        let lasts: Vec<i64> = convos.iter().map(|c| crate::follows::last_time(&db, c["chat_id"].as_str().unwrap_or(""))).collect();
         drop(db);
         let since = chrono::Local::now().date_naive().pred_opt().and_then(|d| d.and_hms_opt(0, 0, 0)).and_then(|d| d.and_local_timezone(chrono::Local).single()).map(|d| d.timestamp()).unwrap_or(0);
+        let dir = (!dir.is_empty()).then_some(dir.as_str());
         let at: Vec<Value> = convos
             .iter()
-            .filter_map(|c| {
+            .zip(lasts)
+            .filter_map(|(c, last)| {
                 let id = c.get("chat_id")?.as_str()?;
-                // 消息缓存没变就用上次的：一个群 2000 条，解析加编号要两三百毫秒，首页隔十来秒取一次、9 个群就是两秒多。
-                // 授权（access）变了不算数
-                let file = std::fs::metadata(crate::wechat_local::chat_cache_path(&app.data, id, 2000)).and_then(|m| m.modified()).ok();
-                let stamp = format!("{file:?}|{:?}|{since}", access.as_ref()?);
-                if let Some((_, v)) = AT_YOU.lock().unwrap_or_else(|e| e.into_inner()).get(id).filter(|(s, _)| file.is_some() && *s == stamp) {
-                    return v.as_array().is_some_and(|l| !l.is_empty()).then(|| json!({ "chat_id": id, "name": c.get("name").cloned().unwrap_or(json!("")), "list": v }));
-                }
-                let mut chat = crate::wechat_local::chat_cached(&app.data, (!dir.is_empty()).then_some(dir.as_str()), id, 2000, false).ok()?;
-                // 先只留昨天到现在的再编号
-                if let Some(m) = chat["messages"].as_array_mut() {
-                    m.retain(|m| m["system"] != true && m["ts"].as_i64().unwrap_or(0) >= since);
-                }
-                msg_ids(&mut chat);
-                let list = crate::group_today::at_you(chat["messages"].as_array()?);
-                AT_YOU.lock().unwrap_or_else(|e| e.into_inner()).insert(id.to_string(), (stamp, list.clone()));
-                list.as_array().is_some_and(|l| !l.is_empty()).then(|| json!({ "chat_id": id, "name": c.get("name").cloned().unwrap_or(json!("")), "list": list }))
+                let list = at_you(&app, dir, id, last, since, access?).filter(|v| v.as_array().is_some_and(|l| !l.is_empty()))?;
+                Some(json!({ "chat_id": id, "name": c.get("name").cloned().unwrap_or(json!("")), "list": list }))
             })
             .collect();
         v["at"] = json!(at);

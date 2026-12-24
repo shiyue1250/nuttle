@@ -1946,47 +1946,93 @@ pub fn purge_chats(db: &Connection) -> rusqlite::Result<()> {
 pub(crate) const CHAT_CACHE_V: i64 = 14;
 
 /// 单个会话的消息，带缓存（`<数据目录>/wechat-chat-cache/<会话>_<条数>.json`）：打开对话框和关注预热共用。
+/// 存着的比会话表旧就重读，返回的一定是最新的；界面要先看到东西用 chat_saved。
+/// 原来有缓存就直接给、不看新旧，后台又只更新 500 条的那份：读 2000 条的「群的今天」、「@ 你」一直停在第一次读的时候（真实库：22:26 整理的那天漏了 13:23 以后的 119 条）。
 /// 读消息共用一个临时解密文件，加锁串行——后台预热和用户点开撞在一起时不会互相覆盖
 pub fn chat_cached(data: &Path, dir_override: Option<&str>, username: &str, limit: usize, refresh: bool) -> Result<Value, String> {
     let db = crate::store::open_reader(&data.join(crate::store::DB_FILE)).map_err(|e| e.to_string())?;
     let generation = chat_access(&db)?;
-    let cache = chat_cache_path(data, username, limit);
-    // 有缓存先给缓存：不等锁——后台正在读新消息时也不挡人；正在更新就带 updating，界面等它好了再取一次
-    // v2：图片消息带 img；v3：视频消息带 video；v4：长消息不再截在 500 字；
-    // v8：合并转发每条带时间、头像、id、引用，嵌套的聊天记录分层，正文不截 300 字；老缓存当没有，重读一次
-    // v9：视频号消息带 finder（作者、描述、时长、封面、编号）
-    // v10：语音带 voice（server_id）与 secs，界面按它播放、转文字
-    // v11：每条带 svr（消息编号）、at_me（@ 了你）、quote（引用回复了谁的哪句）
-    // v13：原生账号指纹。旧缓存不能自动归为当前微信账号，须重读确认来源。
-    // v14：群公告、笔记、通话、位置、名片写出内容，不再只写类型
+    let last = crate::follows::last_time(&db, username);
     if !refresh {
-        if let Some(mut v) = std::fs::read_to_string(&cache).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).filter(|v| v["v"] == CHAT_CACHE_V) {
-            if v["username"] != username || cached_generation(&v) != generation {
-                return Err(CHAT_CHANGED.into());
-            }
-            v["chat_generation"] = json!(generation);
-            v["updating"] = json!(updating().contains(&format!("{username}#{limit}")));
-            identify_cached(data,&mut v)?;
-            check_chat_access(&db, generation)?;
+        if let Some(v) = saved(&db, data, username, limit, generation)?.filter(|v| read_up_to(v) >= last) {
             return Ok(v);
         }
     }
-    let key = format!("{username}#{limit}");
-    updating().insert(key.clone());
+    let _busy = Reading::new(username, limit);
     // 关闭时的清理也取这把锁，写文件前不能提前释放。
     let _g = wx_lock();
-    let r = check_chat_access(&db, generation)
-        .and_then(|_| read_one_chat(dir_override, &data.join("wechat-tmp"), username, limit));
-    updating().remove(&key);
-    let mut r = r?;
+    check_chat_access(&db, generation)?;
+    let mut r = read_one_chat(dir_override, &data.join("wechat-tmp"), username, limit)?;
     identify_cached(data,&mut r)?;
     check_chat_access(&db, generation)?;
     r["chat_generation"] = json!(generation);
+    // 会话表比消息晚一两秒更新，消息自己的时间也算上，免得同一条再读一遍
+    let newest = r["messages"].as_array().into_iter().flatten().filter_map(|m| m["ts"].as_i64()).max().unwrap_or(0);
+    r["last"] = json!(last.max(newest));
+    let cache = chat_cache_path(data, username, limit);
     if let Some(p) = cache.parent() {
         let _ = std::fs::create_dir_all(p);
     }
     let _ = std::fs::write(&cache, r.to_string());
     Ok(r)
+}
+
+/// 存着的那份，不管新旧（不等锁，后台正在读新消息时也不挡人）。版本不对、换过微信账号的当没有
+// v2：图片消息带 img；v3：视频消息带 video；v4：长消息不再截在 500 字；
+// v8：合并转发每条带时间、头像、id、引用，嵌套的聊天记录分层，正文不截 300 字；老缓存当没有，重读一次
+// v9：视频号消息带 finder（作者、描述、时长、封面、编号）
+// v10：语音带 voice（server_id）与 secs，界面按它播放、转文字
+// v11：每条带 svr（消息编号）、at_me（@ 了你）、quote（引用回复了谁的哪句）
+// v13：原生账号指纹。旧缓存不能自动归为当前微信账号，须重读确认来源。
+// v14：群公告、笔记、通话、位置、名片写出内容，不再只写类型
+fn saved(db: &Connection, data: &Path, username: &str, limit: usize, generation: i64) -> Result<Option<Value>, String> {
+    let v = std::fs::read_to_string(chat_cache_path(data, username, limit)).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let Some(mut v) = v.filter(|v| v["v"] == CHAT_CACHE_V && v["username"] == username && cached_generation(v) == generation) else { return Ok(None) };
+    v["chat_generation"] = json!(generation);
+    v["updating"] = json!(updating().contains(&format!("{username}#{limit}")));
+    identify_cached(data,&mut v)?;
+    check_chat_access(db, generation)?;
+    Ok(Some(v))
+}
+
+/// 存档读到了会话表的哪个时间。原来没记这一项，当没读过
+fn read_up_to(v: &Value) -> i64 {
+    v["last"].as_i64().unwrap_or(-1)
+}
+
+/// 界面用：存着的马上给，旧了就在后台重读并带上 updating，过一会儿再来取就是新的；刚才没读成的带 late（原因）。没存过返回 None
+pub fn chat_saved(data: &Path, dir_override: Option<&str>, username: &str, limit: usize) -> Result<Option<Value>, String> {
+    let db = crate::store::open_reader(&data.join(crate::store::DB_FILE)).map_err(|e| e.to_string())?;
+    let Some(mut v) = saved(&db, data, username, limit, chat_access(&db)?)? else { return Ok(None) };
+    if read_up_to(&v) < crate::follows::last_time(&db, username) {
+        let late = read_later(data, dir_override, username, limit).err();
+        v["updating"] = json!(late.is_none());
+        v["late"] = json!(late);
+    }
+    Ok(Some(v))
+}
+
+/// 后台重读一个会话。正在读的不再起一次；没读成的 5 分钟内不再试（首页隔十来秒就问一次），返回上次的原因
+pub fn read_later(data: &Path, dir_override: Option<&str>, username: &str, limit: usize) -> Result<(), String> {
+    type Failed = std::collections::HashMap<String, (std::time::Instant, String)>;
+    static FAILED: std::sync::LazyLock<std::sync::Mutex<Failed>> = std::sync::LazyLock::new(Default::default);
+    let key = format!("{username}#{limit}");
+    if updating().contains(&key) {
+        return Ok(());
+    }
+    if let Some((_, e)) = FAILED.lock().unwrap_or_else(|p| p.into_inner()).get(&key).filter(|(t, _)| t.elapsed().as_secs() < 300) {
+        return Err(e.clone());
+    }
+    let busy = Reading::new(username, limit);
+    let (data, dir, username) = (data.to_path_buf(), dir_override.map(String::from), username.to_string());
+    std::thread::spawn(move || {
+        let _busy = busy;
+        if let Err(e) = chat_cached(&data, dir.as_deref(), &username, limit, true) {
+            crate::elog!("[nuttle] 后台读会话 {username} 的新消息失败：{e}");
+            FAILED.lock().unwrap_or_else(|p| p.into_inner()).insert(key, (std::time::Instant::now(), e));
+        }
+    });
+    Ok(())
 }
 
 /// 旧版 v13 缓存没有代数，只能用于第一次关闭之前。
@@ -2008,6 +2054,22 @@ pub fn adopt_cached(app: &crate::store::Shared, username: &str) -> bool {
     let db = app.db();
     check_chat_access(&db, generation).is_ok()
         && ingest_msgs(&db, username, v["name"].as_str().unwrap_or(username), msgs).is_ok_and(|n| n > 0)
+}
+
+/// 在读期间把会话记进 updating；读完、出错、中途崩了都会划掉（谁记的谁划）。存档写好之后才划：先划的话，这时来取的人拿到旧的、又不知道要再来
+struct Reading(Option<String>);
+impl Reading {
+    fn new(username: &str, limit: usize) -> Self {
+        let key = format!("{username}#{limit}");
+        Self(updating().insert(key.clone()).then_some(key))
+    }
+}
+impl Drop for Reading {
+    fn drop(&mut self) {
+        if let Some(key) = &self.0 {
+            updating().remove(key);
+        }
+    }
 }
 
 /// 正在后台读新消息的会话（会话#条数）
@@ -2935,6 +2997,45 @@ mod tests {
             .flatten()
             .collect();
         assert_eq!(lens, vec![600]);
+    }
+
+    /// 存档读到的时间比会话表旧就不算数：要最新的那条路去重读，界面那条路先给存着的、标上正在更新。
+    /// 原来有存档就给、不看新旧，「群的今天」「@ 你」停在第一次读的时候（TC-WK-60）
+    #[test]
+    fn saved_chat_counts_until_something_newer() {
+        let dir = std::env::temp_dir().join(format!("nuttle-wx-saved-{}", std::process::id()));
+        let _rm = crate::store::TempDir(dir.clone());
+        let app = crate::store::open(dir.clone()).unwrap();
+        set_enabled(&app.db(), &dir, "chats", true).unwrap();
+        let generation = chat_access(&app.db()).unwrap();
+        let (chat, nowhere) = ("saved@chatroom", dir.join("no-wechat").to_string_lossy().into_owned());
+        let list = |t: i64| crate::store::set_setting(&app.db(), "wechat_chats_cache", &json!({ "chats": [{ "username": chat, "last_time": t }] }).to_string()).unwrap();
+        let put = |last: Value, generation: i64| {
+            let f = chat_cache_path(&dir, chat, 500);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, json!({ "v": CHAT_CACHE_V, "username": chat, "chat_generation": generation, "last": last, "messages": [{ "ts": 100, "from": "甲", "text": "早", "svr": "1" }] }).to_string()).unwrap();
+        };
+        let fresh = || chat_cached(&dir, Some(nowhere.as_str()), chat, 500, false);
+        let quick = || chat_saved(&dir, Some(nowhere.as_str()), chat, 500).unwrap();
+        list(100);
+        assert!(quick().is_none(), "没存过");
+        put(json!(100), generation);
+        assert_eq!(fresh().unwrap()["messages"].as_array().unwrap().len(), 1, "没有更新的就用存着的");
+        assert_eq!(quick().unwrap()["updating"], false);
+        list(101);
+        assert!(fresh().is_err(), "旧了要重读；这里没有微信，读不成就报错，不拿旧的充数");
+        let v = quick().unwrap();
+        assert_eq!((v["updating"].as_bool(), v["messages"].as_array().unwrap().len()), (Some(true), 1), "界面先看到存着的，知道还要再来取");
+        for _ in 0..100 {
+            if !updating().contains("saved@chatroom#500") { break; }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let v = quick().unwrap();
+        assert!(v["updating"] == false && v["late"].is_string(), "没读成就说原因，不让界面一直来取：{v}");
+        put(Value::Null, generation);
+        assert!(quick().unwrap()["late"].is_string(), "没记读到哪的旧存档当旧的");
+        put(json!(101), generation + 1);
+        assert!(quick().is_none(), "换过微信账号的不给看，要重读");
     }
 
     /// 造三张 V2 缩略图（uin 很小，穷举一下就到），从文件反推出密钥，再解一张

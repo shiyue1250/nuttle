@@ -64,6 +64,7 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Fixed: The ⋯ menu did not open in mini-window chats
 - Fixed: Narrow windows cut off titles and hid the last table column
 - Fixed: New WeChat messages sometimes took more than ten seconds to appear
+- Fixed: "Group today" missed messages received shortly before it ran, and "@you" showed old content
 - Fixed: "Save" did nothing in the enterprise single sign-on settings
 - Fixed: "Useful / Not useful" on a knowledge answer returned an error
 - Fixed: Clear, uninstall and remove reported success even when they failed
