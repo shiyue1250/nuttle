@@ -1,15 +1,10 @@
 name: build
 
-# Not on every push: changes are checked on a branch before they reach main.
-# Started by hand it tests Windows and Docker; "full" adds macOS and the installers.
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
-    inputs:
-      full:
-        description: Also test on macOS and build the unsigned installers
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -19,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.full && '["windows-latest","macos-latest"]' || '["windows-latest"]') }}
+        os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -72,7 +67,7 @@ jobs:
   # Official releases are signed on the maintainers' machines; the same files go to the website and to GitHub Releases.
   bundle:
     needs: test
-    if: inputs.full
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
