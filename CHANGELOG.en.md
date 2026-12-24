@@ -82,6 +82,8 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Fixed: Gmail stopped syncing after a dropped connection
 - Fixed: Device sync kept failing once the synced content passed 1 MB
 - Fixed: Notifications were lost while the phone was offline
+- Fixed: Messages sent from the phone sometimes never reached the chat
+- Fixed: The phone missed content while Antigravity or Pi wrote a long reply
 - Fixed: No phone notification when Pi was waiting for approval
 - Fixed: The video download component could not update
 - Fixed: No notice when an article forwarded to File Transfer could not be saved

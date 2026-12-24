@@ -400,6 +400,14 @@ pub fn is_frame(v: &Value) -> bool {
 }
 
 pub fn incoming(app: &Shared, v: Value) {
+    // 信封就在收信这一条线上按到达的先后认：每帧各开一个任务的话，后到的先跑完，先到的就被当成重发丢掉，
+    // 手机上却照样是「已送达」（2026-12-24 真机：手机重连时先补发一句回复、紧跟着要一览，回复没了）
+    if let (None, Some(e)) = (v.get("hello"), v.get("e")) {
+        if let Err(e) = envelope(app, e) {
+            crate::elog!("[nuttle] 手机：{e}");
+        }
+        return;
+    }
     let app = app.clone();
     tokio::spawn(async move {
         if let Err(e) = handle(&app, &v).await {
@@ -411,9 +419,6 @@ pub fn incoming(app: &Shared, v: Value) {
 async fn handle(app: &Shared, v: &Value) -> Result<(), String> {
     if let Some(h) = v.get("hello") {
         return hello(app, h["pub"].as_str().unwrap_or(""), &v["e"]).await;
-    }
-    if let Some(e) = v.get("e") {
-        return envelope(app, e);
     }
     if let Some(x) = v.get("peer") {
         let p = x["p"].as_str().unwrap_or("").to_string();
@@ -525,7 +530,37 @@ fn state(app: &Shared) -> Value {
     crate::agent::state(&app.db())
 }
 
-/// 上行信封：只认解得开、序号更大的；处理完回 ack
+/// 要按先后做的归一条道：同一个会话的几句（电脑关着时攒下的，开机后一起到）、一次分享的几块、重发的「开会话」（等前一次开完才认得出）。
+/// 停止、批准这些不排，马上做
+fn lane(m: &Value) -> Option<String> {
+    let k = match m["t"].as_str()? {
+        "say" | "set" | "live" => "session",
+        "open" | "share_part" | "share" => "cid",
+        _ => return None,
+    };
+    m[k].as_str().map(String::from)
+}
+
+/// 同一条道上，前一件做完再做后一件；不同的道互不等
+fn in_turn(lane: Option<String>, job: impl std::future::Future<Output = ()> + Send + 'static) {
+    static LAST: Mutex<Option<HashMap<String, tokio::task::JoinHandle<()>>>> = Mutex::new(None);
+    let Some(k) = lane else {
+        tokio::spawn(job);
+        return;
+    };
+    let mut g = lock(&LAST);
+    let last = g.get_or_insert_with(HashMap::new);
+    last.retain(|_, h| !h.is_finished());
+    let before = last.remove(&k);
+    last.insert(k, tokio::spawn(async move {
+        if let Some(h) = before {
+            let _ = h.await;
+        }
+        job.await;
+    }));
+}
+
+/// 上行信封：只认解得开、序号更大的，所以必须按到达的先后一封封来（见 `incoming`）；认下就回 ack
 fn envelope(app: &Shared, e: &Value) -> Result<(), String> {
     let p = e["p"].as_str().unwrap_or("").to_string();
     let s = e["s"].as_i64().unwrap_or(0);
@@ -544,11 +579,14 @@ fn envelope(app: &Shared, e: &Value) -> Result<(), String> {
     if n == 0 {
         return Ok(());
     }
-    crate::devlink::hub_raw(app, json!({ "ack": { "p": p, "d": "u", "s": s } }).to_string())?;
+    // 已经认下了，确认没发出去（推送通道刚断）也往下做：官网重连后再发来的，会被当成收过的
+    if let Err(e) = crate::devlink::hub_raw(app, json!({ "ack": { "p": p, "d": "u", "s": s } }).to_string()) {
+        crate::elog!("[nuttle] 手机：第 {s} 条的确认没发出去：{e}");
+    }
     let m: Value = serde_json::from_slice(&plain).unwrap_or(Value::Null);
     // 交给项目会话模块：开会话要起进程，放到后台做；回给发来的这部手机
     let app = app.clone();
-    tokio::spawn(async move {
+    in_turn(lane(&m), async move {
         let r = match crate::agent::from_phone(&app, &p, &m).await {
             Ok(Some(v)) => send(&app, &p, v),
             Ok(None) => Ok(()),
@@ -606,6 +644,34 @@ mod tests {
         crate::devlink::hub_down(&app);
         assert_eq!(got, ["f5", "f6", "新的"]);
         lock(&HELD).retain(|h| h.data != app.data.display().to_string());
+    }
+
+    /// 几封一起到（手机重连先补发一句、紧跟着要一览；电脑开机时攒着的几句）：一封不丢，同一条道上按先后做
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_burst_loses_nothing_and_keeps_order() {
+        let d = crate::store::TempDir(std::env::temp_dir().join(format!("nuttle-burst-{}", std::process::id())));
+        let app = std::sync::Arc::new(crate::store::open(d.0.clone()).unwrap());
+        lock(&KEYS).get_or_insert_with(HashMap::new).insert("BURST".into(), Keys { up: [7; 32], down: [8; 32] });
+        app.db().execute("INSERT INTO phone_pairs (id, name, platform, app, paired_at, seen, up_last, down_next) VALUES ('BURST', '手机', 'ios', '1', 1, 1, 0, 1)", []).unwrap();
+        for s in 1..=100 {
+            let m = if s % 5 == 1 { json!({ "t": "share", "cid": format!("c{s}"), "items": [{ "type": "text", "text": "一句" }] }) } else { json!({ "t": "hello" }) };
+            incoming(&app, json!({ "e": { "v": 2, "p": "BURST", "d": "u", "s": s, "c": seal(&[7; 32], &aad("BURST", "u", s), m.to_string().as_bytes()) } }));
+        }
+        let order = std::sync::Arc::new(Mutex::new(vec![]));
+        for i in 0..20u64 {
+            let order = order.clone();
+            in_turn(Some("会话".into()), async move {
+                tokio::time::sleep(std::time::Duration::from_millis(20 - i)).await;
+                lock(&order).push(i);
+            });
+        }
+        let kept = || app.db().query_row("SELECT COUNT(*) FROM entities WHERE platform = 'phone'", [], |r| r.get::<_, i64>(0)).unwrap();
+        for _ in 0..200 {
+            if kept() == 20 && lock(&order).len() == 20 { break; }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert_eq!(kept(), 20, "一封不丢");
+        assert_eq!(*lock(&order), (0..20).collect::<Vec<_>>(), "前面的更慢，也等它做完");
     }
 
     /// 配对协议的测试向量，用 Node 22 的 node:crypto 独立算出；电脑端、App、通知扩展的单测都对同一组值

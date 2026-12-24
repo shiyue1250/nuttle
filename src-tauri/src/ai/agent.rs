@@ -783,6 +783,10 @@ pub(crate) fn emit(app: &Shared, session: &str, kind: &str, text: Option<&str>, 
         }
         id
     };
+    // 流式片段不发手机：它不显示片段，一段长回复一分钟上千条，官网一分钟只收 120 条，真正的回复和「做完了」会跟着被拒
+    if kind == "delta" {
+        return;
+    }
     // 发往手机一段 ≤ 16,000 字，多的截断并注明（本机存全文）
     let out = text.map(|t| if t.chars().count() > OUT_MAX { format!("{}（完整内容在电脑上）", t.chars().take(OUT_MAX).collect::<String>()) } else { t.to_string() });
     let ev = json!({ "t": "event", "session": session, "id": id, "kind": kind, "text": out, "tool": tool, "cid": cid, "at": at });
@@ -979,13 +983,24 @@ pub fn add_acorn(app: &Shared) {
 }
 
 pub fn hist(db: &Connection, session: &str, before: Option<i64>, limit: i64) -> Option<Value> {
+    history(db, session, before, limit, false)
+}
+
+/// 给手机的一份：不带流式片段（见 `emit`；带着的话，一段还没写完的长回复就把这一页占满了）
+fn hist_phone(db: &Connection, session: &str, before: Option<i64>, limit: i64) -> Option<Value> {
+    let mut h = history(db, session, before, limit, true)?;
+    h["t"] = json!("hist");
+    Some(h)
+}
+
+fn history(db: &Connection, session: &str, before: Option<i64>, limit: i64, whole: bool) -> Option<Value> {
     if !pi::visible(db,session){return None}
     db.query_row("SELECT 1 FROM agent_sessions WHERE id = ?1", [session], |_| Ok(())).ok()?;
     let limit = limit.clamp(1, 4000);   // desktop loads earlier records by asking for more; the phone pages with `before`
     let mut events: Vec<Value> = db
-        .prepare("SELECT id, kind, text, tool, cid, at FROM agent_events WHERE session = ?1 AND id < ?2 AND NOT (kind = 'delta' AND id < COALESCE((SELECT MAX(id) FROM agent_events WHERE session = ?1 AND kind = 'text'), 0)) ORDER BY id DESC LIMIT ?3")
+        .prepare("SELECT id, kind, text, tool, cid, at FROM agent_events WHERE session = ?1 AND id < ?2 AND NOT (kind = 'delta' AND (?4 OR id < COALESCE((SELECT MAX(id) FROM agent_events WHERE session = ?1 AND kind = 'text'), 0))) ORDER BY id DESC LIMIT ?3")
         .and_then(|mut s| {
-            s.query_map(params![session, before.unwrap_or(i64::MAX), limit + 1], |r| {
+            s.query_map(params![session, before.unwrap_or(i64::MAX), limit + 1, whole], |r| {
                 Ok(json!({ "id": r.get::<_, i64>(0)?, "kind": r.get::<_, String>(1)?, "text": r.get::<_, Option<String>>(2)?.map(|t| cut(&t, OUT_MAX)),
                     "tool": r.get::<_, Option<String>>(3)?.and_then(|t| serde_json::from_str::<Value>(&t).ok()), "cid": r.get::<_, Option<String>>(4)?, "at": r.get::<_, i64>(5)? }))
             })?
@@ -1010,12 +1025,9 @@ pub async fn from_phone(app: &Shared, p: &str, m: &Value) -> Result<Option<Value
         Some("get") if m["what"] == "hist" => {
             let s = m["session"].as_str().unwrap_or("");
             crate::llm::flush_usage(&app.db());
-            app.read(|db| hist(db, s, m["before"].as_i64(), m["limit"].as_i64().unwrap_or(50))
-                .map(|mut h| {
-                    h["t"] = json!("hist");
-                    Some(h)
-                })
-                .ok_or(("no_session", "该会话已不存在".into())))
+            app.read(|db| hist_phone(db, s, m["before"].as_i64(), m["limit"].as_i64().unwrap_or(50)))
+                .map(Some)
+                .ok_or(("no_session", "该会话已不存在".into()))
         }
         // 一览之后把还没答的请求逐个补发；回给发来的这部手机
         // 待处理卡片
@@ -1033,10 +1045,19 @@ pub async fn from_phone(app: &Shared, p: &str, m: &Value) -> Result<Option<Value
             Ok(None)
         }
         Some("open") => {
+            if let Some(h) = heard(app, m["cid"].as_str(), None) {
+                return Ok(Some(h));
+            }
             let pick = (m["model"].as_str().filter(|x| !x.is_empty()), m["effort"].as_str().filter(|x| !x.is_empty()));
             open(app, m["project"].as_str().unwrap_or(""), m["agent"].as_str().unwrap_or(""), m["text"].as_str().unwrap_or(""), m["cid"].as_str(), pick).await.map(|_| None)
         }
-        Some("say") => say(app, m["session"].as_str().unwrap_or(""), m["text"].as_str().unwrap_or(""), m["cid"].as_str()).await.map(|_| None),
+        Some("say") => {
+            let session = m["session"].as_str().unwrap_or("");
+            if let Some(h) = heard(app, m["cid"].as_str(), Some(session)) {
+                return Ok(Some(h));
+            }
+            say(app, session, m["text"].as_str().unwrap_or(""), m["cid"].as_str()).await.map(|_| None)
+        }
         Some("decide") => decide(app, m["rid"].as_str().unwrap_or(""), m["choice"].as_str().unwrap_or(""), &m["answers"], m["text"].as_str(), "phone")
             .map(|r| Some(json!({ "t": "decided", "rid": m["rid"], "result": r, "at": now() }))),
         Some("stop") => stop(app, m["session"].as_str().unwrap_or("")).map(|_| None),
@@ -1095,6 +1116,26 @@ pub async fn from_phone(app: &Shared, p: &str, m: &Value) -> Result<Option<Value
         Some("hello") => Ok(None),
         _ => Err(("bad", "无法处理，请更新 App".into())),
     }
+}
+
+/// 手机没等到回音，会把同一句换个序号再发一次（cid 不变）：已经进了会话的不再交给 AI，把那个会话最近的内容发回去，手机就对上了
+fn heard(app: &Shared, cid: Option<&str>, session: Option<&str>) -> Option<Value> {
+    let cid = cid.filter(|c| !c.is_empty())?;
+    app.read(|db| {
+        // 开会话那句还不知道会话编号：只在这一天新开的里找（手机排队最多 24 小时）
+        let s: String = db
+            .query_row(
+                "SELECT e.session FROM agent_sessions s CROSS JOIN agent_events e ON e.session = s.id
+                 WHERE (s.id = ?2 OR (?2 IS NULL AND s.created > ?3)) AND e.cid = ?1 AND e.kind = 'me'",
+                params![cid, session, now() - 86400],
+                |r| r.get(0),
+            )
+            .ok()?;
+        // 带上 cid：那句可能比最近 50 条还早，手机靠它知道已经交给 AI 了
+        let mut h = hist_phone(db, &s, None, 50)?;
+        h["cid"] = json!(cid);
+        Some(h)
+    })
 }
 
 /// Bot 的失败对到错误码：正在回复 bot_busy、电脑没设模型 no_model，其余 bot
@@ -3116,6 +3157,23 @@ mod tests {
         assert_eq!(last_ev(), ("unqueued".into(), Some("c1".into())));
         from_phone(&app, "ph", &json!({ "t": "unsay", "session": "s", "cid": "c1" })).await.unwrap();
         assert_eq!(last_ev(), ("got".into(), Some("c1".into())));
+        // 手机没等到回音，同一句换个序号又来：不再交一次，把最近的内容发回去；没收过的照常
+        emit(&app, "s", "me", Some("继续"), None, Some("c7"));
+        let events = || app.db().query_row("SELECT COUNT(*) FROM agent_events WHERE session = 's'", [], |r| r.get::<_, i64>(0)).unwrap();
+        let n = events();
+        for m in [json!({ "t": "say", "session": "s", "cid": "c7", "text": "继续" }), json!({ "t": "open", "project": "p", "agent": "claude", "cid": "c7", "text": "继续" })] {
+            app.db().execute("UPDATE agent_sessions SET created = ?1 WHERE id = 's'", [now()]).unwrap();
+            let h = from_phone(&app, "ph", &m).await.unwrap().expect("回最近的内容");
+            assert!(h["t"] == "hist" && h["session"] == "s" && h["cid"] == "c7" && h["events"].as_array().unwrap().iter().any(|e| e["cid"] == "c7"));
+        }
+        assert_eq!(events(), n, "没有多出一句");
+        assert!(heard(&app, Some("没收过的"), Some("s")).is_none() && heard(&app, None, Some("s")).is_none());
+        // 流式片段只给电脑：手机要的历史里没有，这一页全是真正的内容
+        (0..60).for_each(|_| emit(&app, "s", "delta", Some("字"), None, None));
+        let pieces = |h: &Value| h["events"].as_array().unwrap().iter().filter(|e| e["kind"] == "delta").count();
+        let h = from_phone(&app, "ph", &json!({ "t": "get", "what": "hist", "session": "s" })).await.unwrap().unwrap();
+        assert!(pieces(&h) == 0 && h["events"].as_array().unwrap().iter().any(|e| e["cid"] == "c7"));
+        assert_eq!(pieces(&hist(&app.db(), "s", None, 50).unwrap()), 50);
         // 首页「待处理」：没答的请求带上是哪家 AI · 哪个项目
         app.db().execute("INSERT INTO agent_asks (rid, session, kind, body, created) VALUES ('r1', 's', 'perm', '{\"sum\":\"运行 cargo test\"}', 0)", []).unwrap();
         // 多带会话号和所属项目，首页点了直接进那个会话
