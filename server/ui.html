@@ -76,6 +76,8 @@
   /* 原生勾选框、单选框、进度条跟主题色；会继承，跟着亮暗切换 */
   accent-color:var(--brand);
 }
+/* 勾选框自带 4px 左边距，和上下的输入框、文字对不齐（各处自己写了 margin 的照旧） */
+:where(input[type=checkbox],input[type=radio]){margin-inline-start:0}
 /* 暗夜森林：html[data-theme=night]（<head> 里那段脚本按系统亮暗设）；行业工作台 :root.ind 不分系统亮暗都用这一套 */
 [data-theme="night"],:root.ind{
   --bg:#0C1B16; --bg-alt:#11251E; --surface:#142B23; --surface-2:#1A352C; --surface-glass:rgba(20,43,35,.8);
@@ -1163,7 +1165,7 @@ dialog[open]::backdrop{opacity:1;transition-duration:var(--t-mid);transition-tim
 .wx-msg{contain-intrinsic-block-size:auto 65px}
 .wx-msg:not(:nth-last-child(-n+40)),.wc-m:not(:nth-last-child(-n+40)){content-visibility:auto;overflow-clip-margin:100px}  /* 100px：悬停的编号在气泡外侧 */
 .wx-full .wx-msg{content-visibility:visible!important}
-.cm:not(.subs .cm){content-visibility:auto;contain-intrinsic-block-size:auto 80px}
+.cm{content-visibility:auto;contain-intrinsic-block-size:auto 80px}
 /* 群分享、群问答、项目交付物一次列出几百条：同样屏幕外的不排（646 条第一次排出来 0.35 秒）；开着 ⋯ 菜单的那张不能裁 */
 .pj-outs>.st-card:not(:hover,:focus-within,:has(details[open])){content-visibility:auto;contain-intrinsic-block-size:auto 116px}
 :is(.sh-r,.qa-r):not(:hover,:focus-within){content-visibility:auto;contain-intrinsic-block-size:auto 62px}
@@ -3420,6 +3422,8 @@ tr.clickrow:hover td{background:var(--panel2)}
 .vw-pane+.vw-pane{border-left:1px solid var(--line)}
 .vw-cap{display:flex;align-items:center;gap:var(--sp-3);padding:10px 16px;border-bottom:1px solid var(--line);
   font-size:var(--fs-xs);font-weight:600;color:var(--dim);flex-wrap:wrap}
+.tx-s{content-visibility:auto;contain-intrinsic-block-size:auto 56px;overflow-clip-margin:40px}.tx-full .tx-s{content-visibility:visible}   /* 长文章、长文档、长成品的段落（longBlocks）；要跳到某一节时整篇排一次 */
+.tx-b{content-visibility:auto;contain-intrinsic-block-size:auto 800px}   /* 长文本的一块（longText）：屏幕外的不排版 */
 .jv{flex:1;overflow:auto;margin:0;padding:12px 16px;font:12px/1.7 var(--mono);white-space:pre-wrap;word-break:break-all}
 .jv .k{color:var(--accent)}.jv .n{color:var(--warn)}.jv .b{color:var(--danger)}
 .jv [id]{cursor:pointer;border-radius:3px}
@@ -5799,7 +5803,7 @@ dialog.drawer.tm-adm::backdrop{background:transparent;backdrop-filter:none}
 .sk-deps{margin:0 0 10px;font-size:12px;color:var(--ink-2)}.sk-deps span{margin-right:6px}.sk-dep-miss{color:var(--danger,#c0392b);font-weight:600}
 .bc-pref{display:flex;align-items:center;gap:8px;padding:0 4px 6px;color:var(--ink-m);min-width:0}
 .bc-pref small{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ask-pre{width:100%;min-height:160px;font:12px/1.5 var(--mono,monospace);resize:vertical}
+.ask-pre{height:200px;min-height:160px;overflow:auto;resize:vertical;font:12px/1.5 var(--mono,monospace);white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--line-2);border-radius:var(--nds-round);padding:8px 10px}
 .ask-list{max-height:200px;overflow:auto;margin:0 0 8px;padding-left:18px;line-height:1.7}
 .ds-alert{flex:none;margin:0;padding:10px 22px;color:var(--alert);font-size:13px;max-height:22vh;overflow:auto;overflow-wrap:anywhere}
 .ds-scroll{display:flex;flex-direction:column;gap:16px;flex:1;min-height:0;overflow:auto;padding:20px 22px 30px;overscroll-behavior:contain;scrollbar-gutter:stable;scroll-padding:12px}
@@ -6746,6 +6750,7 @@ body:is(.at-pr,#page-pr.act) #page-pr{margin:0;gap:0}
 .chat-layout .task-rail>.tr-body{padding:0;overflow-y:auto;overscroll-behavior:contain;min-height:64px;flex:1 1 auto}
 .chat-layout .task-rail>.tr-body .tr-row{display:flex;padding:0 6px;gap:10px;height:auto;min-height:42px;border-radius:var(--nds-round);font-size:var(--nds-ui);color:var(--ink);align-items:center;border:0;background:none}
 .chat-layout .task-rail>.tr-body .tr-row:hover{background:var(--nds-hover)}
+.chat-layout .task-rail>.tr-body.bt-tkb{margin-left:-6px}.chat-layout .task-rail>.tr-body.bt-tkb>.nds-job-task{margin-left:6px;width:calc(100% - 6px)}
 .chat-layout .task-rail .tr-row>small{flex:none;font-size:var(--nds-small)}
 #page-as #asRail{padding-inline:14px}
 .chat-layout .task-rail .tr-ft{padding:12px 3px;background:none;border-top:1px solid var(--line);font-size:var(--nds-small)}
@@ -6975,7 +6980,7 @@ body[data-peek] :is(#asRail,#btTk):focus{outline:none}
 :root[data-nds] #page-mk #catalogTools #mkSeg button.act{background:var(--brand-soft);color:var(--brand);font-weight:600}
 #page-mk #catalogCount{font-size:var(--nds-small);color:var(--ink-m);margin-inline-start:6px}
 #page-mk #mkBody.mk-list>.pane-box{min-width:0;min-height:160px;box-shadow:none;background:transparent;border:0;border-radius:0}
-#page-mk #mkBody.mk-list .pane-scroll{padding:2px 3px 8px;overflow-y:auto;overscroll-behavior:contain;min-height:0}
+#page-mk #mkBody.mk-list .pane-scroll{padding:2px 3px 8px;margin-inline:-3px;overflow-y:auto;overscroll-behavior:contain;min-height:0}
 #page-mk #mkBody.mk-list .pane-foot{background:transparent;padding:10px 0 0;min-height:32px;border:none}
 #page-mk #mkBody.mk-list .studio-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 13px;align-content:start}
 #page-mk #mkBody.mk-list .nds-source{display:flex;align-items:center;gap:11px;width:100%;min-width:0;height:75px;padding:11px 12px;text-align:left;border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-card);background:var(--surface);color:var(--ink);cursor:pointer;line-height:1.45}
@@ -7384,7 +7389,7 @@ body.nds-reading #page-rd .rd .rd-paper{max-width:900px;border:none;padding-top:
 #dlgK.kp-idle #kpList .nds-match .tt{flex:1;-webkit-line-clamp:1}
 #dlgK.kp-idle #kpList .nds-match small{flex:none;max-width:45%}
 #dlgK #kpList{overflow:auto;background:var(--bg);padding:0 12px 14px;overscroll-behavior:contain;scrollbar-width:thin}
-#dlgK #kpList .cap{display:block;color:var(--ink-m);font-size:var(--nds-small);padding:8px 10px;line-height:1.55;font-weight:500}
+#dlgK #kpList .cap{display:block;color:var(--ink-m);font-size:var(--nds-small);padding:8px 15px;line-height:1.55;font-weight:500}
 #dlgK #kpList .kp-i{display:flex;padding:0;align-items:center;gap:4px;margin:2px 0;border-radius:var(--nds-round);border:1px solid transparent}
 #dlgK #kpList .kp-i.on{background:var(--brand-soft);border-color:color-mix(in srgb,var(--brand) 27%,transparent)}
 #dlgK #kpList .kp-i:not(.on):hover{background:var(--nds-hover)}
@@ -7421,6 +7426,7 @@ body.nds-reading #page-rd .rd .rd-paper{max-width:900px;border:none;padding-top:
  #dlgK #ndsFindKinds button{padding:0 9px}
  #dlgK .nds-find-head{padding:10px 14px 6px;gap:8px}
  #dlgK #kpList .kp-i .nds-match{padding:10px}
+ #dlgK #kpList .cap{padding-inline:11px}
  #dlgK #kpList .kp-pin{padding-inline:6px;margin-right:6px}
  #dlgK .kp-b{grid-template-columns:minmax(0,45%) minmax(0,1fr)}
  #dlgK .kp-ft{padding-block:7px}
@@ -7871,7 +7877,6 @@ body.nds-reading #page-rd .rd .rd-paper{max-width:900px;border:none;padding-top:
  #page-bot:not(.nds-talking) .bot-title-grp .sub-title{font-size:var(--nds-h2)}
  #page-bot .bot-sub-hd #btTabs button{font-size:var(--nds-small);padding-inline:8px}
  #page-bot .bot-sub-hd #btTabs button svg{display:none}
- #page-bot #btPane .set-row{padding-inline:14px}
  #page-bot #btPane .pane-split.even-2{grid-template-columns:minmax(0,1fr) minmax(326px,43%)}
 }
 @media(max-width:840px){
@@ -8585,7 +8590,7 @@ button.crew-who{cursor:pointer}button.crew-who:hover{color:var(--brand);text-dec
 .chat-main-col .bc-feed .nds-answer .bc-a:not(.bt-card){padding:0;box-shadow:none;border:none;background:none;max-width:100%}
 .chat-main-col .bc-feed .nds-answer .bc-a:not(.bt-card)>:first-child{margin-top:0}
 .chat-main-col .bc-feed .nds-answer .bc-a:not(.bt-card)>:last-child{margin-bottom:0}
-.nds-answer-tools{display:flex;gap:3px}
+.nds-answer-tools{display:flex;gap:3px;margin-left:-7px}
 .nds-answer-tools .nds-icon{padding:0;color:var(--ink-m);height:30px;width:30px}
 .nds-answer-tools .nds-icon svg{width:15px;height:15px}
 .chat-main-col .bc-feed .nds-answer .bc-a>.bc-cp{display:none}
@@ -8811,7 +8816,7 @@ button.crew-who{cursor:pointer}button.crew-who:hover{color:var(--brand);text-dec
 .nds-task-person i{height:22px;width:22px;border-radius:50%;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;flex:none;font-style:normal;font-size:var(--nds-mini)}
 #page-wk #wkBd .bd-c .cd.blk{cursor:pointer}
 #page-wk #wkBd .kb-foot:has(.nds-board-hint){height:auto;min-height:50px;padding-top:13px;gap:14px}
-#page-wk #wkBd .kb-foot:has(.nds-board-hint) .bd-ok{order:-2;border:none;padding-inline:6px;color:var(--ink-2);font-weight:600;font-size:var(--nds-ui)}
+#page-wk #wkBd .kb-foot:has(.nds-board-hint) .bd-ok{order:-2;border:none;padding-inline:6px;margin-left:-6px;color:var(--ink-2);font-weight:600;font-size:var(--nds-ui)}
 #page-wk #wkBd .kb-foot:has(.nds-board-hint) .kb-goal{order:-1;flex:none}
 #page-wk #wkBd .kb-foot .kb-foot-l{flex:1}
 .nds-board-hint{font-size:var(--nds-small);color:var(--ink-m)}
@@ -9177,7 +9182,7 @@ button.crew-who{cursor:pointer}button.crew-who:hover{color:var(--brand);text-dec
 .review-work .review-original>.brief-line{flex-wrap:nowrap;align-items:flex-start}
 .review-work .review-original>.brief-line>b{flex:1;min-width:0}
 .review-work .review-original blockquote{margin:6px 0;padding-left:12px;border-left:3px solid var(--line-2);font-size:var(--nds-small);color:var(--ink-2)}
-.review-work .review-refs{display:flex;flex-wrap:wrap;gap:4px 16px}
+.review-work .review-refs{display:flex;flex-wrap:wrap;gap:4px 16px;margin-left:-4px}
 .review-risks{margin:8px 0 0;padding-left:18px;font-size:var(--nds-small);line-height:1.7;color:var(--ink-2)}
 .review-risks li+li{margin-top:4px}
 .review-work .review-original p{margin:5px 0;white-space:pre-line}
@@ -9866,6 +9871,7 @@ body.at-dl #subData{margin-bottom:14px}
 #ndsActions[data-kind=daily] footer{border-top:1px solid var(--line);border-bottom:0;justify-content:space-between;gap:8px;color:var(--ink-m)}
 #ndsActions[data-kind=daily] footer small{max-width:100%;font-size:var(--nds-small)}
 #ndsActions[data-kind=daily] #ndsActionBody p{padding:10px 0;line-height:1.7}
+#ndsActions[data-kind=daily] #ndsActionBody h3{margin-left:0}
 #ndsActions[data-kind=daily] #ndsActionBody :is(.nds-day-tabs,.nds-day-head,.nds-day-tools){display:flex;align-items:center;flex-wrap:wrap;gap:5px}
 #ndsActions[data-kind=daily] #ndsActionBody button{width:auto;min-height:var(--nds-compact);padding:4px 9px;font-size:var(--nds-small);color:var(--brand)}
 #ndsActions[data-kind=daily] #ndsActionBody .nds-day-tabs>button[aria-pressed=true]{background:var(--brand-soft);font-weight:600}
@@ -13209,7 +13215,7 @@ function render() {
         // 封面链接过期、本地又没存过：留一块同样大小的底色，不显示破图框
         if (t === 'image') return `<td><img src="${esc(cimg(v))}" referrerpolicy="no-referrer" loading="lazy" alt="" style="width:64px;height:40px;object-fit:cover;border-radius:4px;display:block"
           onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'pr-noimg',title:L(['封面链接已过期','Cover link expired'])}))"></td>`;
-        if (t === 'unix_s') v = new Date(+v * 1000).toLocaleString(LANG === 'en' ? 'en' : 'zh-CN', { hour12: false }).replace(/:\d\d$/, '');
+        if (t === 'unix_s') v = thTime(v);
         // 能转成数才格式化；平台给的约数（「1.2万」）原样显示，不当 NaN、不改成精确数（R76-01，同详情 thNum）
         if (t === 'duration_s' && Number.isFinite(+v)) v = Math.floor(v / 60) + ':' + String(Math.floor(v % 60)).padStart(2, '0');
         if (t === 'int' && Number.isFinite(+v)) v = Number(v).toLocaleString();
@@ -13647,7 +13653,7 @@ function catalogArchives(){
 }
 function catalogArchivedEntry(x){
   return `<button type="button" class="nds-source" onclick="sideOpen(${jsq(x.name)})">
-    ${appIco(appOf(x.platform,x.entity))}<span class="nds-source-name"><b translate="no" title="${esc(x.name)}">${esc(srcLabel(x))}</b>
+    ${appIco(appOf(x.platform,x.entity))}<span class="nds-source-name"><b translate="no" title="${esc(srcLabel(x))}">${esc(srcLabel(x))}</b>
     <small>${W(`${x.n.toLocaleString()} 条记录`,`${x.n.toLocaleString()} records`)}</small></span>
     <span class="nds-state archive">${W('仅历史','History')}</span></button>`;
 }
@@ -14246,7 +14252,9 @@ async function openThread(q, pre, current = () => true, unavailable) {
   if (!dlgThread.open) dlgThread.showModal(); else if (other) dlgThread.querySelector('.th').scrollTop = 0;
   if (r.focus && !q.keepScroll) setTimeout(() => document.getElementById('cm-' + r.focus)?.scrollIntoView({ block: 'center' }), 60);
 }
-const thTime = v => v ? new Date(+v * 1000).toLocaleString(LANG === 'en' ? 'en' : 'zh-CN', { hour12: false }).replace(/:\d\d$/, '') : '';
+// 格式器只建一次：带参数的 toLocaleString 每次都新建一个，一千条评论光写时间就要 0.15 秒
+const thFmt = new Intl.DateTimeFormat(LANG === 'en' ? 'en' : 'zh-CN', { hour12: false, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+const thTime = v => { const d = new Date(+v * 1000); return v && !isNaN(d) ? thFmt.format(d).replace(/:\d\d$/, '') : ''; };
 // 平台给的计数不一定是数字（小红书 0 赞是「赞」、大数是「1.2万」）：是数字才格式化，否则原样显示，别出 NaN
 const thNum = v => v == null || v === '' ? '—' : Number.isFinite(+v) ? Number(v).toLocaleString() : esc(String(v));
 function thValue(v, t) {
@@ -14484,14 +14492,14 @@ function renderThread() {
   if (art) {
     put($('thTabs'), `<button data-t="art" onclick="thTabSet('art')">${L(['文章', 'Article'])}</button><button data-t="cm" onclick="thTabSet('cm')">${L(r.platform === 'x' ? ['回复', 'Replies'] : ['留言', 'Comments'])} ${ch ? thNum(ch.total != null ? ch.total : ch.captured) : ''}</button>`);
     document.querySelectorAll('#thTabs button').forEach(b => b.classList.toggle('act', b.dataset.t === thTab));
-    if (thTab === 'art') { $('thCount').textContent = ''; $('thNote').textContent = ''; put($('thList'), r.platform === 'x' ? thXArticle(it) : thArticle(it)); return; }
+    if (thTab === 'art') { $('thCount').textContent = ''; $('thNote').textContent = ''; put($('thList'), r.platform === 'x' ? thXArticle(it) : thArticle(it)); longBlocks($('thList')); return; }
   }
   // 飞书文档：右侧是全文；长文档后几段由页面陆续加载，还没收齐时说一声
   if (r.kind === 'doc' && it.text) {
     thBox.classList.add('th-read');   // 飞书文档同文章：读全文时整页滚
     $('thSort').hidden = true; $('thCount').textContent = '';
     $('thNote').textContent = it.complete === false ? L(['后续段落未收齐，保持文档打开即可', 'Later parts missing — keep the doc open']) : '';
-    put($('thList'), thDoc(it.text));
+    put($('thList'), thDoc(it.text)); longBlocks($('thList'));
     docNav(r.id);
     return;
   }
@@ -14592,7 +14600,7 @@ function thComment(c, focus) {
   const imgs = [c.images, c.pictures, c.image ? [c.image] : null].find(a => Array.isArray(a) && a.length)?.map(picUrl).filter(Boolean) || [];
   const more = (+c.reply_count || 0) - subs.length;
   return `<div class="cm${c.id === focus ? ' focus' : ''}" id="cm-${esc(c.id)}">
-    ${c.head ? `<img class="av" src="${esc(cimg(c.head))}" referrerpolicy="no-referrer" alt="">` : '<span class="av"></span>'}
+    ${c.head ? `<img class="av" src="${esc(cimg(c.head))}" referrerpolicy="no-referrer" loading="lazy" alt="">` : '<span class="av"></span>'}
     <div><div class="who${likeR ? ' lr' : ''}" translate="no"><b>${esc(c.nickname || '')}</b>${c.reply_to_nickname ? `${L(['回复', 'replying to'])} <b>${esc(c.reply_to_nickname)}</b>` : ''}${esc([c.ip_location, thTime(c.create_time)].filter(Boolean).join(' · '))}${likeR ? `<span class="cm-like">👍 ${thNum(c.like_count)}</span>` : ''}</div>
       <div class="txt" translate="no">${wxEmo(esc(c.content || ''))}</div>
       ${imgs.map((u, i) => `<img class="cm-img" src="${esc(cimg(u))}" referrerpolicy="no-referrer" loading="lazy" alt="" onclick="picOpen(${esc(JSON.stringify(imgs.map(cimg)))}, ${i})">`).join('')}
@@ -15181,7 +15189,7 @@ function docNav(id) {
   const list = $('thList'), hs = [...list.querySelectorAll('.th-doc :is(h3,h4,h5)')];
   // 图是懒加载的、加载前高度为 0：跳过去之后上面的图陆续加载会把那一节往下推（实测停在前一节），1.5 秒内每加载完一张就重新对齐
   let aim = null, aimT = 0;
-  const go = h => { aim = h; clearTimeout(aimT); aimT = setTimeout(() => aim = null, 1500); h.scrollIntoView({ block: 'start' }); };
+  const go = h => { aim = h; clearTimeout(aimT); aimT = setTimeout(() => aim = null, 1500); list.classList.add('tx-full'); h.scrollIntoView({ block: 'start' }); };
   list.querySelectorAll('.th-doc img.th-dimg').forEach(i => i.onload = () => aim?.scrollIntoView({ block: 'start' }));
   const norm = s => s.replace(/[^\p{L}\p{N}]+/gu, ''), lead = s => norm(s.trim().split(/[\s:：]/)[0]);
   list.querySelectorAll(`.th-doc a.th-dlink[href*="/${CSS.escape(id)}#"]`).forEach(a => {
@@ -21568,9 +21576,12 @@ dlgRec.addEventListener('close',()=>{if(forwardDesk?.overlay&&!dlgRec.open)ffClo
 // 打开会话：有缓存立刻显示（后台已经把关注会话的新消息读好了）；后台正在读新消息时给一行小字，读完自动补上。
 let wxConvoT, wxConvoSeq = 0;
 async function wxConvoLoad(refresh, quiet) {
-  const lim = $('wxConvoRange').value, u = wxConvoU, my = ++wxConvoSeq;
+  const lim = $('wxConvoRange').value, u = wxConvoU, my = ++wxConvoSeq, had = $('wxConvoMsgs');
   clearTimeout(wxConvoT);
+  // 安静地补新消息：已经画着更多条（2000 / 全部）时只取最近 500 条接上去——原来每来一条就把整个群重取一遍（全部 = 9 MB、7 秒）
+  const tail = quiet === true && had._ms?.length > 500;
   if (!quiet) {
+    had._ms = had._rows = null;
     $('wxHdSub').textContent = '';
     $('wxConvoMsgs').innerHTML = ''; $('wxConvoMsgs')._h = null;   // put() 按上次写入的字符串判断，清空后要一起忘掉
     $('wxConvoMsgs').classList.remove('wx-full');
@@ -21584,7 +21595,7 @@ async function wxConvoLoad(refresh, quiet) {
   }
   const since = lim.startsWith('since:') ? lim.slice(6) : '';
   const r = await fetch(wxRemote ? `/api/wechat-local/remote_chat?device=${encodeURIComponent(wxRemote._dev)}&username=${encodeURIComponent(u)}&limit=500`
-    : `/api/wechat-local/chat?username=${encodeURIComponent(u)}&limit=${since ? 'all' : lim}${since ? '&since=' + since : ''}&refresh=${refresh ? 1 : 0}`).then(x => x.json()).catch(() => null);
+    : `/api/wechat-local/chat?username=${encodeURIComponent(u)}&limit=${tail ? 500 : since ? 'all' : lim}${since && !tail ? '&since=' + since : ''}&refresh=${refresh ? 1 : 0}`).then(x => x.json()).catch(() => null);
   clearTimeout(wxConvoT);
   if (my !== wxConvoSeq || wxConvoU !== u || !wxShown()) return;   // 换了会话或范围、或已经离开：这份是旧的
   if (!r || r.error) {
@@ -21594,6 +21605,10 @@ async function wxConvoLoad(refresh, quiet) {
     return;
   }
   const box = $('wxConvoMsgs'), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  // 和已画的接上：窗口外的旧消息留着，往上翻看时画面不跳；取回来的反而更旧（存着的那份还没更新）就先不动
+  const was = quiet && box._ms, at0 = was ? was.findIndex(m => m.id && m.id === r.messages[0]?.id) : -1;
+  if (at0 >= 0) r.messages = (r.messages.at(-1).ts || 0) >= (was.at(-1).ts || 0) ? [...was.slice(0, at0), ...r.messages] : was;
+  else if (tail) return wxConvoLoad(refresh, 'all');   // 新消息超过 500 条，接不上：按原来的范围整个取
   // 条数下拉框里已经写了，页头不再重复；后台读新消息超过 0.7 秒才说一声，免得一闪
   $('wxHdSub').textContent = r.updating && quiet ? L(['正在读取新消息…', 'Reading new messages…']) : oneLang(r.late) || '';
   const kws = follows?.keywords || [], grp = u.endsWith('@chatroom'), fp = new Set(gtFollowed());
@@ -21602,9 +21617,12 @@ async function wxConvoLoad(refresh, quiet) {
   // 群里点发言人的名字关注 / 取消关注；关注的名字前带 ★
   const from = m => !grp || !m.from ? `<span class="wx-from">${esc(m.from || '')}</span>`
     : `<span class="wx-from fl${gtIsFollowed(fp, m.from, m.from_id) ? ' on' : ''}" onclick="wxFollowPerson(${jsq(m.from)},${jsq(m.from_id || '')})" title="${esc(gtIsFollowed(fp, m.from, m.from_id) ? L(['取消关注', 'Unfollow']) : L(['关注此人', 'Follow']))}">${esc(m.from)}</span>`;
-  put(box, r.messages.map((m, i) => m.system ? (m.text && m.text !== '[系统消息]' ? `<div class="wx-sys">${esc(m.text)}</div>` : '') :
+  const rows = r.messages.map((m, i) => m.system ? (m.text && m.text !== '[系统消息]' ? `<div class="wx-sys">${esc(m.text)}</div>` : '') :
     `<div class="wx-msg ${m.self ? 'me' : ''}" id="wxm-${i}" data-i="${i}"${m.id ? ` data-mid="${esc(m.id)}"` : ''} translate="no">${m.self ? '' : from(m)}${m.record ? wxRecCard(m, `recOpen(wxRecMsgs[${i}])`) : m.img ? wxImg(m) : m.video ? wxVideo(m) : m.voice ? wxVoice(m) : m.finder ? wxFinderCard(m) : m.url ? wxLinkCard(m) : `<span class="wx-bubble">${wxEmo(hl(m.text || '', kws))}</span>`}${m.id ? refChip('wechat-local', 'message', m.id, '', 1) : ''}</div>`
-  ).join(''));
+  ), html = rows.join(''), old = quiet && box._rows;
+  if (old && rows.length > old.length && putSame(box, box._h) && old.every((x, i) => x === rows[i])) { box.insertAdjacentHTML('beforeend', rows.slice(old.length).join('')); putMark(box, html); }
+  else put(box, html);
+  box._ms = r.messages; box._rows = rows;
   wxHitsRender(r.messages, kws);
   wxRegDecorate();
   wxMsgFilter();
@@ -22239,7 +22257,7 @@ let bots = null, botsP = null;
 async function loadBots() {
   ndsBotFrame();   // 布局只看页签和窗口宽度，不等数据：等数据到了再定，整页会挪一下
   const sample = smp, generation = teamPageGeneration;
-  const [ins, m, t] = await Promise.all([req('/api/insights'), req('/api/mailbot'), req('/api/tasks?limit=200')].map(p => p.catch(() => null)));
+  const [ins, m, t] = await Promise.all([req('/api/insights'), req('/api/mailbot'), tkReq('/api/tasks?limit=200')].map(p => p.catch(() => null)));
   if (sample !== smp || generation !== teamPageGeneration) return;
   mb = m; tk = t; tkErr = !t;
   bots = { jobs: ins?.jobs || [] };
@@ -22280,7 +22298,7 @@ async function tkWorkResult(target, id, drawer) {
 async function tkTick() {
   if (view !== 'bot') return;
   const sample = smp, generation = teamPageGeneration, on = () => (tk?.items || []).filter(c => ['queued', 'running'].includes(c.status)).map(c => c.id + c.status).join();
-  const was = on(), t = await req('/api/tasks?limit=200').catch(() => null);
+  const was = on(), t = await tkReq('/api/tasks?limit=200').catch(() => null);
   if (sample !== smp || generation !== teamPageGeneration || view !== 'bot') return;
   if (t) tk = t;
   if (on() !== was) return tkRefresh();
@@ -22307,6 +22325,12 @@ const useCostOwn = x => x?.cost > 0 ? `<span title="${esc(L([`按 DeepSeek 官�
 const useCost = x => x?.cost > 0 ? `<span title="${L(['按公开标价估算，非实际账单；订阅用户实际不按此计费', 'Estimated at list prices; not your bill. Subscriptions are not billed this way'])}">${`≈ $${Math.round(x.cost).toLocaleString()}`}</span>` : '—';
 // 旧日志里的任务名并到现名
 const USE_ALIAS = { 在做跟进: '项目跟进' };
+// 任务的标题与结果：囤囤鼠自己写的随界面语言；自定义任务的名字是用户起的，原样
+const tkReq = async path => {
+  const l = await req(path), t = s => s && (window.EN[s] ?? errTr(s) ?? s);
+  if (LANG === 'en') for (const c of l?.items || []) if (c.kind === 'custom') c.summary = errEN[c.summary] ?? c.summary; else { c.title = t(c.title); c.summary = t(c.summary); if (c.origin === 'auto') c.question = t(c.question)?.replace(c.kind_name, c.kind_name_en); }
+  return l;
+};
 const useKinds = (a, k) => Object.values((a.kinds || []).reduce((m, x) => { const n = USE_ALIAS[x.name] || x.name; m[n] ||= { name: n, [k]: 0 }; m[n][k] += x[k] || 0; return m; }, {})).filter(x => x[k]).sort((x, y) => y[k] - x[k]);
 const useWin = a => (a.quota?.windows || []).map(w => ({ ...w, who: a.name }));
 // 设置行：近 7 天合计 · 囤囤鼠自己 · 读得到的额度里最紧的那个（不起进程探额度，只读记录）
@@ -22380,7 +22404,7 @@ async function tkDrawer() {
   const body = $('tkBody');
   // 一页放多少：抽屉正文高度减去上下留白和页码一行，每条 60
   tkPer = Math.max(5, Math.floor((body.clientHeight - 96) / 60));
-  const l = await req(`/api/tasks?offset=${(tkPg - 1) * tkPer}&limit=${tkPer}`).catch(() => null);
+  const l = await tkReq(`/api/tasks?offset=${(tkPg - 1) * tkPer}&limit=${tkPer}`).catch(() => null);
   if (!l) return put(body, `<div class="side-alert">${L(['任务列表读取失败', 'Could not load tasks'])} <a class="olink" onclick="tkDrawer()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a></div>`);
   tkTotal = l.total; tk = { ...(tk || {}), page: l.items };
   const pages = Math.max(1, Math.ceil(tkTotal / tkPer)), a = (tkPg - 1) * tkPer;
@@ -23069,7 +23093,7 @@ function bcMd(s) {
     if ((m = t.match(/^>\s*([^：:「」\s]{1,12})[：:]\s*(.+)$/))) { flushTxt(); parts.push(`<div class="v6-q"><i class="v6-av">${esc([...m[1]][0])}</i><span><b class="v6-who">${esc(m[1])}</b>${bcInl(m[2])}</span></div>`); continue; }
     if ((m = t.match(/^>\s*(.+)$/))) { flushTxt(); parts.push(`<div class="v6-q"><span>${bcInl(m[1])}</span></div>`); continue; }
     if ((m = t.match(/^—{1,2}\s*(.+)$/))) { flushTxt(); parts.push(`<div class="v6-by">${bcInl(m[1])}</div>`); continue; }
-    if (/^已查 \d+ \S+ · 截至/.test(t)) { flushTxt(); parts.push(`<div class="v6-done">${esc(t)}</div>`); continue; }
+    if (/^(已查 \d+ \S+ · 截至|Checked \d+ \S+ · as of)/i.test(t)) { flushTxt(); parts.push(`<div class="v6-done">${esc(t)}</div>`); continue; }
     if (/^\s*\|.*\|\s*$/.test(line)) { if (buf.length) { parts.push(mdLite(buf.join('\n'))); buf = []; } tbl.push(line); }
     else { if (tbl.length) { parts.push(bcTable(tbl)); tbl = []; } buf.push(line); }
   }
@@ -24797,16 +24821,16 @@ function wxMsgFilter(ty) {
 function wxRegDecorate() {
   const box = $('wxConvoMsgs');
   if (!box) return;
-  box.querySelectorAll('.wx-reg,.wx-regd').forEach(x => x.remove());
-  if (!wk || wkU !== wxConvoU || !(wk.projects || []).length) return;
-  const done = {};
-  (wk.items || []).forEach(it => (it.events || []).forEach(e => { if (e.ref_id && !done[e.ref_id]) done[e.ref_id] = it; }));
+  const on = !!wk && wkU === wxConvoU && !!(wk.projects || []).length, done = {};
+  if (on) (wk.items || []).forEach(it => (it.events || []).forEach(e => { if (e.ref_id && !done[e.ref_id]) done[e.ref_id] = it; }));
   box.querySelectorAll('.wx-msg[data-mid]').forEach(el => {
-    const it = done[el.dataset.mid];
-    el.insertAdjacentHTML('beforeend', it ? `<a class="wx-regd" role="button" tabindex="0" onclick="fuCard(${it.id})" onkeydown="keyAct(event,this)" title="${esc(it.title)}">${L(['已登记：', 'Logged: '])}${esc(it.title)} ›</a>`
+    const it = done[el.dataset.mid], k = on && (it ? it.id + it.title : 'x'), now = el.querySelector('.wx-reg,.wx-regd');
+    if (el._reg === k && !!now === on) return;   // 标记没变的不动：长会话每来一条消息要重做几千处
+    el._reg = k; now?.remove();
+    if (on) el.insertAdjacentHTML('beforeend', it ? `<a class="wx-regd" role="button" tabindex="0" onclick="fuCard(${it.id})" onkeydown="keyAct(event,this)" title="${esc(it.title)}">${L(['已登记：', 'Logged: '])}${esc(it.title)} ›</a>`
       : `<a class="wx-reg" role="button" tabindex="0" onclick="wrOpen(${el.dataset.i})" onkeydown="keyAct(event,this)">${L(['登记 ›', 'Log ›'])}</a>`);
   });
-  wrFocusBack();
+  if (on) wrFocusBack();
 }
 // 关掉登记后焦点回到那条消息：按消息编号找，消息列表重画过也找得到（原来回到 body，要从页顶重找）
 function wrFocusBack() {
@@ -25471,7 +25495,7 @@ function resumeStripRender() {
     await tkOpen();
     if(t&&g===teamPageGeneration&&$('drTask').open&&!tkCur){
       if(!tk?.page?.some(x=>x.id===t.id)){
-        const fresh=await req('/api/tasks?limit=200').catch(()=>null);
+        const fresh=await tkReq('/api/tasks?limit=200').catch(()=>null);
         if(g!==teamPageGeneration||!$('drTask').open||tkCur||!fresh?.items?.some(x=>x.id===t.id))return;
         tk={...tk,items:fresh.items};
       }
@@ -25967,7 +25991,7 @@ const nwSpark = (ms, id = 'nwWg') => {
 function nwTasks() {
   if (Date.now() - nw.tasksAt > 30000) {
     const generation=teamPageGeneration,at=nw.tasksAt=Date.now();
-    req('/api/tasks').then(r=>{
+    tkReq('/api/tasks').then(r=>{
       if(generation!==teamPageGeneration||nw.tasksAt!==at)return;
       nw.tasks=r?.items||[];nwRender();
     }).catch(()=>{});
@@ -37162,7 +37186,7 @@ function pcFind(step) {
   const cur = pcFindR[pcFindI];
   CSS.highlights.set('pcf', new Highlight(...pcFindR));
   CSS.highlights.set('pcf1', new Highlight(...(cur ? [cur] : [])));
-  cur?.startContainer.parentElement.scrollIntoView({ block: 'center', behavior: step ? 'smooth' : 'auto' });
+  if (cur) { pv.classList.add('tx-full'); cur.startContainer.parentElement.scrollIntoView({ block: 'center', behavior: step ? 'smooth' : 'auto' }); }
   if ($('pcFindN')) $('pcFindN').textContent = q ? `${cur ? pcFindI + 1 : 0}/${pcFindR.length}` : '';
 }
 async function pcPjSet(v) {
@@ -37178,7 +37202,7 @@ function pcRailT(){
 // 没附原话的出处：写来自哪里，同名的两条才分得开
 const pcRefFrom = ref => { const m = /^nuttle:([^/]+)\/([^/]+)\/(.+)$/.exec(ref || ''); return m ? `<small class="sub" translate="no">${esc(platName(m[1]))} · ${esc(kindName(m[2]))} · ${esc(m[3].slice(-6))}</small>` : ''; };
 function pcVer(v) { pc.ver = v; if (pc.sec !== 'content') pc.sec = 'content'; pcRender(); pcPreview(); }   // 在「发布跟踪」里点历史版本：切回阅读才看得到
-function pcTocGo(i) { $('pcPv')?.querySelectorAll('h2,h3,h4')[i]?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+function pcTocGo(i) { $('pcPv')?.classList.add('tx-full'); $('pcPv')?.querySelectorAll('h2,h3,h4')[i]?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 function pcPics(c) {
   const imgs = (c.media || []).filter(x => x.role !== 'video'), u = x => `/api/pieces/media?id=${c.id}&file=${encodeURIComponent(x.file)}`;
   return imgs.length ? `<div class="pc-pics"><div class="pc-pics-g">${imgs.map((x, i) => `<button type="button" class="media-thumb" title="${esc(x.file)}" onclick="picOpen(pc.cur.media.filter(x => x.role !== 'video').map(x => '/api/pieces/media?id=${c.id}&file=' + encodeURIComponent(x.file)), ${i})"><img src="${u(x)}" loading="lazy" alt="" onerror="this.remove()"></button>`).join('')}</div></div>` : '';
@@ -37580,7 +37604,7 @@ async function sbWork(btn) {
     if(live()){pc.mode='view';pc.sec=null;pc.want=r.id;tab('pc');}
   }catch(err){if(live()){btn.disabled=false;toast(err.message);}}
 }
-// 预览用公众号导出的同一套转换（后端），停手 300ms 再取
+// 预览用公众号导出的同一套转换（后端）；同一刻连着叫几次只取一次
 let pcPvT = 0, pcSaveT = 0;
 function pcPreview(restore=0) {
   if (pc.mode !== 'view' || !$('pcPv') || !pc.cur) return;
@@ -37605,6 +37629,7 @@ function pcPreview(restore=0) {
       if (stale()) return;
       pcChartSources(pv,pc.cur,version,markdown || '');
     }
+    longBlocks(pv); if (restore > 0) pv.classList.add('tx-full');
     const ims = [...($('pcPv')?.querySelectorAll('figure img') || [])];   // 正文插图点开看原图（信息图缩在正文宽度里看不清字）
     ims.forEach((im, i) => { im.style.cursor = 'zoom-in'; im.onclick = () => picOpen(ims.map(x => x.src), i, ims.map(x => x.alt)); });
     if ($('pcPics')) { $('pcPics').innerHTML = ims.map((im, i) => `<button type="button" class="media-thumb" title="${esc(im.alt)}" onclick="$('pcPv').querySelectorAll('figure img')[${i}].click()"><img src="${esc(im.getAttribute('src'))}" loading="lazy" alt=""></button>`).join(''); $('pcPicsN').textContent = ims.length || ''; }
@@ -37623,7 +37648,7 @@ function pcPreview(restore=0) {
       pane.onscroll();
     }
     pcTbWire();
-  }, 300);
+  });
 }
 // 阅读页里直接改表格（只在看最新版时）：后端给每行带了正文里的行号（data-l），改的是 Markdown 那一行，存下就是新的一版。
 // 单元格的切法和后端一样（去掉两头的竖线再按竖线切）；格子里的竖线换成全角、换行换成 <br>
@@ -38125,7 +38150,7 @@ async function pcGCopy(btn) {
   if (!out.length) return toast(L(['复制失败', 'Copy failed']));
   // 导出前预览（NDS 21）：跨页和筛选外的也列出来，核对后再复制
   const text = out.join('\n\n---\n\n');
-  if (await askPop(btn, { title: L([`批量导出 · ${out.length} 份`, `Export · ${out.length}`]), html: `<p class="sub">${W('含跨页及筛选范围外的选择，需核对后复制','Includes selections from other pages and filters. Check before copying.')}</p><textarea class="ask-pre" rows="10" readonly>${esc(text)}</textarea>`, input: false, ok: L(['复制 Markdown', 'Copy Markdown']) }) === null) return;
+  if (await askPop(btn, { title: L([`批量导出 · ${out.length} 份`, `Export · ${out.length}`]), html: `<p class="sub">${W('含跨页及筛选范围外的选择，需核对后复制','Includes selections from other pages and filters. Check before copying.')}</p><div class="ask-pre" translate="no">${longText(esc(text))}</div>`, input: false, ok: L(['复制 Markdown', 'Copy Markdown']) }) === null) return;
   await navigator.clipboard.writeText(text);
   toast(out.length < pcG.sel.size ? L([`已复制 ${out.length} 份，${pcG.sel.size - out.length} 份失败`, `Copied ${out.length}, ${pcG.sel.size - out.length} failed`]) : L([`已复制 ${out.length} 份的 Markdown`, `Copied Markdown of ${out.length}`]));
 }
@@ -38859,6 +38884,28 @@ function hl(text, q) {
   }
   return out + esc(s.slice(i));
 }
+// 长文本（转义、标过高亮的 HTML）切成小块，屏幕外的块不排版：整段放进一个 pre 或文本框，50 万字打开要卡一秒多，1 MB 的响应卡十几秒。
+// 每块 40 行；一行超过 8000 字的再切开，不切断标签和转义符
+function longText(html) {
+  const out = []; let b = [], n = 0;
+  const flush = () => { if (b.length) out.push(b.join('\n') + (b.at(-1) ? '' : '\n')); b = []; n = 0; };
+  for (const l of html.split('\n')) {
+    if (l.length > 8000) { flush(); out.push(...l.match(/(?:<[^>]*>|&#?\w+;|[^]){1,4000}/g)); continue; }
+    b.push(l);
+    if (b.length >= 40 || (n += l.length) > 8000) flush();
+  }
+  flush();
+  return out.map(x => `<div class="tx-b">${x}</div>`).join('');
+}
+// 八千字以上的正文：屏幕外的段落先不排版，打开时不卡；要按位置跳转的地方先加 tx-full 整篇排一次，落点才准。
+// 只标最里层的纯文字段落：标在外层或带图的段落上，里面的外边距就不再和外面合并，版面会变高
+function longBlocks(root) {
+  root.classList.remove('tx-full');
+  if (root.textContent.length < 8000) return;
+  (function mark(e) { for (const c of e.children) c.querySelector('p,section,div,h1,h2,h3,h4,h5,h6,ul,ol,li,blockquote,pre,figure,table,hr') ? mark(c) : c.textContent && !c.querySelector('img') && c.classList.add('tx-s'); })(root);
+}
+// 滚到长文本里的一处：沿途的块先按估计高度占位，目标那块排好后位置会变，下一帧再对一次
+const longSeek = e => { e.scrollIntoView({ block: 'center' }); requestAnimationFrame(() => e.scrollIntoView({ block: 'center' })); };
 // 和 F12 网络面板的搜索一样：在所有响应正文里找，结果按接口聚合
 // 从最新的往回搜，每次要一段（约 0.2 秒），搜到就先列出来，搜的时候输入框一直标进行中；至少 2 个字、停 400 ms 才搜；
 // 换了词就不再往下要，回来的旧结果丢掉
@@ -38892,7 +38939,7 @@ const IMG_EXT = /\.(jpe?g|png|gif|webp|bmp|svg|avif|heic)$/i, VID_EXT = /\.(mp4|
   AUD_EXT = /\.(mp3|m4a|aac|wav|ogg|flac)$/i;
 const KIND_NAME = { text:'文本', number:'数字', bool:'布尔', time:'时间', link:'链接', image:'图片', video:'视频', audio:'音频' };
 const VW_TREE_MAX = 400 * 1024;   // ponytail: 超过 400 KB 左侧退化成纯文本，不建锚点，免得 DOM 过大卡死
-const VW_REC_MAX = 50;            // 右侧最多渲染 50 条记录
+const VW_ROWS = 500;              // 右侧先列这么多个字段，「显示更多」再加
 let vw = {};
 function urlKind(v) {
   if (/^data:image\//i.test(v)) return 'image';
@@ -38965,44 +39012,51 @@ function vwValue(f) {
   const v = f.v, s = String(v);
   switch (f.kind) {
     case 'image': return `<img src="${esc(cimg(s))}" referrerpolicy="no-referrer" loading="lazy" alt="${esc(f.key)}"
-      onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'muted',textContent:'图片无法加载：'+this.getAttribute('src').slice(0, 80)}))">`;
-    case 'video': return /\.m3u8/i.test(s) ? `${extLink(s, esc(s), '')}<span class="tag">m3u8，需在浏览器打开</span>`
+      onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'muted',textContent:'${L(['图片无法加载：', 'Image failed to load: '])}'+this.getAttribute('src').slice(0, 80)}))">`;
+    case 'video': return /\.m3u8/i.test(s) ? `${extLink(s, esc(s), '')}<span class="tag">${L(['m3u8，需在浏览器打开', 'm3u8, open it in a browser'])}</span>`
       : `<video src="${esc(s)}" controls preload="metadata" referrerpolicy="no-referrer"></video>`;
     case 'audio': return `<audio src="${esc(s)}" controls preload="none"></audio>`;
     case 'link': return extLink(s, esc(s), '');
-    case 'time': return `${fmtDate(timeOf(f.key, v))}<span class="tag">原值 ${esc(s)}</span>`;
+    case 'time': return `${fmtDate(timeOf(f.key, v))}<span class="tag">${L(['原值', 'Raw value'])} ${esc(s)}</span>`;
     case 'bool': return `<span class="muted">${esc(s)}</span>`;
-    default: return s === '' ? '<span class="muted">（空）</span>' : hl(s, vw.q);
+    default: return s === '' ? `<span class="muted">${L(['（空）', '(empty)'])}</span>` : hl(s, vw.q);
   }
 }
 function vwRender() {
   const on = vw.filter, shown = f => !on || (on === 'text' ? ['text', 'number', 'bool', 'time'].includes(f.kind) : f.kind === on);
   const cnt = {}; vw.leaves.forEach(f => { const g = ['number', 'bool', 'time'].includes(f.kind) ? 'text' : f.kind; cnt[g] = (cnt[g] || 0) + 1; });
   $('vwChips').innerHTML = [['', '全部', vw.leaves.length], ...['text', 'image', 'video', 'audio', 'link'].filter(k => cnt[k]).map(k => [k, KIND_NAME[k], cnt[k]])]
-    .map(([k, n, c]) => `<button class="vchip${on === k ? ' on' : ''}" onclick="vw.filter='${k}';vwRender()">${n} ${c}</button>`).join(' ');
+    .map(([k, n, c]) => `<button class="vchip${on === k ? ' on' : ''}" onclick="vw.filter='${k}';vw.max=VW_ROWS;vwRender()">${n} ${c}</button>`).join(' ');
   const row = (f, base) => `<div class="fr" data-a="${f.a}" onclick="vwLocate('${f.a}', this)" title="${esc(f.path)}">
       <div class="fk">${esc(base && f.path.startsWith(base) ? f.path.slice(base.length).replace(/^\./, '') : f.path)}</div>
       <div class="fv${f.kind === 'text' ? ' t' : ''}">${vwValue(f)}</div></div>`;
-  const card = (title, fs, base) => { const rs = fs.filter(shown); return rs.length ? `<div class="rec"><h4>${title}</h4>${rs.map(f => row(f, base)).join('')}</div>` : ''; };
-  const L = vw.list;
-  let html = '';
-  if (L) {
-    const inList = f => f.path.startsWith(L.p + '[');
-    html += card('其他字段', vw.leaves.filter(f => !inList(f)), '');
-    for (let i = 0; i < Math.min(L.n, VW_REC_MAX); i++) {
-      const base = `${L.p}[${i}]`;
-      html += card(`第 ${i + 1} 条 / 共 ${L.n} 条`, vw.leaves.filter(f => f.path === base || f.path.startsWith(base + '.') || f.path.startsWith(base + '[')), base);
-    }
-    if (L.n > VW_REC_MAX) html += `<p class="sub">${W(`仅显示前 ${VW_REC_MAX} 条`, `Only the first ${VW_REC_MAX} are shown`)}</p>`;
-  } else html = card('字段', vw.leaves, '');
-  $('vwPrev2').innerHTML = html || '<div class="empty">暂无字段</div>';
+  // 按条分组；不在主列表里的归「其他字段」（-1，排最前）
+  const m = vw.list, recs = new Map();
+  for (const f of vw.leaves) if (shown(f)) {
+    const i = m && f.path.startsWith(m.p + '[') ? parseInt(f.path.slice(m.p.length + 1)) : -1;
+    recs.has(i) ? recs.get(i).push(f) : recs.set(i, [f]);
+  }
+  const all = [...recs].sort((a, b) => a[0] - b[0]);
+  vw.rows = all.flatMap(x => x[1]);
+  let left = vw.max, html = '';
+  for (const [i, fs] of all) {
+    if (left <= 0) break;
+    const base = i < 0 ? '' : `${m.p}[${i}]`, title = i >= 0 ? W(`第 ${i + 1} 条 / 共 ${m.n} 条`, `${i + 1} of ${m.n}`) : m ? W('其他字段', 'Other fields') : W('字段', 'Fields');
+    html += `<div class="rec"><h4>${title}</h4>${fs.slice(0, left).map(f => row(f, base)).join('')}</div>`;
+    left -= fs.length;
+  }
+  if (vw.rows.length > vw.max) html += `<button type="button" class="nds-link" onclick="vw.max+=2*VW_ROWS;vwRender()">${W('显示更多', 'Show more')}</button>`;
+  $('vwPrev2').innerHTML = html || `<div class="empty">${W('暂无字段', 'No fields')}</div>`;
 }
 function vwLocate(id, fromRow) {
   if (!id) return;
   document.querySelectorAll('#dlgView .hit').forEach(e => e.classList.remove('hit'));
   const left = document.getElementById(id);
-  if (left) { left.classList.add('hit'); if (fromRow) left.scrollIntoView({ block: 'center' }); }
-  const rows = [...document.querySelectorAll(`#vwPrev2 .fr[data-a="${id}"]`)];
+  if (left) { left.classList.add('hit'); if (fromRow) longSeek(left); }
+  const find = () => [...document.querySelectorAll(`#vwPrev2 .fr[data-a="${id}"]`)];
+  let rows = find();
+  const i = fromRow || rows.length ? -1 : vw.rows.findIndex(f => f.a === id);
+  if (i >= 0) { vw.max = i + VW_ROWS; vwRender(); rows = find(); }   // 右边还没列到的，接着列到它
   rows.forEach(r => r.classList.add('hit'));
   if (!fromRow && rows[0]) rows[0].scrollIntoView({ block: 'center' });
 }
@@ -39022,16 +39076,16 @@ async function vwLoad() {
   let data;
   try { data = JSON.parse(r.body); } catch { data = undefined; }
   vw.text = data === undefined ? r.body : JSON.stringify(data, null, 2);
-  vw.leaves = []; vw.n = 0; vw.filter = '';
-  if (data === undefined) { $('vwJson').innerHTML = esc(r.body); vw.list = null; vwRender(); return; }
+  vw.leaves = []; vw.n = 0; vw.filter = ''; vw.max = VW_ROWS;
+  if (data === undefined) { $('vwJson').innerHTML = longText(hl(r.body, vw.q)); vw.list = null; vwRender(); return; }
   const tree = vw.text.length <= VW_TREE_MAX;
   const html = vwBuild(data, '', '', 0, vw.leaves, '', tree);
-  $('vwJson').innerHTML = tree ? html : hl(vw.text, vw.q);
+  $('vwJson').innerHTML = longText(tree ? html : hl(vw.text, vw.q));
   vw.list = mainList(data, '');
   vwRender();
   $('vwJson').scrollTop = 0; $('vwPrev2').scrollTop = 0;
   const m = $('vwJson').querySelector('mark');
-  if (m) m.scrollIntoView({ block: 'center' });
+  if (m) longSeek(m);
 }
 let vwSeq = 0;
 async function viewRaw(path, q, host) {

@@ -1194,7 +1194,11 @@ window.EN = {
   "这个专辑里没有笔记": "This album has no notes.",
   "这个专辑里的笔记现在都看不到了": "None of the notes in this album can be viewed any more.",
   "磁盘空间不足：剩余不到 1 GB，先停下了": "Low disk space: less than 1 GB left, so the download stopped.",
-  "应用退出时下载被中断，可以重试": "Nuttle closed during the download. Choose Retry to continue."
+  "应用退出时下载被中断，可以重试": "Nuttle closed during the download. Choose Retry to continue.",
+  // 用量明细：按任务分
+  "Bot 对话": "Bot chat", "项目跟进": "Project tracking", "Pi 辅助整理": "Pi tidy-up", "群里的问答": "Group Q&A",
+  "分享沉淀": "Shared links", "群的今天": "Group today", "自定义任务": "Custom task", "其他处理": "Other processing",
+  "知识更新": "Knowledge update", "直播总结": "Live summary", "零件拆解": "Breakdown", "生成预检": "Generation check", "需求评估": "Assessment", "历史摘要": "History summary", "规则核对": "Rule check", "规则整理": "Rule tidy-up", "Bot 记忆整理": "Bot memory tidy-up"
 };
 const _wan = x => /万$/.test(x) ? +(parseFloat(x) * 10).toFixed(1) + 'k' : x, _unit = u => u === '播放' ? 'views' : 'likes';   // 发布后复盘里的「1.9 万」「播放 / 点赞」
 window.EN_RE = [

@@ -2294,5 +2294,14 @@
 "磁盘空间不足：剩余不到 1 GB，已停止": "Not enough disk space: less than 1 GB left; stopped",
 "专辑未完整读取，本次读取 {total} 篇；点击「重试」继续下载": "The album was not read completely ($1 notes this time); click “Retry” to continue",
 "{} 篇下载失败（{}）；点击「重试」仅补这些": "$1 notes failed ($2); click “Retry” to fetch only those",
-"该专辑中的笔记均已无法查看": "None of the notes in this album can be opened any more"
+"该专辑中的笔记均已无法查看": "None of the notes in this album can be opened any more",
+"整理历史摘要": "Update history summaries",
+"历史摘要已更新，原始聊天保留": "Summaries updated; the original chats are kept",
+"出稿（{kind}）": "Write a draft ($1)",
+"按意见改稿": "Revise from comments",
+"整理了 {n} 封邮件": "Sorted $1 mails",
+"整理「{name}」": "Organize “$1”",
+"本来会做：{what}": "Would have run: $1",
+"「{name}」这类任务以后自动做吗？": "Run “$1” tasks automatically from now on?",
+"邮件简报": "Mail brief"
 }

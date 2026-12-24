@@ -808,6 +808,25 @@ pub fn prompt_lines(db: &Connection) -> String {
 
 // ── 管 ──
 
+/// 分类是装技能时起的名字：常用的几个有英文，别的原样
+fn cat_en(c: &str) -> &str {
+    match c {
+        "自带" => "Built-in",
+        "其他" => "Other",
+        "写作" => "Writing",
+        "营销" => "Marketing",
+        "学习与思考" => "Learning",
+        "设计" => "Design",
+        "效率" => "Productivity",
+        "排版" => "Formatting",
+        "视频" => "Video",
+        "开发" => "Development",
+        "数据" => "Data",
+        "研究" => "Research",
+        _ => c,
+    }
+}
+
 /// 列表：自带 + 装的，按分类；每项 {id, name, cmd, cat, desc, note, on, builtin?, scripts, src, subs, files, at, upd, used}
 pub fn list(db: &Connection, en: bool) -> Value {
     let m = all(db);
@@ -815,6 +834,9 @@ pub fn list(db: &Connection, en: bool) -> Value {
         let mut x = v.clone();
         x["id"] = json!(id);
         x["desc"] = json!(one_line(v["desc"].as_str().unwrap_or("")));
+        if let Some(c) = v["cat"].as_str().filter(|_| en) {
+            x["cat"] = json!(cat_en(c));
+        }
         x
     }).collect();
     items.sort_by(|a, b| a["cat"].as_str().cmp(&b["cat"].as_str()).then(a["at"].as_i64().cmp(&b["at"].as_i64())));
@@ -1222,6 +1244,7 @@ mod tests {
         let l = list(&app.db(), false);
         let it = l["items"].as_array().unwrap().iter().find(|x| x["id"] == "demo-skill").unwrap().clone();
         assert_eq!((it["on"].clone(), it["cat"].clone(), it["cmd"].clone()), (json!(true), json!("写作"), json!("demo-skill")));
+        assert!(list(&app.db(), true)["items"].as_array().unwrap().iter().any(|x| x["id"] == "demo-skill" && x["cat"] == "Writing"), "英文界面的分类是英文");
         assert_eq!(slash(&app.db(), "/demo-skill 做一下").unwrap().0, "demo-skill");
         assert!(read_main(&app, "demo-skill").unwrap().contains("demo/references/a.md"));
         assert!(read_file(&app, "demo-skill", "references/a.md").unwrap().contains("参考内容"), "相对 SKILL.md 的路径也认");
