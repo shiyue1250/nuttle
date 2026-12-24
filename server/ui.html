@@ -5131,7 +5131,7 @@ dialog.drawer.drawer-w.dc-wide,:root[data-nds] dialog.drawer.drawer-w.dc-wide{wi
 #page-sc .sc-main .set-row>.set-v{grid-column:1;grid-row:2;font-size:12.5px;color:var(--ink-3);line-height:1.4;align-self:start;min-width:0}
 #page-sc .sc-main .set-row>.set-k:only-child,#page-sc .sc-main .set-row>.set-k:not(:has(~.set-v)){grid-row:1/3;align-self:center}
 #page-sc .sc-main .set-row>:not(.set-k):not(.set-v){grid-row:1/3;margin-left:0}
-#page-sc .sc-main .set-row>button.mini,#page-sc .sc-main .set-row>:is(span,.acts) button.mini,#page-sc .sc-main .set-row>.more>summary{min-width:92px;height:32px;padding:0 8px;justify-content:center;text-align:center;box-sizing:border-box}
+#page-sc .sc-main .set-row>button.mini,#page-sc .sc-main .set-row>.more>summary{min-width:92px;height:32px;padding:0 8px;justify-content:center;text-align:center;box-sizing:border-box}
 #page-sc .sc-main .set-row .set-v br{display:none}
 #page-sc .sc-main .acct{padding:14px 22px;border-bottom:1px solid var(--line)}
 /* ══════════ 还原设计稿：单项目页页头（原型 renderL2Project）══════════ */
@@ -5545,7 +5545,7 @@ button.mini:disabled,.dft>button:disabled,button.pri:disabled{opacity:.5;cursor:
 .card>header h2{font-size:14.5px;font-weight:700}
 /* 标签 = lvl-badge */
 .chip,.stt{border-radius:99px;font-size:11.5px;font-weight:650;padding:3px 9px;line-height:1.3}
-.chip.n,.stt:not(.on):not(.warn){background:var(--surface-2);color:var(--ink-2)}
+.chip.n,.stt:not(.on):not(.warn):not(.bad){background:var(--surface-2);color:var(--ink-2)}
 .chip.m,.chip.w,.stt.on{background:var(--brand-soft);color:var(--brand)}
 .chip.a,.stt.warn{background:var(--acorn-soft);color:var(--acorn)}
 /* 输入框：与原型的 pj-search / 文本框同一圈边 */
@@ -10450,6 +10450,7 @@ body.at-dl #subData{margin-bottom:14px}
               <button class="mini" onclick="drOpen('drPush')">管理</button></div>
             <div class="set-row" id="rowExport"><span class="set-k">导出全部数据 <button type="button" class="qm" data-tip="不含原始接口响应" data-tip-en="Raw responses not included">?</button></span><span class="set-v"></span>
               <button class="mini" onclick="exportAll(this)">导出</button></div>
+            <div class="set-row" id="rowBak"><span class="set-k">主库备份 <button type="button" class="qm" data-tip="每周一次，电脑空闲时进行；新的一份核对无误后才删旧的" data-tip-en="Weekly, while the computer is idle; an old copy is deleted only after the new one is verified">?</button></span><span class="set-v" id="bkSum"><span class="sub">读取中…</span></span><span id="bkAct" style="display:flex;gap:8px;align-items:center"></span></div>
             <!-- 多设备同步（只留入口 →：经文件夹同步采集内容） -->
             <div class="set-row" id="rowSync" hidden><span class="set-k">文件夹同步（NAS / 网盘） <button type="button" class="qm" data-tip="经 NAS / 网盘文件夹在多台设备间同步采集内容" data-tip-en="Syncs captured content across devices through a NAS or cloud-drive folder">?</button></span><span class="set-v sub" id="syncState">未开启</span>
               <button class="mini" onclick="syOpen()">管理</button></div>
@@ -10918,6 +10919,11 @@ body.at-dl #subData{margin-bottom:14px}
     <div class="ml-list" id="sqList"></div>
   </div>
   <div class="dft"><button id="sqClr" onclick="sqSet({clear:true})">清除已结束</button></div>
+</dialog>
+<dialog id="drBk" class="drawer" aria-label="主库备份">
+  <div class="dhd"><b style="flex:1">主库备份</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drBk')">✕</button></div>
+  <div class="dbd dr-b" id="bkBody"></div>
+  <div class="dft"><button id="bkNow" onclick="bkRun()">立即备份</button></div>
 </dialog>
 <!-- 多端同步 · 管理（上面是可同步的各项与开关，下面是设备列表） -->
 <dialog id="drCy" class="drawer" aria-label="我的设备">
@@ -12435,7 +12441,7 @@ async function capList() {
 }
 // 一条的两行：聊天写「群名」/「发送人：消息」（同 iPhone 的消息通知），其余写标题 /「类型 · 作者」
 function capLines(x) {
-  if (x.kind === 'message') return [x.chat_name || x.sub || kindName(x.kind), x.nick ? `${x.nick}：${x.title}` : x.title];
+  if (x.kind === 'message') return [x.chat_name || x.sub || kindName(x.kind), x.nick ? `${x.nick}${W('：', ': ')}${x.title}` : x.title];
   return [x.title || kindName(x.kind), [kindName(x.kind), x.sub].filter(Boolean).join(' · ')];
 }
 function capRender() {
@@ -12612,7 +12618,7 @@ function prStateShow() {
   $('btnDlAll').disabled = $('btnAnalyze').disabled = !!s;
   if (!s) return;
   const what = !prOk ? '' : prOk.kw ? L([`「${prOk.kw}」的 `, `“${prOk.kw}”: `]) : prOk.filters.length || prOk.fav ? L(['之前条件下的 ', 'previous filter: ']) : '';
-  put(e, `<b>${L(['未能更新', 'Couldn’t update'])}</b>：${esc(s.msg)}${prOk ? L([`。以下仍是${esc(what)}${prTotal.toLocaleString()} 条`, `. Still showing ${esc(what)}${prTotal.toLocaleString()} results`]) : ''} · <a class="olink" onclick="prBusy=null;loadPr()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a>`);
+  put(e, `<b>${L(['未能更新', 'Couldn’t update'])}</b>${W('：', ': ')}${esc(s.msg)}${prOk ? L([`。以下仍是${esc(what)}${prTotal.toLocaleString()} 条`, `. Still showing ${esc(what)}${prTotal.toLocaleString()} results`]) : ''} · <a class="olink" onclick="prBusy=null;loadPr()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a>`);
 }
 async function loadPr() {
   prHdSync();
@@ -12666,7 +12672,7 @@ async function loadPr() {
       for (const s of named) { const c = catOf(s.platform) || CATALOG.find(c => (c.plugins || []).includes(s.plugin)), g = c ? L(c.name) : srcLabel(s); grp.has(g) ? grp.get(g).push(s) : grp.set(g, [s]); }
       const tot = ss => ss.reduce((a, s) => a + s.n, 0);
       const opts = [...grp].sort((a, b) => tot(b[1]) - tot(a[1])).map(([g, ss]) => `<optgroup label="${esc(g)}">${ss.map(s =>
-        `<option value="${esc(s.name)}">${esc(srcLabel(s))}（${s.n}）</option>`).join('')}</optgroup>`)
+        `<option value="${esc(s.name)}">${esc(srcLabel(s))}${W(`（${s.n}）`, ` (${s.n})`)}</option>`).join('')}</optgroup>`)
         .concat(hasProducts ? ['<option value="">商品</option>'] : []);
       const recs = named.filter(s => s.kind === 'record' && s.entity !== 'chat' && s.entity !== 'favorite'); if (recs.length > 1) opts.unshift(`<option value="*">${L(['全部平台', 'All platforms'])}</option>`);
       // 比原始字符串而不是 innerHTML：英文界面会翻译 DOM，比 innerHTML 永远不等，下拉框每 3 秒被重建（展开即被关掉）
@@ -12679,7 +12685,7 @@ async function loadPr() {
           const ps = (r.projects || []).filter(x => x.n > 0).sort((a, b) => b.n - a.n || a.id - b.id);   // 后端给的顺序不固定，这里排死，否则下拉每轮被重建
           if (ps.length && !pj) await req('/api/projects').then(x => pj = x).catch(() => {});
           $('prProj').hidden = !ps.length;
-          put($('prProj'), `<option value="">${L(['全部项目', 'All projects'])}</option>` + ps.map(x => `<option value="${x.id}">${esc((pj?.projects || []).find(p => p.id === x.id)?.name || '#' + x.id)}（${x.n}）</option>`).join(''));
+          put($('prProj'), `<option value="">${L(['全部项目', 'All projects'])}</option>` + ps.map(x => `<option value="${x.id}">${esc((pj?.projects || []).find(p => p.id === x.id)?.name || '#' + x.id)}${W(`（${x.n}）`, ` (${x.n})`)}</option>`).join(''));
           $('prProj').value = prPj;
         }
       }
@@ -12809,7 +12815,7 @@ function renderDiscover() {
     return `<tr><td><div class="${p.enabled ? '' : 'muted'}" translate="no">${esc(p.label || p.host)}</div><div class="muted mono" style="font-size:var(--fs-xs)">${esc(p.host)}</div>
       <div class="muted" style="font-size:var(--fs-xs);margin-top:2px">${hits ? `已采 ${hits} 条 · 最近 ${clock}` : '暂无数据，刷新该网页'}${fresh ? ` <span class="stt on">+${seen.delta} 新</span>` : ''}</div></td>
       <td style="width:1%"><div class="acts">
-        <button class="mini" onclick="openIfaces(${jsq(p.host)})">接口 ${eps.length}${off ? ` · 关 ${off}` : ''}</button>
+        <button class="mini" onclick="openIfaces(${jsq(p.host)})">${W(`接口 ${eps.length}${off ? ` · 关 ${off}` : ''}`, `${eps.length} endpoints${off ? ` · ${off} off` : ''}`)}</button>
         <button class="mini danger" onclick="delPlatform(${jsq(p.host)})">移除</button></div></td>
       <td style="width:1%;padding-left:0"><span class="track${p.enabled ? ' on' : ''}" style="display:inline-block;cursor:pointer;vertical-align:middle"
         title="${p.enabled ? '发现中，点击暂停' : '已暂停，点击继续'}" onclick="togglePlatform(${jsq(p.host)}, ${p.enabled ? 'false' : 'true'})"><span class="knob"></span></span></td></tr>`;
@@ -13297,7 +13303,7 @@ function renderChips() {
   const lbl = colLabels && (colLabels[LANG === 'en' ? 'en' : 'zh'] || colLabels.zh) || {};
   $('prChips').hidden = !prFilters.length;
   const a = prFilters.length === 1 && prFilters[0].author ? prFilters[0] : null, ref = a && `nuttle:${a.author}/author/${a.value}`;
-  put($('prChips'), prFilters.map((f, i) => f.from?`<button type="button" class="ghost-pill" onclick="prDropFilter(${i})">${ndsIcon('back')}${esc(f.text)}</button>`:`<span class="chip" translate="no">${esc(f.author ? (f.author === 'weixin-mp' ? L(['公众号', 'Account']) : L(['作者', 'Author'])) : f.field === '_keys' ? W('原话','Source') : f.field === '_first_seen' ? L(['新囤', 'Kept']) : lbl[f.field] || f.field)}：${esc(f.text)} <a onclick="prDropFilter(${i})" role="button" tabindex="0" onkeydown="keyAct(event,this)">✕</a></span>`).join('')
+  put($('prChips'), prFilters.map((f, i) => f.from?`<button type="button" class="ghost-pill" onclick="prDropFilter(${i})">${ndsIcon('back')}${esc(f.text)}</button>`:`<span class="chip" translate="no">${esc(f.author ? (f.author === 'weixin-mp' ? L(['公众号', 'Account']) : L(['作者', 'Author'])) : f.field === '_keys' ? W('原话','Source') : f.field === '_first_seen' ? L(['新囤', 'Kept']) : lbl[f.field] || f.field)}${W('：', ': ')}${esc(f.text)} <a onclick="prDropFilter(${i})" role="button" tabindex="0" onkeydown="keyAct(event,this)">✕</a></span>`).join('')
     + (prFilters.length > 1 ? `<a class="sub" style="cursor:pointer;align-self:center" onclick="prFilters=[];pagePr=1;loadPr()" role="button" tabindex="0" onkeydown="keyAct(event,this)">清除全部</a>` : '')
     + (a ? `<button class="mini" data-ref="${esc(`「${a.text}」${ref}`)}" title="${esc(ref)}" onclick="refCopy(this)">${W('复制引用编号','Copy reference')}</button>` : ''));
 }
@@ -14005,8 +14011,8 @@ async function fbMineLoad() {
   const retry = `<a class="olink" role="button" tabindex="0" onclick="fbMineLoad()" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a>`;
   if (r?.error || !r?.items) {
     const e = r?.error || L(['读取失败', 'Failed to load']);
-    if (!fbMine) return put($('fbMineBody'), `<div class="wk-err" role="alert">${L(['无法读取我的反馈', 'Couldn’t load your feedback'])}：${esc(e)} · ${retry}</div>`);
-    return fbMineRender(fbMine, `<div class="wk-err" role="alert">${L(['未能更新', 'Couldn’t update'])}：${esc(e)}${L(['，以下是上次读到的', ' — showing the last copy'])} · ${retry}</div>`);
+    if (!fbMine) return put($('fbMineBody'), `<div class="wk-err" role="alert">${L(['无法读取我的反馈：', 'Couldn’t load your feedback: '])}${esc(e)} · ${retry}</div>`);
+    return fbMineRender(fbMine, `<div class="wk-err" role="alert">${L(['未能更新：', 'Couldn’t update: '])}${esc(e)}${L(['，以下是上次读到的', ' — showing the last copy'])} · ${retry}</div>`);
   }
   fbMine = r;
   if (home) { home.feedback_unread = 0; renderTodo(); }
@@ -14630,7 +14636,7 @@ function wcBubbles(items, focus, rec) {
     return `${gap && m.create_time ? `<div class="wc-t">${esc(thTime(m.create_time))}</div>` : ''}<div class="wc-m${me ? ' me' : ''}${cont ? ' cont' : ''}${m.id && m.id === focus ? ' focus' : ''}"${m.id ? ` id="cm-${esc(m.id)}"` : ''}>
       <span class="av" translate="no">${m.avatar ? `<img src="/api/img?u=${encodeURIComponent(m.avatar)}" alt="${ini}" loading="lazy" onerror="this.replaceWith(this.alt)">` : ini}</span>
       <div>${me || cont ? '' : `<div class="wc-n" translate="no">${esc(m.nickname)}</div>`}${m.html || `<div class="wc-b" translate="no">${rec ? wxEmo(esc(m.content || '')) : wcText(m.content)}</div>`}${m.quote
-        ? `<div class="wc-q${m.quote.here ? ' go' : ''}" translate="no"${m.quote.here ? ` role="button" title="${L(['跳转到此条', 'Jump to it'])}" onclick="recJump(${jsq(m.quote.id)})"` : ''}>${esc(m.quote.from)}${m.quote.from ? '：' : ''}${wxEmo(esc(m.quote.text))}</div>` : ''}${!rec && m.id && m.__kind ? refChip(th.platform, m.__kind, m.id, '', 1) : ''}</div></div>`;
+        ? `<div class="wc-q${m.quote.here ? ' go' : ''}" translate="no"${m.quote.here ? ` role="button" title="${L(['跳转到此条', 'Jump to it'])}" onclick="recJump(${jsq(m.quote.id)})"` : ''}>${esc(m.quote.from)}${m.quote.from ? W('：', ': ') : ''}${wxEmo(esc(m.quote.text))}</div>` : ''}${!rec && m.id && m.__kind ? refChip(th.platform, m.__kind, m.id, '', 1) : ''}</div></div>`;
   }).join('');
 }
 function wcLeft(r) {
@@ -15504,7 +15510,7 @@ async function dlIds(ids, doneN, sig) {
 async function dlAll() {
   const c = prOk, n = prTotal;   // 点下去这一刻屏幕上的那批：确认框开着时改条件也不扩大范围（R76-02）
   if (!c || prStale) return;
-  const cond = [c.kw && `搜索「${c.kw}」`, ...c.filters.map(f => f.text)].filter(Boolean).join('、');
+  const cond = [c.kw && `搜索「${c.kw}」`, ...c.filters.map(f => f.text)].filter(Boolean).join(W('、', ', '));
   if (await ask({ title: `下载全部 ${n} 条？`, msg: (cond ? `筛选：${cond}\n` : '') + '已下载的跳过，同时最多 3 个', input: false, ok: '全部下载' }) === null) return;
   const r = await post('/api/downloads', { source: c.src, filters: c.filters.map(({ field, op, value }) => ({ field, op, value })), keyword: c.kw });   // 和列表同一个结果集
   if (r.error) return toast(r.error);
@@ -15924,7 +15930,7 @@ function dsDirectory(d,p){
     cta=add;
   }else if(p.type==='crews'){
     title=W('工作组','Workgroups');
-    body+=list(crews.map(g=>dsItem(g.name,(g.all?W('点名回复','Mention to reply'):W('组长答复','Lead replies'))+' · '+g.members.map(id=>dsMember(d,id)?.name||'—').join('、'),'enter-room:'+g.id,dsFace(g.lead))));
+    body+=list(crews.map(g=>dsItem(g.name,(g.all?W('点名回复','Mention to reply'):W('组长答复','Lead replies'))+' · '+g.members.map(id=>dsMember(d,id)?.name||'—').join(W('、', ', ')),'enter-room:'+g.id,dsFace(g.lead))));
     if(!crews.length)body+=dsNone('users',W('暂无工作组','No workgroups yet'));
     cta=dsPeople(d).length?dsBtn(W('＋ 新建工作组','＋ New group'),'new-crew',true):add;
   }else if(p.type==='devices'){
@@ -16011,7 +16017,7 @@ function dsBrief(d,p){
   // 没有多人工作组时第一档也显示，置灰并说明先建组（不直接藏掉）
   const presets=f.probe||f.flowVersion?'':`<div class="ds-row">${dsBtn(W('交给工作组 · 研究、写作与独立复核','Group · research, writing and independent review'),'preset:crew',f.preset==='crew',!crew)}${dsBtn(W('只交给个人助理 · 先整理材料','Personal assistant · gather material first'),'preset:solo',f.preset==='solo')}</div>`;
   // 预期交付：几步、谁做、交出什么；不随委托交出的东西写清楚
-  const expect=f.probe?'':dsTitle(W(`预期交付 · ${f.branches.length} 步`,`Expected delivery · ${f.branches.length} steps`))+`<div class="ds-list ds-expect">${f.branches.map((x,i)=>`<div class="ds-row"><span class="sub">${esc(dsMember(d,x.member)?.name||'—')}</span><b>${esc(x.work||'—')}</b><small>${esc(x.output||'')}${x.needs?.length?' · '+W('接 ','after ')+x.needs.map(n=>n+1).join('、'):''}</small></div>`).join('')}</div>`+dsNote(W('私人会话、项目资料与设备权限不随委托交出，只交上面写明的内容','Private chats, project files and device access are not handed over, only what is written above'));
+  const expect=f.probe?'':dsTitle(W(`预期交付 · ${f.branches.length} 步`,`Expected delivery · ${f.branches.length} steps`))+`<div class="ds-list ds-expect">${f.branches.map((x,i)=>`<div class="ds-row"><span class="sub">${esc(dsMember(d,x.member)?.name||'—')}</span><b>${esc(x.work||'—')}</b><small>${esc(x.output||'')}${x.needs?.length?' · '+W('接 ','after ')+x.needs.map(n=>n+1).join(W('、', ', ')):''}</small></div>`).join('')}</div>`+dsNote(W('私人会话、项目资料与设备权限不随委托交出，只交上面写明的内容','Private chats, project files and device access are not handed over, only what is written above'));
   const body=head+presets+dsField(W('任务名','Job name'),'title',f.title)+dsField(W('共同目标','Shared goal'),'goal',f.goal,'area')+dsField(W('验收条件','Acceptance criteria'),'criteria',f.criteria,'area')
     +(!f.probe?dsPick(W('工作组','Group'),'crew',f.crew,[['',W('临时分工','Ad hoc')],...d.data.crews.map(x=>[x.id,x.name])]):'')
     // 预期交付先看（NDS 30 plan）；逐个分工的编辑和执行限制收进「调整」，需要时再展开
@@ -16105,7 +16111,7 @@ function dsJob(d,p){
      <span class="ds-muted">${esc([v.work?v.name:'',dsDevice(d,v.peer),v.output].filter(Boolean).join(' · '))}</span></button>`).join('');
   // 进度条与「交给这一步 → 交回」链条（NDS 30 crew）
   const done=j.branches.filter(v=>v.state==='accepted').length,total=j.branches.length;
-  const chain=`<div class="ds-chain"><small>${W(`第 ${i+1} 步 / 共 ${total} 步`,`Step ${i+1} of ${total}`)}</small><span>${x.needs.length?esc(x.needs.map(n=>j.branches[n]?.output||j.branches[n]?.name).join('、')):W('委托说明','The brief')} → <b>${esc(x.output||'—')}</b></span></div>`;
+  const chain=`<div class="ds-chain"><small>${W(`第 ${i+1} 步 / 共 ${total} 步`,`Step ${i+1} of ${total}`)}</small><span>${x.needs.length?esc(x.needs.map(n=>j.branches[n]?.output||j.branches[n]?.name).join(W('、', ', '))):W('委托说明','The brief')} → <b>${esc(x.output||'—')}</b></span></div>`;
   const stage=`<div class="ds-box ds-stack ds-neutral">
     ${dsTitle(dsJobName(j,d),dsBadge(j.state))}${j.goal===j.title?'':`<div class="ds-copy">${esc(j.goal)}</div>`}
     <div class="ds-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><i style="width:${total?Math.round(done/total*100):0}%"></i></div><small class="ds-muted">${W(`已验收 ${done} / ${total}`,`${done} of ${total} accepted`)}</small>
@@ -16116,7 +16122,7 @@ function dsJob(d,p){
   </div>`;
   let actions='',foot='',extra='';
   if(['queued','returned','stale'].includes(s)){
-    if(wait.length)extra+=dsNote(W('等待前置验收 · ','Waiting for acceptance · ')+wait.map(n=>j.branches[n].name).join('、'));
+    if(wait.length)extra+=dsNote(W('等待前置验收 · ','Waiting for acceptance · ')+wait.map(n=>j.branches[n].name).join(W('、', ', ')));
     if(x.waiting)extra+=dsNote(W('排队中 · ','Queued · ')+oneLang(x.waiting.reason)+W('。恢复后点「预览执行」重新核对，不会自动开跑。',' Once it can run, preview again; it will not start on its own.'));
     if(blocked)extra+=dsNote(W('成员已变化，需转派或重新选择','Member changed. Reassign or choose again.'));
     if(x.peer)extra+=dsNote(W('申请仅含设备、会话编号和成员信息。对方允许接单和回传后，才可预览并发送正文。','The request includes only the device, conversation ID and member. The other device must allow jobs and replies before you preview and send text.'));
@@ -19989,7 +19995,7 @@ async function compLoad() {
 function compRender() {
   const r = comp, retry = ` · <a class="olink" role="button" tabindex="0" onclick="compLoad()" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a>`;
   if (!r) {
-    $('compState').innerHTML = compErr ? `${L(['读取失败', 'Failed to load'])}：${esc(compErr)}${retry}` : L(['读取中…', 'Loading…']);
+    $('compState').innerHTML = compErr ? `${L(['读取失败：', 'Failed to load: '])}${esc(compErr)}${retry}` : L(['读取中…', 'Loading…']);
     $('btnComp').hidden = true; return;
   }
   $('btnComp').hidden = false;
@@ -21861,7 +21867,7 @@ function wkItem(it, page, move) {
   const late = move && it.due && it.due < new Date().toLocaleDateString('sv') && !wkFin(it.status);
   const mv = move && (wkPjs || []).length ? `<a class="wk-mv" role="button" tabindex="0" onclick="event.stopPropagation();wkLooseMove(this,${it.id})" onkeydown="event.stopPropagation();keyAct(event,this)">${L(['归到项目…', 'Move to project…'])}</a>` : '';
   return `<div class="wk-it" onclick="wkJump(${it.id}${q && q.id != null ? ',' + jsq(q.id) : ''})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${late ? `<span class="f-st warn">${L(['过期', 'Overdue'])}</span>` : ''}<span class="wk-k ${it.kind}">${L(WK_KIND[it.kind] || [it.kind, it.kind])}</span><span class="t" translate="no">${esc(it.title)}<i>${esc(meta)}${it.by === 'human' ? L([' · 已手动修改', ' · edited by you']) : ''}</i>`
-    + `${ai ? `<i class="ai">${L(['AI 认为：', 'AI thinks: '])}${wkSt(ai.to_status)}</i>` : ''}${q ? `<span class="wk-q" title="${esc(q.quote)}">「${wxEmo(esc(q.quote))}」</span>` : ''}</span>${mv}${menu}</div>`;
+    + `${ai ? `<i class="ai">${L(['AI 认为：', 'AI thinks: '])}${wkSt(ai.to_status)}</i>` : ''}${q ? `<span class="wk-q" title="${esc(q.quote)}">${W('「', '“')}${wxEmo(esc(q.quote))}${W('」', '”')}</span>` : ''}</span>${mv}${menu}</div>`;
 }
 // 群右栏（第 8、9 页）：没跟进时一句说明 + 「跟进该群」；跟进后只说这个群要你做什么（同首页「今天」的同一份数据）、三个数点了去看板。
 // 「只存进知识 / 不再跟进」、成员与客户、立即整理收在右上「⋯」
@@ -21874,8 +21880,8 @@ function wkRender() {
   // 跟进事项没取到（78B）：没有旧内容就整块写「无法读取 · 重试」，有同一群上次的就在顶上标「未能更新」；不写成 0 条或「暂无事项」
   if (wkErr) {
     const el = $('wkPanel'), a = `<a class="olink" role="button" tabindex="0" onclick="wkRetry()" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a>`;
-    if (!wk) put(el, `<div class="wk-card"><div class="wk-err" role="alert">${L(['无法读取跟进事项', 'Couldn’t load follow-up items'])}：${esc(wkErr)} · ${a}</div></div>`);
-    else { el.insertAdjacentHTML('afterbegin', `<div class="wk-err" role="alert">${L(['未能更新', 'Couldn’t update'])}：${esc(wkErr)}${L(['，以下是上次读到的', ' — showing the last copy'])} · ${a}</div>`); el._h = null; }   // 绕过了 put，下次要整块重写
+    if (!wk) put(el, `<div class="wk-card"><div class="wk-err" role="alert">${L(['无法读取跟进事项：', 'Couldn’t load follow-up items: '])}${esc(wkErr)} · ${a}</div></div>`);
+    else { el.insertAdjacentHTML('afterbegin', `<div class="wk-err" role="alert">${L(['未能更新：', 'Couldn’t update: '])}${esc(wkErr)}${L(['，以下是上次读到的', ' — showing the last copy'])} · ${a}</div>`); el._h = null; }   // 绕过了 put，下次要整块重写
   }
   wkSideSync();
 }
@@ -23152,14 +23158,14 @@ function bcHtml() {
     const g = days.get(d); g.at = Math.max(g.at, at); g.list.push(c);
   }
   for (const [d, g] of days) {
-    const kinds = Object.entries(g.list.reduce((m, c) => (m[L([c.kind_name || c.kind, c.kind_name_en || c.kind])] = (m[L([c.kind_name || c.kind, c.kind_name_en || c.kind])] || 0) + 1, m), {})).map(([k, n]) => n > 1 ? `${k} ${n} ${L(['次', 'x'])}` : k).join('、');
+    const kinds = Object.entries(g.list.reduce((m, c) => (m[L([c.kind_name || c.kind, c.kind_name_en || c.kind])] = (m[L([c.kind_name || c.kind, c.kind_name_en || c.kind])] || 0) + 1, m), {})).map(([k, n]) => n > 1 ? `${k} ${n} ${L(['次', 'x'])}` : k).join(W('、', ', '));
     const bad = g.list.filter(c => c.status === 'failed').length;
-    sys.push({ at: g.at, html: `<details class="bt-sys"><summary>${fuRel(d).replace(/\d$/,'$& ')}${L(['自动执行 ', ' ran ']) }<b>${g.list.length}</b>${L([' 项', ' tasks'])}：${esc(kinds)}${bad ? `<span class="bt-bad">${L([`，${bad} 项未完成`, `, ${bad} failed`])}</span>` : ''} <span class="f-go">${L(['查看 ›', 'View ›'])}</span></summary>`
+    sys.push({ at: g.at, html: `<details class="bt-sys"><summary>${fuRel(d).replace(/\d$/,'$& ')}${L(['自动执行 ', ' ran ']) }<b>${g.list.length}</b>${L([' 项：', ' tasks: '])}${esc(kinds)}${bad ? `<span class="bt-bad">${L([`，${bad} 项未完成`, `, ${bad} failed`])}</span>` : ''} <span class="f-go">${L(['查看 ›', 'View ›'])}</span></summary>`
       + `<div>${g.list.map(c => `<a onclick="tkOpen().then(()=>tkDetail(${c.id}))" translate="no" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(c.title)}<span>${esc(tkRes(c))}</span></a>`).join('')}</div></details>` });
   }
   for (const r of mb?.briefs || []) {
     const w = r.awaiting || 0, n = Object.values(r.counts || {}).reduce((a, x) => a + (+x || 0), 0);
-    sys.push({ at: r.created, html: `<div class="bt-sys">${fuRel(r.created, true)} ${L(['邮件简报', 'mail brief'])}：${L([`${n} 封`, `${n} emails`])}${w ? `，<b>${L([`${w} 封等你回`, `${w} awaiting reply`])}</b>` : ''} <a class="f-go" onclick="mbOpen(${r.id})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['打开 ›', 'Open ›'])}</a></div>` });
+    sys.push({ at: r.created, html: `<div class="bt-sys">${fuRel(r.created, true)} ${L(['邮件简报', 'mail brief'])}${W('：', ': ')}${L([`${n} 封`, `${n} emails`])}${w ? `${W('，', ', ')}<b>${L([`${w} 封等你回`, `${w} awaiting reply`])}</b>` : ''} <a class="f-go" onclick="mbOpen(${r.id})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['打开 ›', 'Open ›'])}</a></div>` });
   }
   for (const j of (bots?.jobs || []).filter(j => j.updated > Date.now() / 1000 - 14 * 86400))
     sys.push({ at: j.updated, html: `<div class="bt-bm"><span class="bt-av">${L(['囤', 'N'])}</span><div class="bc-a bt-card"><b translate="no">${L(['分析', 'Analysis'])} · ${esc(j.title)}</b><span translate="no">${esc(j.headline || (j.status === 'done' ? L([`${j.items} 条结论`, `${j.items} findings`]) : L(['等你的 AI 处理', 'Waiting for your AI'])))}</span> <a class="f-go" onclick="openIn(${j.id})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['打开 ›', 'Open ›'])}</a></div></div>` });
@@ -23187,7 +23193,7 @@ function bcHtml() {
   let used = [], lastDay = null, skUsed = [], prevBot = false;
   const flush = () => {
     const u = [...new Set(used)];
-    if (u.length) out.push(`<details class="bc-t"><summary>${L([`已查 ${u.length} 项`, `Looked up ${u.length}`])}</summary><div>${esc(u.join('、'))}</div></details>`);
+    if (u.length) out.push(`<details class="bc-t"><summary>${L([`已查 ${u.length} 项`, `Looked up ${u.length}`])}</summary><div>${esc(u.join(W('、', ', ')))}</div></details>`);
     used = [];
   };
   for (const x of tl) {
@@ -23651,7 +23657,7 @@ function sdkKind(run){const d=run.result?.data||run.result||{};const s=run.sessi
 // 状态 / 用量这类返回排成「名称：数值」，不给人看 JSON
 function sdkFacts(d){if(!d||typeof d!=='object')return '';const n=x=>Number(x||0).toLocaleString(),c=d.context||d.stats?.contextUsage,s=d.stats,t=s?.tokens;
  const rows=[d.model&&[L(['模型','Model']),esc(d.model.provider+' / '+d.model.id)],
-  c&&[L(['上下文','Context']),`${n(c.tokens)} / ${n(c.contextWindow)}（${Math.round(c.percent||0)}%）`],
+  c&&[L(['上下文','Context']),`${n(c.tokens)} / ${n(c.contextWindow)}${W('（',' (')}${Math.round(c.percent||0)}%${W('）',')')}`],
   s&&[L(['消息','Messages']),L([`${n(s.totalMessages)} 条（你 ${n(s.userMessages)} · 助手 ${n(s.assistantMessages)}）`,`${n(s.totalMessages)} (you ${n(s.userMessages)} · assistant ${n(s.assistantMessages)})`])],
   s&&[L(['工具调用','Tool calls']),L([`${n(s.toolCalls)} 次`,n(s.toolCalls)])],
   t&&[L(['用量','Tokens']),L([`输入 ${n(t.input)} · 输出 ${n(t.output)} · 读缓存 ${n(t.cacheRead)} · 合计 ${n(t.total)}`,`in ${n(t.input)} · out ${n(t.output)} · cache read ${n(t.cacheRead)} · total ${n(t.total)}`])],
@@ -24432,7 +24438,7 @@ function wkPageRender() {
     + (items.length || convos.length ? `<div class="sub">${wkProg(g)}</div><div class="wk-bar"><i style="width:${pct}%"></i></div>` : '')
     + (!outputs.length && !convos.length && !items.length && !topics.length ? '' : wkHeroHtml(outputs, convos.length || items.length ? L(['暂无周报，生成后在此查看进展', 'No report yet. Once written, progress shows here']) : L(['暂无文稿。右上「生成文稿」可将关联的知识写成图文、口播或分镜', 'No drafts yet. Use Write to turn linked knowledge into a post or script'])))
     + (items.length || convos.length ? `<div class="kb-h">${L(['事项', 'Items'])}</div>${wkItemsHtml(items)}`
-    + `<div class="kb-h">${L(['时间线', 'Timeline'])}</div>` + (ev.length ? `<div class="wk-tl">${ev.map(e => `<div class="r"><span class="d">${wkDay(e.msg_ts)}</span><span translate="no">${esc(e.title)} → ${wkSt(e.to_status)}${e.quote ? ` <span class="q">「${esc(e.quote)}」</span>` : ''}</span></div>`).join('')}</div>` : `<p class="sub">${L(['暂无变化', 'No changes yet'])}</p>`) : '')
+    + `<div class="kb-h">${L(['时间线', 'Timeline'])}</div>` + (ev.length ? `<div class="wk-tl">${ev.map(e => `<div class="r"><span class="d">${wkDay(e.msg_ts)}</span><span translate="no">${esc(e.title)} → ${wkSt(e.to_status)}${e.quote ? ` <span class="q">${W('「', '“')}${esc(e.quote)}${W('」', '”')}</span>` : ''}</span></div>`).join('')}</div>` : `<p class="sub">${L(['暂无变化', 'No changes yet'])}</p>`) : '')
     + (outputs.length > 1 ? `<div class="kb-h">${L(['以往交付物', 'Earlier deliverables'])}<span class="sub">${outputs.length - 1}</span></div><div class="kb-items">${outputs.slice(1).map(wkOutRow).join('')}</div>` : '')
     + (bare || (!convos.length && topics.length) ? '' : `<div class="kb-h">${L(['绑定群聊', 'Linked chats'])}<button class="mini" onclick="tsScopeOpen(${p.id})">${L(['共享范围', 'Sharing scope'])}</button></div><div class="kb-items">` + (convos.map(c => `<div class="kb-it" onclick="wxGoto(${jsq(c.chat_id)})" role="button" tabindex="0" onkeydown="keyAct(event,this)"><span class="tt" translate="no">${esc(c.name || c.chat_id)}</span><button class="ghost mini" onclick="event.stopPropagation();pjGrpUnbind(${p.id},${jsq(c.chat_id)},${jsq(c.name || c.chat_id)},this)">${L(['解绑', 'Unlink'])}</button></div>`).join('')
       + `<p style="padding:10px 16px;margin:0"><button class="pj-add" onclick="pjGrpOpen(${p.id})">${L(['＋ 绑定群聊', '+ Link chats'])}</button></p>`) + '</div>')
@@ -24541,12 +24547,12 @@ async function wkMinePage() {
     // 旧格式（没有快照）：原文照旧显示，上方一行现状提示
     const f = await fetch('/api/work/mine?id=' + o.id).then(x => x.json()).catch(() => null);
     if (seq !== mwSeq) return;
-    const note = f && f.total ? `<div class="mw-note">${L([`「接下来」共 ${f.total} 项，截至今天已完成 ${f.finished} 项（周报原文不变）`, `Status today (report unchanged): ${f.finished} of the ${f.total} “next” items are done`])}${f.left.length ? L(['；还剩：', '; still open: ']) + f.left.map(x => esc(x.title) + (x.status ? `${W('（',' (')}${wkSt(x.status)}${W('）',')')}` : '')).join('、') : ''}</div>` : '';
+    const note = f && f.total ? `<div class="mw-note">${L([`「接下来」共 ${f.total} 项，截至今天已完成 ${f.finished} 项（周报原文不变）`, `Status today (report unchanged): ${f.finished} of the ${f.total} “next” items are done`])}${f.left.length ? L(['；还剩：', '; still open: ']) + f.left.map(x => esc(x.title) + (x.status ? `${W('（',' (')}${wkSt(x.status)}${W('）',')')}` : '')).join(W('、', ', ')) : ''}</div>` : '';
     return put($('mwBody'), note + mwLead(r) + `<div class="wk-doc" translate="no">${wkDocHtml(r)}</div>`);
   }
   const d = await fetch(`/api/work/mine?since=${s}&until=${u}`).then(x => x.json()).catch(() => null);
   if (seq !== mwSeq) return;
-  if (!d || d.error) return put($('mwBody'), `<p class="sub">${L(['读取失败', 'Failed to load'])}${d?.error ? '：' + esc(d.error) : ''}</p>`);
+  if (!d || d.error) return put($('mwBody'), `<p class="sub">${L(['读取失败', 'Failed to load'])}${d?.error ? W('：', ': ') + esc(d.error) : ''}</p>`);
   mwFill(d, null);
 }
 // 开头一句：保存的是模型写的（紫）；实时概览是程序按数字拼的（灰），写明还没生成
@@ -24719,7 +24725,7 @@ const fuRow = ({ t, sm = '', st = '', cls = '', act = '', go = '', open = '', fa
 // 一行事项：已到期 / 说法不一致 / 已承诺
 function fuItemRow(i, g) {
   const open = `fuCard(${i.id})`;
-  if (g === 'off') { const e = fuPend(i); return fuRow({ t: esc(i.title) + (e?.quote ? `<small>「${wxEmo(esc(e.quote))}」</small>` : ''), st: L([`客户 ${fuMd(e.msg_ts)} 说`, `client ${fuMd(e.msg_ts)}`]), cls: 'warn', act: L(['查看 ›', 'View ›']), go: open, open }); }
+  if (g === 'off') { const e = fuPend(i); return fuRow({ t: esc(i.title) + (e?.quote ? `<small>${W('「', '“')}${wxEmo(esc(e.quote))}${W('」', '”')}</small>` : ''), st: L([`客户 ${fuMd(e.msg_ts)} 说`, `client ${fuMd(e.msg_ts)}`]), cls: 'warn', act: L(['查看 ›', 'View ›']), go: open, open }); }
   // 天数从记下这条（答应的那天）起算（原来只写「19 天」看不出起点）
   if (g === 'mine') { const d = Math.floor((Date.now() / 1000 - i.created) / 86400); return fuRow({ t: esc(i.title), st: d ? L([`承诺后 ${d} 天`, `promised ${d}d ago`]) : L(['今天承诺', 'promised today']), cls: d >= 7 ? 'hot' : '', act: L(['标记完成 ›', 'Mark done ›']), go: `fuSet(${i.id},{status:'done'})`, open }); }
   const [st, cls] = fuDue(i.due), late = st && cls === 'hot' && i.due < fuYmd(new Date());
@@ -25801,7 +25807,7 @@ function nwNods() {
     push(it.title, e.applied === 1 ? L([`${wkSt(e.to_status)} · 待核实`, `${wkSt(e.to_status)} · to verify`]) : `${wkSt(e.from_status || it.status)} → ${wkSt(e.to_status)}`, [L(['核对', 'Check']), `fuCheck(fuData.items.filter(x=>x.id===${it.id}))`]); }
   for (const c of home?.kb_conflicts || []) push(c.title, (c.relation === 'contradict' ? L(['另一说：', 'Other view: ']) : L(['拟取代：', 'Would replace: '])) + (c.target_title || ''), [L(['查看', 'View']), `kbGoClaim(${c.topic_id},${c.id})`]);
   for (const t of (home?.things_pending || []).filter(t => !t.new)) { const al = (t.aliases || []).filter(a => a !== t.name);
-    push(L(['合并事物：', 'Merge: ']) + t.name, al.length ? L(['也写作 ', 'aka ']) + al.join('、') : '', [L(['确认', 'Confirm']), `tgGo(${t.id})`]); }
+    push(L(['合并事物：', 'Merge: ']) + t.name, al.length ? L(['也写作 ', 'aka ']) + al.join(W('、', ', ')) : '', [L(['确认', 'Confirm']), `tgGo(${t.id})`]); }
   for (const d of home?.work?.drafts || []) push(L(['周报草稿', 'Report draft']), d.name, [L(['打开', 'Open']), `wkOutOpen(${d.id})`]);
   // 伙伴需求、其他设备、团队待办：行是各自模块画的，这里合成一行带数，点开在「等你处理」里逐条办
   const other = home ? ptRows().length + (home.approvals || []).filter(a => fromDevice(a) && a.action !== 'partner_ask' && a.action !== 'hand_back' && !TM_AP.includes(a.action)).length + tmTodoGroups().reduce((n, x) => n + x[1].length, 0) : 0;
@@ -25809,7 +25815,7 @@ function nwNods() {
   for (const m of mb?.awaiting || []) push(m.subject || L(['（无主题）', '(no subject)']), [m.from_name, mbAge(m.at)].filter(Boolean).join(' · '), [L(['打开邮件', 'Open mail']), `mbOpenMail(${jsq(m.id)})`], [L(['不用回', 'No reply']), `mbDismiss(${jsq(m.id)})`]);
   const open = i => [L(['打开', 'Open']), `fuCard(${i.id})`], done = i => [i.kind === 'need' ? L(['已上线', 'Shipped']) : L(['完成', 'Done']), `fuSet(${i.id},{status:'${i.kind === 'need' ? 'delivered' : 'done'}'})`];
   if (h) push(h.x.title, [h.pn, h.why].filter(Boolean).join(' · '), open(h.x));
-  for (const i of g.off.filter(not)) { const e = fuPend(i); push(i.title, L([`客户 ${fuMd(e.msg_ts)} 说`, `client ${fuMd(e.msg_ts)}`]) + (e?.quote ? '：「' + e.quote + '」' : ''), open(i)); }
+  for (const i of g.off.filter(not)) { const e = fuPend(i); push(i.title, L([`客户 ${fuMd(e.msg_ts)} 说`, `client ${fuMd(e.msg_ts)}`]) + (e?.quote ? W('：「', ': “') + e.quote + W('」', '”') : ''), open(i)); }
   for (const i of g.due.filter(i => not(i) && !tdLate(i))) push(i.title, [pn(i), fuDue(i.due)[0]].filter(Boolean).join(' · '), open(i), done(i));
   for (const c of fuData.at || []) for (const m of c.list.filter(m => !m.re)) push(m.text || '', [m.who, c.name].filter(Boolean).join(' · '), [L(['去群里', 'Open chat']), `wxGoto(${jsq(c.chat_id)},${m.ts},${jsq((m.text || '').slice(0, 20))})`]);
   for (const i of g.mine.filter(not)) { const d = Math.floor((Date.now() / 1000 - i.created) / 86400); push(i.title, [pn(i), d ? L([`承诺后 ${d} 天`, `promised ${d}d ago`]) : L(['今天承诺', 'promised today'])].filter(Boolean).join(' · '), open(i), done(i)); }
@@ -25931,7 +25937,7 @@ function nwRecent() {
     t: p.title, d: (p.excerpt || '').replace(/[*#`>]+/g, '').trim(), m: p.refs ? L([`${p.refs} 处引用`, `${p.refs} refs`]) : fmtAgo(p.updated), go: `pc.want=${p.id};tab('pc')` }));
   const b = mb?.briefs?.[0];
   if (b) out.push({ at: b.created, cls: 'sage', top: L(['邮件简报', 'Mail brief']), tag: b.awaiting ? L([`${b.awaiting} 待回`, `${b.awaiting} awaiting`]) : mbDay(b), vis: L([`${b.attachments?.length || 0} 个附件`, `${b.attachments?.length || 0} attachments`]),
-    t: L([`${mbDay(b)} 邮件简报`, `Mail brief ${mbDay(b)}`]), d: (mb.awaiting || []).slice(0, 2).map(m => m.subject).filter(Boolean).join('；'), m: L(['打开简报', 'Open brief']), go: `mbOpen(${b.id})` });
+    t: L([`${mbDay(b)} 邮件简报`, `Mail brief ${mbDay(b)}`]), d: (mb.awaiting || []).slice(0, 2).map(m => m.subject).filter(Boolean).join(W('；', '; ')), m: L(['打开简报', 'Open brief']), go: `mbOpen(${b.id})` });
   const d = home?.insight?.done;
   if (d) out.push({ at: d.updated || d.created, cls: 'acorn', top: L(['分析', 'Analysis']), tag: L([`${d.items} 条结论`, `${d.items} findings`]), vis: L([`${(d.comments || 0).toLocaleString()} 条原话`, `${(d.comments || 0).toLocaleString()} quotes`]),
     t: d.title, d: d.headline || '', m: L(['查看结论', 'View findings']), go: `openIn(${d.id})` });
@@ -26215,7 +26221,7 @@ let tdTab = 'act';
 const tdPn = i => esc((fuData?.projects || []).find(p => p.id === i.project_id)?.name || '');
 function tdItem(i, g) {
   const open = `fuCard(${i.id})`;
-  if (g === 'off') { const e = fuPend(i); return fuRow({ t: esc(i.title) + (e?.quote ? `<small>「${wxEmo(esc(e.quote))}」</small>` : ''), st: L([`客户 ${fuMd(e.msg_ts)} 说`, `client ${fuMd(e.msg_ts)}`]), cls: 'warn', open }); }
+  if (g === 'off') { const e = fuPend(i); return fuRow({ t: esc(i.title) + (e?.quote ? `<small>${W('「', '“')}${wxEmo(esc(e.quote))}${W('」', '”')}</small>` : ''), st: L([`客户 ${fuMd(e.msg_ts)} 说`, `client ${fuMd(e.msg_ts)}`]), cls: 'warn', open }); }
   if (g === 'mine') { const d = Math.floor((Date.now() / 1000 - i.created) / 86400); return fuRow({ t: esc(i.title), sm: tdPn(i), st: d ? L([`承诺后 ${d} 天`, `promised ${d}d ago`]) : L(['今天承诺', 'promised today']), cls: d >= 7 ? 'hot' : '', open }); }
   const [st, cls] = fuDue(i.due), late = cls === 'hot' && i.due < fuYmd(new Date());
   return fuRow({ t: esc(i.title), sm: tdPn(i), st: late ? L([`截止 ${i.due.slice(5)} · 已过 ${fuLateDays(i.due)} 天`, `due ${i.due.slice(5)} · ${fuLateDays(i.due)}d overdue`]) : st, cls, open });
@@ -26262,13 +26268,13 @@ function tdJudge(g, stale) {
   const gs = [];
   const grp = (k, t, sub, rows) => rows.length && gs.push([k, t, sub, rows]);
   const items = g.chk.map(it => { const e = fuEv(it) || {}, old = e.applied === 1;
-    return fuRow({ t: esc(it.title), sm: e.msg_ts ? esc(fuMd(e.msg_ts) + ' ' + L(['群里', 'in chat']) + (e.quote ? '：「' + e.quote + '」' : '')) : '',
+    return fuRow({ t: esc(it.title), sm: e.msg_ts ? esc(fuMd(e.msg_ts) + ' ' + L(['群里', 'in chat']) + (e.quote ? W('：「', ': “') + e.quote + W('」', '”') : '')) : '',
       st: old ? L([`${wkSt(e.to_status)} · 待核实`, `${wkSt(e.to_status)} · to verify`]) : `${wkSt(e.from_status || it.status)} → ${wkSt(e.to_status)}`, cls: old ? '' : 'warn', open: `fuCheck(fuData.items.filter(x=>x.id===${it.id}))` }); });
   const cs = home?.kb_conflicts || [], tps = [...new Set(cs.map(c => c.topic))];
   const kb = cs.map(c => fuRow({ t: esc(c.title), sm: esc((c.relation === 'contradict' ? L(['另一说：', 'Other view: ']) : L(['拟取代：', 'Would replace: '])) + (c.target_title || '')), st: tps.length > 1 ? esc(c.topic) : '', open: `kbGoClaim(${c.topic_id},${c.id})` }));
   const ts = (home?.things_pending || []).filter(t => !t.new), merge = ts.length;
   const th = ts.map(t => { const al = (t.aliases || []).filter(a => a !== t.name);
-    return fuRow({ t: esc(t.name), sm: al.length ? esc(L(['也写作 ', 'aka ']) + al.join('、')) : '', st: t.new ? '' : L(['并入别名', 'Merge alias']), open: `tgGo(${t.id})` }); });
+    return fuRow({ t: esc(t.name), sm: al.length ? esc(L(['也写作 ', 'aka ']) + al.join(W('、', ', '))) : '', st: t.new ? '' : L(['并入别名', 'Merge alias']), open: `tgGo(${t.id})` }); });
   const other = home ? todoHtml(true) : { n: 0 };
   const dec = (home?.decisions || []).map(d => fuRow({ t: esc(d.question), sm: esc([d.project, d.blocked?.length ? L([`挡住 ${d.blocked.length} 件`, `blocks ${d.blocked.length}`]) : ''].filter(Boolean).join(' · ')), st: L(['待决定', 'To decide']), cls: 'warn', open: `dcOpen(${d.id})` }));
   grp('decide', L(['等你决定', 'Your calls']), '', dec);
@@ -26443,7 +26449,7 @@ async function meDraw() {
     // 第一人称那句：逗号后半句金色
     if (a) y = wrap(a, X, y, CW, 44, '#fff', `500 30px ${F}`);
     y = wrap(b, X, y, CW, 44, '#efd08a', `500 30px ${F}`);
-    if (o.q) for (const q of qs) y = wrap(`「${q}」`, X, y + 6, CW, 32, '#cfd5df', `22px ${F}`);
+    if (o.q) for (const q of qs) y = wrap(`${W('「', '“')}${q}${W('」', '”')}`, X, y + 6, CW, 32, '#cfd5df', `22px ${F}`);
     if (o.n && num) y = wrap(num, X, y + 6, CW, 32, '#9aa6b8', `22px ${F}`);
     // 性格名小标签
     g.font = `22px ${F}`;
@@ -26585,7 +26591,7 @@ function bdCard(i, client, live, pid=0) {
 function bdRender(el, pid, where) {
   const pg = bdPg[pid], items = pg.items || [], c = bdCols(items), client = fuClient(items.filter(i => i.kind === 'need'));
   const hd = where === 'home' ? [$('scS'), $('scR')] : [$('wkBdS'), $('wkBdR')];
-  if (where === 'home') hd[0].innerHTML = ([client && esc(L([`客户 ${client}`, `Client ${client}`])), (where === 'home' ? pg.convos || [] : []).map(x => `<a class="pj-gn" onclick="wxGoto(${jsq(x.chat_id)})" title="${L(['看聊天记录', 'View chat'])}" translate="no" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(x.name || x.chat_id)}</a>`).join('、')].filter(Boolean).join(' · '));   // 群名点了去看聊天（这行别的首页场景直接改文字，不用 put 的缓存）
+  if (where === 'home') hd[0].innerHTML = ([client && esc(L([`客户 ${client}`, `Client ${client}`])), (where === 'home' ? pg.convos || [] : []).map(x => `<a class="pj-gn" onclick="wxGoto(${jsq(x.chat_id)})" title="${L(['看聊天记录', 'View chat'])}" translate="no" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(x.name || x.chat_id)}</a>`).join(W('、', ', '))].filter(Boolean).join(' · '));   // 群名点了去看聊天（这行别的首页场景直接改文字，不用 put 的缓存）
   const pjx = (pj?.projects || []).find(x => x.id === pid);
   const chkA = c.chk.length ? `<a class="f-go bd-chk" role="button" tabindex="0" onclick="fuCheck(bdCols(bdPg[${pid}].items).chk)" onkeydown="keyAct(event,this)">${L([`${c.chk.length} 条 AI 判断待核对 ›`, `${c.chk.length} AI calls to check ›`])}</a>` : '';   // 不是一件已上线的事，不进第三列；页头只放动作，它在底栏最前
   const outs = pg.outputs || [], tps = pg.topics || [], team = pid === TM_BD;   // 团队项目：笔记、配置、汇报是本机项目的，不出；AI 会话开在本机自己那份（tmBdAi）
@@ -26727,8 +26733,8 @@ function pjCfgRender() {
   const client = fuClient((pg.items || []).filter(i => i.kind === 'need'));
   $('pjCfgT').textContent = p?.name || pg.project?.name || '';
   put($('pjCfgTabs'), tabs.map(([k, t]) => `<button class="${k === pjCfg.tab ? 'act' : ''}" role="tab" aria-selected="${k === pjCfg.tab}" onclick="pjCfg.tab='${k}';pjCfgRender()">${t}</button>`).join(''));
-  put($('pjCfgB'), pjCfg.tab === 'link' ? row(L(['工作目录', 'Folders']), esc((p?.dirs || []).map(d => pjShort(d.dir)).join('、')) || n(0), (p?.dirs || []).length ? L(['管理', 'Manage']) : L(['选择目录', 'Pick']), `drClose('drPjCfg');pjDirOpen(${pid})`)
-      + row(L(['群聊与单聊', 'Chats']), esc(cv.map(x => x.name || x.chat_id).join('、')) || n(0), cv.length ? L(['管理', 'Manage']) : L(['绑定', 'Link']), cv.length ? `drClose('drPjCfg');pjCvOpen(${pid})` : `drClose('drPjCfg');pjGrpOpen(${pid})`)
+  put($('pjCfgB'), pjCfg.tab === 'link' ? row(L(['工作目录', 'Folders']), esc((p?.dirs || []).map(d => pjShort(d.dir)).join(W('、', ', '))) || n(0), (p?.dirs || []).length ? L(['管理', 'Manage']) : L(['选择目录', 'Pick']), `drClose('drPjCfg');pjDirOpen(${pid})`)
+      + row(L(['群聊与单聊', 'Chats']), esc(cv.map(x => x.name || x.chat_id).join(W('、', ', '))) || n(0), cv.length ? L(['管理', 'Manage']) : L(['绑定', 'Link']), cv.length ? `drClose('drPjCfg');pjCvOpen(${pid})` : `drClose('drPjCfg');pjGrpOpen(${pid})`)
       + row(L(['关联知识', 'Knowledge']), n((pg.topics || []).length, ['个主题', 'topics']), L(['管理', 'Manage']), `drClose('drPjCfg');pjKbOpen(${pid})`)
       + row(L(['直播间', 'Live rooms']), n((pg.lives || p?.lives || []).length, ['个', '']), L(['管理', 'Manage']), `drClose('drPjCfg');pjLvOpen(${pid})`)
       + row(L(['本机 AI', 'AI on this computer']), '', L(['查看', 'View']), 'pjAiOpen()')
@@ -27000,7 +27006,7 @@ function fuCard(id) {
   put($('fuNav'), sb.ids.length > 1 ? `<button class="mini" onclick="fuStep(-1)"${sb.i > 0 ? '' : ' disabled'} aria-label="${L(['上一张', 'Previous'])}">‹</button><span class="sub mono">${sb.i + 1} / ${sb.ids.length}</span><button class="mini" onclick="fuStep(1)"${sb.i < sb.ids.length - 1 ? '' : ' disabled'} aria-label="${L(['下一张', 'Next'])}">›</button>` : '');
   const dup = fuDup(it);
   put($('fuCardB'), (dup ? `<div class="fu-dup"><div><strong translate="no">${esc(dup.title)}</strong><span>${L(['可能重复', 'Possible duplicate'])}${dup.due ? ' · ' + L([`截止 ${dup.due.slice(5)}`, `due ${dup.due.slice(5)}`]) : ''}</span></div><a class="olink" role="button" tabindex="0" onclick="fuDupNo(${it.id},${dup.id})" onkeydown="keyAct(event,this)">${L(['不是', 'No'])}</a><button class="mini pri" onclick="fuMerge(${it.id},${dup.id})">${L(['合并', 'Merge'])}</button></div>` : '') + `<div class="sub" style="margin:-4px 0 14px">${[it.asker && `${esc(it.asker)} ${L(['提', 'asked'])}`, it.via && L([`${esc(it.via)}里定的`, `from ${esc(it.via)}`]), L(WK_KIND[it.kind] || [it.kind, it.kind])].filter(Boolean).join(' · ')}</div>${life}
-    ${pend ? `<div class="kr cd-chk"><div class="t">${L(['AI 从群里看出状态变了，先核对', 'The AI thinks the status changed — check it'])}</div><q><span>${fuMd(pend.msg_ts)}：</span>${esc(pend.quote || '')}</q>${fuNoNewTip(it, pend)}<div class="a">${fuChkBtns(it, pend)}</div></div>` : next}
+    ${pend ? `<div class="kr cd-chk"><div class="t">${L(['AI 从群里看出状态变了，先核对', 'The AI thinks the status changed — check it'])}</div><q><span>${fuMd(pend.msg_ts)}${W('：', ': ')}</span>${esc(pend.quote || '')}</q>${fuNoNewTip(it, pend)}<div class="a">${fuChkBtns(it, pend)}</div></div>` : next}
     ${fuAiBack(it)}
     ${it.project_id > 0 && it.kind !== 'decision' ? `<div class="cd-next"><span>${it.deps ? L(['等 ', 'After ']) + it.deps.split(',').map(x => `#${x} ${esc(fuFind(+x)?.title || '')}${it.waits?.includes(+x) ? '' : ' ✓'}`).join(' · ') : L(['不依赖其他事项', 'No upstream'])}</span><span class="grow"></span><button class="mini" onclick="fuDeps(this,${id})">${L(['设上游…', 'Upstream…'])}</button></div>` : ''}
     <dl class="cd-kv"><dt>${L(['排期', 'Date'])}</dt><dd><input type="date" aria-label="${L(['排期', 'Date'])}" value="${esc(it.due || '')}" onchange="fuSet(${id},{due:this.value})"></dd>
@@ -27100,7 +27106,7 @@ async function fuChkDo(btn, id, b) {
 }
 async function fuCheck(list) {
   if (!list) list = (await fuLoad(true))?.items.filter(fuChk) || [];
-  put($('fuChkB'), list.length ? list.map(it => { const e = fuEv(it); return `<div class="kr"><div class="t" translate="no">${esc(it.title)}</div><div class="sub">${wkSt(it.status)} → ${wkSt(e.to_status)}</div><q translate="no"><span>${fuMd(e.msg_ts)}：</span>${esc(e.quote || '')}</q>${fuNoNewTip(it, e)}<div class="a">${fuChkBtns(it, e)}</div></div>`; }).join('')
+  put($('fuChkB'), list.length ? list.map(it => { const e = fuEv(it); return `<div class="kr"><div class="t" translate="no">${esc(it.title)}</div><div class="sub">${wkSt(it.status)} → ${wkSt(e.to_status)}</div><q translate="no"><span>${fuMd(e.msg_ts)}${W('：', ': ')}</span>${esc(e.quote || '')}</q>${fuNoNewTip(it, e)}<div class="a">${fuChkBtns(it, e)}</div></div>`; }).join('')
     : `<p class="sub">${L(['都核对过了', 'All checked'])}</p>`);
   $('fuChkT').textContent = L([`核对 ${list.length} 条`, `Check ${list.length}`]);
   if (!dlgFuChk.open) dlgFuChk.showModal();
@@ -27144,13 +27150,13 @@ function rpData(pid) {
   const pg = bdPg[pid], k = rpPer[pid] ||= 'month', [a, b] = rpRange(k), c = bdCols(pg.items || []), inR = t => t >= a && t < b;
   const live = c.live.filter(i => inR(fuOn(i))), doing = c.doing.filter(i => i.status === 'doing' && i.due), neu = c.todo.filter(i => inR(i.created));
   const who = [...new Set([...live, ...doing, ...neu].map(i => i.asker).filter(x => x && !wkMe(x)))];
-  const L1 = i => [`${fuCat(i)}：${i.title}`, `${fuMd(fuOn(i))} 上线，${i.status === 'accepted' ? '客户已验收' : '等客户验收'}`];
-  const L2 = i => [i.title, `${inR(i.created) ? fuMd(i.created) + ' 接到，' : ''}计划 ${i.due.slice(5)} 上线`];
-  const L3 = i => [i.title, `${fuMd(i.created)} ${i.asker && !wkMe(i.asker) ? i.asker + ' 提' : '接到'}`];
-  const left = [c.chk.length && `AI 已标记上线、尚未核对的 ${c.chk.length} 条`, c.stale.length && `超过三周无进展的 ${c.stale.length} 条`].filter(Boolean);
-  return { k, title: `${pg.project.name} · ${L(RP_K[k])}工作`, sub: `${fuMd(a)} 至 ${fuMd(b - 1)}${who.length ? ` · 客户 ${who.join('、')}` : ''}`,
-    nums: [[live.length, '项上线'], [doing.length, '项在做，已排期'], [neu.length, '项新接需求']],
-    secs: [['已上线', live.map(L1)], ['在做', doing.map(L2)], ['新接、尚未开始', neu.map(L3)]].filter(s => s[1].length), left };
+  const L1 = i => [`${fuCatT(fuCat(i))}${W('：', ': ')}${i.title}`, W(`${fuMd(fuOn(i))} 上线，${i.status === 'accepted' ? '客户已验收' : '等客户验收'}`, `live ${fuMd(fuOn(i))}, ${i.status === 'accepted' ? 'approved by the client' : 'awaiting client approval'}`)];
+  const L2 = i => [i.title, W(`${inR(i.created) ? fuMd(i.created) + ' 接到，' : ''}计划 ${i.due.slice(5)} 上线`, `${inR(i.created) ? `received ${fuMd(i.created)}, ` : ''}planned for ${i.due.slice(5)}`)];
+  const L3 = i => [i.title, i.asker && !wkMe(i.asker) ? W(`${fuMd(i.created)} ${i.asker} 提`, `${fuMd(i.created)}, from ${i.asker}`) : W(`${fuMd(i.created)} 接到`, `received ${fuMd(i.created)}`)];
+  const left = [c.chk.length && W(`AI 已标记上线、尚未核对的 ${c.chk.length} 条`, `${c.chk.length} marked live by AI, not checked yet`), c.stale.length && W(`超过三周无进展的 ${c.stale.length} 条`, `${c.stale.length} with no progress for over three weeks`)].filter(Boolean);
+  return { k, title: `${pg.project.name} · ${W(`${L(RP_K[k])}工作`, L(RP_K[k]))}`, sub: `${fuMd(a)}${W(' 至 ', ' – ')}${fuMd(b - 1)}${who.length ? ` · ${W('客户', 'Client')} ${who.join(W('、', ', '))}` : ''}`,
+    nums: [[live.length, W('项上线', 'went live')], [doing.length, W('项在做，已排期', 'in progress, scheduled')], [neu.length, W('项新接需求', 'new requests')]],
+    secs: [[W('已上线', 'Live'), live.map(L1)], [W('在做', 'In progress'), doing.map(L2)], [W('新接、尚未开始', 'New, not started'), neu.map(L3)]].filter(s => s[1].length), left };
 }
 function rpRender(el, pid, where) {
   const d = rpData(pid);
@@ -27160,11 +27166,11 @@ function rpRender(el, pid, where) {
   put(el, `<div class="doc-shell rp-doc"><section class="kpi-4" style="grid-template-columns:repeat(${d.nums.length || 3},1fr)">${d.nums.map(([n, t], i) => `<div class="kpi-box"><div class="k-l">${String(t).replace(/^项\s*/, '')}</div><div class="k-v num" style="${i === 0 ? 'color:var(--brand)' : i === 1 ? 'color:var(--acorn)' : ''}">${n}</div></div>`).join('')}</section>`
     + `<div class="paper-box"><div class="paper-scroll"><div class="paper-in"><h2 translate="no">${esc(d.title)}</h2><div class="sub" style="margin-bottom:14px" translate="no">${esc(d.sub)}</div>`
     + (d.secs.length ? d.secs.map(([h, l]) => `<h3 style="margin:22px 0 8px;font-size:16.5px">${h}</h3>${l.map(([t, sx]) => `<p style="margin:0 0 8px" translate="no">• ${esc(t)} <span style="color:var(--ink-3);font-size:13px">${esc(sx)}</span></p>`).join('')}`).join('') : `<p class="sub">${L(['这段时间没有上线、在做或新接的需求', 'Nothing shipped, scheduled or new in this period'])}</p>`)
-    + (d.left.length ? `<p class="sub" style="margin-top:18px">未计入：${esc(d.left.join('；'))}。</p>` : '') + '</div></div></div></div>');
+    + (d.left.length ? `<p class="sub" style="margin-top:18px">${W('未计入：', 'Not included: ')}${esc(d.left.join(W('；', '; ')))}${W('。', '.')}</p>` : '') + '</div></div></div></div>');
 }
 async function rpCopy(pid) {
   const d = rpData(pid);
-  const t = [d.title, d.sub, d.nums.map(([n, s]) => n + ' ' + s).join(' · '), '', ...d.secs.flatMap(([h, l]) => [h, ...l.map(([a, b]) => `- ${a}（${b}）`), '']), ...(d.left.length ? [`未计入：${d.left.join('；')}。`] : [])].join('\n').trim();
+  const t = [d.title, d.sub, d.nums.map(([n, s]) => n + ' ' + s).join(' · '), '', ...d.secs.flatMap(([h, l]) => [h, ...l.map(([a, b]) => W(`- ${a}（${b}）`, `- ${a} (${b})`)), '']), ...(d.left.length ? [`${W('未计入：', 'Not included: ')}${d.left.join(W('；', '; '))}${W('。', '.')}`] : [])].join('\n').trim();
   await navigator.clipboard.writeText(t);
   toast(L(['已复制', 'Copied']));
 }
@@ -27660,7 +27666,7 @@ addEventListener('resize', () => { if (view === 'in' && inSelJ && inColsNow() !=
 document.addEventListener('click', e => { if (inFltOpen && !e.target.closest('.flt')) { inFltOpen = false; document.querySelector('.flt')?.removeAttribute('open'); } });
 function renderInJobs() {
   if (!ins.jobs.some(j => j.id === inSel)) inSel = (ins.jobs.find(j => j.status === 'done') || ins.jobs[0])?.id ?? null;
-  put($('inJsw'), ins.jobs.length ? `<nt-select class="compact" aria-label="${L(['往期简报', 'Past briefs'])}" onchange="inSwitch(+this.value)">${ins.jobs.map(j => `<option value="${j.id}"${j.id === inSel ? ' selected' : ''}>#${j.id} ${esc(j.title)}${j.status !== 'done' ? L(['（待处理）', ' (pending)']) : /[（(]\d+[)）]$/.test(j.title) ? '' : `（${j.items}）`}</option>`).join('')}</nt-select>` : '');
+  put($('inJsw'), ins.jobs.length ? `<nt-select class="compact" aria-label="${L(['往期简报', 'Past briefs'])}" onchange="inSwitch(+this.value)">${ins.jobs.map(j => `<option value="${j.id}"${j.id === inSel ? ' selected' : ''}>#${j.id} ${esc(j.title)}${j.status !== 'done' ? L(['（待处理）', ' (pending)']) : /[（(]\d+[)）]$/.test(j.title) ? '' : W(`（${j.items}）`, ` (${j.items})`)}</option>`).join('')}</nt-select>` : '');
   $('inTitle').textContent = ins.jobs.find(j => j.id === inSel)?.title || L(['简报与分析', 'Briefs & analyses']);
   inJswFade();
   inLoadSel();
@@ -27801,7 +27807,7 @@ async function inPgVerdict(rank, v) {
 async function fdCopy(rank, btn) {
   const e = inSelJ?.entries.find(x => x.rank === rank);
   if (!e) return;
-  const t = [L([`结论：${e.title}`, `Finding: ${e.title}`]), e.detail || '', ...e.evidence.slice(0, 5).map(q => `- 「${q.quote}」— ${platName(q.platform)}`),
+  const t = [L([`结论：${e.title}`, `Finding: ${e.title}`]), e.detail || '', ...e.evidence.slice(0, 5).map(q => `- ${W('「', '“')}${q.quote}${W('」', '”')}— ${platName(q.platform)}`),
     L([`（来自囤囤鼠 #${inSelJ.id} ${inSelJ.title}）`, `(from Nuttle #${inSelJ.id} ${inSelJ.title})`])].filter(Boolean).join('\n');
   try { await navigator.clipboard.writeText(t); okMark(btn, L(['已复制', 'Copied'])); } catch (err) { toast(err.message); }
 }
@@ -28317,7 +28323,7 @@ async function loadPush() {
   // 设置页第二批：行照邮箱账户 / 我的设备——头像 + 两行字 + 开关，次要操作在 ⋯
   put($('pushList'), ts.length ? `<div class="dr-grp">${ts.map(t => `<div class="ml-row"><span class="cy-av" aria-hidden="true" translate="no">${esc(flInit(t.name))}</span>
       <div class="ml-main"><b translate="no">${esc(t.name)}</b>
-        <span class="sub">${esc(hostOf(t.url))} · ${L(PUSH_FMT[t.format] || [t.format, t.format])} · ${t.contents ? (t.platforms.length ? esc(t.platforms.map(platName).join('、')) : L(['全部平台', 'All platforms'])) + (t.comments ? L([' · 含评论', ' · with comments']) : '') : L(['不推新内容', 'No new content'])}${t.insights ? L([' · 含 AI 结论', ' · with AI findings']) : ''}${t.follows ? L([' · 含关注的更新', ' · with follow updates']) : ''}${t.failed ? ` · <span class="stt bad">${L(['失败', 'failed'])} ${t.failed}</span>` : ''}</span></div>
+        <span class="sub">${esc(hostOf(t.url))} · ${L(PUSH_FMT[t.format] || [t.format, t.format])} · ${t.contents ? (t.platforms.length ? esc(t.platforms.map(platName).join(W('、', ', '))) : L(['全部平台', 'All platforms'])) + (t.comments ? L([' · 含评论', ' · with comments']) : '') : L(['不推新内容', 'No new content'])}${t.insights ? L([' · 含 AI 结论', ' · with AI findings']) : ''}${t.follows ? L([' · 含关注的更新', ' · with follow updates']) : ''}${t.failed ? ` · <span class="stt bad">${L(['失败', 'failed'])} ${t.failed}</span>` : ''}</span></div>
       <span class="track${t.enabled ? ' on' : ''}" role="switch" aria-checked="${t.enabled}" tabindex="0" title="${t.enabled ? '已开启，点击关闭' : '已关闭，点击开启'}"
           onclick="pushToggle(${t.id})" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();this.click()}"><span class="knob"></span></span>
         ${wkMore(`<button class="ghost" onclick="pushTest(${t.id},this)">${L(['测试', 'Test'])}</button><button class="ghost" onclick="pushEdit(${t.id})">${L(['编辑', 'Edit'])}</button><hr class="wk-hr"><button class="ghost danger-t" onclick="pushDel(${t.id})">${L(['删除', 'Delete'])}</button>`)}</div>`).join('')}</div>`
@@ -28330,7 +28336,7 @@ async function loadPush() {
   put($('pushLogBody'), push.log.length ? `<div class="mini-list">${push.log.map(q => `<div class="it"><div style="min-width:0">
       <div class="tt" translate="no">${esc(name(q.target_id))} · <span class="sub">${esc(q.ref)}</span></div>
       <div class="mt">${q.state === 'sent' ? `<span class="stt on">${L(['已发', 'Sent'])}</span>` : q.state === 'failed' ? `<span class="stt bad" title="${esc(q.last_error || '')}">${L(['失败', 'Failed'])}</span> <span class="sub">${esc(q.last_error || '')}</span>`
-        : `<span class="stt">${L(['待发', 'Pending'])}</span>${q.attempts ? ` <span class="sub">${L([`已重试 ${q.attempts} 次`, `retried ${q.attempts}×`])}：${esc(q.last_error || '')}</span>` : ''}`} · ${fmtAgo(q.sent_at || q.created)}</div></div></div>`).join('')}</div>`
+        : `<span class="stt">${L(['待发', 'Pending'])}</span>${q.attempts ? ` <span class="sub">${L([`已重试 ${q.attempts} 次`, `retried ${q.attempts}×`])}${W('：', ': ')}${esc(q.last_error || '')}</span>` : ''}`} · ${fmtAgo(q.sent_at || q.created)}</div></div></div>`).join('')}</div>`
     : '<span class="sub">暂无发送记录</span>');
 }
 let psForm = 0;   // 每打开一次表单换一个编号：两张都是「新建」时 pushId 都是 null，靠它分清迟到的结果属于哪张（81A）
@@ -28434,7 +28440,7 @@ function polRender() {
   const box = $('polList'), retry = `<a class="olink" role="button" tabindex="0" onclick="loadPolicy()" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a>`;
   if (!polOk) {   // 从来没读到过：不知道就不画下拉（不把未知回填成「需要批准」冒充服务器值）
     put($('polSum'), polErr ? `<span class="sub">${L(['无法读取', 'Couldn’t load'])}</span>` : '');
-    return put(box, polErr ? `<div class="wk-err" role="alert">${L(['无法读取 AI 权限', 'Couldn’t load AI permissions'])}：${esc(polErr)} · ${retry}</div>` : `<span class="sub">${L(['读取中…', 'Loading…'])}</span>`);
+    return put(box, polErr ? `<div class="wk-err" role="alert">${L(['无法读取 AI 权限：', 'Couldn’t load AI permissions: '])}${esc(polErr)} · ${retry}</div>` : `<span class="sub">${L(['读取中…', 'Loading…'])}</span>`);
   }
   const p = polOk, auto = k => k !== 'wechat_read' && p[k] === 'auto';   // 读入本机微信会话后端始终要人批（platforms.rs auto_ok），这里不给改
   const ask = POLICY.filter(([k]) => !auto(k)).length;
@@ -28442,14 +28448,14 @@ function polRender() {
     + (polErr ? `<span class="sub">${L(['（未更新）', ' (not refreshed)'])}</span>` : ''));
   const fk = document.activeElement?.closest?.('#polList [data-k]')?.dataset.k;
   box._h = null;   // 下拉的显示值要按已确认值重画（HTML 没变时 put 会跳过，下拉就停在没存上的选择上）
-  put(box, (polErr ? `<div class="wk-err" role="alert">${L(['未能更新', 'Couldn’t update'])}：${esc(polErr)}${L(['，以下是上次读到的', ' — showing the last copy'])} · ${retry}</div>` : '')
-    + (polBulk ? `<div class="wk-err" role="alert">${L([`未全部改为「${POL_V(polBulk.v)}」`, `Couldn’t set all to “${POL_V(polBulk.v)}”`])}：${esc(polBulk.err)} · <a class="olink" role="button" tabindex="0" onclick="setPolicyAll(${jsq(polBulk.v)}, this)" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a></div>` : '')
+  put(box, (polErr ? `<div class="wk-err" role="alert">${L(['未能更新：', 'Couldn’t update: '])}${esc(polErr)}${L(['，以下是上次读到的', ' — showing the last copy'])} · ${retry}</div>` : '')
+    + (polBulk ? `<div class="wk-err" role="alert">${L([`未全部改为「${POL_V(polBulk.v)}」`, `Couldn’t set all to “${POL_V(polBulk.v)}”`])}${W('：', ': ')}${esc(polBulk.err)} · <a class="olink" role="button" tabindex="0" onclick="setPolicyAll(${jsq(polBulk.v)}, this)" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a></div>` : '')
     + POLICY.map(([k, n]) => { const r = polRow[k], v = r?.busy ? r.want : auto(k) ? 'auto' : 'ask';
       // 设置页第二批：二选一的下拉改分段器，行收进一个分组容器
       const off = k === 'wechat_read' || r?.busy ? ' disabled' : '';
       return `<div class="pol-r"><span>${esc(L(n))}</span>
     <div class="seg" data-k="${k}"${r?.busy ? ' aria-busy="true"' : ''}>${[['ask', L(['需要批准', 'Ask me'])], ['auto', L(['直接执行', 'Just do it'])]].map(([o, s]) => `<button type="button" class="${v === o ? 'act' : ''}"${off} onclick="${v === o ? '' : `setPolicy(${jsq(k)}, '${o}')`}">${s}</button>`).join('')}</div></div>`
-      + (r?.err ? `<div class="wk-err" role="alert">${L([`未改为「${POL_V(r.want)}」`, `Not changed to “${POL_V(r.want)}”`])}：${esc(r.err)} · <a class="olink" role="button" tabindex="0" onclick="setPolicy(${jsq(k)}, ${jsq(r.want)})" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a></div>` : ''); }).join(''));
+      + (r?.err ? `<div class="wk-err" role="alert">${L([`未改为「${POL_V(r.want)}」`, `Not changed to “${POL_V(r.want)}”`])}${W('：', ': ')}${esc(r.err)} · <a class="olink" role="button" tabindex="0" onclick="setPolicy(${jsq(k)}, ${jsq(r.want)})" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a></div>` : ''); }).join(''));
   if (fk) box.querySelector(`[data-k="${fk}"] .act`)?.focus();
   if ($('drExt')?.open && ext) extRender();   // 外部服务里「需要批准 / 会改动数据」跟着这里的设置
 }
@@ -28644,8 +28650,8 @@ function tgCard(t,tag,compare=false){
   return `<section class="review-card">
     <div class="brief-line"><b translate="no">${esc(t.name)}</b><span class="review-tag">${esc(tag)}</span></div>
     <p>${esc(tgLabel(t))}</p>
-    <small>${W('别名','Aliases')} · ${esc(t.aliases.map(a=>a.alias).join('、')||'—')}</small>
-    <small>${t.mentions} ${W('处引用','references')}${cases.length?' · '+esc(cases.map(x=>x.title).join('、')):''}</small>
+    <small>${W('别名','Aliases')} · ${esc(t.aliases.map(a=>a.alias).join(W('、', ', '))||'—')}</small>
+    <small>${t.mentions} ${W('处引用','references')}${cases.length?' · '+esc(cases.map(x=>x.title).join(W('、', ', '))):''}</small>
     ${first?tgOriginal(first):''}
     ${compare&&refs.length>1?`<details><summary>${W('更多来源','Other sources')} · ${refs.length-1}</summary>${refs.filter(x=>x!==first).map(tgOriginal).join('')}</details>`:''}
   </section>`;
@@ -28702,7 +28708,7 @@ function tgCompare(preview=false){
   const same=knNameKey(a.name)===knNameKey(b.name);
   put($('tgMain'),tgHeader(preview?W('确认对照','Confirm comparison'):same?W('同名条目','Same name'):W('对照条目','Compare items'))+
     conflict+`<div class="tg-compare">${tgCard(b,W('保留项','Keep'),true)}${tgCard(a,W('待并入','Merge'),true)}</div>
-    ${preview?`<section tabindex="-1" class="brief-next" id="tgImpact"><h3>${W('合并后','After merging')}</h3><b translate="no">${esc(b.name)}</b><p>${W('别名','Aliases')} · ${esc(aliases.join('、'))}</p>
+    ${preview?`<section tabindex="-1" class="brief-next" id="tgImpact"><h3>${W('合并后','After merging')}</h3><b translate="no">${esc(b.name)}</b><p>${W('别名','Aliases')} · ${esc(aliases.join(W('、', ', ')))}</p>
       <p>${W('两条的出处归到保留项，重复引用只计一次。原话保持原样。','Source links will move to the retained item. Duplicates count once. Originals stay unchanged.')}</p></section>`:''}
     <div id="tgConflict" role="alert"></div>
     <div class="brief-line tg-status">${ready?`<button type="button" class="nds-link" onclick="tgOpen(${a.id},false)">${W('分开保留','Keep separate')}</button>`:''}
@@ -28929,7 +28935,7 @@ function shRow(x) {
   const c = SH_CAT[x.category] || SH_CAT[''], ms = x.msgs || [], who = [...new Set(ms.map(m => m.from).filter(Boolean))];
   // 私聊的会话名就是对方的名字，不写两遍
   const where = x.chats > 1 || who.includes(shChat(ms[0]?.chat_id)) ? '' : shChat(ms[0]?.chat_id);
-  const meta = [who.slice(0, 2).join('、') + (who.length > 2 ? L([` 等 ${who.length} 人`, ` +${who.length - 2}`]) : ''), where, x.source ? (x.host.includes('weixin') ? zu('公众号 ') + x.source : x.source) : x.host || (x.key.startsWith('file:') ? L(['文件', 'File']) : '')].filter(Boolean).join(' · ');
+  const meta = [who.slice(0, 2).join(W('、', ', ')) + (who.length > 2 ? L([` 等 ${who.length} 人`, ` +${who.length - 2}`]) : ''), where, x.source ? (x.host.includes('weixin') ? zu('公众号 ') + x.source : x.source) : x.host || (x.key.startsWith('file:') ? L(['文件', 'File']) : '')].filter(Boolean).join(' · ');
   return `<div class="sh-r" role="button" tabindex="0" onclick="shOpen(${jsq(x.key)})" onkeydown="keyAct(event,this)"><i class="sh-ic c-${x.category}" aria-hidden="true">${c[2]}</i>
     <b translate="no">${esc(shTitle(x))}${x.chats > 1 ? `<span class="sh-two">${L([`${x.chats} 个群`, `${x.chats} groups`])}</span>` : ''}</b><time>${shDay(x.last_ts)}</time><span class="m" translate="no">${esc(meta)}</span></div>`;
 }
@@ -28973,7 +28979,7 @@ function shOpen(key) {
     <div class="sh-acts">${x.url ? `<button class="mini pri" onclick="openUrl(${jsq(x.url)})">${L(['打开链接', 'Open link'])}</button><button class="mini" onclick="navigator.clipboard.writeText(${jsq(x.url)}).then(()=>toast(L(['已复制','Copied'])))">${L(['复制链接', 'Copy link'])}</button>` : ''}</div>
     ${topic}
     <div class="kb-h">${L([`原话 ${ms.length} 条`, `${ms.length} message${ms.length > 1 ? 's' : ''}`])}</div>
-    <div class="kb-ev">${ms.slice().reverse().map(m => `<a onclick="drClose('drSh');wxGoto(${jsq(m.chat_id)},${+m.ts},${jsq((m.text || '').slice(0, 20))})" translate="no" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(m.from ? m.from + '：' : '')}${wxEmo(esc(m.text || ''))} <i>${esc(shChat(m.chat_id))} · ${esc(thTime(m.ts))}</i></a>`).join('')}</div>`);
+    <div class="kb-ev">${ms.slice().reverse().map(m => `<a onclick="drClose('drSh');wxGoto(${jsq(m.chat_id)},${+m.ts},${jsq((m.text || '').slice(0, 20))})" translate="no" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(m.from ? m.from + W('：', ': ') : '')}${wxEmo(esc(m.text || ''))} <i>${esc(shChat(m.chat_id))} · ${esc(thTime(m.ts))}</i></a>`).join('')}</div>`);
   if (!$('drSh').open) drOpen('drSh');
 }
 async function shLink(topic, on = true) {
@@ -29007,7 +29013,7 @@ async function qaRun() {
   qaRender();
   if (qa.running) qaT = setTimeout(() => qaLoad(0), 4000);
 }
-const qaWho = x => [x.asker + L([' 问', ' asked']), x.answerers.slice(0, 2).join('、') + (x.answerers.length > 2 ? L([` 等 ${x.answerers.length} 人`, ` +${x.answerers.length - 2}`]) : '') + L([' 答', ' answered']), shChat(x.chat_id)].join(' · ');
+const qaWho = x => [x.asker + L([' 问', ' asked']), x.answerers.slice(0, 2).join(W('、', ', ')) + (x.answerers.length > 2 ? L([` 等 ${x.answerers.length} 人`, ` +${x.answerers.length - 2}`]) : '') + L([' 答', ' answered']), shChat(x.chat_id)].join(' · ');
 function qaRow(x) {
   return `<div class="qa-r" role="button" tabindex="0" onclick="qaOpen(${x.id})" onkeydown="keyAct(event,this)"><b translate="no"><span class="qa-st ${x.status}" title="${esc(L(QA_TIP[x.status]))}">${L(QA_ST[x.status])}</span>${esc(x.question)}</b><time>${shDay(x.q_ts)}</time>
     <span class="a" translate="no">${esc(x.answer)}</span><span class="m" translate="no">${esc(qaWho(x))}</span></div>`;
@@ -29039,11 +29045,11 @@ function qaOpen(id) {
     : topics ? `<div class="sh-topic pick">${dropMenu(L(['归入主题', 'File under a topic']) + ' ▾', topics)}</div>` : '';
   put($('qaBody'), `<div class="sh-meta"><span class="qa-st ${x.status}" title="${esc(L(QA_TIP[x.status]))}">${L(QA_ST[x.status])}</span><span translate="no">${esc([x.asker + L([' 问', ' asked']), shChat(x.chat_id), thTime(x.q_ts)].join(' · '))}</span></div>
     <h2 class="kbc-t" translate="no">${esc(x.question)}</h2>
-    ${x.points.length ? `<ul class="qa-pts" translate="no">${x.points.map(p => `<li>${esc(p.text || '')}${p.who?.length ? `<i>${esc(p.who.join('、'))}</i>` : ''}</li>`).join('')}</ul>` : `<p translate="no">${esc(x.answer)}</p>`}
-    ${after && x.status !== 'answered' ? `<div class="qa-after ${x.status}" translate="no">${L(['提问人回复：', 'Asker replied: '])}「${esc(after.text)}」</div>` : ''}
+    ${x.points.length ? `<ul class="qa-pts" translate="no">${x.points.map(p => `<li>${esc(p.text || '')}${p.who?.length ? `<i>${esc(p.who.join(W('、', ', ')))}</i>` : ''}</li>`).join('')}</ul>` : `<p translate="no">${esc(x.answer)}</p>`}
+    ${after && x.status !== 'answered' ? `<div class="qa-after ${x.status}" translate="no">${L(['提问人回复：', 'Asker replied: '])}${W('「', '“')}${esc(after.text)}${W('」', '”')}</div>` : ''}
     ${topic}
     <div class="kb-h">${L([`原话 ${x.msgs.length} 条`, `${x.msgs.length} messages`])}</div>
-    <div class="kb-ev">${x.msgs.map(m => `<a onclick="drClose('drQa');wxGoto(${jsq(x.chat_id)},${+m.ts},${jsq((m.text || '').slice(0, 20))})" translate="no" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(m.from ? m.from + '：' : '')}${wxEmo(esc(m.text || ''))} <i>${esc(thTime(m.ts))}</i></a>`).join('')}</div>`);
+    <div class="kb-ev">${x.msgs.map(m => `<a onclick="drClose('drQa');wxGoto(${jsq(x.chat_id)},${+m.ts},${jsq((m.text || '').slice(0, 20))})" translate="no" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(m.from ? m.from + W('：', ': ') : '')}${wxEmo(esc(m.text || ''))} <i>${esc(thTime(m.ts))}</i></a>`).join('')}</div>`);
   if (!$('drQa').open) drOpen('drQa');
 }
 async function qaLink(topic, on = true) {
@@ -29102,7 +29108,7 @@ const knSit = a => `<span class="f-st ${a.tone === 'warn' ? 'warn' : a.tone === 
 function knHome() {
   const d = kn.d, as = d.assessing, u = d.update || {};
   const abs = d.abilities || [], ts = d.topics || [];
-  const upd = u.running ? L(['正在更新：新内容正在归入', 'Updating: new content is being filed']) : u.stale ? `<span class="warn-t">${L(['上次更新未完成', 'The last update didn’t finish'])}${u.error ? '（' + esc(knErr(u.error)) + '）' : ''}${L(['，现有内容可正常查看', '; existing content is still available'])}</span> <a class="f-go" onclick="knUpdate()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['重新更新 ›', 'Update again ›'])}</a>`
+  const upd = u.running ? L(['正在更新：新内容正在归入', 'Updating: new content is being filed']) : u.stale ? `<span class="warn-t">${L(['上次更新未完成', 'The last update didn’t finish'])}${u.error ? W('（', ' (') + esc(knErr(u.error)) + W('）', ')') : ''}${L(['，现有内容可正常查看', '; existing content is still available'])}</span> <a class="f-go" onclick="knUpdate()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['重新更新 ›', 'Update again ›'])}</a>`
     : !ts.length && !u.last_ok ? '' : (u.last_ok ? L([`更新于 ${fmtAgo(u.last_ok)}`, `Updated ${fmtAgo(u.last_ok)}`]) : L(['尚未更新', 'Not updated yet'])) + ` <a class="f-go" onclick="knUpdate()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['更新 ›', 'Update ›'])}</a>`;
   const box = as ? `<div class="kn-busy${as.error ? ' err' : ''}"><span class="kn-sp"></span><div><b>${as.error ? L(['评估失败', 'The assessment failed']) : L(['疑似新的客户需求，正在与已完成案例对比', 'Possible new client request — comparing with your finished cases'])}</b>`
       + `<small>${as.error ? esc(as.error) : L(['约 1–2 分钟，完成后通知，结果同时显示在 Bot 对话中', 'About 1–2 min; you’ll be notified, and the result also appears in the Bot chat'])}</small></div><a class="f-go" onclick="knAsk(${jsq(as.text || '')},'question')" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['按提问处理，直接回答 ›', 'Treat as a question and answer ›'])}</a></div>`
@@ -29160,7 +29166,7 @@ function knAnswer() {
       + `<ol class="kn-steps">${a.steps.map(s => `<li><span translate="no">${esc(s.text)}</span>${s.claims.map(ref).join('')}</li>`).join('')}</ol>`
       : `<p>${esc(a.note || L(['已收录的经验中未提及', 'Nothing in what you collected covers this']))}</p>`)
     + (a.disagree?.length ? `<div class="kn-dis"><b>${L(['有分歧，你确认过的放前面', 'Disagreements — what you confirmed comes first'])}</b>${a.disagree.map(x => `<div translate="no">${esc(x.text)} ${x.claims.map(c => `${c.adopt ? `<span class="f-st ok">${L(['你确认过', 'Confirmed'])}</span>` : ''}${ref(c)}`).join(' ')}</div>`).join('')}</div>` : '')
-    + `<div class="kn-dis"><b>${L(['相关项目经验', 'Related project experience'])}</b><div>${a.abilities?.length ? a.abilities.map(x => `<a class="f-go" onclick="knAbility(${x.id})" translate="no" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(x.name)}</a>`).join('、') : L(['没有相关的项目经验', 'No related project experience'])}</div></div>`
+    + `<div class="kn-dis"><b>${L(['相关项目经验', 'Related project experience'])}</b><div>${a.abilities?.length ? a.abilities.map(x => `<a class="f-go" onclick="knAbility(${x.id})" translate="no" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(x.name)}</a>`).join(W('、', ', ')) : L(['没有相关的项目经验', 'No related project experience'])}</div></div>`
     + `<div class="kn-acts"><button class="mini" onclick="knWrite()">${L(['据此撰写成品', 'Write a piece from it'])}</button><button class="mini" onclick="$('knView').querySelector('textarea').focus()">${L(['继续提问', 'Ask more'])}</button><span class="grow"></span><span class="sub">${L(['有用吗？', 'Useful?'])}</span><a class="f-go" onclick="knRate(1,this)" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['有用', 'Yes'])}</a><a class="f-go" onclick="knRate(0,this)" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['没用', 'No'])}</a></div></div>`);
 }
 function knRate(ok, el) { fetch('/api/usage', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ page: ok ? 'know-useful' : 'know-useless' }) }).catch(() => {}); const box = el.parentNode; box.querySelectorAll('a,.sub').forEach(x => x.remove()); box.insertAdjacentHTML('beforeend', `<span class="sub">${L(['已记录', 'Noted'])}</span>`); }
@@ -29464,7 +29470,7 @@ async function knCase(id) {
     + `<nav class="kn-sec" id="knSec"></nav>`
     + `<article class="kn-body" translate="no">${p.body ? mdLite(p.body.split(/\n## 内部依据/)[0]) : `<p class="sub">${L(['正文还空着', 'Body is empty'])}</p>`}</article>`
     // 引用原话（R73-03）：只列已有的结构化引用，点开回原文；是某条事项的原话，不代表整个项目已验收；没有就如实说，不从正文推断
-    + `<section class="kn-refs" translate="no"><h3>${L(['引用原话', 'Quoted sources'])}</h3>${(p.refs || []).map(r => `<blockquote>${r.quote ? `<p>「${wxEmo(esc(r.quote))}」</p>` : ''}<a class="olink" onclick="pcRef(${jsq(r.ref)})" onkeydown="keyAct(event,this)" role="link" tabindex="0">${esc(r.label || r.ref)} ›</a></blockquote>`).join('')
+    + `<section class="kn-refs" translate="no"><h3>${L(['引用原话', 'Quoted sources'])}</h3>${(p.refs || []).map(r => `<blockquote>${r.quote ? `<p>${W('「', '“')}${wxEmo(esc(r.quote))}${W('」', '”')}</p>` : ''}<a class="olink" onclick="pcRef(${jsq(r.ref)})" onkeydown="keyAct(event,this)" role="link" tabindex="0">${esc(r.label || r.ref)} ›</a></blockquote>`).join('')
       || `<p class="sub">${L(['未附引用记录', 'No quoted sources attached'])}</p>`}</section></div>`);
   // 章节按钮：从正文的小标题取，点了跳到那一节（焦点也过去）；没有小标题就不出这一排
   const hs = [...$('knView').querySelectorAll('.kn-body h3, .kn-refs h3')];
@@ -29570,7 +29576,7 @@ function renderKb() {
   const last = !r ? L(['尚未更新', 'Not updated yet'])
     : run ? `<b>${L(['更新中', 'Updating'])}</b> · ${stage}`
     // 失败只说一句、不标红：现有方案照常可看
-    : r.status === 'failed' ? `<span class="sub">${L(['上次更新未完成', 'The last update didn’t finish'])}${r.error ? '（' + esc(knErr(r.error)) + '）' : ''}${L(['，现有内容可正常查看', '; existing content is still available'])}</span>`
+    : r.status === 'failed' ? `<span class="sub">${L(['上次更新未完成', 'The last update didn’t finish'])}${r.error ? W('（', ' (') + esc(knErr(r.error)) + W('）', ')') : ''}${L(['，现有内容可正常查看', '; existing content is still available'])}</span>`
     // 只合并一个主题的那次：写把几条并成几条
     : r.stage === 'merge' ? `<span>${L([`${fmtAgo(r.finished || r.created)}合并：${r.claims_changed} 条合并为 ${r.merged} 条`, `Merged ${fmtAgo(r.finished || r.created)}: ${r.claims_changed} into ${r.merged}`])}</span>`
     // 只留「多久前编译」；归进几条、新增几条这些明细放进悬停
@@ -29914,7 +29920,7 @@ async function kbSuggest() {
   let list;
   try { list = await postJ('/api/kb/suggest', m); } catch (e) { return put($('kbDlgB'), `<div class="sub" style="color:var(--danger)">✗ ${esc(e.message)}</div>`); }
   if (!dlgKb.open) return;
-  put($('kbDlgB'), list.length ? `<div class="kb-sg">${list.map((t, i) => `<label><input type="checkbox" data-i="${i}" checked><b translate="no">${esc(t.name)}</b><span translate="no">${esc(t.need)}${t.keywords.length ? ' · ' + esc(t.keywords.join('、')) : ''}</span></label>`).join('')}</div>`
+  put($('kbDlgB'), list.length ? `<div class="kb-sg">${list.map((t, i) => `<label><input type="checkbox" data-i="${i}" checked><b translate="no">${esc(t.name)}</b><span translate="no">${esc(t.need)}${t.keywords.length ? ' · ' + esc(t.keywords.join(W('、', ', '))) : ''}</span></label>`).join('')}</div>`
     : `<div class="sub">${L(['未找到主题', 'No topics found'])}</div>`);
   kbSug = list;
   put($('kbDlgF'), `<button onclick="dlgKb.close()">${L(['取消', 'Cancel'])}</button>${list.length ? `<button class="pri" onclick="kbSugAdd()">${L(['新建所选主题', 'Create selected'])}</button>` : ''}`);
@@ -29975,7 +29981,7 @@ function tpRender() {
     ${vid && tpData.shots.length && !its.some(x => x.type === 'shot') ? tpCutRows(q) : its.length ? [false, true].map(want => { const list = its.map((x, i) => {
       if (shot(x) !== want) return '';
       const def = rs[x.recipe]?.types[x.type], cols = def?.cols || [];
-      const main = x.fields[cols[0]?.id] || x.text, rest = cols.slice(1).map(c => x.fields[c.id] ? `${L([c.zh, c.en])}：${x.fields[c.id]}` : '').filter(Boolean).join(' · ');
+      const main = x.fields[cols[0]?.id] || x.text, rest = cols.slice(1).map(c => x.fields[c.id] ? `${L([c.zh, c.en])}${W('：', ': ')}${x.fields[c.id]}` : '').filter(Boolean).join(' · ');
       return `<div class="tp" onclick="tpGo(${i})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${x.at.shot && x.type === 'shot' ? `<img class="tp-f" loading="lazy" src="/api/parts/frame?${q}&n=${x.at.shot}" alt="">` : `<span class="tp-t">${esc(def ? L([def.name.zh, def.name.en]) : x.type)}</span>`}
         <div class="tp-b">${esc(main)}${rest ? `<small>${esc(rest)}</small>` : ''}<small>${tpAt(x)}${x.by === 'human' ? L([' · 已手改', ' · edited']) : ''}</small></div>
         <button class="tp-x" title="${L(['编辑', 'Edit'])}" onclick="event.stopPropagation();tpEdit(this,${i})">✎</button><button class="tp-x" title="${L(['删除', 'Delete'])}" onclick="event.stopPropagation();tpDel(${i})">×</button></div>`;
@@ -30292,7 +30298,7 @@ let fi = null;
 async function ptLoad() {
   const r = await req('/api/partners').catch(() => null);
   const l = r?.items || [];
-  put($('ptSum'), !r ? `<span class="sub">${L(['读取失败', 'Failed to load'])}</span>` : l.length ? esc(l.map(x => x.name).join('、')) : `<span class="sub">${L(['未添加', 'None'])}</span>`);
+  put($('ptSum'), !r ? `<span class="sub">${L(['读取失败', 'Failed to load'])}</span>` : l.length ? esc(l.map(x => x.name).join(W('、', ', '))) : `<span class="sub">${L(['未添加', 'None'])}</span>`);
   put($('ptList'), l.map(x => `<div class="ml-row"><div class="ml-main"><b translate="no">${esc(x.name)}</b><span class="sub">${L([`已发 ${x.sent} 篇评估`, `${x.sent} assessments sent`])}</span>${x.error ? `<span class="sub danger-t">${esc(x.error)}</span>` : ''}</div>
     ${x.url ? `<button class="mini" onclick="navigator.clipboard.writeText(${jsq(x.url)}).then(()=>toast(L(['链接已复制，可发送给伙伴','Link copied'])))">${L(['复制链接', 'Copy link'])}</button>` : ''}
     <details class="more"><summary aria-label="${L(['更多操作', 'More'])}">⋯</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false"><button class="ghost danger-t" onclick="ptRemove(${jsq(x.id)}, this)">${L(['收回网页', 'Revoke page'])}</button></div></details></div>`).join('')
@@ -30356,9 +30362,9 @@ function phAppBody(r) {
 function phRender(r) {
   clearTimeout(phT);
   const retry = `<a class="olink" role="button" tabindex="0" onclick="phLoad()" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a>`;
-  if (!r) return put($('phBody'), phErr ? `<div class="wk-err" role="alert">${L(['无法读取手机设置', 'Couldn’t load phone settings'])}：${esc(phErr)} · ${retry}</div>` : `<span class="sub">${L(['读取中…', 'Loading…'])}</span>`);
+  if (!r) return put($('phBody'), phErr ? `<div class="wk-err" role="alert">${L(['无法读取手机设置：', 'Couldn’t load phone settings: '])}${esc(phErr)} · ${retry}</div>` : `<span class="sub">${L(['读取中…', 'Loading…'])}</span>`);
   phT = setTimeout(phLoad, r.pairing ? 3000 : 15000);
-  put($('phBody'), (phErr ? `<div class="wk-err" role="alert">${L(['未能更新', 'Couldn’t update'])}：${esc(phErr)}${L(['，以下是上次读到的', ' — showing the last copy'])} · ${retry}</div>` : '') + phApp(r));
+  put($('phBody'), (phErr ? `<div class="wk-err" role="alert">${L(['未能更新：', 'Couldn’t update: '])}${esc(phErr)}${L(['，以下是上次读到的', ' — showing the last copy'])} · ${retry}</div>` : '') + phApp(r));
 }
 async function phOpen() { drOpen('drPhone'); phRender(await phLoad()); }
 // 项目会话：登记项目 → 手机上在这些目录里开 Claude Code / Codex；电脑上答请求、接着干
@@ -30686,7 +30692,7 @@ function pjRender() {
   const tot = Object.fromEntries(K.map(([k]) => [k, act.reduce((n, p) => n + (p.progress?.[k] || 0), 0)])), sum = K.reduce((n, [k]) => n + tot[k], 0);
   let off = 0;
   const ring = K.map(([k], i) => { const l = sum ? tot[k] / sum * 358.14 : 0, o = off; off += l; return l ? `<circle class="s${i}" cx="80" cy="80" r="57" stroke-dasharray="${l.toFixed(2)} ${(358.14 - l).toFixed(2)}" stroke-dashoffset="${(-o).toFixed(2)}" transform="rotate(-90 80 80)"/>` : ''; }).join('');
-  const dist = `<div class="pj-scard"><div class="pj-sch"><b>${L(['需求进展分布', 'Requests'])}</b><span style="font-size:11.5px;color:var(--ink-3)">${L(['进行中', 'Active'])}</span></div><div class="pj-donut-wrap"><svg class="pj-donut-svg" viewBox="0 0 160 160" role="img" aria-label="${esc(K.map(([k, t]) => `${t} ${tot[k]}`).join('，'))}"><circle class="bg" cx="80" cy="80" r="57"/>${ring}<text x="80" y="75" class="n num">${sum}</text><text x="80" y="96" class="u">${L(['条需求', 'requests'])}</text></svg>`
+  const dist = `<div class="pj-scard"><div class="pj-sch"><b>${L(['需求进展分布', 'Requests'])}</b><span style="font-size:11.5px;color:var(--ink-3)">${L(['进行中', 'Active'])}</span></div><div class="pj-donut-wrap"><svg class="pj-donut-svg" viewBox="0 0 160 160" role="img" aria-label="${esc(K.map(([k, t]) => `${t} ${tot[k]}`).join(W('，', ', ')))}"><circle class="bg" cx="80" cy="80" r="57"/>${ring}<text x="80" y="75" class="n num">${sum}</text><text x="80" y="96" class="u">${L(['条需求', 'requests'])}</text></svg>`
     + `<div class="pj-lgd">${K.map(([k, t, c]) => `<span><i style="background:${c}"></i>${t} <b class="num" style="margin-left:auto">${tot[k]}</b></span>`).join('')}</div></div></div>`;
   const choices=(key,title,items,value)=>`<nt-select id="pj${key}" class="pj-choice" aria-label="${title}" onchange="pjChoose('${key}',this.value)">${items.map(([v,t])=>`<option value="${v}"${value===v?' selected':''}>${t}</option>`).join('')}</nt-select>`;
   const role=choices('Role',W('项目角色','Project role'),['all','personal','team','lead','participant'].map(r=>[r,pjRoleLabel(r)]),pjRoleView);
@@ -30900,11 +30906,11 @@ function crewDraw() {
     const m = by.get(x.from), full = crew.full.has(x.id), tx = x.text.replace(/^委托[：:]\s*/, '').replace(new RegExp(`^#${j.item}\\s*`), ''), long = tx.length > 90 || tx.split('\n').length > 3;
     const miss = x.missed.length ? `<small class="crew-err">${L(['未送达：', 'Not delivered: '])}${x.missed.map(t => esc(nm(t, x.to.find(y => y.id === t)?.name || t))).join(' ')}</small>` : '';
     const who = m && x.from !== ses.sid ? `<button type="button" class="crew-who" title="${esc(m.title)}" onclick="asOpen(${m.project ? 'null' : g.project},${jsq(m.id)})">${esc(nm(x.from, x.from_name))}</button>` : `<span class="crew-who">${esc(nm(x.from, x.from_name))}</span>`;
-    return `<div class="crew-msg${x.from === 'me' ? ' me' : ''}">${crewFace(x.from, m)}<div class="crew-meta" translate="no">${who}${x.to.length ? ndsIcon('arrow') + `<span class="crew-to-n">${x.to.map(t => esc(nm(t.id, t.name))).join('、')}</span>` : ''}<time>${hm(x.at)}</time></div><div class="crew-tx${long && !full ? ' cut' : ''}" translate="no">${esc(tx)}</div>${long ? `<button type="button" class="crew-more" onclick="crewFullOn(${x.id})">${full ? L(['收起', 'Less']) : L(['展开', 'More'])}</button>` : ''}${miss}</div>`;
+    return `<div class="crew-msg${x.from === 'me' ? ' me' : ''}">${crewFace(x.from, m)}<div class="crew-meta" translate="no">${who}${x.to.length ? ndsIcon('arrow') + `<span class="crew-to-n">${x.to.map(t => esc(nm(t.id, t.name))).join(W('、', ', '))}</span>` : ''}<time>${hm(x.at)}</time></div><div class="crew-tx${long && !full ? ' cut' : ''}" translate="no">${esc(tx)}</div>${long ? `<button type="button" class="crew-more" onclick="crewFullOn(${x.id})">${full ? L(['收起', 'Less']) : L(['展开', 'More'])}</button>` : ''}${miss}</div>`;
   };
   const job = (j, i) => {
     const on = isOpen(j, i), last = j.msgs.at(-1), who = [...j.ids], live = !j.it || !(j.it.status === 'delivered' || j.it.status === 'accepted' || FU_DONE.includes(j.it.status)), busy = live ? last.to.map(t => by.get(t.id)).filter(m => m?.st === 'running' && (!j.item || crewItem(m) === j.item)) : [], other = who.filter(id => id !== 'me' && id !== ses.sid && by.has(id));
-    const now = busy.length ? `<i></i><span translate="no">${esc(busy.map(m => crewName(m.id, m.title, m)).join('、'))} ${L(['正在处理', 'is working'])}</span>` : '';
+    const now = busy.length ? `<i></i><span translate="no">${esc(busy.map(m => crewName(m.id, m.title, m)).join(W('、', ', ')))} ${L(['正在处理', 'is working'])}</span>` : '';
     const reply = other.length ? `<button type="button" class="mini" onclick="crewReply(${jsq(j.key)})">${L(['继续', 'Reply'])}</button>` : '';
     return `<section class="crew-job${on ? ' open' : ''}"><button type="button" class="crew-job-h" aria-expanded="${on}" onclick="crewFold(${jsq(j.key)},${!on})"><b translate="no">${esc(j.title)}</b>${crewItSt(j.it) || '<span></span>'}<small>${who.slice(0, 4).map(id => crewFace(id, by.get(id))).join('')}<span>${j.item ? '#' + j.item + ' · ' : ''}${L([`${j.msgs.length} 条`, `${j.msgs.length} msg`])}</span></small><time>${hm(j.at)}</time></button>${on ? `<div class="crew-run">${j.msgs.map(x => msg(x, j)).join('')}${now || reply ? `<div class="crew-now${now ? ' on' : ''}">${now}${reply}</div>` : ''}</div>` : ''}</section>`;
   };
@@ -30941,7 +30947,7 @@ function crewFeed() {
     if (!fresh && crew.seen && x.id > crew.seen && x.from !== 'me') { fresh = true; if (out.length > 1) out.push(`<div class="crew-fresh">${L(['新消息', 'New'])}</div>`); }
     if (j !== job && x.from !== 'nuttle') { if (j.item) out.push(`<button type="button" class="crew-topic" onclick="fuCard(${j.item})" translate="no"><span>#${j.item}</span><b>${esc(j.title)}</b>${crewItSt(j.it)}</button>`); job = j; }
     if (x.from === 'nuttle') { out.push(`<div class="as-sys" translate="no">${esc(x.text)} · ${hm(x.at)}</div>`); continue; }
-    const to = x.to.map(t => esc(nm(t.id, t.name))).join('、'), miss = x.missed.length ? `<small class="crew-err">${L(['未送达：', 'Not delivered: '])}${x.missed.map(t => esc(nm(t, x.to.find(y => y.id === t)?.name))).join('、')}</small>` : '';
+    const to = x.to.map(t => esc(nm(t.id, t.name))).join(W('、', ', ')), miss = x.missed.length ? `<small class="crew-err">${L(['未送达：', 'Not delivered: '])}${x.missed.map(t => esc(nm(t, x.to.find(y => y.id === t)?.name))).join(W('、', ', '))}</small>` : '';
     const [t, pics] = asImgs(x.text.replace(/^委托[：:]\s*/, ''));
     if (x.from === 'me') { out.push(`<div class="crew-tome" translate="no">${to ? ndsIcon('arrow') + to : L(['只记录', 'Note'])} · ${hm(x.at)}</div><div class="bc-u" translate="no">${esc(t)}${pics}</div>${miss}`); continue; }
     const tx = j.item ? t.replace(new RegExp(`^#${j.item}\\s*`), '') : t, long = tx.length > 420 || tx.split('\n').length > 10, [av, name] = head(x.from, x.from_name, `${to ? ndsIcon('arrow') + to + ' · ' : ''}${hm(x.at)}`);
@@ -31134,7 +31140,7 @@ const cpSt = (on, t) => `<span class="cp-st${on ? ' on' : ''}">${t}</span>`;
 // 一页读齐：本机 AI（每家 --version，慢）、Pi 的 Node、yt-dlp、转写模型、HEVC、各家额度；谁先回谁先画
 async function cpLoad(recheck) {
   const seq = ++cpSeq, live = () => seq === cpSeq;
-  if (recheck || !pjAi) { if (recheck) put($('cpAi'), `<div class="ai-row"><div class="lb"><small>${L(['正在检查…', 'Checking…'])}</small></div></div>`); req('/api/agent/ai' + (recheck ? '?recheck=1' : '')).then(v => { if (live()) { pjAi = v; cpAiRender(); } }).catch(e => live() && put($('cpAi'), `<div class="ai-row"><div class="lb"><small>${L(['读取失败', 'Failed to load'])}：${esc(e.message)}</small></div><button class="mini" onclick="cpLoad(true)">${L(['重试', 'Retry'])}</button></div>`)); }
+  if (recheck || !pjAi) { if (recheck) put($('cpAi'), `<div class="ai-row"><div class="lb"><small>${L(['正在检查…', 'Checking…'])}</small></div></div>`); req('/api/agent/ai' + (recheck ? '?recheck=1' : '')).then(v => { if (live()) { pjAi = v; cpAiRender(); } }).catch(e => live() && put($('cpAi'), `<div class="ai-row"><div class="lb"><small>${L(['读取失败：', 'Failed to load: '])}${esc(e.message)}</small></div><button class="mini" onclick="cpLoad(true)">${L(['重试', 'Retry'])}</button></div>`)); }
   else cpAiRender();
   req('/api/bot/engine').then(v => { if (live()) { cpEng = v; cpAiRender(); } }).catch(() => {});
   useGet(() => { if (live()) cpAiRender(); }).catch(() => {});
@@ -31172,7 +31178,7 @@ function cpAiRender() {
     + (node ? `<div class="ai-row cp-sub"><span class="cp-br"></span><div class="lb"><b translate="no">Node</b><small class="mono">${esc(node.version || '')} · ${L(['Pi 自带', 'bundled with Pi'])}</small></div>${cpSt(node.installed, node.installed ? L(['就绪', 'Ready']) : L(['未准备', 'Not set up']))}</div>` : '') : '';
   const rows = (r.installed || []).filter(a => a.id !== 'pi').map(a => `<div class="ai-row">${ic(a)}<div class="lb"><b translate="no">${esc(a.id === 'antigravity' ? 'Gemini（agy）' : a.name)}</b><small class="mono" translate="no">${a.custom ? esc(a.command || '') : ver(a.version)}</small></div>${quota(a.id)}${cpSt(1, L(['就绪', 'Ready']))}${a.custom ? `<button class="mini danger-t" onclick="agDelCustom(${jsq(a.id)}, ${jsq(a.name)}, this)">${L(['删除', 'Delete'])}</button>` : hasUse(a.id) ? `<button class="mini" onclick="useOpen()">${L(['用量', 'Usage'])}</button>` : ''}</div>${quota(a.id, 1) ? `<div class="ai-row cp-sub"><span class="cp-br"></span><div class="lb"><b translate="no">${L(['Claude / GPT 模型', 'Claude / GPT models'])}</b></div>${quota(a.id, 1)}<span aria-hidden="true" style="visibility:hidden;display:contents">${cpSt(1, L(['就绪', 'Ready']))}<button class="mini" tabindex="-1">${L(['用量', 'Usage'])}</button></span></div>` : ''}`).join('');
   const miss = (r.missing || []).filter(a => a.id !== 'pi');
-  const missRow = miss.length ? `<div class="ai-row"><div class="lb"><small translate="no">${esc(miss.slice(0, 6).map(a => a.name).join('、'))}${miss.length > 6 ? L([` 等 ${miss.length} 家`, ` and ${miss.length - 6} more`]) : ''}</small></div>${cpSt(0, L(['未安装', 'Not installed']))}<button class="mini" aria-expanded="${cpMissOpen}" onclick="cpMissOpen=!cpMissOpen;cpAiRender()">${cpMissOpen ? L(['收起', 'Hide']) : L(['查看', 'View'])}</button></div>`
+  const missRow = miss.length ? `<div class="ai-row"><div class="lb"><small translate="no">${esc(miss.slice(0, 6).map(a => a.name).join(W('、', ', ')))}${miss.length > 6 ? L([` 等 ${miss.length} 家`, ` and ${miss.length - 6} more`]) : ''}</small></div>${cpSt(0, L(['未安装', 'Not installed']))}<button class="mini" aria-expanded="${cpMissOpen}" onclick="cpMissOpen=!cpMissOpen;cpAiRender()">${cpMissOpen ? L(['收起', 'Hide']) : L(['查看', 'View'])}</button></div>`
     + (cpMissOpen ? `<div class="cp-miss" translate="no">${miss.map(a => `<span>${esc(a.name)} <code>${esc(a.cmd || '')}</code></span>`).join('')}</div>` : '') : '';
   put($('cpAi'), piRow + rows + missRow + `<div class="ai-row"><div class="lb"><a class="f-go" role="button" tabindex="0" style="min-width:0" onclick="agCustomForm()" onkeydown="keyAct(event,this)">${L(['手动添加（支持 ACP 的命令）', 'Add manually (ACP command)'])}</a></div></div>`);
 }
@@ -31228,7 +31234,7 @@ async function pjGrpLoad() {
 let pjGrpSel = new Set(), pjGrpHave = [];
 const pjGrpHaveHtml = () => pjGrpHave.map(c => `<div class="me-row pj-on" style="align-items:center"><input type="checkbox" checked disabled><div class="lb"><b translate="no">${esc(c.name)}</b><small>${L(['已绑定', 'Linked'])}</small></div>${pjGrpEnterprise ? '' : `<button class="mini" onclick="pjGrpUnbind(${pjGrpPid},${jsq(c.username)},${jsq(c.name)},this).then(()=>dlgPjGrp.open&&pjGrpLoad())">${L(['解绑', 'Unlink'])}</button>`}</div>`).join('');
 function pjGrpList() {
-  if (pjGrpErr) { put($('pjGrpB'), `<div class="wk-err" role="alert">${L(['无法读取微信会话', 'Couldn’t load WeChat chats'])}：${esc(pjGrpErr)} · <a class="olink" role="button" tabindex="0" onclick="pjGrpLoad()" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a></div>`); return pjGrpCount(); }
+  if (pjGrpErr) { put($('pjGrpB'), `<div class="wk-err" role="alert">${L(['无法读取微信会话：', 'Couldn’t load WeChat chats: '])}${esc(pjGrpErr)} · <a class="olink" role="button" tabindex="0" onclick="pjGrpLoad()" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a></div>`); return pjGrpCount(); }
   if (!pjGrpAll) return;   // 还在读
   if (!pjGrpAll.length) { put($('pjGrpB'), pjGrpRaw ? pjGrpHaveHtml() + `<p class="sub" style="padding:12px 0">${L(['读到的会话都已绑定到该项目', 'Every chat found is already linked to this project'])}</p>`
     : `<p class="sub" style="padding:12px 22px">${L(['暂无微信会话，需先在「平台 → 微信」开启聊天记录', 'No WeChat chats. Turn on chat history in Platforms → WeChat first'])} <a class="f-go" onclick="dlgPjGrp.close();tab('mk')" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['去打开 ›', 'Open ›'])}</a></p>`); return pjGrpCount(); }
@@ -31418,7 +31424,7 @@ function asRender() {
     const rows = (ses.hist?.events || []).filter(e => e.kind === 'term' || (e.kind === 'tool' && /^(Bash|exec|shell|command|PowerShell)/i.test(e.tool?.name || '')));
     const hm = x => new Date(x * 1000).toTimeString().slice(0, 8);
     return put($('asMain'), `<div class="as-hd"><b>${L(['只读执行记录', 'Read-only run record'])}</b></div>
-      <div class="bc-feed"><pre class="as-log" translate="no">${rows.length ? rows.map(e => e.kind === 'term' ? `${hm(e.tool?.start || e.at)}　${L(['在终端里工作', 'Worked in the terminal'])}${(e.tool?.files || []).length ? ' · ' + e.tool.files.map(f => f.split(/[\\/]/).pop()).join('、') : ''}` : `${hm(e.at)}　${e.tool?.ok === false ? '✗ ' : ''}${e.tool?.sum || e.tool?.name || ''}`).map(esc).join('\n') : esc(L(['本会话暂无命令记录', 'No commands in this chat yet']))}</pre></div>
+      <div class="bc-feed"><pre class="as-log" translate="no">${rows.length ? rows.map(e => e.kind === 'term' ? `${hm(e.tool?.start || e.at)}　${L(['在终端里工作', 'Worked in the terminal'])}${(e.tool?.files || []).length ? ' · ' + e.tool.files.map(f => f.split(/[\\/]/).pop()).join(W('、', ', ')) : ''}` : `${hm(e.at)}　${e.tool?.ok === false ? '✗ ' : ''}${e.tool?.sum || e.tool?.name || ''}`).map(esc).join('\n') : esc(L(['本会话暂无命令记录', 'No commands in this chat yet']))}</pre></div>
       <div class="as-in"><div class="row"><span class="grow"></span><button class="mini" onclick="ses.mode='chat';asRender()">${L(['回到聊天', 'Back to chat'])}</button><button class="mini ghost" onclick="asTerm()"${canTerm ? '' : ' disabled'} title="${canTerm ? '' : L(['发送首条消息后才能打开', 'Say something in chat first'])}">${L(['打开实时终端（高级）', 'Open live terminal (advanced)'])}</button></div></div>`);
   }
   if ($('asMain').querySelector('details.more[open]')) return;   // 菜单开着时轮询不重画（时间字样一变就整块重写，菜单会被关掉）
@@ -31900,9 +31906,9 @@ async function extLoad() {
   try { r = await req('/api/mcp-servers'); } catch (x) { e = x.message || String(x); }
   if (seq === extSeq) { if (r && !r.error) { ext = r; extErr = ''; } else extErr = e || r?.error || L(['读取失败', 'Failed']); }
   const l = ext?.items || [];
-  put($('extSum'), !ext ? `<span class="sub">${L(['读取失败', 'Failed to load'])}</span>` : extErr ? esc(l.map(x => x.name).join('、')) + ` <span class="sub">${L(['（未更新）', ' (not refreshed)'])}</span>`
+  put($('extSum'), !ext ? `<span class="sub">${L(['读取失败', 'Failed to load'])}</span>` : extErr ? esc(l.map(x => x.name).join(W('、', ', '))) + ` <span class="sub">${L(['（未更新）', ' (not refreshed)'])}</span>`
     : !l.length ? `<span class="sub">${L(['未接入', 'None'])}</span>`
-    : esc(l.map(x => x.name).join('、')) + (l.some(x => x.need_auth) ? ` <span class="sub" style="color:var(--danger)">${L(['· 需要重新授权', '· Sign-in needed'])}</span>` : l.some(x => x.last && !x.last.ok) ? ` <span class="sub" style="color:var(--danger)">${L(['· 连接失败', '· Connection failed'])}</span>` : ''));
+    : esc(l.map(x => x.name).join(W('、', ', '))) + (l.some(x => x.need_auth) ? ` <span class="sub" style="color:var(--danger)">${L(['· 需要重新授权', '· Sign-in needed'])}</span>` : l.some(x => x.last && !x.last.ok) ? ` <span class="sub" style="color:var(--danger)">${L(['· 连接失败', '· Connection failed'])}</span>` : ''));
   scAiDemoSync();
   return ext;
 }
@@ -31930,10 +31936,10 @@ function extForm(on) {
 }
 function extRender() {
   const retry = `<a class="olink" role="button" tabindex="0" onclick="extReload()" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a>`;
-  if (!ext) return put($('extList'), `<div class="wk-err" role="alert">${L(['无法读取外部服务', 'Couldn’t load external services'])}：${esc(extErr)} · ${retry}</div>`);
+  if (!ext) return put($('extList'), `<div class="wk-err" role="alert">${L(['无法读取外部服务：', 'Couldn’t load external services: '])}${esc(extErr)} · ${retry}</div>`);
   if(!ext.items.length&&!extErr&&ndsManaged?.el===$('drExt'))return put($('extList'),`<div class="nds-empty">${ndsIcon('boxes')}<strong>${W('尚未连接外部服务','No services connected')}</strong><span>${W('添加服务地址后，可以检查可用工具和访问权限','Add a service to review its tools and access permissions')}</span></div>`);
   const fx = document.activeElement?.closest?.('#extList [data-xid]')?.dataset.xid;   // 重画后焦点回同一个服务（83C）
-  put($('extList'), (extErr ? `<div class="wk-err" role="alert">${L(['未能更新', 'Couldn’t update'])}：${esc(extErr)}${L(['，以下是上次读到的', ' — showing the last copy'])} · ${retry}</div>` : '') + ext.items.map(x => {
+  put($('extList'), (extErr ? `<div class="wk-err" role="alert">${L(['未能更新：', 'Couldn’t update: '])}${esc(extErr)}${L(['，以下是上次读到的', ' — showing the last copy'])} · ${retry}</div>` : '') + ext.items.map(x => {
     const t = x.tools || [], ask = t.filter(c => !c.read_only).length, open = x.id === extCur;
     // 改数据的能力：AI 权限「Bot 执行工具」设为需要批准时才真的先批准；默认直接执行（platforms.rs POLICY_DEFAULT），不说成「需批准」
     const askOn = polOk?.pi_native === 'ask', wl = askOn ? L(['需要批准', 'Need approval']) : L(['会改动数据', 'Change data']);
@@ -32283,7 +32289,7 @@ async function mlBackfill(btn) {
   btn.disabled = false;
   if (r.error) return toast(r.error);
   const x = r[mlCur] || {};
-  toast(x.busy ? L(['正在同步，稍后再试', 'Syncing; try again shortly']) : x.error ? x.error : L([`已拉取 ${x.messages || 0} 封`, `Fetched ${x.messages || 0} emails`]) + (x.warn ? '；' + x.warn : ''));
+  toast(x.busy ? L(['正在同步，稍后再试', 'Syncing; try again shortly']) : x.error ? x.error : L([`已拉取 ${x.messages || 0} 封`, `Fetched ${x.messages || 0} emails`]) + (x.warn ? W('；', '; ') + x.warn : ''));
   ml = await req('/api/mail').catch(() => ml);
   $('mlNote').textContent = mlNoteText(mlFind(mlCur)?.last_sync);
 }
@@ -33067,7 +33073,7 @@ async function apAsk(id, el) {
   }
   if (a.action === 'pi_script') {
     const r = await askPop(el, {title:L(['批准运行技能脚本？', 'Approve skill script?']),
-      html:`<p>${esc(v.skill || '')} · ${esc(v.script || '')}</p><p>${L(['输入文件：', 'Inputs: '])}${esc((v.inputs || []).map(x => x.name).join('、'))}</p><p>${L(['参数：', 'Arguments: '])}${esc(JSON.stringify(v.args || []))}</p><p style="word-break:break-all">SHA-256: ${esc(v.sha256 || '')}</p><p>${esc(L(['脚本以当前用户权限运行，可读取本机文件及联网；工作目录不是操作系统沙箱。仅批准可信来源，不会自动安装依赖。', 'Scripts run with your user permissions and may access local files and the network. The working directory is not an OS sandbox. Approve trusted sources only; dependencies are not installed automatically.']))}</p>`,
+      html:`<p>${esc(v.skill || '')} · ${esc(v.script || '')}</p><p>${L(['输入文件：', 'Inputs: '])}${esc((v.inputs || []).map(x => x.name).join(W('、', ', ')))}</p><p>${L(['参数：', 'Arguments: '])}${esc(JSON.stringify(v.args || []))}</p><p style="word-break:break-all">SHA-256: ${esc(v.sha256 || '')}</p><p>${esc(L(['脚本以当前用户权限运行，可读取本机文件及联网；工作目录不是操作系统沙箱。仅批准可信来源，不会自动安装依赖。', 'Scripts run with your user permissions and may access local files and the network. The working directory is not an OS sandbox. Approve trusted sources only; dependencies are not installed automatically.']))}</p>`,
       actions:[[0,L(['拒绝','Reject'])],[1,L(['批准本次运行','Approve this run']),'pri']]});
     if (r !== null) return apDecide(id,r === '1',el);
     return;
@@ -33172,7 +33178,7 @@ function todoRows(home_) {
     ...(home.agent_asks || []).map(a => tdRow({ ic: 'ai', t: esc(a.sum), s: esc(a.who + ' · ' + L(AGK[a.kind] || ['等你批准', 'needs your approval'])), go: `asOpen(${a.project_id ?? 'null'},${jsq(a.session)})` })),
     ...(home.approvals || []).filter(a => !fromDevice(a)).map(a => {
       if (a.action === 'pi_native') return tdRow({ic:'ai',t:L(['批准工具：','Approve tool: '])+esc(a.payload?.toolName||''),s:esc(a.payload?.reason||''),go:`apAsk(${a.id},this)`});
-      if (a.action === 'pi_script') return tdRow({ic:'ai',t:L(['批准脚本：','Approve script: '])+esc(a.payload?.script || ''),s:esc((a.payload?.inputs || []).map(x=>x.name).join('、')),go:`apAsk(${a.id},this)`});
+      if (a.action === 'pi_script') return tdRow({ic:'ai',t:L(['批准脚本：','Approve script: '])+esc(a.payload?.script || ''),s:esc((a.payload?.inputs || []).map(x=>x.name).join(W('、', ', '))),go:`apAsk(${a.id},this)`});
       if (a.action === 'visit') { const u = a.payload?.url || ''; let host = u; try { host = new URL(u).host; } catch { }
         return tdRow({ ic: 'ask', t: L(['AI 请求查看 ', 'AI asks you to look at ']) + esc(host), s: esc(a.reason || ''), go: `apAsk(${a.id},this)` }); }
       const ac = apAccess(a), p = catOf(a.platform), m = pfFind(a.platform)?.parts.find(x => x.id === a.part);
@@ -33181,9 +33187,9 @@ function todoRows(home_) {
     ...(home_ ? [] : home.kb_conflicts || []).map(c => tdRow({ ic: 'kb', t: L(c.relation === 'contradict' ? ['知识有矛盾', 'Conflicting knowledge'] : ['拟取代已确认的方案', 'Would replace what you confirmed']), s: esc(c.title), go: `kbGoClaim(${c.topic_id},${c.id})` })),
     // 事物：AI 认为几个写法是同一个东西，点开到知识页事物页签确认或拆开
     // 一行说清有几个，不一个一行刷屏（P6）；点开到知识页事物页签逐个确认
-    ...(!home_ && home.things_pending?.length ? [tdRow({ ic: 'kb', t: L([`${home.things_pending.length} 个事物待确认`, `${home.things_pending.length} things to confirm`]), s: esc(home.things_pending.slice(0, 4).map(t => t.name).join('、')) + (home.things_pending.length > 4 ? '…' : ''), go: `tgGo(${home.things_pending[0].id})` })] : []),
+    ...(!home_ && home.things_pending?.length ? [tdRow({ ic: 'kb', t: L([`${home.things_pending.length} 个事物待确认`, `${home.things_pending.length} things to confirm`]), s: esc(home.things_pending.slice(0, 4).map(t => t.name).join(W('、', ', '))) + (home.things_pending.length > 4 ? '…' : ''), go: `tgGo(${home.things_pending[0].id})` })] : []),
     // AI 判的状态（含上线 / 验收）先核对：一行说清几条，点开「核对」弹窗逐条看原话
-    ...((s => !home_ && s.length ? [tdRow({ ic: 'ai', t: L([`AI 判的 ${s.length} 条待核对`, `${s.length} AI calls to check`]), s: esc(s.slice(0, 3).map(x => x.title).join('、')), go: 'fuCheck()' })] : [])(home.work?.suggest || [])),
+    ...((s => !home_ && s.length ? [tdRow({ ic: 'ai', t: L([`AI 判的 ${s.length} 条待核对`, `${s.length} AI calls to check`]), s: esc(s.slice(0, 3).map(x => x.title).join(W('、', ', '))), go: 'fuCheck()' })] : [])(home.work?.suggest || [])),
     ...(home.work?.drafts || []).map(d => tdRow({ ic: 'draft', t: L(['周报草稿', 'Report draft']), s: esc(d.name), go: `wkOutOpen(${d.id})` })),
   ];
 }
@@ -33229,6 +33235,7 @@ function srcIssues() {
     files: () => [L(['文件夹读取失败', 'Cannot read folders']), 'fiOpen()', 'files'], pack: x => [L([`${platName(x.id)} 采集失败`, `${platName(x.id)} collection failed`]), `hcOpen(${jsq(x.id)})`, x.id],
     mcp: x => [L([`${x.name || x.id} 自动囤失败`, `${x.name || x.id}: auto-collect failed`]), 'extOpen()'],
     share: x => [L([`分享「${x.name || ''}」未更新`, `Shared page “${x.name || ''}” is not updating`]), ''],
+    backup: () => [L(['主库备份失败', 'Database backup failed']), `tab('sc');scGo('scOut');bkOpen()`], restore: () => [L(['主库恢复未完成', 'Database restore didn’t finish']), `tab('sc');scGo('scOut');bkOpen()`],
     push: x => [L([`推送「${x.name}」未送达`, `Pushes to “${x.name}” are not arriving`]), `drOpen('drPush')`], partner: x => [L([`伙伴「${x.name}」的留言未收取`, `Notes from ${x.name} are not coming in`]), 'ptOpen()'] };
   for (const x of home?.down || []) if (at[x.k]) {
     const [t, go, pf] = at[x.k](x);
@@ -33614,7 +33621,7 @@ function ndsSameSource(a,b){
 }
 function ndsCiteText(x,text){
   const source=[kpByline(x),'nuttle:'+x.platform+'/'+x.kind+'/'+x.id].filter(Boolean).join(' · ');
-  return '「'+text+'」\n— '+source;
+  return W('「','“')+text+W('」','”')+'\n— '+source;
 }
 function ndsOriginals(q,scope,chat){
   const args=new URLSearchParams({q,verbatim:'1'});
@@ -34149,8 +34156,8 @@ async function tsScopePreview() {
     cfg.audience = $('tsAudience').value === 'all' ? null : [...$('tsPeople').querySelectorAll('input:checked')].map(x => +x.value);
     if (cfg.audience && !cfg.audience.length) throw new Error(L(['至少选择一位可阅读成员', 'Select at least one reader']));
     cfg.media = Object.fromEntries(tsMediaTypes().map(([k]) => [k, !!$('tsScopeForm').querySelector(`input[name="tsMedia"][value="${k}"]:checked`)]));
-    const names = cfg.audience ? tsScope.members.filter(x => cfg.audience.includes(x.user)).map(x => x.nick).join('、') : L(['当前和后续加入的项目成员', 'Current and future project members']);
-    const media = tsMediaTypes().filter(([k]) => cfg.media[k]).map(([,n]) => n).join('、') || L(['不共享附件', 'No attachments']);
+    const names = cfg.audience ? tsScope.members.filter(x => cfg.audience.includes(x.user)).map(x => x.nick).join(W('、', ', ')) : L(['当前和后续加入的项目成员', 'Current and future project members']);
+    const media = tsMediaTypes().filter(([k]) => cfg.media[k]).map(([,n]) => n).join(W('、', ', ')) || L(['不共享附件', 'No attachments']);
     preview = $('tsScopePreview'); preview.hidden = false;const form=$('tsScopeForm');form.querySelectorAll('input,nt-select').forEach(x=>x.disabled=true);$('tsScopeError').textContent='';put(preview,`<p class="sub" role="status">${L(['正在统计本机已采集的消息与附件…','Estimating collected messages and attachments…'])}</p>`);put($('tsScopeFoot'),`<button onclick="tsScopeEdit(tsScope.index,true)">${L(['返回修改','Edit scope'])}</button>`);const estimated=await tsRequest('/api/teams/sources',{preview:structuredClone(cfg)});if(!live()||form!==$('tsScopeForm'))return;for(const key of ['count','estimated_message_bytes','known_media_bytes','selected_media_count','unknown_media_count'])if(!Number.isSafeInteger(estimated[key])||estimated[key]<0)throw new Error(L(['消息预估回复不完整，需升级或重新读取','The estimate response is incomplete; upgrade or retry.']));
     put(preview, `<div class="kb-h">${L(['确认共享范围', 'Confirm sharing scope'])} ${tmTip(['只统计这台电脑已采集的数据，加密后的大小和之后新增的会有出入','Counts only what this computer has collected. Encrypted sizes and later messages will differ'])}</div><dl class="kv">${[
       [L(['消息起点', 'History starts']), esc(tsTime(cfg.since))], [L(['可阅读成员', 'Readers']), `<span translate="no">${esc(names)}</span>`], [L(['共享附件', 'Shared attachments']), esc(media)],
@@ -34637,7 +34644,7 @@ function tmAdminSharing(s){
   if(!p||!r.project)return {html:selector+`<p class="sub" role="status">${L(['没有可查看的项目', 'No projects to view'])}</p><button class="mini" onclick="tmAdminPanel('policy')">${L(['数据归属规则','Data ownership policy'])}</button>`,foot};
   const dir=r.directory,grants=dir?.grants||[],materials=tmMaterialRows({team:s.team,meta:p}),ai=r.compute;
   const info=(label,value)=>`<div class="set-row"><span>${label}</span><span translate="no">${value}</span></div>`;
-  const sourceCaption=g=>`${esc(tsStatus(g,dir.offline))}<br><small class="sub">${g.audience===null?L(['跟随项目成员','Follows project membership']):Array.isArray(g.audience)?L([`指定名单 ${g.audience.length} 人 · 仍需项目权限`,`${g.audience.length} selected readers · project access also required`]):L(['受众未读取','Audience unavailable'])} · ${L(['起点','Since'])} ${esc(tsTime(g.since))}<br>${g.media?tsMediaTypes().filter(([k])=>g.media[k]===true).map(([,name])=>name).join('、')||L(['不共享附件','Attachments not shared']):L(['附件范围未读取','Attachment audience unavailable'])}</small>`;
+  const sourceCaption=g=>`${esc(tsStatus(g,dir.offline))}<br><small class="sub">${g.audience===null?L(['跟随项目成员','Follows project membership']):Array.isArray(g.audience)?L([`指定名单 ${g.audience.length} 人 · 仍需项目权限`,`${g.audience.length} selected readers · project access also required`]):L(['受众未读取','Audience unavailable'])} · ${L(['起点','Since'])} ${esc(tsTime(g.since))}<br>${g.media?tsMediaTypes().filter(([k])=>g.media[k]===true).map(([,name])=>name).join(W('、', ', '))||L(['不共享附件','Attachments not shared']):L(['附件范围未读取','Attachment audience unavailable'])}</small>`;
   const sourceRows=dir?(dir.offline?`<p class="tm-warn" role="status">${L(['无法更新，以下为本机记录','Could not refresh; showing local records'])}</p>`:'')+(grants.length?`<div class="mini-list">${grants.map(g=>info(esc(g.meta?.name||L(['等待来源钥匙','Waiting for source key'])),sourceCaption(g))).join('')}</div>`:`<p class="sub">${L(['当前没有获准查看的共享群来源','No shared chat sources are currently available to you'])}</p>`):`<p class="danger-t" role="alert">${esc(r.sourceError)}</p>`;
   const aiCaption=x=>L(!x.enabled?['未开启企业AI','Enterprise AI disabled']:x.owner===tm.me&&x.local_consent!==true?['服务已同意 · 本机待确认','Service approved · device consent pending']:x.kind==='material'&&x.count>0&&x.cursor!==1?[`已收到 ${x.count} 片 · 等待完整资料`,`${x.count} parts received · awaiting complete material`]:x.count>0?[`已同意 · ${x.count} 个同步片段`,`Approved · ${x.count} synced parts`]:['已同意 · 等待同步','Approved · awaiting sync']);
   const aiRows=ai?(ai.list.length?`<div class="mini-list">${ai.list.map(x=>info(esc(x.name||x.id),aiCaption(x)+(x.local_sync_error?`<br><small class="danger-t">${esc(x.local_sync_error)}</small>`:''))).join('')}</div>`:`<p class="sub">${L(['当前没有可查看的AI来源','No AI sources are currently available'])}</p>`):`<p class="danger-t" role="alert">${L(['AI 处理状态未读取，不代表已关闭。可重新读取，或进入 AI 来源查看。','AI processing status is unavailable; this does not mean it is disabled. Reload or open AI sources.'])}</p>`;
@@ -34688,7 +34695,7 @@ function tmAdminModels(s){
   let html=`<div class="tm-stats">${tmStat(tmAdminMoney(u.usage?.fen),L(['本月消耗（估算）','Spent this month (est.)']),over?'bad':'')}${tmStat(p.budget_fen>0?tmAdminMoney(p.budget_fen):L(['不限','Unlimited']),L(['每月预算','Monthly budget']))}${tmStat(num(u.usage?.calls),L(['本月调用次数','Calls this month']))}${tmStat(num(u.usage?.tokens),L(['本月 token','Tokens this month']))}</div>`
     +`<h3>${L(['企业模型','Enterprise models'])}</h3><div class="mini-list">${r.list.map(x=>`<div class="set-row"><span><b translate="no">${esc(x.name)}</b><small class="sub">${esc(kinds.find(k=>k[0]===x.kind)?.[1]||x.kind)}${p[x.kind]===x.id?' · '+L(['默认','Default']):''}${x.key_set?'':' · '+L(['未设置密钥','No key'])}</small></span>${x.enabled?'':`<span class="sub">${L(['已停用','Disabled'])}</span>`}<button class="mini" onclick="tmAdminEditModel(${jsq(x.id)})">${L(['编辑','Edit'])}</button></div>`).join('')||`<p class="sub">${L(['尚未配置企业模型','No enterprise models configured'])}</p>`}</div>`
     +`<h3>${L(['默认模型与预算','Default models and budget'])}<span class="grow"></span><button class="mini" onclick="tmAdminShowForm('policy')">${L(['修改','Edit'])}</button></h3><div class="mini-list">${kinds.map(([kind,title])=>row(title,esc(name(p[kind])||(kind==='streaming'?L(['跟随普通语音','Follows speech']):L(['未设置','Not configured']))))).join('')}${row(L(['项目成员使用企业模型','Members may use enterprise models']),L(p.allow_members?['允许','Allowed']:['不允许','Not allowed']))}${row(L(['向外部模型发送获准内容','Send authorized content to external models']),L(p.allow_external?['允许','Allowed']:['不允许','Not allowed']))}${row(L(['每人每月 token','Tokens per person per month']),p.user_month_tokens>0?num(p.user_month_tokens):L(['不限','Unlimited']))}${row(L(['超额后','When over budget']),L(p.overage==='warn'?['记录告警，继续调用','Log a warning and continue']:['暂停调用与自动任务','Pause calls and scheduled tasks']))}</div>`
-    +`<h3>${L(['按项目查看','Usage by project'])}</h3><div class="mini-list">${(u.projects||[]).map(p=>{const known=tmAdminTaskProjects().find(x=>x.project===p.project_id);return `<div class="set-row"><span><b translate="no">${tmProjectName(p.project_id)}</b><small class="sub">${esc((p.kinds||'').split(',').map(k=>kinds.find(x=>x[0]===k)?.[1]||L(['其它','Other'])).join('、'))} · ${p.calls||0} ${L(['次调用','calls'])}</small></span><span>${tmAdminMoney(p.fen)}<small class="sub">${num(p.tokens)} token</small></span><button class="mini" onclick="tmAdminUsageProject(${jsq(p.project_id)})">${L(['查看明细','View calls'])}</button></div>`;}).join('')||`<p class="sub">${L(['暂无项目用量','No project usage'])}</p>`}</div>`
+    +`<h3>${L(['按项目查看','Usage by project'])}</h3><div class="mini-list">${(u.projects||[]).map(p=>{const known=tmAdminTaskProjects().find(x=>x.project===p.project_id);return `<div class="set-row"><span><b translate="no">${tmProjectName(p.project_id)}</b><small class="sub">${esc((p.kinds||'').split(',').map(k=>kinds.find(x=>x[0]===k)?.[1]||L(['其它','Other'])).join(W('、', ', ')))} · ${p.calls||0} ${L(['次调用','calls'])}</small></span><span>${tmAdminMoney(p.fen)}<small class="sub">${num(p.tokens)} token</small></span><button class="mini" onclick="tmAdminUsageProject(${jsq(p.project_id)})">${L(['查看明细','View calls'])}</button></div>`;}).join('')||`<p class="sub">${L(['暂无项目用量','No project usage'])}</p>`}</div>`
     +`<h3>${L(['本月调用','Calls this month'])}${s.usageProject?`<span class="sub" translate="no">${tmProjectName(s.usageProject)}</span><button class="mini" onclick="tmAdminUsageProject(null)">${L(['全部调用','All calls'])}</button>`:''}</h3><div class="mini-list">${(u.list||[]).map(x=>`<div class="set-row"><span><b translate="no">${esc(name(x.model_id)||x.model_id)}</b><small class="sub"><span translate="no">${esc(tmWhoIs(x.actor))}</span> · ${esc(new Date(x.created*1000).toLocaleString())} · ${esc(({reserved:L(['已预留','Reserved']),unknown:L(['结果不确定 · 保留预留','Uncertain · reservation held']),succeeded:L(['已完成','Completed'])})[x.status]||x.status)}</small></span><span>${tmAdminMoney(x.cost_fen??x.reserved_fen)}<small class="sub">${num(x.used_tokens??x.reserved_tokens)} token · ${L(x.used_tokens===null?['估算','estimated']:['网关用量','gateway usage'])}</small></span></div>`).join('')||`<p class="sub">${L(['本月暂无调用记录','No calls this month'])}</p>`}</div>${tmAdminPager({...s,data:u})}`;
   return {html,foot:`${reload}<button class="pri" onclick="tmAdminEditModel(null)">${L(['添加模型','Add model'])}</button>`};
 }
@@ -34739,7 +34746,7 @@ function tmAdminTaskProjects(){return (tm?.teams||[]).flatMap(t=>(t.projects||[]
 function tmAdminIdentityControls(s){
   if(s.form==='identity')return tmAdminIdentityForm(s);
   const r=s.data,mail=r.smtp||{},row=(label,value)=>`<div class="set-row"><span>${label}</span><span>${value}</span></div>`,on=v=>L(v?['已开启','On']:['未开启','Off']);
-  return {html:`<h3>${L(['工作邮箱验证码登录','Work email sign-in'])}</h3><div class="mini-list">${row(L(['状态','Status']),on(r.enabled))}${row(L(['允许的邮箱域名','Allowed email domains']),(r.domains||[]).length?`<span translate="no">${esc(r.domains.join('、'))}</span>`:L(['未设置','Not set']))}${row(L(['新邮箱自动创建成员账号','New addresses create member accounts']),L(r.auto_provision?['允许','Allowed']:['不允许','Not allowed']))}${row(L(['发信服务','Mail service']),mail.host?`<span translate="no">${esc(mail.host)}:${esc(String(mail.port||''))} · ${esc(mail.from||'')}</span>`:L(['未配置','Not configured']))}</div><h3>${L(['外部身份停用通知','External identity deactivation'])}</h3><div class="mini-list">${row(L(['状态','Status']),on(r.lifecycle_enabled))}${row(L(['通知地址','Notification endpoint']),`<code>${esc(r.webhook_url||'—')}</code>`)}${row(L(['通知密钥','Event key']),L(r.webhook_secret_set?['已设置','Configured']:['未设置','Not set']))}</div><h3>${L(['企业统一登录','Single sign-on'])}</h3><div class="mini-list">${[['oidc','OIDC'],['saml','SAML']].map(([k,name])=>{const c=r.sso?.[k];return `<div class="set-row"><span><b>${name}</b>${c?.issuer?`<small class="sub" translate="no">${esc(c.issuer)}</small>`:''}</span><span class="sub">${c===null||c===undefined?L(['未读取','Unavailable']):on(c.enabled)}</span><button class="mini" onclick="tmAdminToSso('${k}')">${L(['修改','Edit'])}</button></div>`;}).join('')}</div>`,foot:`<button class="pri" onclick="tmAdminShowForm('identity')">${L(['修改设置','Edit settings'])}</button>`};
+  return {html:`<h3>${L(['工作邮箱验证码登录','Work email sign-in'])}</h3><div class="mini-list">${row(L(['状态','Status']),on(r.enabled))}${row(L(['允许的邮箱域名','Allowed email domains']),(r.domains||[]).length?`<span translate="no">${esc(r.domains.join(W('、', ', ')))}</span>`:L(['未设置','Not set']))}${row(L(['新邮箱自动创建成员账号','New addresses create member accounts']),L(r.auto_provision?['允许','Allowed']:['不允许','Not allowed']))}${row(L(['发信服务','Mail service']),mail.host?`<span translate="no">${esc(mail.host)}:${esc(String(mail.port||''))} · ${esc(mail.from||'')}</span>`:L(['未配置','Not configured']))}</div><h3>${L(['外部身份停用通知','External identity deactivation'])}</h3><div class="mini-list">${row(L(['状态','Status']),on(r.lifecycle_enabled))}${row(L(['通知地址','Notification endpoint']),`<code>${esc(r.webhook_url||'—')}</code>`)}${row(L(['通知密钥','Event key']),L(r.webhook_secret_set?['已设置','Configured']:['未设置','Not set']))}</div><h3>${L(['企业统一登录','Single sign-on'])}</h3><div class="mini-list">${[['oidc','OIDC'],['saml','SAML']].map(([k,name])=>{const c=r.sso?.[k];return `<div class="set-row"><span><b>${name}</b>${c?.issuer?`<small class="sub" translate="no">${esc(c.issuer)}</small>`:''}</span><span class="sub">${c===null||c===undefined?L(['未读取','Unavailable']):on(c.enabled)}</span><button class="mini" onclick="tmAdminToSso('${k}')">${L(['修改','Edit'])}</button></div>`;}).join('')}</div>`,foot:`<button class="pri" onclick="tmAdminShowForm('identity')">${L(['修改设置','Edit settings'])}</button>`};
 }
 async function tmAdminToSso(protocol='oidc'){const s=tmAdminState;if(!tmAdminLive(s))return;await drBack('drTmAdmin',async()=>{tmAdminReset();await entOpen();if($('drEnterprise').open)entIdentityOpen(1,protocol==='saml'?'saml':'oidc');});}
 function tmAdminIdentityForm(s){const r=s.data,mail=r.smtp||{},check=(name,label,on)=>`<label class="set-row"><span>${label}</span><input name="${name}" type="checkbox" ${on?'checked':''}></label>`;return {html:tmAdminBack(TM_ADMIN_PANELS.identity)+`<h3>${L(['工作邮箱验证码','Work email verification'])}${tmTip(['配置企业自己的邮件服务。验证码仅发送到允许的工作邮箱，不复用个人账号邮件服务。新邮箱自动开户默认关闭，停用人员不会因验证邮箱自动恢复。','Use your own mail service. Codes go only to allowed work email domains, independently of personal-account email. Automatic account creation is off by default; email verification cannot reactivate disabled members.'])}</h3><form id="tmAdminForm" onsubmit="event.preventDefault();tmAdminIdentitySave()">${check('enabled',L(['开启工作邮箱验证码登录','Enable work email sign-in']),r.enabled)}${tmAdminInput('domains',L(['允许的邮箱域名（逗号分隔）','Allowed email domains (comma-separated)']),'text',(r.domains||[]).join(', '),'maxlength="8192"')}${check('auto_provision',L(['允许新邮箱创建成员账号','Allow new email addresses to create member accounts']),r.auto_provision)}${tmAdminInput('smtp_host',L(['SMTP 服务器','SMTP server']),'text',mail.host||'','maxlength="253"')}${tmAdminInput('smtp_port',L(['端口','Port']),'number',mail.port||465,'required min="1" max="65535" step="1"')}${tmAdminSelect('smtp_tls',L(['传输安全','Transport security']),[['implicit','TLS'],['starttls','STARTTLS'],['loopback-test',L(['仅本机无认证测试','Unauthenticated loopback test only'])]],mail.tls||'implicit')}${tmAdminInput('smtp_from',L(['发件邮箱','Sender email']),'email',mail.from||'','maxlength="254"')}${tmAdminInput('smtp_username',L(['SMTP 用户名（无需认证可留空）','SMTP user (empty if authentication is not required)']),'text',mail.username||'','maxlength="512" autocomplete="off"')}${tmAdminInput('smtp_password',L(r.smtp_password_set?['新邮件密码（已设置，留空保留）','New mail password (configured; empty keeps it)']:['邮件密码','Mail password']),'password','','maxlength="4096" autocomplete="new-password"')}${check('clear_smtp_password',L(['清除已存邮件密码','Clear stored mail password']),false)}<h3>${L(['外部身份停用通知','External identity deactivation'])}${tmTip(['仅接受当前 OIDC 身份源已绑定主体的停用事件。通知不能启用账号、升权限或读取项目；停用沿现有交接和权限清理流程执行。','Accepts only deactivation events for subjects already linked to the current OIDC issuer. Notifications cannot activate accounts, elevate roles, or read projects. Deactivation uses the existing handoff and permission cleanup process.'])}</h3>${check('lifecycle_enabled',L(['接收签名停用通知','Receive signed deactivation events']),r.lifecycle_enabled)}${tmAdminInput('webhook_url',L(['通知地址','Notification endpoint']),'text',r.webhook_url||'','readonly data-nodirty')}${tmAdminInput('webhook_secret',L(r.webhook_secret_set?['新通知密钥（已设置，留空保留）','New event key (configured; empty keeps it)']:['通知密钥（至少32字节十六进制）','Event key (at least 32 bytes in hexadecimal)']),'password','','minlength="64" maxlength="256" autocomplete="new-password"')}${check('clear_webhook_secret',L(['清除通知密钥','Clear event key']),false)}<p class="sub">${L(['发送规范 JSON：event_id、issuer、subject、action="disable"；X-Nuttle-Timestamp 为 Unix 秒，X-Nuttle-Signature 为十六进制 HMAC-SHA256（密钥，时间戳 + "." + 原始 JSON），时间误差不超过5分钟。同一事件编号只执行一次；最后一位管理员受到保护。','Send canonical JSON with event_id, issuer, subject and action="disable". X-Nuttle-Timestamp is Unix seconds; X-Nuttle-Signature is hexadecimal HMAC-SHA256(key, timestamp + "." + raw JSON), within 5 minutes. Event IDs are idempotent; the last active administrator is protected.'])}</p></form>`,foot:`<button class="pri" form="tmAdminForm" type="submit">${L(['保存设置','Save settings'])}</button>`};}
@@ -34865,7 +34872,7 @@ async function tmCorpGovernance(anchor) {
     if(!tmCorpLive(c))return;if(r.error)return toast('✗ '+r.error);
     rows.push(...(r.list||[]));if(rows.length>=r.total)break;
   }
-  const waiting=rows.filter(x=>x.state==='unassigned');if(!tm.corporate_writable)return askPop(anchor,{title:L(['资产交接 · 只读','Asset handoff · read-only']),msg:waiting.map(p=>p.name).join('、')||L(['没有待接管项目','No projects awaiting recovery']),actions:[['close',L(['关闭','Close'])]]});if(!waiting.length)return toast(L(['没有待接管项目','No projects awaiting recovery']));
+  const waiting=rows.filter(x=>x.state==='unassigned');if(!tm.corporate_writable)return askPop(anchor,{title:L(['资产交接 · 只读','Asset handoff · read-only']),msg:waiting.map(p=>p.name).join(W('、', ', '))||L(['没有待接管项目','No projects awaiting recovery']),actions:[['close',L(['关闭','Close'])]]});if(!waiting.length)return toast(L(['没有待接管项目','No projects awaiting recovery']));
   const chosen=await askPop(anchor,{title:L(['待接管项目','Projects awaiting recovery']),msg:L(['这里只显示交接信息，不自动开放项目正文','Only handoff metadata is shown; project content is not opened automatically.']),options:waiting.map(p=>[p.id,p.name]),ok:L(['选择接收者','Choose recipient'])});
   if(chosen===null||!tmCorpLive(c))return;const p=waiting.find(x=>x.id===chosen),people=(p?.members||[]).filter(x=>x.writable!==0);
   if(!people.length)return toast(L(['没有既有可协作成员可接收，项目保持待接管','No existing eligible collaborator can receive it; recovery remains pending.']));
@@ -34952,7 +34959,7 @@ function tmMaterialRender(){
 }
 async function tmMaterialSave(){
   const s=tmMaterialState;if(!tmMaterialLive(s)||s.busy||!tmMaterialWritable()||!s.selected.size)return;const scope=s.scope,selected=tmMaterialChoices(s).filter(x=>s.selected.has(x.key)&&!x.linked);if(!selected.length)return;
-  const yes=await askPop($('tmMaterialsFoot'),{title:L(['确认共享范围','Confirm sharing audience']),msg:(s.scope==='project'?L(['新共享的本人资料仅此项目当前及后续加入的成员可读；引用已有团队资料仍全队可见','New personal shares are limited to current and future project members; referenced team materials remain visible to the whole team']):L(['团队所有成员可读，资料进入团队资料库；不会标为仅项目成员可见','All team members can read these materials in the team library; they are not limited to this project']))+'\n'+selected.map(x=>x.name).join('、'),actions:[['no',L(['取消','Cancel'])],['yes',L(['确认共享','Confirm share']),'pri']]});
+  const yes=await askPop($('tmMaterialsFoot'),{title:L(['确认共享范围','Confirm sharing audience']),msg:(s.scope==='project'?L(['新共享的本人资料仅此项目当前及后续加入的成员可读；引用已有团队资料仍全队可见','New personal shares are limited to current and future project members; referenced team materials remain visible to the whole team']):L(['团队所有成员可读，资料进入团队资料库；不会标为仅项目成员可见','All team members can read these materials in the team library; they are not limited to this project']))+'\n'+selected.map(x=>x.name).join(W('、', ', ')),actions:[['no',L(['取消','Cancel'])],['yes',L(['确认共享','Confirm share']),'pri']]});
   if(yes!=='yes')return;if(!tmMaterialAfterWait(s)||!tmMaterialWritable()||s.scope!==scope)return;s.busy=true;s.error='';tmMaterialRender();
   try{for(const x of selected){if(!tmMaterialAfterWait(s))return;const body=x.reference?{material_ref:{team:s.team,project:s.obj,material:x.material,action:'link',base:x.base,request_id:tmMaterialRefId(s,'link',x.material,x.base)}}:{share:{team:s.team,kind:x.kind,id:x.id,...(s.scope==='project'?{scope_project:s.obj}:{})}};const r=await post('/api/teams',body);if(!tmMaterialAfterWait(s))return;if(r.error)throw new Error(r.error);tm=r;s.selected.delete(x.key);}
     if(!tmMaterialLive(s))return;drDirtySet.delete('drTmMaterials');tmMaterialReset();toast(L(['所选资料已共享','Selected materials shared']));
@@ -35214,7 +35221,7 @@ function tmProjectDetail(t,p,back,stage){
   const lead=L([`负责人 ${tmWho(p.owner_nick,p.owner_left)}`,`Lead ${tmWho(p.owner_nick,p.owner_left)}`]);
   if(!p.readable)return put(stage,`${back}<div class="nds-empty">${ndsIcon('lock')}<b translate="no">${esc(p.title||'')}</b><p>${lead} · ${W('仅参与者可见','Participants only')}</p><button class="btn-ok" onclick="tmAccessOpen(${jsq(t.id)},${jsq(p.obj)})">${W('申请访问','Request access')}</button></div>`);
   put(stage,`<article tabindex="0">${back}<div class="team-byline">${ndsIcon('person')}<span>${lead}</span><span>${esc(thTime(p.updated))}</span></div>
-    <h2 translate="no">${esc(p.title||'')}</h2><div class="team-meta">${ndsIcon('users')} <span translate="no">${esc(people.map(m=>m.nick).join('、'))}</span></div>
+    <h2 translate="no">${esc(p.title||'')}</h2><div class="team-meta">${ndsIcon('users')} <span translate="no">${esc(people.map(m=>m.nick).join(W('、', ', ')))}</span></div>
     <div class="team-person-projects"><h3>${W('待跟进事项','Open items')}</h3><section><div data-person-work="0">${W('读取中…','Loading…')}</div></section></div></article>
     <footer><span>${W('仅项目成员可见','Project members only')}</span><button class="ghost-pill" onclick="wkTmGo(${jsq(t.id)},${jsq(p.obj)})">${W('项目看板','Project board')} ↗</button>${own?wkMore(`<button class="ghost" onclick="tmShare('project',${own},this.closest('details'))">${W('改参与人…','Change people…')}</button><button class="ghost danger-t" onclick="tmUnshare(${jsq(t.id)},${jsq(p.obj)},this.closest('details'))">${W('取消共享…','Stop sharing…')}</button>`):''}</footer>`);
   tmStudioWork(t,stage,[p],()=>true,(it,e)=>e.assignee!=null?nick(e.assignee):it.owner||'');
@@ -35337,7 +35344,7 @@ function tmStudioRefresh(t){
   const users=tmPeople(t,scope);
   put(stage,`<article tabindex="0">${back}<div class="team-byline">${ndsIcon(scope?'folder':'users')}<span translate="no">${esc(tmStudioLabel(t,scope))}</span><span id="tmEdition">${version}</span></div>
     <h2 translate="no" id="tmDocTitle">${esc(tmStudioName(cur))}</h2>
-    <div class="team-meta">${tmFrom(cur)||'—'}${cur.updated?' · '+esc(thTime(cur.updated)):''} · ${ndsIcon('users')} <span title="${esc(users.map(m=>m.nick).join('、'))}">${L([`${users.length} 人可见`,`${users.length} can view`])}</span></div>
+    <div class="team-meta">${tmFrom(cur)||'—'}${cur.updated?' · '+esc(thTime(cur.updated)):''} · ${ndsIcon('users')} <span title="${esc(users.map(m=>m.nick).join(W('、', ', ')))}">${L([`${users.length} 人可见`,`${users.length} can view`])}</span></div>
     <div id="ndsMaterialPreview" aria-live="polite"></div><div id="tmDocRefs"></div></article>
     <footer><span>${visibility}</span>${p?`<button class="ghost-pill" onclick="wkTmGo(${jsq(t.id)},${jsq(p.obj)})">${W('项目看板','Project board')} ↗</button>`:''}
     <button class="ghost-pill" id="tmDocRead" onclick="tmLibraryRead(${jsq(cur.obj)})">${W('阅读全文','Read more')}</button>
@@ -35667,7 +35674,7 @@ function tmItemRow(it, c, detail = false) {
   const no = [...(it.log || [])].reverse().find(x => x.by === c.me && x.k !== 'ai_run');
   const deny = no && !no.ok ? `<i class="tm-no">${L(['未生效：', 'Not applied: '])}${esc(no.note || '')}</i>` : '';
   const hb = it.hand_back ? `<span class="tm-hb">${L([`${who(it.hand_back.by)} 交回：`, `${who(it.hand_back.by)} handed back: `])}${esc(it.hand_back.summary || '')}${(it.hand_back.links || []).map(l => ' ' + extLink(l, L(['链接', 'link']))).join('')}${it.hand_back.doc ? ` <a class="f-go" role="button" tabindex="0" onclick="event.stopPropagation();tmDocOpen(${jsq(it.obj)},${it.id})" onkeydown="keyAct(event,this)">${L(['打开成品', 'Open deliverable'])}</a>` : ''}</span>` : '';
-  const rv = (it.reveals || []).flatMap(r => r.quotes || []).map(q => `<span class="wk-q">「${esc(q.text)}」</span>`).join('');
+  const rv = (it.reveals || []).flatMap(r => r.quotes || []).map(q => `<span class="wk-q">${W('「', '“')}${esc(q.text)}${W('」', '”')}</span>`).join('');
   const go = (k, extra) => `tmOp(${jsq(c.team)},${jsq(it.obj)},${it.id},'${k}'${extra ? ',' + extra : ''})`;
   const sts = (WK_STS[it.kind] || []).filter(s => s !== e.status && tmMay('status', s, it, c));
   const fin = TM_FIN.includes(e.status);
@@ -35773,7 +35780,7 @@ function tmProjectHtml(o, board) {
   if (!d) {const missing=`<p class="sub">${L(corporate?['企业项目内容尚未读取，可刷新重试','Corporate project content has not loaded; refresh to retry']:['等其他参与人的电脑上线后才看得到', 'Shows once another participant’s computer is online'])}</p>`;return tsProjectTabs(o,hd)+`<div id="tmProjectWork">${ai}${missing}</div><div id="tmProjectActivity" hidden>${missing}</div>`;}
   const items = d.items || [], open = items.filter(i => !TM_FIN.includes(tmEff(i).status)).length;
   const ev = items.flatMap(it => (it.history || []).map(h => ({ ...h, title: it.title, item:it.id, obj:it.obj }))).sort((a, b) => b.at - a.at).slice(0, 40);
-  const parts = (d.parts || []).length ? `<p class="sub tm-parts" translate="no">${L(['并进来的：', 'Added by others: '])}${d.parts.map(p => `${esc(p.title)}（${esc(p.owner_nick)}）`).join('、')}</p>` : '';
+  const parts = (d.parts || []).length ? `<p class="sub tm-parts" translate="no">${L(['并进来的：', 'Added by others: '])}${d.parts.map(p => `${esc(p.title)}${W('（', ' (')}${esc(p.owner_nick)}${W('）', ')')}`).join(W('、', ', '))}</p>` : '';
   // 看板：页头同个人项目看板（一行：返回、项目名、来自谁、页签；右边搜索筛选、共享范围、⋯）
   const top = board ? `<div class="sub-hd pj-hd2 ts-project-tabs"><div class="sub-hd-l" style="min-width:0;flex:1;flex-wrap:nowrap"><button class="back-btn" onclick="tab('pj')">${L(['‹ 项目', '‹ Projects'])}</button><h2 class="sub-title pj-nm" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:default" translate="no">${esc(m.title)}</h2>${tmMineChip(m.obj)}<span class="sub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0" translate="no">${corporate?L(state)+' · ':''}${description}</span><span id="wkBdS" hidden></span>${tsTabSeg()}</div><div class="sub-hd-r" id="wkBdR"></div>${tsScopeBtn(o)}${tmMineMenu(o, 'project',tools)}</div><div id="tsReadHost" hidden></div><div id="tmProjectMaterials" hidden></div>` : tsProjectTabs(o,hd);
   return top + '<div id="tmProjectWork">' + ai + (board ? parts + '<div class="bd-host" id="wkBd"></div>' : (d.goal ? `<p class="kb-need" translate="no">${esc(d.goal)}</p>` : '') + parts
@@ -36251,7 +36258,7 @@ function tab(v) {
   if (v === 'sc') { loadLlm();
     const last=document.querySelector('#page-sc .sc-grp.cur[data-reenter]');
     if(last){delete last.dataset.reenter;scGo(last.id,false,last.dataset.pref,true);}
- loadPush(); loadPolicy(); renderAgent(); renderAccount(); compLoad(); syLoad(); rlLoad(); genLoad(); imgLoad(); extLoad(); ptLoad(); phLoad(); sqLoad(); }
+ loadPush(); loadPolicy(); renderAgent(); renderAccount(); compLoad(); syLoad(); rlLoad(); genLoad(); imgLoad(); extLoad(); ptLoad(); phLoad(); sqLoad(); bkLoad(); }
   fetch('/api/usage', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ page: v }) }).catch(() => {});   // 使用统计：页面打开次数
   if (v === 'mk') { renderMarket(); if (!market && !mkRead && !mkIssue) loadMarket(); }
   if (v === 'pr') loadPr();   // 进数据页直接取数，不等轮询先取完状态
@@ -37133,8 +37140,8 @@ function pcSec(s) {
   pc.sec = s; pcRender(); $('pcSec-' + s)?.focus(); }
 // 文末：分享状态、引用（没有就如实写）、历史版本；视频作品另带发布地址（它没有阅读态主按钮）
 function pcSide(c, url, open) {
-  return `${url && c.url ? `<span>${L(['发布地址', 'Published at'])}：<a class="olink" onclick="openUrl(${jsq(c.url)})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(c.url)}</a></span>` : ''}${pcShLine(c)}
-    ${c.refs.length ? `<details${open ? ' open' : ''}><summary>${L([`引用 ${c.refs.length} 处`, `${c.refs.length} sources`])}</summary>${c.refs.map(r => `<div translate="no"><a class="olink" onclick="pcRef(${jsq(r.ref)})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(r.label || r.ref)}</a>${r.quote ? ` · 「${wxEmo(esc(r.quote))}」` : ''}</div>`).join('')}</details>` : `<span>${L(['未附引用记录', 'No sources attached'])}</span>`}
+  return `${url && c.url ? `<span>${L(['发布地址', 'Published at'])}${W('：', ': ')}<a class="olink" onclick="openUrl(${jsq(c.url)})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(c.url)}</a></span>` : ''}${pcShLine(c)}
+    ${c.refs.length ? `<details${open ? ' open' : ''}><summary>${L([`引用 ${c.refs.length} 处`, `${c.refs.length} sources`])}</summary>${c.refs.map(r => `<div translate="no"><a class="olink" onclick="pcRef(${jsq(r.ref)})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(r.label || r.ref)}</a>${r.quote ? ` · ${W('「', '“')}${wxEmo(esc(r.quote))}${W('」', '”')}` : ''}</div>`).join('')}</details>` : `<span>${L(['未附引用记录', 'No sources attached'])}</span>`}
     ${c.versions.length ? `<details${open ? ' open' : ''}><summary>${L([`历史版本 ${c.versions.length}`, `${c.versions.length} versions`])}</summary>${c.versions.map(v => `<div>v${v.version} · ${fmtAgo(v.created)} · ${esc(v.by === 'human' ? L(['你', 'you']) : v.by.replace('agent:', ''))} · ${v.chars} ${L(['字', 'chars'])} <a class="pc-open" onclick="pcMode('view').then(() => pcVer(${v.version}))" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['打开', 'Open'])}</a></div>`).join('')}</details>` : ''}`;
 }
 // 编辑态：标题、正文两个框 + 保存状态 + 「完成编辑」（存不上会问放弃还是留下，见 pcFlush）；小红书带字数上限
@@ -37232,7 +37239,7 @@ function pcSpark(st, k) {
   let cur = [];
   for (const p of pts) { if (p[1] == null) { if (cur.length) segs.push(cur); cur = []; } else cur.push(xy(p)); }
   if (cur.length) segs.push(cur);
-  return `<svg class="ib-spark" viewBox="0 0 120 32" preserveAspectRatio="none">${segs.map(s => s.length > 1 ? `<polyline points="${s.map(q => q.join(',')).join(' ')}"/>` : `<circle cx="${s[0][0]}" cy="${s[0][1]}" r="1.5"/>`).join('')}${known.map(p => { const [x, y] = xy(p); return `<circle class="hit" cx="${x}" cy="${y}" r="5"><title>${esc(p[2])}：${indNum(p[1])}</title></circle>`; }).join('')}</svg>`;
+  return `<svg class="ib-spark" viewBox="0 0 120 32" preserveAspectRatio="none">${segs.map(s => s.length > 1 ? `<polyline points="${s.map(q => q.join(',')).join(' ')}"/>` : `<circle cx="${s[0][0]}" cy="${s[0][1]}" r="1.5"/>`).join('')}${known.map(p => { const [x, y] = xy(p); return `<circle class="hit" cx="${x}" cy="${y}" r="5"><title>${esc(p[2])}${W('：', ': ')}${indNum(p[1])}</title></circle>`; }).join('')}</svg>`;
 }
 function pcAfterView(c) {
   const a = c.after, t = a.track || {}, st = a.stats || [], last = st[st.length - 1], r = a.review || {}, b = a.bench;
@@ -37459,7 +37466,7 @@ function pcGenList(c) {
       : ok ? `<button class="mini pri" onclick="pcGenSubmit(this, ${jsq(g)})">${L([`批量生成其余 ${todo.length} 段`, `Generate the other ${todo.length}`])}</button>` : `<small class="sub">${L(['采用第 1 段后可批量', 'Accept segment 1 to continue'])}</small>`;
     return `<div class="pc-gg"><div class="pc-wk-hd"><span>${L([`提议 · ${xs.length} 段 · ${secs} 秒`, `Proposal · ${xs.length} · ${secs}s`])}</span>${btn}</div>
       ${xs.map(x => `<div class="pc-gj s-${x.state}"><b>${L([`第 ${x.shot} 镜`, `Shot ${x.shot}`])}</b><span>${L(GEN_ST[x.state] || [x.state, x.state])} · ${x.seconds}s</span>
-        <small>${esc(x.error || (x.qc ? (x.qc.issues || []).join('；') || L(['质检通过', 'QC passed']) : ''))}</small><span class="grow"></span>
+        <small>${esc(x.error || (x.qc ? (x.qc.issues || []).join(W('；', '; ')) || L(['质检通过', 'QC passed']) : ''))}</small><span class="grow"></span>
         ${['submitted', 'running', 'unknown'].includes(x.state) && x.task_id ? `<button class="mini" onclick="pcGenPoll(${x.id})">${L(['查询', 'Check'])}</button>` : ''}
         ${x.file ? `<button class="mini" onclick="pcPlay(${jsq(x.file)})">${L(['播放', 'Play'])}</button>` : ''}
         ${x.state === 'done' ? `<button class="mini" onclick="pcGenQc(this, ${x.id})">${L(['质检', 'QC'])}</button>` : ''}
@@ -38374,7 +38381,7 @@ async function syOpen() { drOpen('drSync'); await syLoad(); }
 async function sySet(b) { try { sy = await postJ('/api/sync', b); } catch (e) { return toast(e.message); } syRender(); }
 async function syPick() {
   let p = null;
-  try { p = (await postJ('/api/files/pick', {})).path; } catch { p = await askPop($('syPickBtn'), { title: L(['同步文件夹路径', 'Sync folder path']), placeholder: '/Volumes/NAS/nuttle 或 D:\\网盘\\nuttle', ok: L(['保存', 'Save']) }); }
+  try { p = (await postJ('/api/files/pick', { save: true })).path; } catch { p = await askPop($('syPickBtn'), { title: L(['同步文件夹路径', 'Sync folder path']), placeholder: '/Volumes/NAS/nuttle 或 D:\\网盘\\nuttle', ok: L(['保存', 'Save']) }); }
   if (p) sySet({ dir: p });
 }
 async function syRun(btn) {
@@ -38402,7 +38409,7 @@ function syRender() {
   if (!el) return;
   const retry = `<a class="olink" role="button" tabindex="0" onclick="syLoad()" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a>`;
   // 还没读到过：要么正在读，要么就地写原因 + 重试；依赖状态的「开启 / 立即同步」先藏起来
-  if (!sy) { $('syOn').hidden = $('syRunB').hidden = true; return put(el, syErr ? `<div class="wk-err" role="alert">${L(['无法读取同步设置', 'Couldn’t load sync settings'])}：${esc(syErr)} · ${retry}</div>` : `<p class="sub" aria-busy="true">${L(['正在读取同步设置…', 'Loading sync settings…'])}</p>`); }
+  if (!sy) { $('syOn').hidden = $('syRunB').hidden = true; return put(el, syErr ? `<div class="wk-err" role="alert">${L(['无法读取同步设置：', 'Couldn’t load sync settings: '])}${esc(syErr)} · ${retry}</div>` : `<p class="sub" aria-busy="true">${L(['正在读取同步设置…', 'Loading sync settings…'])}</p>`); }
   $('syOn').hidden = false;
   const live = $('syName') && { v: $('syName').value, f: document.activeElement === $('syName') };   // 正在改 / 没存上的名字不被重画冲掉
   $('syOn').textContent = sy.on ? L(['关闭同步', 'Turn off']) : L(['开启同步', 'Turn on']);
@@ -38420,8 +38427,67 @@ function syRender() {
     <p class="sub" style="margin:0">${last}</p>
     <div class="dr-sec">${L(['其他设备', 'Other devices'])}</div>
     ${sy.others.length ? sy.others.map(o => `<div class="sub">${esc(o.name || o.device)} · ${L([`${o.files} 个文件`, `${o.files} files`])}${o.at ? ' · ' + fmtAgo(o.at) : ''}</div>`).join('') : `<p class="sub" style="margin:0">${L(['暂无', 'None'])}</p>`}`);
-  if (syErr) { el.insertAdjacentHTML('afterbegin', `<div class="wk-err" role="alert">${L(['未能更新', 'Couldn’t update'])}：${esc(syErr)}${L(['，以下是上次读到的', ' — showing the last copy'])} · ${retry}</div>`); el._h = null; }   // 有旧内容时刷新失败
+  if (syErr) { el.insertAdjacentHTML('afterbegin', `<div class="wk-err" role="alert">${L(['未能更新：', 'Couldn’t update: '])}${esc(syErr)}${L(['，以下是上次读到的', ' — showing the last copy'])} · ${retry}</div>`); el._h = null; }   // 有旧内容时刷新失败
   if (live && live.v !== (sy.name || '') && drDirtySet.has('drSync')) { $('syName').value = live.v; if (live.f) $('syName').focus(); }   // 没存上的名字留在框里
+}
+// 主库备份：每周一份压缩后的主库，放在自选的文件夹。设置行是状态与开关；位置、份数、恢复在抽屉
+let bk = null, bkErr = '', bkSeq = 0, bkT = 0;
+async function bkLoad() {
+  const seq = ++bkSeq;
+  let r, e = '';
+  try { r = await req('/api/backup'); } catch (x) { e = x.message || String(x); }
+  if (seq !== bkSeq) return;
+  if (r) bk = r;
+  bkErr = e;
+  bkRender();
+}
+function bkOpen() { drOpen('drBk'); bkLoad(); }
+async function bkPost(u, b) {
+  ++bkSeq;   // 还在路上的旧读数不盖掉这次的结果
+  try { bk = await postJ('/api/backup' + u, b); bkErr = ''; } catch (e) { toast(e.message); }
+  bkRender();
+}
+const bkRun = () => bkPost('/run');
+const bkOn = on => on && !bk.dir ? bkPick(true) : bkPost('', { on });   // 没选过位置：先选，选好就开
+async function bkPick(on) {
+  let dir = null;
+  try { dir = (await postJ('/api/files/pick', { save: true })).path; } catch { dir = await askPop(null, { title: L(['备份位置', 'Backup location']), placeholder: L(['D:\\备份', 'D:\\Backup']), ok: L(['保存', 'Save']) }); }
+  if (dir) bkPost('', on ? { dir, on } : { dir });
+}
+async function bkRestore(i) {
+  const x = bk.list[i], at = dsTime(x.at);
+  if (await askPop(null, { title: x.before ? L([`换回 ${at} 的主库？`, `Switch back to the database of ${at}?`]) : L([`恢复到 ${at}？`, `Restore to ${at}?`]), input: false, danger: true, ok: x.before ? L(['换回', 'Switch back']) : L(['恢复', 'Restore']),
+    msg: L(['当前主库会保留，可以换回；应用将重启，进行中的会话会停止', 'The current database is kept, so you can switch back; Nuttle restarts and running sessions stop']) }) === null) return;
+  const p = postJ('/api/backup/restore', { name: x.name });
+  bkT = setTimeout(bkLoad, 300);   // 解压要几十秒，进度照常显示
+  try { await p; toast(L(['正在重启…', 'Restarting…'])); } catch (e) { toast(e.message); bkLoad(); }
+}
+async function bkForget(i) {
+  const { name } = bk.list[i];
+  if (await askPop(null, { title: L(['删除恢复前的主库？', 'Delete the database from before the restore?']), msg: L(['删除后无法换回', 'You can’t switch back afterwards']), input: false, danger: true, ok: L(['删除', 'Delete']) }) !== null) bkPost('/forget', { name });
+}
+function bkRender() {
+  clearTimeout(bkT);
+  const link = (t, js) => `<a class="olink" role="button" tabindex="0" onclick="${js}" onkeydown="keyAct(event,this)">${t}</a>`, again = L(['重试', 'Retry']);
+  if (!bk) {
+    if (!bkErr) return;
+    put($('bkSum'), `<span class="stt bad" title="${esc(bkErr)}">${L(['读取失败', 'Couldn’t load'])}</span> ${link(again, 'bkLoad()')}`); put($('bkAct'), '');
+    return put($('bkBody'), `<div class="wk-err" role="alert">${L(['无法读取备份设置：', 'Couldn’t load backup settings: '])}${esc(bkErr)} · ${link(again, 'bkLoad()')}</div>`);
+  }
+  if (bk.run && !bkErr) bkT = setTimeout(bkLoad, 1000);
+  const p = bk.run?.p, now = bk.run && L({ check: ['正在检查主库', 'Checking the database'], write: [`正在写入 ${p}%`, `Writing ${p}%`], verify: [`正在核对 ${p}%`, `Verifying ${p}%`], restore: [`正在恢复 ${p}%`, `Restoring ${p}%`] }[bk.run.k]);
+  const last = bk.last, bad = !bk.run && last?.error && oneLang(last.error);
+  put($('bkSum'), bkErr ? `<span class="stt warn" title="${esc(bkErr)}">${L(['状态未更新', 'Status not refreshed'])}</span> ${link(again, 'bkLoad()')}`
+    : now ? `<span class="stt on busy">${now}</span>` : bk.on && bad ? `<span class="stt bad" title="${esc(bad)}">${L(['备份失败', 'Backup failed'])}</span> ${link(again, 'bkRun()')}`
+    : `<span class="sub">${bk.on && last?.bytes ? L([`上次 ${fmtAgo(last.at)} · ${fmtBytes(last.bytes)}`, `Last ${fmtAgo(last.at)} · ${fmtBytes(last.bytes)}`]) : L([`预计占用 ${fmtBytes(bk.est * bk.keep)}`, `Takes about ${fmtBytes(bk.est * bk.keep)}`])}</span>`);
+  put($('bkAct'), `<button class="mini" onclick="bkOpen()">${L(['管理', 'Manage'])}</button>${dvaSw(bk.on, `bkOn(${!bk.on})`).replace('role="switch"', `role="switch" aria-label="${L(['主库备份', 'Database backup'])}"`)}`);
+  $('bkNow').disabled = !!bk.run || !bk.dir; $('bkNow').textContent = now || L(['立即备份', 'Back up now']);
+  put($('bkBody'), `${bad ? `<div class="wk-err" role="alert">${esc(bad)}</div>` : ''}<div class="dr-grp">
+    <div class="ml-row"><div class="ml-main"><b translate="no" style="white-space:normal;overflow-wrap:anywhere">${bk.dir ? esc(bk.dir) : L(['未选择位置', 'No location chosen'])}</b>${bk.free == null ? '' : `<span class="sub">${L([`可用 ${fmtBytes(bk.free)}`, `${fmtBytes(bk.free)} free`])}${bk.same ? ` · <span style="color:var(--warn)">${L(['与主库在同一个盘', 'same disk as the database'])}</span>` : ''}</span>`}</div><button class="mini" onclick="bkPick()">${bk.dir ? L(['更改', 'Change']) : L(['选择', 'Choose'])}</button></div>
+    <div class="set-row"><span class="set-k">${L(['保留份数', 'Copies kept'])}</span><span class="set-v sub">${L([`共约 ${fmtBytes(bk.est * bk.keep)}`, `about ${fmtBytes(bk.est * bk.keep)} in total`])}</span><span class="seg" translate="no">${[1, 2, 4, 8].map(n => `<button class="${n === bk.keep ? 'act' : ''}" aria-pressed="${n === bk.keep}" onclick="bkPost('',{keep:${n}})">${n}</button>`).join('')}</span></div></div>
+    <div class="dr-sec">${L(['已有备份', 'Existing copies'])}</div>
+    <div class="ml-list">${bk.list.map((x, i) => `<div class="ml-row"><div class="ml-main"><b>${x.before ? L(['恢复前的主库', 'Database before the restore']) : dsTime(x.at)}</b><span class="sub">${x.before ? dsTime(x.at) + ' · ' : ''}${fmtBytes(x.bytes)}${x.before || x.own ? '' : x.away ? L([' · 其他电脑', ' · another computer']) : L([' · 本机其他安装', ' · another install on this computer'])}</span></div>
+      ${x.before ? `<button class="mini danger-t" ${bk.run ? 'disabled' : ''} onclick="bkForget(${i})">${L(['删除', 'Delete'])}</button>` : ''}<button class="mini" ${bk.run ? 'disabled' : ''} onclick="bkRestore(${i})">${x.before ? L(['换回', 'Switch back']) : L(['恢复', 'Restore'])}</button></div>`).join('') || `<p class="sub" style="margin:0">${L(['暂无', 'None yet'])}</p>`}</div>`);
 }
 // 云端 AI 的本地数据中继：云端的 AI 够不着这台电脑，打开后囤囤鼠主动连到官网中继，云端 AI 用地址 + 密钥经中继读本机 MCP
 let rl = null, rlErr = '', rlSeq = 0;
@@ -38447,7 +38513,7 @@ function rlRender() {
   if (!rl) {   // 从没读到过：设置行与抽屉都写原因 + 重试，不画开关（不知道开没开）
     if (!rlErr) return;
     put($('rlSum'), `<span class="stt bad" title="${esc(rlErr)}">${L(['读取失败', 'Couldn’t load'])}</span> ${retry}`); put($('rlAct'), '');
-    return put($('rlBody'), `<div class="wk-err" role="alert">${L(['无法读取云端 AI 设置', 'Couldn’t load cloud AI settings'])}：${esc(rlErr)} · ${retry}</div>`);
+    return put($('rlBody'), `<div class="wk-err" role="alert">${L(['无法读取云端 AI 设置：', 'Couldn’t load cloud AI settings: '])}${esc(rlErr)} · ${retry}</div>`);
   }
   const st = rlErr ? `<span class="stt warn" title="${esc(rlErr)}">${L(['状态未更新', 'Status not refreshed'])}</span> ${retry}`   // 有旧值但刷新失败：不把缓存的「在线」当现在的事实
     : !rl.on ? `<span class="sub">${L(['未开启', 'Off'])}</span>` : rl.flaky ? `<span class="stt warn">${L(['连接不稳定', 'Unstable'])}</span>` : rl.online ? `<span class="stt on">${L(['在线', 'Online'])}</span>`
@@ -38458,7 +38524,7 @@ function rlRender() {
     <span class="track${rl.on ? ' on' : ''}" role="switch" aria-checked="${rl.on}" tabindex="0" onclick="rlSet({on:${!rl.on}})" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();this.click()}"><span class="knob"></span></span>`);
   if (!rl.on) { if ($('drRelay').open) drClose('drRelay'); return; }
   // 一小时断开 ≥ 4 次（relay.rs FLAKY）：多半是 Clash 等代理把 nuttle.dev 分到了海外节点，给出直连规则（本机实测，改直连后恢复）
-  put($('rlBody'), `${rlErr ? `<div class="wk-err" role="alert">${L(['未能更新', 'Couldn’t update'])}：${esc(rlErr)}${L(['，以下是上次读到的', ' — showing the last copy'])} · ${retry}</div>` : ''}${rl.error && !rl.online ? `<p class="sub" style="margin:0;color:var(--danger)">${esc(rl.error)}</p>` : ''}
+  put($('rlBody'), `${rlErr ? `<div class="wk-err" role="alert">${L(['未能更新：', 'Couldn’t update: '])}${esc(rlErr)}${L(['，以下是上次读到的', ' — showing the last copy'])} · ${retry}</div>` : ''}${rl.error && !rl.online ? `<p class="sub" style="margin:0;color:var(--danger)">${esc(rl.error)}</p>` : ''}
     ${rl.flaky ? `<p class="sub" style="margin:0;color:var(--warn)">${L([`1 小时内断开 ${rl.drops} 次；用 Clash 等代理时，将 nuttle.dev 设为直连：`, `Dropped ${rl.drops}× in an hour. With a proxy like Clash, send nuttle.dev direct:`])}</p>
     <div class="snip"><pre id="rlRule" translate="no">DOMAIN-SUFFIX,nuttle.dev,DIRECT</pre><button class="mini" onclick="cp('rlRule',this)">${L(['复制', 'Copy'])}</button></div>` : ''}
     <div class="dr-grp"><div class="dr-kv"><span class="sub">${L(['MCP 地址', 'MCP URL'])} <button type="button" class="qm" data-tip="${esc(L(['填入云端 AI 的「远程 MCP / 连接器」', 'Paste into the cloud AI’s remote MCP / connector']))}">?</button></span>
@@ -40526,7 +40592,7 @@ async function gdBrowse(btn) {
   if (!sites.length) { tab('mk'); return spot('#mkBody', L(['平台', 'Platforms']), L(['在微信电脑版中打开公众号文章或视频号，浏览即可采集', 'Open an article or video in desktop WeChat to capture it'])); }
   const pref = GD_PREF[LANG === 'en' ? 'en' : 'zh'], rank = s => { const i = pref.findIndex(d => s.r === d || s.r.endsWith('.' + d)); return i < 0 ? 99 : i; };
   const top = sites.map((s, i) => [s, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).slice(0, 4).map(([s]) => s);
-  const v = await askPop(btn, { title: L(['选择要浏览的网站', 'Choose a site to browse']), actions: top.map(s => [s.url, s.name === s.r ? s.r : `${s.name}（${s.r}）`]) });
+  const v = await askPop(btn, { title: L(['选择要浏览的网站', 'Choose a site to browse']), actions: top.map(s => [s.url, s.name === s.r ? s.r : W(`${s.name}（${s.r}）`, `${s.name} (${s.r})`)]) });
   if (v) openUrl(v);
 }
 const STEPS = [
@@ -40621,7 +40687,7 @@ const FEATURES = [];
 const hinted = new Set();
 function problem(s) {
   const alive = s.ext.config_ago !== null && s.ext.config_ago < EXT_ALIVE;
-  if (alive && s.ext.err) return ['ext-err', '#capTrack', '浏览器扩展注入报错', `扩展在注册采集脚本时出错：${esc(s.ext.err)}。在 chrome://extensions 中刷新扩展后重试。`];
+  if (alive && s.ext.err) return ['ext-err', '#capTrack', '浏览器扩展注入报错', W(`扩展在注册采集脚本时出错：${esc(s.ext.err)}。在 chrome://extensions 中刷新扩展后重试。`, `The extension hit an error while registering capture scripts: ${esc(s.ext.err)}. Reload it at chrome://extensions and try again.`)];
   if (alive && extOld(s.ext.version, s.ext.latest)) return ['ext-old', '#capTrack', '浏览器扩展需要更新', W(`当前扩展 ${esc(s.ext.version || '0.4 以前')}，应用内置 ${esc(s.ext.latest)}。在 chrome://extensions 中点击扩展的刷新按钮即可。`, `The extension is ${esc(s.ext.version || 'older than 0.4')}; this app comes with ${esc(s.ext.latest)}. Open chrome://extensions and click the reload button of the extension.`)];
   if (alive && s.ext.scripts === 0 && (s.platforms || []).some(p => p.enabled)) return ['ext-noinject', '#capTrack', '浏览器扩展未注入任何平台', W('扩展已连接，但未在任何平台注入采集脚本。在 chrome://extensions 中刷新扩展，或检查「来源管理」中的平台是否已启用。','The extension is connected but captures on no platform. Reload it on chrome://extensions, or check that platforms are on under Sources.')];
   // 只在真会漏采时才算问题：系统代理没在采集（扩展是唯一通道），且 Chrome / Edge 开着却收不到心跳。浏览器没开是正常状态
@@ -41288,7 +41354,7 @@ function sbRender() {
   const dur = +v.video?.dur || v.shots.at(-1)?.t1 || 0;
   // 节拍：模型把镜头按内容分段、每段一个作用，带依据与原话（原话已核对过在语音里）；没有节拍的旧结果仍按每镜的作用连
   const bts = v.items.filter(x => x.recipe === 'shots' && x.type === 'beat'), kind = v.items.find(x => x.recipe === 'shots' && x.type === 'kind')?.fields.what;
-  const beatList = bts.map(b => `<p class="sb-bt${IND_BEAT.test(b.fields.role || '') ? '' : ' dim'}" onclick="sbSeek(${b.at.t0})" title="${L(['跳到这一段', 'Jump to this beat'])}"><b>${esc(b.fields.role)} <span>${fmtDur(b.at.t0)}</span></b><small>${esc(b.fields.why || '')}${b.quote ? ` · 「${esc(b.quote)}」` : ''}</small></p>`).join('');
+  const beatList = bts.map(b => `<p class="sb-bt${IND_BEAT.test(b.fields.role || '') ? '' : ' dim'}" onclick="sbSeek(${b.at.t0})" title="${L(['跳到这一段', 'Jump to this beat'])}"><b>${esc(b.fields.role)} <span>${fmtDur(b.at.t0)}</span></b><small>${esc(b.fields.why || '')}${b.quote ? ` · ${W('「', '“')}${esc(b.quote)}${W('」', '”')}` : ''}</small></p>`).join('');
   // 按句切行后连续几行常是同一个作用，只在作用变了的地方记一个节拍
   const beats = shots.filter((x, i) => IND_BEAT.test(x.fields.role || '') && x.fields.role !== shots[i - 1]?.fields.role).map(x => `<span>${esc(x.fields.role)} <b>${fmtDur(x.at.t0)}</b></span>`).join('<i>→</i>');
   const idx = x => v.items.indexOf(x);
@@ -41327,8 +41393,8 @@ function sbRender() {
         <div class="sb-lb">
         ${bts.length ? `<div class="sb-box"><h3>${L(['节奏', 'Rhythm'])}<small class="sb-cn">${kind ? L([`${esc(kind)}类 · `, `${esc(kind)} · `]) : ''}${L([`${bts.length} 段`, `${bts.length} beats`])}</small></h3>${beatList}</div>`
           : beats ? `<div class="sb-box"><h3>${L(['节奏', 'Rhythm'])}</h3><div class="sb-beats">${beats}</div></div>` : ''}
-        ${hooks.length ? `<div class="sb-box"><h3>${L(['前 30 秒的钩子', 'Hook in the first 30s'])}</h3>${hooks.map(h => `<p class="sb-bt" onclick="sbSeek(${h.at.t0 ?? 0})" title="${L(['跳到这一镜', 'Jump to this shot'])}"><b>${esc(h.fields.what)}</b>${h.fields.why || h.quote ? `<small>${esc(h.fields.why || '')}${h.quote ? ` · 「${esc(h.quote)}」` : ''}</small>` : ''}</p>`).join('')}</div>` : ''}
-        ${asks.length || +v.video?.comments ? `<div class="sb-box"><h3>${L(['评论里的需求', 'Comment asks'])}<small class="sb-cn">${L([`${+v.video?.comments || 0} 条评论`, `${+v.video?.comments || 0} comments`])}</small></h3>${asks.length ? '' : `<p><small>${L(['无反复出现的需求', 'No recurring asks'])}</small></p>`}${asks.map(a => `<p><b>${esc(a.fields.what)}</b><small>${esc(a.fields.count || '')}${a.quote ? ` · 「${esc(a.quote)}」` : ''}</small></p>`).join('')}</div>` : ''}</div>
+        ${hooks.length ? `<div class="sb-box"><h3>${L(['前 30 秒的钩子', 'Hook in the first 30s'])}</h3>${hooks.map(h => `<p class="sb-bt" onclick="sbSeek(${h.at.t0 ?? 0})" title="${L(['跳到这一镜', 'Jump to this shot'])}"><b>${esc(h.fields.what)}</b>${h.fields.why || h.quote ? `<small>${esc(h.fields.why || '')}${h.quote ? ` · ${W('「', '“')}${esc(h.quote)}${W('」', '”')}` : ''}</small>` : ''}</p>`).join('')}</div>` : ''}
+        ${asks.length || +v.video?.comments ? `<div class="sb-box"><h3>${L(['评论里的需求', 'Comment asks'])}<small class="sb-cn">${L([`${+v.video?.comments || 0} 条评论`, `${+v.video?.comments || 0} comments`])}</small></h3>${asks.length ? '' : `<p><small>${L(['无反复出现的需求', 'No recurring asks'])}</small></p>`}${asks.map(a => `<p><b>${esc(a.fields.what)}</b><small>${esc(a.fields.count || '')}${a.quote ? ` · ${W('「', '“')}${esc(a.quote)}${W('」', '”')}` : ''}</small></p>`).join('')}</div>` : ''}</div>
       </div>
       <div class="pane-box sb-rbox">${ndsShotPanel(rows,q,res)}<div class="sb-r"><table class="sb-tb"><thead><tr><th>#</th><th>${L(['截图', 'Frame'])}</th><th>${L(['时间', 'Time'])}</th>${order.map(id => col(id) ? `<th class="c-${id}">${esc(L([col(id).zh, col(id).en]))}</th>` : '').join('')}</tr></thead>
         <tbody>${rows.map((x, i) => `<tr class="${IND_BEAT.test(x.fields.role || '') ? 'beat' : ''}"><td class="n">${x.at.shot}</td>
@@ -41555,7 +41621,7 @@ function sqRender() {
   ['sqPar', 'sqAuto'].forEach(id => { $(id).closest('.set-row').hidden = !sqData; });
   if (!sqData) {
     $('sqClr').hidden = true;
-    if (sqErr) { $('sqSum').innerHTML = `<span class="sub">${L(['读取失败', 'Failed to load'])}</span>`; put($('sqList'), `<div class="wk-err" role="alert">${L(['无法读取拆镜头队列', 'Couldn’t load the shot queue'])}：${esc(sqErr)} · ${retry}</div>`); }
+    if (sqErr) { $('sqSum').innerHTML = `<span class="sub">${L(['读取失败', 'Failed to load'])}</span>`; put($('sqList'), `<div class="wk-err" role="alert">${L(['无法读取拆镜头队列：', 'Couldn’t load the shot queue: '])}${esc(sqErr)} · ${retry}</div>`); }
     return;
   }
   const n = st => sqData.items.filter(x => x.state === st).length, run = n('run'), wait = n('wait');
@@ -41572,7 +41638,7 @@ function sqRender() {
   const act = (x, i) => x.state === 'fail' ? `<button class="mini" onclick="sqRetry(${i})">${L(['重试', 'Retry'])}</button>`
     : x.state === 'done' ? `<button class="mini" onclick="drClose('drSq');sbOpen(${ref(x)})">${L(['看分镜', 'Storyboard'])}</button>`
     : x.state === 'wait' ? `<button class="mini" onclick="sqSet({cancel:${ref(x)}})">${L(['取消', 'Cancel'])}</button>` : '';
-  put($('sqList'), (sqErr ? `<div class="wk-err" role="alert">${L(['未能更新', 'Couldn’t update'])}：${esc(sqErr)}${L(['，以下是上次读到的', ' — showing the last copy'])} · ${retry}</div>` : '') + (sqData.items.map((x, i) => `<div class="ml-row"><div class="ml-main"><b translate="no" class="ell">${esc(x.title || x.id)}</b><span class="sub">${esc(platName(x.platform))} · ${stTxt(x)}</span></div>${act(x, i)}</div>`).join('')
+  put($('sqList'), (sqErr ? `<div class="wk-err" role="alert">${L(['未能更新：', 'Couldn’t update: '])}${esc(sqErr)}${L(['，以下是上次读到的', ' — showing the last copy'])} · ${retry}</div>` : '') + (sqData.items.map((x, i) => `<div class="ml-row"><div class="ml-main"><b translate="no" class="ell">${esc(x.title || x.id)}</b><span class="sub">${esc(platName(x.platform))} · ${stTxt(x)}</span></div>${act(x, i)}</div>`).join('')
     || `<p class="sub" style="margin:0">${L(['队列为空', 'Queue is empty'])}</p>`));
 }
 $('fcBody').addEventListener('click', e => {
@@ -41600,7 +41666,7 @@ async function demoPick() {
   try { r = await req('/api/demo/list'); } catch (e) { return put($('dmList'), `<span class="sub">${esc(e.message)}</span>`); }
   dmSel = r.packs[0]?.id || '';
   put($('dmList'), r.packs.map(p => `<button data-id="${esc(p.id)}" class="${p.id === dmSel ? 'act' : ''}" onclick="dmPick(this)">
-    <b>${esc(txt(p.name))}</b><small>${esc((p.cards || []).join('、'))}</small></button>`).join(''));
+    <b>${esc(txt(p.name))}</b><small>${esc((p.cards || []).join(W('、', ', ')))}</small></button>`).join(''));
 }
 // 行业与演示码二选一：输入演示码时取消行业选中，进入的是该码的第一个包（有客户专属数据就是客户的）；点行业时清空演示码，进公开演示
 function dmPick(b) {
@@ -44706,7 +44772,7 @@ function ndsSettingsRoute(id,detail,service){
   section.dataset.pref=detail;
   section.querySelectorAll('[data-pref-detail]').forEach(e=>e.classList.toggle('pref-off',e.dataset.prefDetail!==detail));
   if(admin&&['profile','enterprise','folders','diagnose','advanced','feedback','update'].includes(detail))svcOpen(section,detail);
-  if(id==='scAcct')ndsTell('ndsTeams',(tm?.teams||[]).map(t=>t.name).join('、'));
+  if(id==='scAcct')ndsTell('ndsTeams',(tm?.teams||[]).map(t=>t.name).join(W('、', ', ')));
   if(id==='scCap'){const on=(PLATS?.platforms||[]).filter(p=>p.installed&&p.enabled).length;ndsTell('ndsAllSources',on?W(`运行中 ${on}`,`${on} running`):'');}
 }
 function ndsComponentSelect(part){

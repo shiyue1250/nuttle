@@ -477,7 +477,7 @@ async fn progress(app: &Shared, did: i64, n: i64) {
 }
 
 /// 这个文件夹所在的盘还剩多少字节；查不到当作够
-fn free(dir: &Path) -> u64 {
+pub(crate) fn free(dir: &Path) -> u64 {
     #[cfg(windows)]
     {
         use std::os::windows::ffi::OsStrExt;

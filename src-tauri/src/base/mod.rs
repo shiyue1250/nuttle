@@ -1,6 +1,7 @@
 //! 底座：本地库、文件、日志、事件、更新、托盘等各处都用的基础件。
 
 pub(crate) mod store;
+pub(crate) mod backup;
 pub(crate) mod files;
 pub(crate) mod logfile;
 pub(crate) mod events;

@@ -371,7 +371,7 @@ pub(super) async fn api_bot_skills_update(State(app): State<Shared>, Json(b): Js
 pub(super) async fn api_bot_skills_stage(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     if b["pick"] == true {
         let en = store::setting(&app.db(), "ui_lang", "zh") == "en";
-        let dir = tokio::task::spawn_blocking(move || crate::files::pick(en)).await.map_err(ie)?.map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+        let dir = tokio::task::spawn_blocking(move || crate::files::pick(en, false)).await.map_err(ie)?.map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
         let Some(dir) = dir else { return Ok(j(json!({ "token": null }))) };
         return tokio::task::spawn_blocking(move || crate::bot_skills::stage_dir(std::path::Path::new(&dir))).await.map_err(ie)?.map(j).map_err(|e| err(StatusCode::BAD_REQUEST, e));
     }

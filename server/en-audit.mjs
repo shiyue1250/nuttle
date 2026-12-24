@@ -32,6 +32,33 @@ for (const m of html.matchAll(/\s(?:placeholder|title|aria-label)="([^"]*)"/g)) 
 // 代码里没包 L() 的提示：toast / askPop / ask 的固定中文，模板里的固定文字
 for (const m of code.matchAll(/(?:toast|textContent\s*=|title:|msg:|placeholder:|ok:)\s*\(?\s*'([^'\n]*[一-鿿][^'\n]*)'/g)) add(m[1].split('\\\\').join('\\'), 'js');
 for (const m of code.matchAll(/>([^<>`${}]*[一-鿿][^<>`${}]*)</g)) add(m[1], 'js模板');
+// 带变量的句子：不在 L / W / T 里的模板，按标签切开，变量当成数字，看翻不翻得过去
+function loose(t) {
+  const out = []; let inL = 0;
+  const str = (j, q) => {
+    let s = '';
+    for (j++; j < t.length && t[j] !== q;) {
+      if (t[j] === '\\') { s += t[j + 1]; j += 2; } else if (q === '`' && t.startsWith('${', j)) { s += '\u0001'; j = scan(j + 2, '}'); } else s += t[j++];
+    }
+    if (!inL && s.includes('\u0001')) out.push(s);
+    return j + 1;
+  };
+  const scan = (j, end) => {
+    for (let d = 0; j < t.length;) {
+      const c = t[j], re = c === '/' && /[(,=:\[!&|?{};\n]\s*$/.test(t.slice(Math.max(0, j - 12), j)) && t.slice(j).match(/^\/(?![/*])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\//);
+      if (t.startsWith('//', j)) { j = t.indexOf('\n', j); if (j < 0) return t.length; } else if (t.startsWith('/*', j)) j = t.indexOf('*/', j) + 2;
+      else if (re) j += re[0].length;
+      else if (/[LWT]/.test(c) && t[j + 1] === '(' && /[^\w$.]/.test(t[j - 1])) { inL++; j = scan(j + 2, ')'); inL--; }
+      else if (/["'`]/.test(c)) j = str(j, c);
+      else { if (/[{([]/.test(c)) d++; else if (/[})\]]/.test(c) && d-- === 0 && c === end) return j + 1; j++; }
+    }
+    return j;
+  };
+  scan(0);
+  return out;
+}
+for (const s of loose(src.slice(script + 8))) for (const x of [...s.replace(/<!--[\s\S]*?-->/g, '').split(/<[^>]*>/), ...[...s.matchAll(/(?:title|aria-label|placeholder)="([^"]*)"/g)].map(m => m[1])])
+  if (x.includes('\u0001') && !/\w\(/.test(x) && !ok(x.replace(/\u0001/g, '7'))) miss.add('带变量 | ' + x.replace(/\u0001/g, '◇').replace(/\s+/g, ' ').trim());
 // 英文留空会退回中文：没有对应英文单位的，写 zu('件') 或给一个空格
 for (const f of ['ui.html', 'live-report.js']) for (const [all] of fs.readFileSync(dir + f, 'utf8').matchAll(/\b[LWT]\(\[?'[^'\n]*[一-鿿][^'\n]*', *''\]?\)/g)) miss.add('英文留空 ' + f + ' | ' + all);
 // 后端返回的报错（Err / err(StatusCode…) / ok_or / map_err 等里的中文）：要在 i18n-en-err.json 里有同一句，带 {…} 的占位一一对应

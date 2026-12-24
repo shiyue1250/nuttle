@@ -391,6 +391,7 @@ fn stopped(db: &rusqlite::Connection) -> Vec<Value> {
     if crate::files::enabled(db) {
         v.extend(store::stuck("files", &last("files", "last_scan")));
     }
+    v.extend(crate::backup::down(db));
     v
 }
 

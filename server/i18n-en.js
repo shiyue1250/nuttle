@@ -421,6 +421,8 @@ window.EN = {
   "导出数据": "Take your data",
   "我的反馈": "My feedback",
   "导出全部数据": "Export everything",
+  "主库备份": "Database backup",
+  "立即备份": "Back up now",
   "开放格式（JSON Lines），随时带走；不含原始接口响应": "Open format (JSON Lines) you can take anywhere; raw endpoint responses not included",
   "设置 → MCP → Add MCP Server，地址填写上方地址，无需认证信息": "Settings → MCP → Add MCP Server, and paste the line above as the URL. No authentication needed.",
   "平台范围": "Platforms",

@@ -1,0 +1,4 @@
+# Build switches every build needs. Machine-specific settings go into src-tauri/.cargo (not tracked).
+[env]
+# The database backup reads the pages through sqlite_dbpage (src/base/backup.rs)
+LIBSQLITE3_FLAGS = "-DSQLITE_ENABLE_DBPAGE_VTAB"

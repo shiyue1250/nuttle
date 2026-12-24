@@ -4,6 +4,7 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 
 ## 0.5.22 · Unreleased
 - New: RedNote albums: choose Download on a creator's album to save every note's text and its original images without watermarks
+- New: Database backup: a compressed copy every week in the folder you choose, 1 to 8 copies kept, restore any time (Settings → Push & export; off by default)
 - Improved: RedNote images are saved as originals without watermarks
 - Improved: Much lower background CPU use and disk activity (WeChat chats, follows, shared sources)
 - Improved: Reading WeChat on this computer now uses a pasted key
@@ -95,7 +96,8 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Fixed: Raw records could not be cleared while new ones kept arriving
 - Fixed: Searching for an English word also matched field names, IDs and layout code in the data
 - Fixed: For very large responses, the right side listed only the fields of the first 50 records
-- Fixed: Background tasks, usage details and skill categories stayed in Chinese in the English interface
+- Fixed: Background tasks, usage details, skill categories and project reports stayed in Chinese in the English interface
+- Fixed: Labels such as “Failed” and “Not connected” were gray; they are red now
 
 ## 0.5.21 · 2026-12-02
 - New: TunTunShu, the edition for mainland China, available at tuntunshu.cn and connected to servers in China

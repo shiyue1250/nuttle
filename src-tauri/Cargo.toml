@@ -158,6 +158,10 @@ windows = { version = "0.62", features = [
 [profile.dev.package.libsqlite3-sys]
 opt-level = 2
 
+# 主库备份一次压几 GB
+[profile.dev.package.zstd-sys]
+opt-level = 3
+
 [profile.dev.package.ring]
 opt-level = 2
 
@@ -212,6 +216,9 @@ opt-level = "s"
 
 # 正式版整体按体积优化，吃 CPU 的这几个照开发版开满：原来正式版的数据库、解析 JSON、解图反而比开发版慢
 [profile.release.package.libsqlite3-sys]
+opt-level = 3
+
+[profile.release.package.zstd-sys]
 opt-level = 3
 
 [profile.release.package.serde_json]

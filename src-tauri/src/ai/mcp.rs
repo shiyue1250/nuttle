@@ -324,7 +324,7 @@ const DATA_MAP: &[(&str, &str)] = &[
     ("/api/bot/artifacts/preview", "不开放：当前身份的任务产物内部查看"),
     ("/api/ai-usage", "不开放：用量"), ("/api/bot/chat", "不开放：Bot 对话本身"), ("/api/bot/file", "不开放：对话附件文件"), ("/api/bot/skills", "工具 get_skill"), ("/api/secrets", "不开放：密钥由人在界面填，AI 从 get_skill 给的 secrets_dir 读文件"), ("/api/bot/skills/versions", "不开放：技能历史版本给人核对与退回，AI 用当前版"), ("/api/follows/remote", "工具 get_follow_updates"), ("/api/wechat-local/remote_chat", "不开放：另一台电脑的聊天，AI 用 query_entities 传 device"), ("/api/bot/skills/source", "工具 get_skill"), ("/api/imggen/config", "不开放：生图设置"),
     ("/api/asr/local", "不开放：本地转写设置"), ("/api/industry", "不开放：行业包设置"), ("/api/relay", "不开放：云端 AI 设置"), ("/api/devices/access", "不开放：设备授权"),
-    ("/api/sync", "不开放：多设备同步状态"), ("/api/gen/config", "不开放：生成设置"), ("/api/carry", "不开放：设置跟着人走"), ("/api/teams", "不开放：团队成员与邀请"), ("/api/enterprise", "不开放：本机企业连接、实例指纹与身份选择设置"),
+    ("/api/sync", "不开放：多设备同步状态"), ("/api/backup", "不开放：主库备份设置"), ("/api/gen/config", "不开放：生成设置"), ("/api/carry", "不开放：设置跟着人走"), ("/api/teams", "不开放：团队成员与邀请"), ("/api/enterprise", "不开放：本机企业连接、实例指纹与身份选择设置"),
     ("/api/teams/object", "不开放：别人共享来的，只给本人看"), ("/api/llm", "不开放：模型设置（含 Key）"), ("/api/llm/more", "不开放：模型设置"), ("/api/components", "不开放：组件安装状态"),
     ("/api/teams/sources", "不开放：来源共享需本人确认，专项AI权限尚未开放"),
     ("/api/teams/messages", "不开放：团队消息专项AI权限尚未开放"),

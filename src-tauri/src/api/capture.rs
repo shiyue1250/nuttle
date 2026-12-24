@@ -816,16 +816,49 @@ pub(super) async fn api_files_webdav_remove(State(app): State<Shared>, Json(b): 
     blocking(move || crate::files::remove_webdav(&app.db(), b["url"].as_str().unwrap_or("")).map(j).map_err(ie)).await
 }
 
-pub(super) async fn api_files_pick(State(app): State<Shared>) -> R {
+/// {save?}：save = 选的文件夹要往里写（备份、同步）
+pub(super) async fn api_files_pick(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     // 语言先读出来放掉库锁：写在同一个表达式里，库锁会一直拿到选择框关掉，这期间整个应用读不了库
     let en = store::setting(&app.db(), "ui_lang", "zh") == "en";
-    let r = tokio::task::spawn_blocking(move || crate::files::pick(en)).await.map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let r = tokio::task::spawn_blocking(move || crate::files::pick(en, b["save"] == true)).await.map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     r.map(|p| j(json!({ "path": p }))).map_err(|e| err(StatusCode::BAD_REQUEST, e))
 }
 
 pub(super) async fn api_files_scan(State(app): State<Shared>) -> R {
     let a = app.clone();
     Ok(j(tokio::task::spawn_blocking(move || crate::files::scan(&a)).await.map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?))
+}
+
+// 主库备份
+pub(super) async fn api_backup(State(app): State<Shared>) -> R {
+    blocking(move || crate::backup::view(&app).map(j).map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e))).await
+}
+
+/// {on?, dir?, keep?}
+pub(super) async fn api_backup_set(State(app): State<Shared>, Json(b): Json<Value>) -> R {
+    blocking(move || crate::backup::save(&app, &b).and_then(|_| crate::backup::view(&app)).map(j).map_err(|e| err(StatusCode::BAD_REQUEST, e))).await
+}
+
+/// 立即备份：在后台跑，进度看 GET
+pub(super) async fn api_backup_run(State(app): State<Shared>) -> R {
+    blocking(move || crate::backup::start(&app).and_then(|_| crate::backup::view(&app)).map(j).map_err(|e| err(StatusCode::CONFLICT, e))).await
+}
+
+/// {name}：解好才回话，随后重启应用换上
+pub(super) async fn api_backup_restore(State(app): State<Shared>, Json(b): Json<Value>) -> R {
+    let a = app.clone();
+    blocking(move || crate::backup::restore(&a, b["name"].as_str().unwrap_or("")).map(|_| j(json!({}))).map_err(|e| err(StatusCode::BAD_REQUEST, e))).await?;
+    relaunch_soon(None);
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        crate::backup::shelve(&app.data, "应用未能重启，请退出并重新打开后再试");
+    });
+    Ok(j(json!({ "ok": true })))
+}
+
+/// {name}：删掉恢复之前的主库
+pub(super) async fn api_backup_forget(State(app): State<Shared>, Json(b): Json<Value>) -> R {
+    blocking(move || crate::backup::forget(&app, b["name"].as_str().unwrap_or("")).and_then(|_| crate::backup::view(&app)).map(j).map_err(|e| err(StatusCode::BAD_REQUEST, e))).await
 }
 
 // 多设备同步

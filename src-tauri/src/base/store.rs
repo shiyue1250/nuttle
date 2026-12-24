@@ -1144,6 +1144,7 @@ pub fn open(data: PathBuf) -> Result<App, Box<dyn std::error::Error>> {
     #[cfg(test)]
     sweep_stale_test_dirs();
     std::fs::create_dir_all(&data)?;
+    crate::backup::swap(&data)?;
     adopt_legacy_db(&data);
     let db_path = data.join(DB_FILE);
     let db = Connection::open(&db_path)?;

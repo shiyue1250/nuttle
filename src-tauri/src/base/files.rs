@@ -126,29 +126,49 @@ fn store_folders(db: &Connection, out: Vec<String>) -> Result<Value, String> {
 }
 
 /// 系统的选文件夹框，取消回 None。macOS 在应用进程里弹 NSOpenPanel（拿不到应用句柄时退回 AppleScript），
-/// Windows 用 PowerShell 的 FolderBrowserDialog。说明跟界面语言走，只留只读的承诺
-pub fn pick(en: bool) -> Result<Option<String>, String> {
-    let note = if en { "Nuttle only reads, never modifies" } else { "囤囤鼠只读取，不修改" };
+/// Windows 用 PowerShell 的 FolderBrowserDialog。说明跟界面语言走；save = 要往里写（备份、同步），不写只读的承诺
+pub fn pick(en: bool, save: bool) -> Result<Option<String>, String> {
+    let (note, _ok) = match (en, save) {
+        (true, true) => ("Choose where to save", "Choose"),
+        (false, true) => ("选择保存位置", "选择"),
+        (true, false) => ("Nuttle only reads, never modifies", "Add"),
+        (false, false) => ("囤囤鼠只读取，不修改", "添加"),
+    };
     #[cfg(all(target_os = "macos", feature = "gui"))]
     if let Some(app) = crate::win::handle() {
-        return mac_panel(app, note, if en { "Add" } else { "添加" });
+        return mac_panel(app, note, _ok);
     }
     #[cfg(target_os = "macos")]
     let out = std::process::Command::new("osascript").args(["-e", &format!("POSIX path of (choose folder with prompt \"{note}\")")]).output();
     #[cfg(windows)]
-    let out = {
-        use std::os::windows::process::CommandExt;
-        let ps = ["Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = '", note, "'; if ($d.ShowDialog((New-Object System.Windows.Forms.Form -Property @{TopMost=$true})) -eq 'OK') { [Console]::OutputEncoding = [Text.Encoding]::UTF8; $d.SelectedPath }"].concat();
-        std::process::Command::new("powershell")
-            .args(["-NoProfile", "-STA", "-Command", &ps])
-            .creation_flags(0x0800_0000)
-            .output()
-    };
+    let out = dialog(&format!("New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = '{note}'"), "SelectedPath");
     #[cfg(not(any(target_os = "macos", windows)))]
     let out: std::io::Result<std::process::Output> = Err(std::io::Error::other("该系统不支持，请直接填写路径"));
     let out = out.map_err(|e| format!("无法打开选择框：{e}"))?;
     let p = String::from_utf8_lossy(&out.stdout).trim().trim_end_matches(['/', '\\']).to_string();
     Ok((!p.is_empty()).then_some(p))
+}
+
+/// 选一份主库备份：主库坏到打不开、界面进不去时用（backup::rescue）。取消回 None
+#[cfg(feature = "gui")]
+pub fn pick_backup(en: bool) -> Result<Option<String>, String> {
+    let note = if en { "The Nuttle database is damaged. Choose a backup to restore" } else { "囤囤鼠的主库已损坏，选择一份备份恢复" };
+    #[cfg(target_os = "macos")]
+    let out = std::process::Command::new("osascript").args(["-e", &format!("POSIX path of (choose file with prompt \"{note}\")")]).output();
+    #[cfg(windows)]
+    let out = dialog(&format!("New-Object System.Windows.Forms.OpenFileDialog; $d.Title = '{note}'; $d.Filter = '*.db.zst|*.db.zst'"), "FileName");
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let out: std::io::Result<std::process::Output> = Err(std::io::Error::other(note));
+    let p = String::from_utf8_lossy(&out.map_err(|e| format!("无法打开选择框：{e}"))?.stdout).trim().to_string();
+    Ok((!p.is_empty()).then_some(p))
+}
+
+/// Windows 的系统选择框：make 建好 $d，确定后把它的 field 写到标准输出
+#[cfg(windows)]
+fn dialog(make: &str, field: &str) -> std::io::Result<std::process::Output> {
+    use std::os::windows::process::CommandExt;
+    let ps = format!("Add-Type -AssemblyName System.Windows.Forms; $d = {make}; if ($d.ShowDialog((New-Object System.Windows.Forms.Form -Property @{{TopMost=$true}})) -eq 'OK') {{ [Console]::OutputEncoding = [Text.Encoding]::UTF8; $d.{field} }}");
+    std::process::Command::new("powershell").args(["-NoProfile", "-STA", "-Command", &ps]).creation_flags(0x0800_0000).output()
 }
 
 /// 在主线程弹 NSOpenPanel 等它关掉（调用方在 spawn_blocking 里，阻塞等没关系）。应用在前台时面板直接拿到键盘焦点；

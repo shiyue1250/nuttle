@@ -121,6 +121,8 @@ fn background(app: &store::Shared) {
     tokio::spawn(wecom_live::run(app.clone()));
     // 邮箱：配了账号的邮箱平台每 10 分钟增量同步
     tokio::spawn(mail::run(app.clone()));
+    // 主库备份：开着且选了位置，每周一次
+    tokio::spawn(backup::schedule(app.clone()));
     // 本机文件夹：开着且选了文件夹，每 10 分钟扫一次
     tokio::spawn(files::run(app.clone()));
     // 邮箱 Bot：开着邮箱时每天到点出一份邮件简报
@@ -533,7 +535,7 @@ pub fn run() {
                 dev_secrets::import_to_keychain(&data);
                 keycache::install();
             }
-            let state = Arc::new(store::open(data.clone())?);
+            let state = Arc::new(store::open(data.clone()).or_else(|e| if backup::rescue(&data, &*e) { store::open(data.clone()) } else { Err(e) })?);
             crate::slog!("[nuttle] db={}", state.db_path.display());
             // 钥匙串要弹授权框就弹在这时（还没起服务、没人拿着库锁），之后都读缓存
             #[cfg(all(not(debug_assertions), target_os = "macos"))]
