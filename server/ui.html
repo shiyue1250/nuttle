@@ -12893,7 +12893,7 @@ function prTimeSet(v) {
   prFilters = [...prFilters.filter(f => f.field !== '_first_seen'), ...prTimeF(v)];
   pagePr = 1; loadPr();
 }
-function prKwIn() { clearTimeout(prKwT); prKwT = setTimeout(() => { pagePr = 1;  loadPr(); }, 300); }   // 停手 300ms 再搜
+function prKwIn() { clearTimeout(prKwT); prKwT = setTimeout(() => { pagePr = 1;  loadPr(); }, 120); }   // 停手 0.12 秒再搜
 // 从卡的列里认出标题 / 摘要 / 作者 / 时间 / 封面 / 互动数；认不出标题就不给内容视图（只有表格），不硬套文章列表
 function prRoles() {
   const has = c => columns.includes(c), str = c => !['image', 'unix_s', 'int', 'duration_s', 'kind'].includes(colTypes[c]);
@@ -33298,7 +33298,12 @@ fcMQ.addEventListener('change', () => {
 // 换形不硬切：窗口整体淡出 → 透明时一次换好位置大小 → 淡入（应用里做）；这里在淡入的同时让内容轻微放大淡入
 let ndsIMEBox=null;
 document.addEventListener('compositionstart',e=>{ndsIMEBox=e.target;},true);
-document.addEventListener('compositionend',e=>{if(ndsIMEBox===e.target)ndsIMEBox=null;},true);
+// 单行输入框：拼音没选定之前不触发 input，选定后补一次。否则打到一半的拼音也拿去搜，会重画输入框的那几处还会把拼音打断
+document.addEventListener('input',e=>{if(e.isComposing&&e.target.tagName==='INPUT')e.stopImmediatePropagation();},true);
+document.addEventListener('compositionend',e=>{
+  if(ndsIMEBox===e.target)ndsIMEBox=null;
+  if(e.target.tagName==='INPUT')e.target.dispatchEvent(new Event('input',{bubbles:true}));
+},true);
 const ndsTyping=()=>!!ndsIMEBox?.isConnected;
 let fcSwapping = false;
 async function focusMode(on) {
@@ -33349,7 +33354,7 @@ function fcOpen(p) {
   const tabs = fcTabs();
   if (!tabs.includes(fcD.plat)) fcD.plat = tabs.includes(fcPlat) ? fcPlat : tabs[0] || '';
   $('fcBody').innerHTML = `<div class="fc-sub"><button class="ghost mini" onclick="fcOpen(null)">‹ ${L(['返回', 'Back'])}</button><b>${L(FC_TITLE[p])}</b></div>
-    ${p === 'data' ? `<div class="fc-tools"><input id="fcKw" placeholder="${L(['搜索标题或正文', 'Search titles and text'])}" value="${esc(fcD.kw)}" oninput="fcD.kw=this.value;clearTimeout(fcDT);fcDT=setTimeout(() => fcData(), 250)">
+    ${p === 'data' ? `<div class="fc-tools"><input id="fcKw" placeholder="${L(['搜索标题或正文', 'Search titles and text'])}" value="${esc(fcD.kw)}" oninput="fcD.kw=this.value;clearTimeout(fcDT);fcDT=setTimeout(() => fcData(), 120)">
       <span class="seg" id="fcChips"></span></div>` : ''}
     <div class="card"><div class="body" id="fcList"></div></div>`;
   pgTo(0, 0);
@@ -33516,7 +33521,7 @@ function renderFocus() {
 }
 
 // ── ⌘K 命令面板（参照 Plenum）：一个输入框找到采集的内容、跳到页面、执行操作；右边预览，选中内容可直接复制给 Agent ──
-let kpItems = [], kpSel = 0, kpT, kpSeq = 0;
+let kpItems = [], kpSel = 0, kpBusy = false, kpSeq = 0;
 const KP_CMDS = () => fcMQ.matches ? [
   [L(['首页', 'Home']), 'home shouye', () => fcOpen(null)],
   [L(['数据', 'Data']), 'data shuju', () => fcOpen('data')],
@@ -33548,7 +33553,7 @@ function kpClear(){
   ndsLookup=null;
   dlgK.classList.remove('nds-direct-quote','nds-find-detail');
   $('ndsFindScope').replaceChildren();$('ndsFindCount').textContent='';
-  ++kpSeq;++kpPairEpoch;clearTimeout(kpT);kpPair=[];kpItems=[];kpFound=[];
+  ++kpSeq;++kpPairEpoch;kpPair=[];kpItems=[];kpFound=[];
   put($('fuCompare'),'');$('kpIn').value='';put($('kpPair'),'');put($('kpList'),'');put($('kpPrev'),'');
 }
 dlgK.addEventListener('close',()=>{if(!dlgK.open)kpClear();});
@@ -33702,20 +33707,27 @@ function ndsChangeFindScope(){
   ndsLookup.kind='all';
   kpInput();
 }
-function kpInput(){
-  clearTimeout(kpT);const seq=++kpSeq;kpSel=0;
-  const q=$('kpIn').value.trim();
+async function kpInput(){
+  const seq=++kpSeq;kpSel=0;
+  const q=$('kpIn').value.trim(),low=q.toLocaleLowerCase();
   const l=ndsLookup?.chat===kpChat?ndsLookup:ndsLookupNew();
   l.quote=null;l.pending=!!(q||l.scope);l.failed=false;
   dlgK.classList.remove('nds-find-detail');$('kpList').scrollTop=0;
-  kpRender([]);
-  if(!l.pending)return;
-  kpT=setTimeout(async()=>{
-    const r=await ndsOriginals(q,l.scope,l.chat).catch(()=>null);
-    if(seq!==kpSeq||!ndsFindLive(l))return;
-    l.pending=false;l.failed=!Array.isArray(r);
-    kpRender(l.failed?[]:r);
-  },190);
+  // 等新结果时，上次的结果里仍含这个词的先留着，列表不清空
+  kpRender(kpFound.filter(x=>[x.title,x.source_text,x.author].some(v=>String(v||'').toLocaleLowerCase().includes(low))));
+  // 一次只搜一个；回来时又打了字，接着搜最新的
+  if(!l.pending||kpBusy)return;
+  kpBusy=true;
+  const r=await ndsOriginals(q,l.scope,l.chat).catch(()=>null);
+  kpBusy=false;
+  if(seq!==kpSeq){
+    if(l===ndsLookup&&Array.isArray(r))kpFound=r;
+    if(dlgK.open&&ndsLookup?.pending&&!ndsLookup.quote)kpInput();
+    return;
+  }
+  if(!ndsFindLive(l))return;
+  l.pending=false;l.failed=!Array.isArray(r);
+  kpRender(l.failed?[]:r);
 }
 function ndsFindKey(x){return x?.t==='item'?kpIdentity(x):x?JSON.stringify([x.t,x.id||x.label]):'';}
 function ndsFindSnip(value){
@@ -33923,7 +33935,7 @@ function ndsQuoteUnavailable(c){
   back.focus({preventScroll:true});
   if(!c.direct){
     // 对照栏和列表也带有原话。丢弃旧结果，取消时按原有范围重查。
-    ++kpSeq;++kpPairEpoch;clearTimeout(kpT);
+    ++kpSeq;++kpPairEpoch;
     kpFound=[];kpItems=[];kpPair=[];kpSel=0;
     kpPairRender();$('fuCompare').replaceChildren();
     $('ndsFindKinds').replaceChildren();
@@ -45119,7 +45131,7 @@ function ndsMiniSearch(now=false,selected=''){
       if(!ndsMiniLive(m)||m.ticket!==turn)return;
       hits.innerHTML=`<p role="alert">${esc(e.message)}</p><button class="mini" type="button" onclick="ndsMiniSearch(true)">${W('重试','Retry')}</button>`;
     }
-  },now?0:210);
+  },now?0:120);
 }
 function ndsMiniPick(index,part=''){
   const m=ndsMeeting;if(!ndsMiniLive(m))return;

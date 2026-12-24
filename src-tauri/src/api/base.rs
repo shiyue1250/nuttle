@@ -1,7 +1,5 @@
 //! 首页、数据浏览与搜索、导出、设置、更新与窗口。
 use super::*;
-use rusqlite::OptionalExtension;
-use std::sync::atomic::AtomicUsize;
 
 /// 使用统计：按路由模板计一次（如 `GET /api/work`），不带参数和 id；采集入口与 /api/usage 自己不计
 pub(super) async fn usage_count(req: Request, next: Next) -> Response {
@@ -1023,8 +1021,9 @@ pub(super) async fn api_find(State(app): State<Shared>, Query(q): Q) -> R {
             if kw.is_empty() {
                 return Ok(j(json!([])));
             }
-            rows(&db, &format!("SELECT platform, kind, id, last_seen, data FROM entities WHERE platform='wechat-local' AND kind='message' AND json_extract(data,'$.chat_id')=?1 AND {} \
-                       ORDER BY CAST(json_extract(data,'$.create_time') AS INTEGER) DESC LIMIT 50", store::text_like("?2")), params![chat, like(kw)])
+            let (has, args) = crate::find::like_any("+rowid", &[kw.into()], 1, Some(true), "");
+            rows(&db, &format!("SELECT platform, kind, id, last_seen, data FROM entities WHERE platform='wechat-local' AND kind='message' AND json_extract(data,'$.chat_id')=?1 AND {has} \
+                       ORDER BY CAST(json_extract(data,'$.create_time') AS INTEGER) DESC LIMIT 50"), params_from_iter([Sql::Text(chat.into())].into_iter().chain(args)))
                 .map_err(ie)?
                 .into_iter()
                 .map(with_fields)
@@ -1040,8 +1039,9 @@ pub(super) async fn api_find(State(app): State<Shared>, Query(q): Q) -> R {
                 sql += &format!(" AND kind=?{}", args.len());
             }
             if !kw.is_empty() {
-                args.push(Sql::Text(like(kw)));
-                sql += &format!(" AND {}", store::text_like(&format!("?{}", args.len())));
+                let (has, a) = crate::find::like_any("+rowid", &[kw.into()], args.len(), None, "");
+                sql += &format!(" AND {has}");
+                args.extend(a);
             }
             sql += &format!(" ORDER BY last_seen DESC LIMIT 20 OFFSET {}", (page - 1) * 20);
             rows(&db, &sql, params_from_iter(args)).map_err(ie)?.into_iter().map(with_fields).collect()
@@ -1068,49 +1068,24 @@ pub(super) async fn api_find(State(app): State<Shared>, Query(q): Q) -> R {
 
 /// 按关键词搜全部实体（控制台 Ctrl K 与 MCP search 共用）。
 /// 聊天消息单独一组、最多 10 条：关注的群一次存进几百条、「最后看到」都是刚才，混排会把帖子文章全挤掉。
-/// 内容从最近看到的往前一段一段找，够 20 条就停；消息按发送时间取，要全部看一遍。两样都由几条线程分着读（store::sweep）
+/// 内容从最近看到的往前找，消息从最近发送的往前找，够数就停；哪几条可能有这个词先问搜索索引（find.rs）
 pub(crate) fn find_rows(db: &rusqlite::Connection, kw: &str) -> rusqlite::Result<Vec<Value>> {
     // 词是确认过的事物的名字或别名时，按它全部确认过的别名一起搜（搜「CC」和「Claude Code」命中同一批）
-    let terms: Vec<Sql> = crate::things::expand(db, kw).iter().map(|t| Sql::Text(like(t))).collect();
-    let ors = (1..=terms.len()).map(|i| store::text_like(&format!("?{i}"))).collect::<Vec<_>>().join(" OR ");
-    // 视频的转写稿也搜（底稿）：台词里说过的一句话能找到这条视频。先把对上的几条查好，不逐行去问
-    let said = (1..=terms.len()).map(|i| format!("v.transcript LIKE ?{i} ESCAPE '\\'")).collect::<Vec<_>>().join(" OR ");
-    let ors = format!("({ors} OR rowid IN (SELECT e.rowid FROM video_base v JOIN entities e ON e.platform = v.platform AND e.kind = v.kind AND e.id = v.id WHERE {said}))");
-    // 一段：by 从 from（含）到 to（不含）
-    let (a, b) = (terms.len() + 1, terms.len() + 2);
-    let find = |db: &rusqlite::Connection, by: &str, from: i64, to: i64, rest: &str| {
-        let args = terms.iter().cloned().chain([Sql::Integer(from), Sql::Integer(to)]);
-        rows(db, &format!("SELECT platform, kind, id, last_seen, data, CAST(json_extract(data,'$.create_time') AS INTEGER) AS sent FROM entities \
-             WHERE {by}>=?{a} AND {by}<?{b} AND {ors} AND {rest}"), params_from_iter(args))
-    };
-    // 内容按最后看到的时间切，每段约 5000 条
-    let mut cuts = vec![i64::MAX];
-    let mut st = db.prepare_cached("SELECT last_seen FROM entities WHERE last_seen<?1 ORDER BY last_seen DESC LIMIT 1 OFFSET 5000")?;
-    while let Some(t) = st.query_row([cuts[cuts.len() - 1]], |r| r.get(0)).optional()? {
-        cuts.push(t);
+    let words = crate::things::expand(db, kw);
+    // 视频的转写稿也搜（底稿）：台词里说过的一句话能找到这条视频
+    let said = (1..=words.len()).map(|i| format!("v.transcript LIKE ?{i} ESCAPE '\\'")).collect::<Vec<_>>().join(" OR ");
+    let said = format!("SELECT x.rowid FROM video_base v JOIN entities x ON x.platform = v.platform AND x.kind = v.kind AND x.id = v.id WHERE {said}");
+    let mut hits: Vec<Obj> = vec![];
+    for (msg, also, from, rest) in [
+        (false, said.as_str(), "entities e", "e.kind<>'message' ORDER BY e.last_seen DESC, e.rowid LIMIT 20"),
+        (true, "", "entities e INDEXED BY idx_ent_sent", "e.kind='message' AND e.data<>'' ORDER BY CAST(json_extract(e.data,'$.create_time') AS INTEGER) DESC, e.rowid LIMIT 10"),
+    ] {
+        let (has, args) = crate::find::like_any("+e.rowid", &words, 0, Some(msg), also);
+        hits.extend(rows(db, &format!("SELECT e.platform, e.kind, e.id, e.last_seen, e.data FROM {from} WHERE {has} AND {rest}"), params_from_iter(args))?);
     }
-    cuts.push(i64::MIN);
-    let found = AtomicUsize::new(0);
-    let parts = store::sweep(db, cuts.len() - 1, || found.load(Relaxed) >= 20, |db, i| {
-        let v = find(db, "last_seen", cuts[i + 1], cuts[i], "kind<>'message' ORDER BY last_seen DESC, rowid LIMIT 20")?;
-        found.fetch_add(v.len(), Relaxed);
-        Ok(v)
-    })?;
-    let mut hits: Vec<Obj> = parts.into_iter().flatten().take(20).collect();
-    // 消息按行号切，各段最晚的几条合起来再排一次
-    let (first, last) = store::ends(db, "entities")?;
-    let step = ((last - first) / 16).max(5000) + 1;
-    let parts = store::sweep(db, ((last - first) / step + 1) as usize, || false, |db, i| {
-        let from = first + i as i64 * step;
-        find(db, "rowid", from, from + step, "kind='message' ORDER BY sent DESC, rowid LIMIT 10")
-    })?;
-    let mut msgs: Vec<Obj> = parts.into_iter().flatten().collect();
-    msgs.sort_by_key(|r| std::cmp::Reverse(r["sent"].as_i64()));
-    hits.extend(msgs.into_iter().take(10));
     Ok(hits
         .into_iter()
         .map(|mut r| {
-            r.remove("sent");
             let f = r.remove("data").and_then(|d| d.as_str().and_then(|s| serde_json::from_str::<Value>(s).ok())).unwrap_or(Value::Null);
             r.insert("fields".into(), f);
             Value::Object(r)
@@ -1132,19 +1107,16 @@ pub(crate) fn find_item(r: &Value) -> Value {
 
 /// Apply the project before the result limit. A recent message in another room
 /// must not displace a match from this project. Only resolve local entity keys.
+/// rooms CROSS JOIN entities：先列群、再按群号查。让 SQLite 自己挑次序，它会把全部消息读一遍（真实库 0.6 秒，现在 0.01 秒）
 fn project_find_rows(
     db: &rusqlite::Connection, project: i64, chat: &str, kw: &str,
 ) -> rusqlite::Result<Vec<Obj>> {
     let mut args = vec![Sql::Integer(project), Sql::Text(chat.to_owned())];
     let mut filter = String::new();
     if !kw.is_empty() {
-        let mut terms = Vec::new();
-        for term in crate::things::expand(db, kw) {
-            args.push(Sql::Text(like(&term)));
-            terms.push(store::text_like(&format!("?{}", args.len())));
-        }
-        if terms.is_empty() { return Ok(Vec::new()); }
-        filter = format!(" AND ({})", terms.join(" OR "));
+        let (has, a) = crate::find::like_any("m.rid", &crate::things::expand(db, kw), args.len(), None, "");
+        filter = format!(" AND {has}");
+        args.extend(a);
     }
     rows(db, &format!(
         "WITH project AS (SELECT id,convos FROM work_projects WHERE id=?1),
@@ -1169,7 +1141,7 @@ fn project_find_rows(
                FROM parts WHERE instr(tail,'/')>1
          ),
          matches AS (
-             SELECT e.rowid AS rid FROM rooms r JOIN entities e
+             SELECT e.rowid AS rid FROM rooms r CROSS JOIN entities e
                ON e.platform=r.platform AND e.kind='message'
               AND json_extract(e.data,'$.chat_id') IS NOT NULL
               AND json_extract(e.data,'$.chat_id')=r.chat WHERE r.chat<>''

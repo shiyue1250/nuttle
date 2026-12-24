@@ -3,6 +3,7 @@
 pub(crate) mod store;
 pub(crate) mod backup;
 pub(crate) mod files;
+pub(crate) mod find;
 pub(crate) mod logfile;
 pub(crate) mod events;
 pub(crate) mod service;

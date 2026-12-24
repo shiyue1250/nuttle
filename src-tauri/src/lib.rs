@@ -68,6 +68,7 @@ async fn serve(app: store::Shared) {
 
 fn background(app: &store::Shared) {
     store::checkpoint_loop(app.db_path.clone());
+    find::keep_up(app.clone());
     let a = app.clone();
     std::thread::spawn(move || store::reparse_due(&a));
     let team_ready=match account::initialize_team_namespace(app){Ok(())=>true,Err(error)=>{crate::elog!("[nuttle] 团队身份初始化失败：{error}");false}};

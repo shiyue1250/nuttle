@@ -50,7 +50,8 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Improved: Emoji codes in comments, search results and quotes appear as emoji
 - Improved: The all-platform table in Captured keeps only the columns every platform shares
 - Improved: Clearing raw records backs up only those records instead of copying the whole database
-- Improved: Faster search for rare words and in raw records
+- Improved: Search uses an index: results update as you type and stay fast as your data grows
+- Improved: Faster search in raw records
 - Improved: An alert when Channels capture stops, and built-in plugins update with the app
 - Fixed: Posts with comments opened without their text
 - Fixed: Task records stayed at "Running" after the page was reloaded
@@ -97,6 +98,8 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Fixed: Topic markers appeared in RedNote text
 - Fixed: Raw records could not be cleared while new ones kept arriving
 - Fixed: Searching for an English word also matched field names, IDs and layout code in the data
+- Fixed: Chinese could not be typed in the search boxes for mail and Bot tasks
+- Fixed: Search started before a pinyin word was chosen
 - Fixed: For very large responses, the right side listed only the fields of the first 50 records
 - Fixed: Background tasks, usage details, skill categories and project reports stayed in Chinese in the English interface
 - Fixed: Labels such as “Failed” and “Not connected” were gray; they are red now

@@ -919,6 +919,7 @@ CREATE TABLE IF NOT EXISTS team_items (
 /// 建表（幂等）。open() 用它，单测里的内存库也用它
 pub fn init_schema(db: &Connection) -> rusqlite::Result<()> {
     db.execute_batch(SCHEMA)?;
+    crate::find::init_schema(db)?;
     crate::team_sources::init_schema(db)?;
     crate::enterprise::init_schema(db)?;
     crate::bot_memory::init_schema(db)?;
@@ -1570,18 +1571,6 @@ pub fn count<P: Params>(db: &Connection, sql: &str, p: P) -> rusqlite::Result<i6
 /// LIKE 的 % 和 _ 要转义：接口路径里的下划线是字面量，不转义会误伤路径相近的接口
 pub fn like(s: &str) -> String {
     format!("%{}%", s.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"))
-}
-
-/// 一条记录（entities.data）的文字里有没有这个词；arg 是 LIKE 的参数（见 like），语句里会用到几次。
-/// 先拿整份 JSON 粗筛，对上的再逐个字段核一遍：只粗筛的话，字段名和公众号文章的排版代码也算命中，
-/// 搜 content 出来 149,325 条，真有这个词的 424 条。编号和数字要整个对上；类型代码、令牌、图片网址不算，原文链接算
-pub fn text_like(arg: &str) -> String {
-    // 词里的引号、反斜杠在 JSON 里前面多一个反斜杠
-    let raw = format!(r#"replace(replace({arg}, '\\', '\\\\'), '"', '\\"')"#);
-    format!(r#"(data LIKE {raw} ESCAPE '\' AND EXISTS (SELECT 1 FROM json_tree(data) j WHERE j.atom LIKE {arg} ESCAPE '\'
-        AND j.key NOT IN ('html','t','bypass','media_v2') AND j.key NOT LIKE '%type' AND j.key NOT LIKE '%token'
-        AND (j.atom NOT LIKE 'http%' OR j.atom LIKE '% %' OR j.key IN ('url','link','source_url','title','content','text','x'))
-        AND (j.type='text' AND j.key NOT LIKE '%id' OR length(j.atom)=length(replace({arg}, '\', ''))-2)))"#)
 }
 
 /// 一批采集记录入库（插件 POST /ingest 与系统代理共用）：存原始记录，再按映射卡提取。返回存了几条
@@ -2456,8 +2445,9 @@ fn entity_filter(platform: &str, kind: &str, source: &str, keyword: &str, tag: &
         }
     }
     if !keyword.is_empty() {
-        args.push(Sql::Text(like(keyword)));
-        sql += &format!(" AND {}", text_like(&format!("?{}", args.len())));
+        let (has, a) = crate::find::like_any("+e.rowid", &[keyword.into()], args.len(), None, "");
+        sql += &format!(" AND {has}");
+        args.extend(a);
     }
     // 表头筛选：按卡里的字段；`_first_seen` 是进库时间列（数据页概览条点柱子筛那一天）
     for f in filters {
@@ -2674,8 +2664,7 @@ pub fn ends(db: &Connection, table: &str) -> rusqlite::Result<(i64, i64)> {
 }
 
 /// 一段一段地找，几条只读连接同时读：`f(连接, 第几段)`，段从 0 排起。`stop` 说够了就不再取下一段，已经取走的做完，
-/// 所以交回的总是最前面连着的几段。库里各类记录交错着存，系统把文件缓存收走以后搜一个冷门词要零散读四万多次盘，
-/// 一条线程 7 秒、八条 2 秒多。只有一段，或库在内存里（测试），就在原来的连接上做
+/// 所以交回的总是最前面连着的几段。硬盘同时读几处比一处接一处快得多。只有一段，或库在内存里（测试），就在原来的连接上做
 pub fn sweep<T: Send>(
     db: &Connection,
     n: usize,
@@ -3398,7 +3387,7 @@ mod tests {
         assert_eq!(args.len(), 3);
     }
 
-    /// 搜的是记录里的文字，字段名、网页排版代码、图片网址不算；列表、总数、全局搜索同一条规则（TC-ING-77）
+    /// 搜的是记录里的文字，字段名、网页排版代码、图片网址不算；列表、总数、全局搜索同一条规则（TC-ING-77），写没写进搜索索引都一样
     #[test]
     fn keyword_matches_text_not_markup() {
         let dir = std::env::temp_dir().join(format!("nuttle-kw-{}", std::process::id()));
@@ -3409,13 +3398,17 @@ mod tests {
             "cover": "https://img.cn/pic.jpg", "tags": ["户外"], "note_type": "normal", "user_id": "u_88test", "price": 2980, "desc": "https://b.cn/9 这家不错" });
         let add = |kind: &str, id: i64, d: &Value| db.execute("INSERT INTO entities (platform, kind, id, source, data, first_seen, last_seen) VALUES ('x',?1,?2,'s',?3,?2,?2)", rusqlite::params![kind, id, d.to_string()]).unwrap();
         add("post", 1, &d);
-        for (kw, n) in [
+        let all = [
             ("content", 0), ("section", 0), ("rich", 0), ("img.cn", 0), ("normal", 0), ("88test", 0), ("298", 0), ("\"title\"", 0), ("50%xoff", 0),
             ("style", 1), ("露营", 1), ("50%_off", 1), ("a.cn/p/77", 1), ("户外", 1), ("u_88test", 1), ("2980", 1), ("说\"好\"", 1), ("c:\\资料", 1), ("这家不错", 1),
-        ] {
-            assert_eq!(count_entities_by(&db, "", "", "s", kw, "", &[]).unwrap(), n, "总数：{kw}");
-            assert_eq!(entity_ids(&db, "s", kw, "", &[], "", true).unwrap().len() as i64, n, "列表：{kw}");
-            assert_eq!(crate::api::find_rows(&db, kw).unwrap().len() as i64, n, "全局搜索：{kw}");
+        ];
+        for _ in 0..2 {
+            for (kw, n) in all {
+                assert_eq!(count_entities_by(&db, "", "", "s", kw, "", &[]).unwrap(), n, "总数：{kw}");
+                assert_eq!(entity_ids(&db, "s", kw, "", &[], "", true).unwrap().len() as i64, n, "列表：{kw}");
+                assert_eq!(crate::api::find_rows(&db, kw).unwrap().len() as i64, n, "全局搜索：{kw}");
+            }
+            while crate::find::fill(&db).unwrap() > 0 {}
         }
         for i in 2..32 {
             add(if i % 2 == 0 { "message" } else { "post" }, i, &json!({ "content": "露营", "create_time": 100 - i }));
@@ -3427,22 +3420,23 @@ mod tests {
         assert_eq!((hits.len(), hits[0].as_str(), hits[15].as_str(), hits[16].as_str()), (26, "31", "1", "2"), "内容在前，按最近看到；消息最多 10 条，按发送时间");
     }
 
-    /// 内容多到要分段、几条线程一起找时，和整张表排出来的一条不差：不漏、不重，同一秒的也不乱序
+    /// 够数就停，和整张表排出来的一条不差：不漏、不重，同一秒的也不乱序。写进索引一半、全写进去各比一遍
     #[test]
-    fn search_in_parts_equals_one_full_sort() {
-        let dir = std::env::temp_dir().join(format!("nuttle-sweep-{}", std::process::id()));
+    fn search_stops_early_and_equals_one_full_sort() {
+        let dir = std::env::temp_dir().join(format!("nuttle-find-{}", std::process::id()));
         let _rm = TempDir(dir.clone());
         let app = open(dir).unwrap();
         let db = app.db();
         db.execute_batch(
-            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<24000)
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<3000)
              INSERT INTO entities (platform, kind, id, source, data, first_seen, last_seen)
              SELECT 'x', CASE WHEN i%3=0 THEN 'message' ELSE 'post' END, i, 's',
-                    json_object('content', CASE WHEN i%500=0 THEN '很少' WHEN i%4=0 THEN '常见' ELSE '别的' END, 'create_time', i*7919%1000),
-                    1, i*7919%6000 FROM n",
+                    json_object('content', CASE WHEN i%50=0 THEN '很少' WHEN i%4=0 THEN '常见' ELSE '别的' END, 'create_time', i*7919%1000),
+                    1, i*7919%700 FROM n",
         )
         .unwrap();
-        for (kw, n) in [("常见", 30), ("很少", 30), ("没有", 0)] {
+        crate::find::fill(&db).unwrap();
+        for (kw, n) in [("常见", 30), ("很少", 30), ("没有", 0), ("常见", 30), ("很少", 30)] {
             let mut want: Vec<String> = vec![];
             for rest in ["kind<>'message' ORDER BY last_seen DESC, rowid LIMIT 20", "kind='message' ORDER BY json_extract(data,'$.create_time') DESC, rowid LIMIT 10"] {
                 let mut st = db.prepare(&format!("SELECT id FROM entities WHERE json_extract(data,'$.content')=?1 AND {rest}")).unwrap();
@@ -3451,6 +3445,9 @@ mod tests {
             let got: Vec<String> = crate::api::find_rows(&db, kw).unwrap().iter().map(|r| r["id"].as_str().unwrap().into()).collect();
             assert_eq!(got, want, "{kw}");
             assert_eq!(got.len(), n, "{kw}");
+            if kw == "没有" {
+                while crate::find::fill(&db).unwrap() > 0 {}
+            }
         }
     }
 
