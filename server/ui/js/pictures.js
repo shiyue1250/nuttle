@@ -28,12 +28,15 @@ function picOpen(list, i, names) {
 }
 let picBlob = '';
 function picShow() {
-  const u = picList[picAt], at = picAt;
+  const u = picList[picAt], at = picAt, v = $('picVid'), vid = BC_MEDIA.video.test(u);
+  v.hidden = !vid; $('picImg').hidden = vid;
+  if (vid) { v.src = u; v.play().catch(() => {}); } else v.removeAttribute('src'), v.load();
   $('picImg').classList.remove('thumb');
   $('picTip').hidden = true;
   $('picN').textContent = picList.length > 1 ? `${picAt + 1} / ${picList.length}` : '';
   dlgPic.querySelectorAll('.th-nav').forEach(b => b.hidden = picList.length < 2);
   $('picDl').hidden = !u.startsWith('/api/img?u=');
+  if (vid) return;
   if (!u.includes('/api/wechat-local/img')) { $('picImg').src = u; return; }
   // 微信聊天图：取一次（微信自家格式的原图要现解），图和「只能给缩略图」的原因一起拿到——
   // 微信里没点开过（原图没下载），或原图是微信自家格式里这里解不出来的那种
@@ -67,7 +70,8 @@ async function picSave() {
   toast(r.error ? '✗ ' + r.error : L(['已保存到下载目录', 'Saved to the download folder']));
 }
 function picGo(d) { picAt = (picAt + d + picList.length) % picList.length; picShow(); }
-dlgPic.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') picGo(-1); if (e.key === 'ArrowRight') picGo(1); });
+dlgPic.addEventListener('keydown', e => { if (e.target.id === 'picVid') return; if (e.key === 'ArrowLeft') picGo(-1); if (e.key === 'ArrowRight') picGo(1); });
+dlgPic.addEventListener('close', () => { $('picVid').removeAttribute('src'); $('picVid').load(); });
 function thPicGo(d) {
   const p = thPics(th.item || {});
   thPic = (thPic + d + p.length) % p.length;

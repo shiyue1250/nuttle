@@ -1,7 +1,7 @@
 /* ── 新版外观 · 此刻的二级页：等你处理、关于我、邮件简报；一行事项 .rw ── */
 #nwSub{gap:0}#scWrap>div{box-sizing:border-box;width:auto;padding:0;border:0;border-radius:0;background:none;overflow:visible}#scWrap>#scToday,#scWrap>:is(#scMe,#scMail):not([hidden]){display:block}
 #scToday :is(.gc,.td-box,.td-box.quiet,.td-judge,.td-sc,.td-list){display:block;margin:0;padding:0;max-height:none;min-height:0;border:0;border-radius:0;background:none;overflow:visible}
-#scToday .rw{gap:16px;min-height:46px;box-sizing:border-box;margin:0;padding:6px 0;border:0;border-bottom:1px solid var(--line);box-shadow:none}#scToday .rw>span:empty{display:none}
+#scToday .rw{gap:16px;min-height:46px;box-sizing:border-box;margin:0;padding:6px 0;border:0;border-bottom:1px solid var(--line);box-shadow:none}
 #scToday .rw .t{font-size:14px}#scToday .rw .t>small{margin-left:10px;color:var(--ink-m);font-size:12.5px}#scToday .rw:hover .t{color:var(--brand)}
 #scToday .rw .f-go{color:var(--brand);font-size:13px}
 .f-st,.f-st:is(.hot,.warn,.ok){padding:0;border-radius:0;background:none;color:var(--ink-m);font-size:12.5px;font-weight:400}.f-st.hot{color:var(--stop)}.f-st.ok{color:var(--brand)}

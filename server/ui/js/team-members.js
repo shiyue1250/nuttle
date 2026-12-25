@@ -166,7 +166,7 @@ function tmSelectProject(team,obj){
 function tmProjectHeading(title,team,obj){
   const projects=view==='tm'&&tmTab==='pj'&&tmCur===team?tmTeam()?.projects||[]:[];
   if(projects.length<2)return `<h2 translate="no">${esc(title)}</h2>`;
-  return `<details class="more wk-tt tm-project-switch"><summary aria-label="${L(['切换项目','Switch project'])}"><h2 translate="no">${esc(title)}</h2><i aria-hidden="true">▾</i></summary><div class="more-pop">${projects.map(p=>`<button class="ghost" data-project="${esc(p.obj)}" ${p.readable?`onclick="tmSelectProject(${jsq(team)},${jsq(p.obj)})"`:'disabled'} ${p.obj===obj?'aria-current="true"':''}><b translate="no">${p.readable?'':L(['（私密）','(Private) '])}${esc(p.title||L(['等待钥匙','Waiting for key']))}</b><span class="sub" translate="no">${L([`负责人 ${tmWho(p.owner_nick,p.owner_left)}`,`Lead ${tmWho(p.owner_nick,p.owner_left)}`])}</span></button>`).join('')}</div></details>`;
+  return `<details class="more wk-tt tm-project-switch"><summary aria-label="${L(['切换项目','Switch project'])}"><h2 translate="no">${esc(title)}</h2>${ndsIcon('down')}</summary><div class="more-pop">${projects.map(p=>`<button class="ghost" data-project="${esc(p.obj)}" ${p.readable?`onclick="tmSelectProject(${jsq(team)},${jsq(p.obj)})"`:'disabled'} ${p.obj===obj?'aria-current="true"':''}><b translate="no">${p.readable?'':L(['（私密）','(Private) '])}${esc(p.title||L(['等待钥匙','Waiting for key']))}</b><span class="sub" translate="no">${L([`负责人 ${tmWho(p.owner_nick,p.owner_left)}`,`Lead ${tmWho(p.owner_nick,p.owner_left)}`])}</span></button>`).join('')}</div></details>`;
 }
 let tmCitationPending=null,tmDetailSequence=0;
 async function tmDetail(team, obj) {

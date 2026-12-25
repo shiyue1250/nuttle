@@ -333,7 +333,7 @@ function dsBrief(d,p){
     // 预期交付先看（NDS 30 plan）；逐个分工的编辑和执行限制收进「调整」，需要时再展开
     +expect
     +(!f.probe&&!crew?dsNote(W('暂无两人以上的工作组。在「工作组」中建组后，才能交给工作组。','No group with two or more members yet. Create one under Groups to hand off to a group.')):'')
-    +(f.probe?'':`<div class="ds-row">${dsFlat(W('从自己的 Skill 设计流程 ›','Design a workflow from your own skill ›'),'flow')}${dsFlat((f.adjust?W('收起分工与限制 ▴','Hide assignments and limits ▴'):W('调整分工与限制 ▾','Adjust assignments and limits ▾')),'adjust')}</div>`)
+    +(f.probe?'':`<div class="ds-row">${dsFlat(W('从自己的 Skill 设计流程 ›','Design a workflow from your own skill ›'),'flow')}${dsFlat((f.adjust?W('收起分工与限制','Hide assignments and limits'):W('调整分工与限制','Adjust assignments and limits')),'adjust')}</div>`)
     +(f.probe||f.adjust?(!f.probe&&f.branches.length>1?dsCheck(W('先让不同成员独立判断，再开放互问','Gather independent opinions before consultation'),'independent',f.independent):'')
     +f.branches.map((x,i)=>dsBranchFields(d,p,x,i)).join('')
     +(!f.probe&&f.branches.length<12?dsBtn(W('＋ 添加分工','＋ Add assignment'),'add-branch'):'')

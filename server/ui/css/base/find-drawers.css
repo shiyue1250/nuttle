@@ -89,10 +89,10 @@
   --fs-sm:var(--nds-ui);--fs-base:var(--nds-body);--fs-md:var(--nds-h3);--fs-lg:var(--nds-h2);
   --shadow-float:var(--nds-lift);--r-sm:var(--nds-round);--r-md:var(--r-lg)
 }
-:root[data-nds] dialog:not(.drawer,.pop-ask,#wfPanel,#abilityPanel,#dsPanel,#dlgPic,#dlgMedia,#pcZoom,#sbCut,#resumeDialog){
+:root[data-nds] dialog:not(.pop-ask,#wfPanel,#abilityPanel,#dsPanel,#dlgPic,#pcZoom,#sbCut){
   background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-xl);box-shadow:var(--nds-lift);font-size:var(--nds-body)}
-:root[data-nds] dialog:not(#wfPanel,#abilityPanel,#dlgPic,#dlgMedia,#pcZoom)::backdrop{background:rgba(22,41,34,.32);backdrop-filter:none}
-:root[data-nds][data-theme=night] dialog:not(#wfPanel,#abilityPanel,#dlgPic,#dlgMedia,#pcZoom)::backdrop{background:rgba(3,11,9,.56)}
+:root[data-nds] dialog:not(#wfPanel,#abilityPanel,#dlgPic,#pcZoom)::backdrop{background:rgba(22,41,34,.32);backdrop-filter:none}
+:root[data-nds][data-theme=night] dialog:not(#wfPanel,#abilityPanel,#dlgPic,#pcZoom)::backdrop{background:rgba(3,11,9,.56)}
 :root[data-nds] dialog button:not(:disabled){cursor:pointer}
 :root[data-nds] dialog :is(button.mini,.ghost-pill,.btn-ok,.btn-no,button.pri,.dft>button):not(.ic,.qm){
   font-weight:500;font-size:var(--nds-ui);line-height:1.4;min-height:var(--nds-compact);height:auto;padding:6px 12px;border-radius:var(--nds-round);
@@ -109,22 +109,19 @@
 :root[data-nds] dialog .sub{font-size:var(--nds-small);line-height:1.65;color:var(--ink-m)}
 :root[data-nds] dialog :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=color],[type=hidden],[type=submit],[type=button]),textarea,nt-select):not(.kp-in){
   font-size:var(--nds-ui);max-width:100%;min-height:var(--nds-compact);border:1px solid var(--line-2);color:var(--ink);border-radius:var(--nds-round);background-color:var(--surface);box-shadow:none}
-:root[data-nds] dialog :is(input,textarea,nt-select,button,a,summary,[tabindex]):focus-visible{
-  outline:2px solid var(--brand);outline-offset:2px}
 :root[data-nds] :is(dialog,.nds-workspace) :is(div,ul,ol,section,article,pre,table,tbody,aside):not([tabindex]):focus-visible{outline:2px solid color-mix(in srgb,var(--brand) 45%,transparent);outline-offset:-2px;border-radius:var(--nds-round)}
 :root[data-nds] dialog :is([hidden],button[hidden],.dr-x[hidden],.dft[hidden]),:root[data-nds] .nds-workspace .page.act :is([hidden],.seg-pill[hidden],button[hidden],.pane-box[hidden]){display:none!important}
 :root[data-nds] dialog.drawer,:root[data-nds] #resumeDialog{
-  border:0;border-left:1px solid var(--line);border-radius:0;background:var(--surface);color:var(--ink);box-shadow:var(--nds-lift);
-  width:min(clamp(508px,40vw,680px),94vw);padding:0;font-size:var(--nds-body);min-height:0;max-height:100dvh;overflow:hidden}
-:root[data-nds] #resumeDialog{inset:0 0 0 auto;height:100dvh;margin:0}
+  --dlg-max:min(860px,calc(100dvh - 72px));width:min(560px,94vw);max-width:none;height:fit-content;min-height:min(var(--dlg-h,0px),var(--dlg-max));max-height:var(--dlg-max);margin:auto;padding:0;overflow:hidden}
+:root[data-nds] :is(#drBotMemory,#drNote,#dlgVer,#resumeDialog){height:var(--dlg-max)}   /* 长列表、读得慢：一打开就是满高，不先矮后高 */
 :root[data-nds] #resumeDialog[open]{display:flex;flex-direction:column;gap:0}
-:root[data-nds] dialog.drawer.drawer-w{width:min(clamp(677px,62vw,934px),95vw)}
+:root[data-nds] dialog.drawer.drawer-w{width:min(clamp(677px,62vw,934px),94vw)}
 :root[data-nds] dialog.drawer>.dhd,:root[data-nds] #resumeDialog>.row:first-child{
-  display:flex;min-height:72px;flex:none;gap:12px;align-items:center;padding:16px 24px;border-bottom:1px solid var(--line);background:var(--surface)}
+  display:flex;min-height:58px;flex:none;gap:12px;align-items:center;padding:10px 14px 10px 24px;border-bottom:1px solid var(--line);background:var(--surface)}
 :root[data-nds] dialog.drawer>.dhd>b,:root[data-nds] #resumeTitle{
   color:var(--ink);font-weight:600;font-size:var(--nds-h2);line-height:1.5;overflow-wrap:anywhere}
-:root[data-nds] dialog.drawer>.dbd{min-height:0;flex:1;max-height:none;overflow:auto;padding:22px 24px 30px;overscroll-behavior:contain}
-:root[data-nds] dialog.drawer>.dft{gap:12px;background:var(--surface);padding:16px 24px;flex:none;flex-wrap:wrap;border-top:1px solid var(--line)}
+:root[data-nds] dialog.drawer>.dbd{min-height:0;flex:1 1 auto;max-height:none;overflow:auto;padding:18px 24px 26px;overscroll-behavior:contain}
+:root[data-nds] dialog.drawer>.dft{gap:12px;background:var(--surface);padding:12px 24px;flex:none;flex-wrap:wrap;border-top:1px solid var(--line)}
 :root[data-nds] dialog.drawer .dr-grp{background:var(--surface);border-color:var(--line);box-shadow:none;border-radius:var(--r-lg);padding:16px;gap:14px}
 :root[data-nds] dialog.drawer .dr-sec{font-size:var(--nds-body);font-weight:600;color:var(--ink)}
 :root[data-nds] dialog.drawer .dr-b{gap:16px}
@@ -141,8 +138,8 @@
 :root[data-nds] #dlgLogin #lgMsg:empty{display:none}
 :root[data-nds] #resumeDialog #resumeQ{margin:16px 24px;width:auto;box-sizing:border-box;flex:none;padding:0 14px;height:var(--nds-btn)}
 #resumeDialog #resumeRows{flex:1;min-height:0;max-height:none;overflow:auto;padding:0 24px 20px;margin:0}
-#resumeDialog #resumeRows button{border-radius:0;border-bottom:1px solid var(--line);padding:11px 6px;font-size:var(--nds-body);gap:14px}
-#resumeDialog #resumeRows button:hover{background:var(--surface-2)}
+#resumeDialog #resumeRows button{border-radius:0;border-bottom:1px solid var(--line);padding:11px 0;font-size:var(--nds-body);gap:14px}
+#resumeDialog #resumeRows button:hover strong{color:var(--brand)}
 #resumeDialog #resumeRows button span{display:grid;gap:5px;min-width:0}
 #resumeDialog #resumeRows button em{font-size:var(--nds-small);font-style:normal;color:var(--ink-m)}
 #resumeDialog #resumeRows button strong{font-weight:600;line-height:1.55}
@@ -181,13 +178,15 @@
 :root[data-nds] #paArea{width:100%;resize:vertical;padding:8px 12px;max-height:40vh;field-sizing:content;min-height:calc(3lh + 18px)}#paArea[data-multi=""]{min-height:calc(2lh + 18px)}
 :root[data-nds] dialog.pop-ask{padding:20px}
 @media(max-width:880px){
- :root[data-nds] dialog.drawer>.dhd,:root[data-nds] #resumeDialog>.row:first-child{min-height:60px;padding:12px 16px;gap:8px}
+ :root[data-nds] dialog.drawer>.dhd,:root[data-nds] #resumeDialog>.row:first-child{padding:10px 12px 10px 18px;gap:8px}
  :root[data-nds] dialog.drawer>.dbd{padding:16px 18px 22px}
  :root[data-nds] dialog.drawer>.dft{padding:12px 18px}
  :root[data-nds] #resumeDialog #resumeQ{margin:12px 18px}
  #resumeDialog #resumeRows{padding:0 18px}
  #drGuide .gd{gap:10px;padding-block:12px}
 }
+/* 小窗：铺满 */
+@media(max-width:640px){:root[data-nds] dialog.drawer.drawer,:root[data-nds] dialog#resumeDialog{width:100vw;height:100dvh;min-height:0;max-height:none;margin:0;border:0;border-radius:0}}
 #nwHome.nds-first>:not(#ndsStartPage){display:none!important}
 #ndsStartPage[hidden]{display:none}
 #ndsStartPage{overflow:auto;flex:1;min-height:0;display:flex;flex-direction:column;gap:18px}

@@ -30,6 +30,8 @@ window.EN = {
   "绑定": "Link",
   // 首页场景、核对、登记、自动任务、Bot 页
   "自动任务": "Automatic tasks",
+  "定时任务": "Scheduled task",
+  "会话": "Chat",
   "清除密钥": "Forget key",
   "读取提示": "Reading tips",
   "搜索本机微信会话": "Search local WeChat chats",
@@ -72,6 +74,7 @@ window.EN = {
   "不知道可以先空着": "Leave blank if unsure",
   "提出人": "Asked by",
   "截止日期": "Due date",
+  "选日期": "Pick a date",
   "囤囤鼠 Bot": "Nuttle Bot",
   "Bot 建议": "Bot suggestions",
   // 用起来卡、囤囤鼠 MCP、手机组、语音转写提示

@@ -1,6 +1,7 @@
 //! 定时任务：一句指令 + 每天几个时刻 + 来源。
 //! 照 superagent「要等待的条件就是一个来源」：来源决定什么时候有活——
 //! - `clock`：到点就交给执行 Bot（每次都调模型，确认卡上写明）；
+//! - `agent`：到点在选定的项目里用选定的 AI（Claude Code、Codex…）开一个会话去做，同你自己开的会话一样看得见、能接着说；
 //! - `mcp`：到点按建任务时 Bot 试过的那次调用查外部服务（固定参数，不靠模型临场发挥），用已见 ID 比出新内容；
 //!   **没有新内容不调模型、不打扰**（时间线记一行）；有新内容只把新的交给模型，按指令总结，回到对话并推到手机。
 //! 电脑休眠错过的时刻：醒来只补跑一次（新内容自然合在一起）。
@@ -87,15 +88,22 @@ fn ie(e: impl ToString) -> String {
     e.to_string()
 }
 
-/// Bot 的 `schedule` 工具（要你批准，批准卡就是确认卡）：建一个定时任务。mcp 来源先查一次，记下现在已有的（之后只报新的），回几条样例
+/// 建一个定时任务：Bot 的 `schedule` 工具（要你批准，批准卡就是确认卡）和「定时与自动」里的表单都走这里；带 id 是改已有的（mcp 来源的只改名称、内容和时刻）。
+/// mcp 来源先查一次，记下现在已有的（之后只报新的），回几条样例
 pub async fn create(app: &Shared, a: &Value) -> Result<Value, String> {
     let title = a["title"].as_str().unwrap_or("").trim().to_string();
     let brief = a["brief"].as_str().unwrap_or("").trim().to_string();
     if title.is_empty() || brief.is_empty() {
-        return Err("title、brief 都要写".into());
+        return Err("名称（title）和要做的事（brief）都要写".into());
     }
     let times = parse_times(&a["times"])?;
     let src = &a["source"];
+    let agent = a["agent"].as_str().unwrap_or("").trim();
+    // 交给项目里的 AI 的原样发出去；交给 Bot 的随任务记录存，那边只留这么长——超了就说，不悄悄截掉后半段
+    let max = if agent.is_empty() { tasks::BRIEF_MAX } else { 4000 };
+    if brief.chars().count() > max {
+        return Err(format!("要做的事最多 {max} 字"));
+    }
     let (source, seen, sample) = if src["server"].is_string() && src["tool"].is_string() {
         let (server, tool) = (src["server"].as_str().unwrap_or(""), src["tool"].as_str().unwrap_or(""));
         let ok = crate::mcp_client::external(&app.db()).into_iter().find(|(id, _, _)| id == server)
@@ -114,17 +122,39 @@ pub async fn create(app: &Shared, a: &Value) -> Result<Value, String> {
         let ids: Vec<String> = items.iter().map(id_of).collect();
         let sample: Vec<String> = items.iter().take(3).map(title_of).filter(|s| !s.is_empty()).collect();
         (json!({ "type": "mcp", "server": server, "tool": tool, "args": args }), ids, json!({ "now": items.len(), "latest": sample }))
+    } else if !agent.is_empty() {
+        let project = a["project_id"].as_str().unwrap_or("").to_string();
+        let p = project.clone();
+        if !store::with_reader(app, move |db| db.query_row("SELECT 1 FROM agent_projects WHERE id = ?1", [p], |_| Ok(())).is_ok()).await.map_err(ie)? {
+            return Err("没有该项目".into());
+        }
+        if agent != "pi" && crate::agent::installed().await.get(agent).cloned().flatten().is_none() {
+            return Err(format!("本机未安装 {}", crate::agent::label(agent)));
+        }
+        (json!({ "type": "agent", "agent": agent, "project": project, "model": a["model"].as_str().unwrap_or("") }), vec![], json!(null))
     } else {
         (json!({ "type": "clock" }), vec![], json!(null))
     };
     let tv: Vec<String> = times.iter().map(|(h, m)| format!("{h:02}:{m:02}")).collect();
     let db = app.db();
+    if let Some(id) = a["id"].as_i64() {
+        // 改过之后从现在起算，不补已经过去的时刻
+        let n = db.execute(
+            "UPDATE bot_subs SET title = ?2, brief = ?3, times = ?4, source = CASE WHEN json_extract(source, '$.type') = 'mcp' THEN source ELSE ?5 END, last_run = ?6 WHERE id = ?1",
+            params![id, title, brief, json!(tv).to_string(), source.to_string(), last_slot(&times, now())],
+        ).map_err(ie)?;
+        return if n == 0 { Err("没有该定时任务".into()) } else { Ok(json!({ "id": id, "times": tv })) };
+    }
     db.execute(
         "INSERT INTO bot_subs (title, brief, times, source, seen, on_, last_run, created, ns) VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, ?7, ?8)",
-        params![title, tasks::cut(&brief, 1500), json!(tv).to_string(), source.to_string(), json!(seen).to_string(), last_slot(&times, now()), now(), tasks::enterprise_ns(&db)],
+        params![title, brief, json!(tv).to_string(), source.to_string(), json!(seen).to_string(), last_slot(&times, now()), now(), tasks::enterprise_ns(&db)],
     ).map_err(ie)?;
     Ok(json!({ "id": db.last_insert_rowid(), "times": tv, "source": source["type"], "seen_now": sample,
-        "note": if source["type"] == "mcp" { "现有内容已记录，之后仅提醒新出现的内容；没有新内容时不提醒" } else { "每个时刻都会交给执行 Bot 做一次（每次都调模型）" } }))
+        "note": match source["type"].as_str() {
+            Some("mcp") => "现有内容已记录，之后仅提醒新出现的内容；没有新内容时不提醒",
+            Some("agent") => "每个时刻都会在该项目里开一个会话去做",
+            _ => "每个时刻都会交给执行 Bot 做一次（每次都调模型）",
+        } }))
 }
 
 pub fn list(db: &Connection) -> Value {
@@ -191,6 +221,20 @@ pub async fn fire(app: &Shared, id: i64) {
     let g = |k: &str| s.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let (title, brief) = (g("title"), g("brief"));
     let source: Value = serde_json::from_str(&g("source")).unwrap_or_default();
+    if source["type"] == "agent" {
+        let s = |k: &str| source[k].as_str().unwrap_or("");
+        let made = crate::agent::open(app, s("project"), s("agent"), &brief, None, (Some(s("model")).filter(|m| !m.is_empty()), None)).await;
+        let app = app.clone();
+        let _ = tokio::task::spawn_blocking(move || match made {
+            Ok(sid) => {
+                // 每次一个新会话，名字带日期，好分清是哪一天的
+                let _ = crate::agent::rename(&app, &sid, &format!("{title} {}", Local::now().format("%m-%d")));
+                note_last(&app, id, json!({ "session": sid }));
+            }
+            Err((_, e)) => fail(&app, id, &title, &e),
+        }).await;
+        return;
+    }
     if source["type"] != "mcp" {
         // 先把结果取出来再用：`if let` 里的库锁要到块尾才放，块里再拿同一把锁会卡死（实测锁死过整个应用）
         let made = tasks::insert(&app.db(), "custom", "chat", &format!("sub:{id}"), &title, &brief, "queued");
@@ -268,6 +312,27 @@ mod tests {
         let c = tasks::list(&app.db(), None, 1).unwrap();
         assert_eq!((c["items"][0]["status"].as_str(), c["items"][0]["origin"].as_str()), (Some("failed"), Some("chat")), "查不到要记失败卡，并回到对话");
         assert!(list(&app.db())["items"][0]["last"]["err"].is_string());
+    }
+
+    /// 交给项目里的 AI：没有这个项目不能建；改已有的不多出一行，mcp 来源的改名称和时刻不动来源；项目没了到点要记失败
+    #[tokio::test(flavor = "multi_thread")]
+    async fn agent_schedule_create_edit_and_missing_project() {
+        let d = std::env::temp_dir().join(format!("nuttle-subs-ag-{}", std::process::id()));
+        let app = std::sync::Arc::new(store::open(d.clone()).unwrap());
+        let _rm = store::TempDir(d);
+        let mk = |x: Value| { let mut o = json!({ "title": "每日外链", "brief": "提交两个站", "times": ["14:23"] }); o.as_object_mut().unwrap().extend(x.as_object().unwrap().clone()); o };
+        assert!(create(&app, &mk(json!({ "agent": "pi", "project_id": "nope" }))).await.is_err(), "没有登记的项目不能建");
+        assert!(create(&app, &mk(json!({ "brief": "字".repeat(tasks::BRIEF_MAX + 1) }))).await.is_err(), "超长要说，不悄悄截掉");
+        app.db().execute("INSERT INTO agent_projects (id, name, dir, agents, mode, created) VALUES ('p1', '项目', 'X:\\不存在', '[]', 'all', 0)", []).unwrap();
+        let id = create(&app, &mk(json!({ "agent": "pi", "project_id": "p1" }))).await.unwrap()["id"].as_i64().unwrap();
+        create(&app, &mk(json!({ "id": id, "agent": "pi", "project_id": "p1", "title": "改名", "times": ["9:00", "18:00"] }))).await.unwrap();
+        let l = list(&app.db());
+        assert_eq!((l["items"].as_array().unwrap().len(), l["items"][0]["title"].as_str(), l["items"][0]["source"]["project"].as_str(), l["items"][0]["times"][0].as_str()), (1, Some("改名"), Some("p1"), Some("09:00")));
+        app.db().execute("INSERT INTO bot_subs (title, brief, times, source, created) VALUES ('盯新帖', 'x', '[\"09:00\"]', '{\"type\":\"mcp\",\"server\":\"s\",\"tool\":\"t\"}', 0)", []).unwrap();
+        create(&app, &mk(json!({ "id": id + 1, "title": "盯新帖二" }))).await.unwrap();
+        assert_eq!(list(&app.db())["items"][0]["source"]["server"], "s", "改 mcp 来源的任务不换来源");
+        tokio::time::timeout(std::time::Duration::from_secs(20), fire(&app, id)).await.expect("fire 卡住了");
+        assert!(list(&app.db())["items"][1]["last"]["err"].is_string(), "目录不在了要记失败，不能悄悄不做");
     }
 
     #[test]

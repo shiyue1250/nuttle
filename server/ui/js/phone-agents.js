@@ -46,6 +46,7 @@ let agData = null;
 const AG_NAME = { pi: 'Pi', claude: 'Claude Code', codex: 'Codex' };
 // 装了的各家（别家走 ACP、可自定义），名字以后端给的为准
 const agName = id => ((agData && agData.agents) || []).find(a => a.id === id)?.name || AG_NAME[id] || id;
+const agShort = id => agName(id).replace(/\s*[（(].*$/, '');   // 「Gemini（Antigravity）」并排选时只写前半
 const agMore = items => `<details class="more"><summary aria-label="${L(['更多操作', 'More'])}">⋯</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">${items}</div></details>`;
 const agSet = r => {
   agData = r; sesAt = Date.now(); sideRender();

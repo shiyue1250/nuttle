@@ -294,9 +294,9 @@ function pfMod(p, m) {
     : m.local === 'wechat-local' && m.enabled ? m.scope === 'favorites' ? ['wxFavView()', L(['看收藏', 'View favorites'])] : ['wxOpen()', L(['看聊天记录', 'View chats'])] : null;
   const ctl = !m.installed ? pfSw(p, m) : m.local === 'wechat-chat' ? (stHere() ? '' : `<button class="mini" onclick="wcImport()">导入</button>`)
     : (more ? `<button class="mini" onclick="${more[0]}">${more[1]}</button>` : '') + pfSw(p, m);
-  return `<div class="mk-mod${m.installed && m.enabled ? '' : ' off'}"><div class="nm"><b translate="no">${esc(LP(m.name))}</b>
-      ${m.local === 'wechat-chat' && m.installed && stState?.supported !== false ? `<label class="pf-sw" title="${esc(L(['在微信中多选消息 → 转发 → 「其他应用」，列表中显示囤囤鼠', 'In WeChat: select messages → Forward → “Other apps”, and Nuttle is in the list']))}">
-        <span class="track${stState?.here ? ' on' : ''}" role="switch" aria-checked="${!!stState?.here}" tabindex="0" onclick="stOpen()" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();this.click()}"><span class="knob"></span></span>${L(['在微信转发菜单里显示囤囤鼠', 'Show Nuttle in WeChat’s Forward menu'])}</label>` : ''}</div><div class="acts">${ctl}</div></div>`;
+  const fwd = L(['在微信转发菜单里显示囤囤鼠', 'Show Nuttle in WeChat’s Forward menu']);
+  return `<div class="mk-mod${m.installed && m.enabled ? '' : ' off'}"><div class="nm"><b translate="no">${esc(LP(m.name))}</b></div><div class="acts">${ctl}</div></div>`
+    + (m.local === 'wechat-chat' && m.installed && stState?.supported !== false ? `<div class="mk-mod${stState?.here ? '' : ' off'}" title="${esc(L(['在微信中多选消息 → 转发 → 「其他应用」，列表中显示囤囤鼠', 'In WeChat: select messages → Forward → “Other apps”, and Nuttle is in the list']))}"><div class="nm"><b>${fwd}</b></div><div class="acts"><span class="track${stState?.here ? ' on' : ''}" role="switch" aria-checked="${!!stState?.here}" aria-label="${fwd}" tabindex="0" onclick="stOpen()" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();this.click()}"><span class="knob"></span></span></div></div>` : '');
 }
 function pfState(p) {
   const busy = mkBusy === p.id, single = p.parts.length === 1 && !p.parts[0].local, one = p.parts[0];

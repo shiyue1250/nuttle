@@ -231,11 +231,11 @@ function ndsRecordForm(box,button,pid,detail,q,current,st){
     <label>${W('登记方式','Action')}<nt-select name="target" disabled></nt-select></label>
     <label class="nds-rwide" data-new>${W('事项名称','Task title')}<input name="task" required maxlength="90"></label>
     <label data-new>${W('负责人','Owner')}<input name="owner" required maxlength="80"></label>
-    <label data-new>${W('截止时间','Due date')}<input type="date" name="due"></label>
+    <label data-new>${W('截止时间','Due date')}<input type="date" name="due" form="" required aria-required="false" placeholder="${W('选日期','Pick a date')}"></label>
     <div class="nds-rwide" role="status"></div>
     <div class="nds-rwide nds-rsubmit"><button type="button" class="ghost-pill">${W('取消','Cancel')}</button>
     <button class="btn-ok" type="submit" disabled>${W('确认登记','Confirm')}</button></div>`;
-  const {project,target,task,owner,due}=form.elements;
+  const {project,target,task,owner}=form.elements,due=form.querySelector('[name=due]');   // 截止时间可以不填：不算进表单校验
   const cancel=form.querySelector('[type=button]'),submit=form.querySelector('[type=submit]'),status=form.querySelector('[role=status]');
   const live=()=>current()&&form.isConnected;
   let items=null,pending=false,seq=0;

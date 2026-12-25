@@ -64,12 +64,12 @@ function resumeRestore() {
   const feed = $(session ? 'asMain' : 'botPane').querySelector('.bc-feed');
   feedTo(feed, x.y);
 }
-async function resumeRead() {
+async function resumeRead(sid) {
   const generation = teamPageGeneration;
   const identity = await (await teamBootstrap()).json();
   if (identity.realm === 'enterprise') throw new Error(L(['需先返回个人空间','Return to your personal space first']));
   const scope = teamPageScope.namespace;
-  const [ag, projects] = await Promise.all([req('/api/agent'), req('/api/projects')]);
+  const [ag, projects] = await Promise.all([req('/api/agent' + (sid ? '?sid=' + sid : '')), req('/api/projects')]);
   if (generation !== teamPageGeneration || scope !== teamPageScope?.namespace || !resumeAllowed()) throw new Error(L(['身份已改变','Identity changed']));
   const rows = [{page:'bot', section:'chat', title:L(['个人 Bot','Personal Bot']), key:CHAT.bc.dk()}];
   for (const s of ag.sessions) {
@@ -136,7 +136,7 @@ async function resumeGo(x, back = false, home = false) {
   const seq = ++resumeSeq;
   try {
     if (!x) return;
-    const data = await resumeRead();
+    const data = await resumeRead(x.sid);
     if (seq !== resumeSeq || (home ? view !== 'ov' : !back && !$('resumeDialog').open)) return;
     if (x.scope !== teamPageScope.namespace || x.generation !== teamPageGeneration ||
         (x.page === 'as' && !data.rows.some(r => r.sid === x.sid && r.pid === x.pid))) {

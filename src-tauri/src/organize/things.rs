@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashSet};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 
-use crate::store::{self, now};
+use crate::store::now;
 
 /// 能收的类型；人不收
 const KINDS: [&str; 4] = ["tool", "model", "product", "work"];
@@ -440,10 +440,12 @@ pub fn one(db: &Connection, id: i64) -> Result<Value, String> {
         .and_then(|mut s| s.query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
         .map_err(ie)?;
     // 指定的出处排前面，别的按最近看到；正文只取每个平台要列出来的那几条
-    let ms = store::rows(db, "SELECT l.platform, l.kind, l.id, octet_length(e.data) AS size, s.created AS pinned
+    let ms: Vec<(String, String, String, i64, bool)> = db.prepare("SELECT l.platform, l.kind, l.id, octet_length(e.data), s.created IS NOT NULL
           FROM obj_links l JOIN entities e ON e.platform=l.platform AND e.kind=l.kind AND e.id=l.id
           LEFT JOIN thing_sources s ON s.thing_id=?1 AND s.platform=l.platform AND s.kind=l.kind AND s.id=l.id
-          WHERE l.obj='thing:' || ?1 ORDER BY s.created DESC NULLS LAST, l.ts DESC, l.platform, l.kind, l.id", [id]).map_err(ie)?;
+          WHERE l.obj='thing:' || ?1 ORDER BY s.created DESC NULLS LAST, l.ts DESC, l.platform, l.kind, l.id")
+        .and_then(|mut s| s.query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.collect())
+        .map_err(ie)?;
     let cases=cases_of(db,id,&all_cases(db));
     // 列不下的也算进版本：键和大小（正文只算列出来的），改过一条就对不上
     use sha2::{Digest,Sha256};
@@ -451,10 +453,8 @@ pub fn one(db: &Connection, id: i64) -> Result<Value, String> {
     version.update(serde_json::to_vec(&(id,&name,&kind,&state,maturity,&als,&cases)).map_err(ie)?);
     let mut groups: BTreeMap<String, (usize, Vec<Value>)> = BTreeMap::new();
     let mut body = db.prepare("SELECT data, last_seen FROM entities WHERE platform=?1 AND kind=?2 AND id=?3").map_err(ie)?;
-    for r in &ms {
-        let [p, k, i] = ["platform", "kind", "id"].map(|x| r[x].as_str().unwrap_or(""));
-        let pinned = !r["pinned"].is_null();
-        version.update(serde_json::to_vec(&(p, k, i, &r["size"], pinned)).map_err(ie)?);
+    for (p, k, i, size, pinned) in &ms {
+        version.update(format!("{p}\0{k}\0{i}\0{size}\0{pinned}\n"));
         let (n, items) = groups.entry(p.to_string()).or_default();
         *n += 1;
         if items.len() >= PER_PLATFORM {
@@ -464,7 +464,7 @@ pub fn one(db: &Connection, id: i64) -> Result<Value, String> {
         version.update(&data);
         let fields: Value = serde_json::from_str(&data).unwrap_or(Value::Null);
         let mut it = crate::api::find_item(&json!({ "platform": p, "kind": k, "id": i, "last_seen": seen, "fields": fields }));
-        if pinned {it["pinned"]=json!(true);}
+        if *pinned {it["pinned"]=json!(true);}
         items.push(it);
     }
     let revision=hex::encode(version.finalize());
@@ -485,6 +485,7 @@ pub fn find_by_name(db: &Connection, name: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store;
     /// 先让关联表跟上再读（应用里由接口调 objects::ensure）
     fn one(db: &Connection, id: i64) -> Result<Value, String> {
         crate::objects::sync(db);

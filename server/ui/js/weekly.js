@@ -36,18 +36,18 @@ async function wkMinePage() {
     + `<p class="sub">${L(['未完成的事项按生成时的状态记', 'Open items are recorded as of generation'])}</p>${gen(L([`生成 ${mwSpan(s)} 周报`, `Write ${mwSpan(s)}`]))}</div>`);
   if (o) {
     const r = await fetch('/api/work/output?id=' + o.id).then(x => x.json()).catch(() => null);
-    if (seq !== mwSeq) return;
+    if (seq !== mwSeq || !$('mwBody')) return;
     if (!r || r.error) return put($('mwBody'), `<p class="sub">${L(['周报读取失败，可切换周次后重试', 'Could not load the report'])}</p>`);
     mwCur = r;
     if (r.meta?.mine) return mwFill(r.meta.mine, r);
     // 旧格式（没有快照）：原文照旧显示，上方一行现状提示
     const f = await fetch('/api/work/mine?id=' + o.id).then(x => x.json()).catch(() => null);
-    if (seq !== mwSeq) return;
+    if (seq !== mwSeq || !$('mwBody')) return;
     const note = f && f.total ? `<div class="mw-note">${L([`「接下来」共 ${f.total} 项，截至今天已完成 ${f.finished} 项（周报原文不变）`, `Status today (report unchanged): ${f.finished} of the ${f.total} “next” items are done`])}${f.left.length ? L(['；还剩：', '; still open: ']) + f.left.map(x => esc(x.title) + (x.status ? `${W('（',' (')}${wkSt(x.status)}${W('）',')')}` : '')).join(W('、', ', ')) : ''}</div>` : '';
     return put($('mwBody'), note + mwLead(r) + `<div class="wk-doc" translate="no">${wkDocHtml(r)}</div>`);
   }
   const d = await fetch(`/api/work/mine?since=${s}&until=${u}`).then(x => x.json()).catch(() => null);
-  if (seq !== mwSeq) return;
+  if (seq !== mwSeq || !$('mwBody')) return;
   if (!d || d.error) return put($('mwBody'), `<p class="sub">${L(['读取失败', 'Failed to load'])}${d?.error ? W('：', ': ') + esc(d.error) : ''}</p>`);
   mwFill(d, null);
 }

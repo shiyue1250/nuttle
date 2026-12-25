@@ -1,6 +1,6 @@
 // ── 左栏的项目树：等你的会话在最前；下面一行一个项目，点开才列它的看板、小组和会话，一次只开一个 ──
 const SIDE_PJ = 10, SIDE_MAX = 8;   // 左栏最多几个项目、打开的项目里最多几条会话；其余在项目页、看板里
-const sideHue = name => `<i class="pt" style="--h:${flHue(name)}"></i>`;
+const SIDE_ALL = 200;   // 会话清单一次最多给这么多（agent.rs 的 view）
 let sesAt = 0, sidePid = +localStorage.sidePj || 0, sideCur = 0, sideOrd = [];   // 打开着的项目；正在看的页面属于哪个项目；上一次画出来的次序
 // 跟着 3 秒那一轮走，6 秒取一次；会话页、项目页自己在取的时候（agSet）不重复取。
 // 树要会话和项目两份清单，手里没有项目清单（刚打开、刚进出示例）时一起取，先到的先画；小窗没有左栏，只取这一次
@@ -20,7 +20,7 @@ function sideRender(shown) {
   const row = (on, go, icon, t, tail = '', cls = '', tip = '') => `<a class="ses${on ? ' act' : ''}${cls}" role="button" tabindex="0" onclick="${go}" onkeydown="keyAct(event,this)"${tip ? ` title="${esc(tip)}"` : ''}${on ? ' aria-current="page"' : ''}>${icon}<span${tip ? ' translate="no"' : ''}>${t}</span>${tail}</a>`;
   const chat = s => {
     const on = s.id === here, t = s.title || L(['新会话', 'New chat']), draft = !on && String(chatDraft(resumeKey('asDraft:' + s.id))).trim();
-    return row(on, `asOpen(${s._pid},${jsq(s.id)})`, agMark(s.agent), esc(t), runs(s) ? `<small class="on"><i class="sq run"></i>${L(['在跑', 'Running'])}</small>` : draft ? `<small class="on">${L(['草稿', 'Draft'])}</small>` : `<small>${esc(fmtAgo(s.updated))}</small>`, waits(s) ? ' wait' : '', `${agName(s.agent)} · ${t}`);
+    return `<div class="ses-r">${row(on, `asOpen(${s._pid},${jsq(s.id)})`, agMark(s.agent), esc(t), runs(s) ? `<small><i class="sq run"></i>${L(['在跑', 'Running'])}</small>` : draft ? `<small>${L(['草稿', 'Draft'])}</small>` : '', waits(s) ? ' wait' : '', [agName(s.agent), t, fmtAgo(s.updated)].join(' · '))}<button type="button" class="nds-icon" title="${L(['更多操作', 'More'])}" aria-label="${L(['更多操作', 'More'])}" aria-haspopup="menu" onclick="sesMenu(this,${jsq(s.id)})">${ndsIcon('more')}</button></div>`;
   };
   // 指针停在左栏上时次序不动，免得点下去那一刻换了行
   const ord = [], hold = (l, id) => $('sideSes').matches(':hover') ? l.sort((a, b) => sideOrd.indexOf(id(a)) - sideOrd.indexOf(id(b))) : l;
@@ -30,7 +30,7 @@ function sideRender(shown) {
     + list.map(({ p, pid, s }) => {
       const all = s.filter(x => !waits(x) && (!x.once || runs(x) || x.id === here || now - x.updated < 86400)), some = hold(all.filter((x, i) => i < SIDE_MAX || x.id === here), x => x.id), n = all.filter(runs).length, on = sidePid === pid, c = (agData?.crews || []).find(x => x.project === pid), nm = esc(p.name);
       ord.push(pid, ...some.map(x => x.id));
-      return `<div class="sp${on ? ' open' : ''}${cur === pid ? ' cur' : ''}" data-p="${pid}"><div class="sp-h"><button type="button" class="sp-t" aria-expanded="${on}" onclick="sidePick(${pid})" title="${nm}">${sideHue(p.name)}<span translate="no">${nm}</span>${n ? `<small title="${L([`${n} 个在跑`, `${n} running`])}"><i class="sq run"></i>${n}</small>` : ''}${ndsIcon('next')}</button><button type="button" class="nds-icon" onclick="asOpen(${pid},null)" title="${L(['新会话', 'New chat'])}" aria-label="${L(['新会话', 'New chat'])}">${ndsIcon('add')}</button></div><div class="sp-l"><div>${
+      return `<div class="sp${on ? ' open' : ''}${cur === pid ? ' cur' : ''}" data-p="${pid}"><div class="sp-h"><button type="button" class="sp-t" aria-expanded="${on}" onclick="sidePick(${pid})" title="${nm}">${ndsIcon('folder')}${ndsIcon('folderOpen')}<span translate="no">${nm}</span>${n ? `<small title="${L([`${n} 个在跑`, `${n} running`])}"><i class="sq run"></i>${n}</small>` : ''}</button><button type="button" class="nds-icon" onclick="asOpen(${pid},null)" title="${L(['新会话', 'New chat'])}" aria-label="${L(['新会话', 'New chat'])}">${ndsIcon('add')}</button></div><div class="sp-l"><div>${
         row(board === pid, `wkGo(${pid})`, ndsIcon('board'), L(['看板', 'Board']))}${c?.n > 1 ? row(crewAt === pid, `crewOpen(${pid})`, ndsIcon('users'), L(['小组', 'Group']), crewFresh(c) ? crewDot() : '') : ''}${some.map(x => chat({ ...x, _pid: pid })).join('')}${all.length > some.length ? row(false, `wkGo(${pid})`, ndsIcon('list'), L(['全部会话', 'All chats'])) : ''}</div></div></div>`;
     }).join('');
   sideOrd = ord;
@@ -44,6 +44,16 @@ function sidePick(p) {
   localStorage.sidePj = sidePid = sidePid === p ? 0 : p;
   for (const g of $('sideSes').querySelectorAll('.sp')) { const on = +g.dataset.p === sidePid; g.classList.toggle('open', on); g.querySelector('.sp-t').setAttribute('aria-expanded', on); if (on) setTimeout(() => g.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 240); }
   sideRender(true);
+}
+// 会话行右边的「⋯」：改名、到外部终端接着做、删除（会话标题栏那个菜单里也有）
+function sesMenu(btn, id) {
+  const s = pjRows().flatMap(r => r.s).find(x => x.id === id), pop = $('sesPop'); if (!s) return;
+  const it = (run, t, cls = '') => `<button type="button" class="ghost${cls}" onclick="$('sesPop').hidePopover();${run}">${t}</button>`;
+  put(pop, it(`agRenameSession(${jsq(id)},${jsq(s.title)})`, L(['改名', 'Rename'])) + (s.resumable && s.agent !== 'pi' ? it(`agHandoff(${jsq(id)})`, L(['在外部终端打开', 'Open in an external terminal'])) : '')
+    + it(`agDelSession(${jsq(id)})`, L(['删除', 'Delete']), ' danger-t'));
+  pop.showPopover(); placeMenu(pop, btn);
+  btn.setAttribute('aria-expanded', true);   // 菜单开着时按钮不收起来
+  pop.ontoggle = e => { if (e.newState === 'closed') btn.removeAttribute('aria-expanded'); };
 }
 // 新会话：在哪个项目里就开在哪个项目，别的页开在左栏打开着的、最近用的那个；一个项目都没接就去问 Bot
 function sideNew() {
@@ -70,7 +80,7 @@ function railFold() {
   sideFit();
 }
 sideNarrow.addEventListener('change', () => sideFit());
-document.addEventListener('pointerdown', e => { if (document.documentElement.classList.contains('side-over') && !e.target.closest('.side,#railPop')) sideFit(); });
+document.addEventListener('pointerdown', e => { if (document.documentElement.classList.contains('side-over') && !e.target.closest('.side,#railPop,#sesPop')) sideFit(); });
 // 项目会话的抽屉撤掉了（搬到「项目」页）：改完刷新正在看的项目页 / 会话页
 function agRender() {
   if (view === 'as') asLoad();
@@ -113,6 +123,7 @@ async function agRenameSession(session, title, el) {
 async function agDelSession(session, el) {
   if (await askPop(el, { title: L(['删除该会话？', 'Delete this session?']), msg: L(['对话记录一并删除，Claude Code / Codex 自身的记录不受影响', 'Its history here is deleted; Claude Code / Codex keep their own records']), input: false, danger: true, ok: L(['删除', 'Delete']) }) === null) return;
   await postJ('/api/agent/remove', { session }).catch(e => toast(e.message));
+  if (view === 'as' && ses.sid === session) asOpen(ses.pid, null);   // 删的是正开着的：回到这个项目的新会话，不留在「无法访问」
   agRender(await agLoad());
 }
 async function agStop(session) {

@@ -15,6 +15,9 @@ function drOpen(id) {
   }
 }
 function drDirty(id) { drDirtySet.add(id); }
+// 弹窗开着时只长不缩：换页签、筛选后内容变少，按钮不跟着跳位置
+for (const k of ['click', 'input']) document.addEventListener(k, e => { const d = e.target.closest?.('dialog.drawer[open]'); if (d) d.style.setProperty('--dlg-h', d.offsetHeight + 'px'); }, true);
+document.addEventListener('close', e => e.target.style?.removeProperty('--dlg-h'), true);
 // 换页、指向页面上的东西时，盖在上面的抽屉和原文详情跟着收起；有没保存的改动就留着
 const drFold = keep => document.querySelectorAll('dialog.drawer[open]:not([data-ability-section]),#dlgThread[open]').forEach(d => { if (!d.contains(keep) && !drDirtySet.has(d.id)) d.close(); });
 // 抽屉里表单回列表的「←」：有改动先问，同关抽屉（推送、邮箱原来直接丢掉改动）

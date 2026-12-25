@@ -100,7 +100,6 @@ body:is(.at-pr,#page-pr.act) #page-pr{margin:0;gap:0}
 #ndsRecords.split #prList .pr-it{display:grid;grid-template-columns:18px minmax(0,1fr) auto;grid-template-rows:auto auto;gap:2px 8px;min-height:0;padding:10px;border:0;border-radius:var(--r-md);background:none;position:relative;align-items:center}
 #ndsRecords.split #prList .pr-it:hover{background:var(--nds-hover)}
 #ndsRecords.split #prList .pr-it[aria-current]{background:var(--brand-soft);color:var(--ink)}
-#ndsRecords.split #prList .pr-it:focus-visible{outline-offset:-2px}
 #ndsRecords.split .pr-it .fl-av{display:none}
 #ndsRecords.split .pr-it>.chk-btn{grid-row:1 / 3;grid-column:1;align-self:start;margin-top:2px}
 #ndsRecords.split .data-row-main{display:flex;flex-direction:column;gap:3px;grid-row:1/3;grid-column:2;min-width:0}

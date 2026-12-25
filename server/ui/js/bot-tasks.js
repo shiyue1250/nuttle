@@ -4,7 +4,8 @@
 const TK_PL = { running: ['执行中', 'Running', 'run'], queued: ['排队中', 'Queued', ''], waiting: ['待确认', 'Needs you', 'wait'], failed: ['未完成', 'Failed', 'bad'], dropped: ['已取消', 'Cancelled', 'done'], done: ['完成', 'Done', 'done'] };
 const tkPl = c => { const s = TK_PL[c.status] || ['', '', '']; return `<span class="tk-pl ${s[2]}">${L([s[0], s[1]])}</span>`; };
 const tkFrom = c => L(c.origin === 'chat' ? ['你问的', 'You asked'] : c.origin === 'ui' ? ['你点的', 'You clicked'] : c.kind === 'custom' ? ['定时', 'Scheduled'] : ['自动', 'Automatic']);
-const tkPlain = s => String(s || '').replace(/\*\*|__|^#+\s*|\[([^\]]*)\]\([^)]*\)/gm, '$1').replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').trim();
+// markdown 写成一行字：链接只留字，表格竖线换成「·」；「#840」这种编号不动
+const tkPlain = s => String(s || '').replace(/!?\[([^\]]*)\]\([^)]*\)?/g, '$1').replace(/\|[\s:|-]*-{3,}[\s:|-]*/g, ' ').replace(/\s*\|\s*/g, ' · ').replace(/(^|\s)(#{1,6}|>)(?=\s)/g, '$1').replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').replace(/^[\s·]+|[\s·]+$/g, '');
 const tkRes = c => c.status === 'waiting' ? tkPlain(c.question) || L(['等你决定', 'Waiting for you']) : ['done', 'failed'].includes(c.status) ? tkPlain(c.summary) || '—' : '—';
 // 同一天同样结果的例行任务并成一行（规则同 tasks::page 的 FOLD）：留最近一次，n = 次数。Bot 页任务栏用；抽屉由后端并
 const tkFold = list => { const m = new Map(); for (const c of list) { const k = ['done', 'failed'].includes(c.status) && c.origin !== 'chat' ? [c.status, c.kind, c.target, c.title, c.summary, new Date(c.created * 1000).toDateString()].join('\x1f') : 'id' + c.id; const g = m.get(k); if (g) g.n++; else m.set(k, { ...c, n: 1 }); } return [...m.values()]; };

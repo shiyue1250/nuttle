@@ -271,7 +271,6 @@ dialog.drawer.drawer-w.dc-wide,:root[data-nds] dialog.drawer.drawer-w.dc-wide{wi
 
 .as-chev{flex:none;width:14px;height:14px;color:var(--ink-3);transition:transform var(--t-fast) var(--ease)}
 
-.as-q{display:inline-flex;align-items:center;gap:12px;font-size:11.5px;line-height:1.15;color:var(--ink-3);white-space:nowrap;font-variant-numeric:tabular-nums}.as-q .q{display:inline-flex;align-items:center;gap:5px}.as-q .q>span{display:flex;flex-direction:column}.as-q b{font-weight:650;color:var(--ink)}.as-q small{font-size:11px;color:var(--mute)}
 /* ══════════ 还原设计稿：知识页页头（原型 renderL2Topic）══════════ */
 #page-kb.act>div.sub-hd:not([hidden]){margin-bottom:14px;flex:none;overflow:visible}
 #page-kb>.sub-hd .kb-bar{display:inline-flex;align-items:center;gap:8px;flex:none;margin:0}
@@ -359,9 +358,6 @@ body:is(.at-pc-quiet,#page-pc.act .pc-quiet) :is(.win-bar,.side){visibility:hidd
 .pc-dl>summary::after{content:none}
 .pc-read .paper-scroll.pc-rd{display:block;gap:0}
 /* ══════════ 还原设计稿：抽屉（原型 .sheet）══════════ */
-dialog.drawer{width:min(640px,94vw);border-radius:0;border:0;border-left:1px solid var(--line);background:var(--surface-2);color:var(--ink);box-shadow:var(--shadow-float)}
-dialog.drawer.drawer-w{width:min(880px,95vw)}
-dialog.drawer::backdrop{background:rgba(11,28,23,.42);backdrop-filter:blur(5px)}
 dialog.drawer>.dhd{padding:18px 24px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--surface-2)}
 dialog.drawer>.dhd b{font-size:17px;font-weight:700}
 dialog.drawer>.dbd{padding:22px 26px 34px}
@@ -581,8 +577,7 @@ dialog.drawer :is(.set-row,.ml-row,.sk-row,.ext-row,.fl-item,.pol-r,.ai-row,.mw-
 dialog.drawer :is(.set-list,.dr-sec,.dr-card,.kb-items){background:none;border:0;border-radius:0;box-shadow:none}
 dialog.drawer .dbd,dialog.drawer .dr-b{padding:20px 22px 30px}
 /* ══════════ 还原设计稿：企业控制台（原型 renderL2EntAdmin）——整页：页头 + 左管理菜单面板 + 右内容面板 ══════════ */
-:root[data-nds] dialog.drawer.tm-adm{width:min(1120px,100vw);max-width:none;background:var(--bg);border-left:0;padding:14px 34px 22px;box-sizing:border-box}
-dialog.drawer.tm-adm::backdrop{background:transparent;backdrop-filter:none}
+:root[data-nds] dialog.drawer.tm-adm{width:min(1120px,94vw);height:min(860px,calc(100dvh - 72px));max-width:none;background:var(--bg);padding:14px 34px 22px;box-sizing:border-box}
 :root[data-nds] dialog.drawer.tm-adm>.dhd.sub-hd{min-height:0;background:none;padding:0 0 12px;margin:0 0 14px;border-bottom:1px solid var(--line)}
 
 .tm-adm .tm-adm-g{grid-template-columns:260px minmax(0,1fr);gap:18px}

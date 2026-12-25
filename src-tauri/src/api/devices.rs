@@ -12,6 +12,10 @@ pub(super) async fn api_subs_set(State(app): State<Shared>, Json(b): Json<Value>
         tokio::spawn(async move { crate::subs::fire(&a, id).await });
         return Ok(j(store::with_db(&app, crate::subs::list).await));
     }
+    if b["title"].is_string() {
+        crate::subs::create(&app, &b).await.map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+        return Ok(j(store::with_db(&app, crate::subs::list).await));
+    }
     blocking(move || crate::subs::set(&app.db(), &b).map(j).map_err(|e| err(StatusCode::BAD_REQUEST, e))).await
 }
 

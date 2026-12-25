@@ -156,7 +156,7 @@ function fuHero() {
   const why = off ? L([`${x.asker} ${fuMd(fuPend(x).msg_ts)} 说仍有问题`, `${x.asker} said on ${fuMd(fuPend(x).msg_ts)} it still has issues`])
     : late ? L([`截止 ${x.due.slice(5)} · 已过 ${days(new Date(x.due + 'T00:00:00') / 1000)} 天`, `due ${x.due.slice(5)} · ${days(new Date(x.due + 'T00:00:00') / 1000)}d overdue`])
     : L([`${x.asker} 提出，已等 ${days(x.created)} 天`, `asked by ${x.asker}, waiting ${days(x.created)}d`]);
-  return { x, why, pn: ps.find(p => p.id === x.project_id)?.name || '' };
+  return { x, why, cls: off ? 'warn' : 'hot', pn: ps.find(p => p.id === x.project_id)?.name || '' };
 }
 function todoHtml() {
   const groups = [[L(['伙伴提的需求', 'From partners']), ptRows()], [L(['待决定', 'To decide']), todoRows()], [L(['交回的结果', 'Handed back']), devRows(true), true], [L(['来自其他设备', 'From your other devices']), devRows(false)], ...tmTodoGroups(), [L(['提醒', 'Reminders']), remindRows()]].filter(g => g[1].length);

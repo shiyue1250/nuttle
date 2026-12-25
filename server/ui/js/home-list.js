@@ -48,7 +48,7 @@ function prHour(h) {
 const nwHd = (t, go = '') => `<h3 class="lk-h">${t}${go}</h3>`, nwLink = (t, go) => `<button type="button" class="lk-more" onclick="${go}">${t} ›</button>`;
 function nwNodH() {
   const y = nwNods(), rest = y.length - 5;
-  return !y.length ? '' : nwHd(`${L(['等你拍板', 'Needs you'])}<span class="num">${y.length}</span>`, nwLink(L(['全部', 'All']), "nwSubGo('today')")) + (nw.all ? y : y.slice(0, 5)).map(n => `<div class="lk-ln">${n.p ? sideHue(n.p) : '<i class="pt no"></i>'}<button type="button" class="lk-x" onclick="${n.ok[1]}" title="${esc([n.t, n.s].filter(Boolean).join('\n'))}"><b translate="no">${esc(n.t)}</b></button>${n.no ? `<button type="button" class="lk-ck" onclick="${n.no[1]}" title="${esc(n.no[0])}" aria-label="${esc(n.no[0])}">${ndsIcon('check')}</button>` : ''}</div>`).join('')
+  return !y.length ? '' : nwHd(`${L(['等你拍板', 'Needs you'])}<span class="num">${y.length}</span>`, nwLink(L(['全部', 'All']), "nwSubGo('today')")) + (nw.all ? y : y.slice(0, 5)).map(n => `<div class="lk-ln"><button type="button" class="lk-x" onclick="${n.ok[1]}" title="${esc([n.t, n.s].filter(Boolean).join('\n'))}"><b translate="no">${esc(n.t)}</b></button>${n.p ? `<span class="lk-r cut" translate="no">${esc(n.p)}</span>` : ''}${n.no ? `<button type="button" class="lk-ck" onclick="${n.no[1]}" title="${esc(n.no[0])}" aria-label="${esc(n.no[0])}">${ndsIcon('check')}</button>` : ''}</div>`).join('')
     + (rest > 0 ? `<button type="button" class="lk-rest" onclick="nw.all=!nw.all;nwRender();renderFocus()">${nw.all ? W('收起', 'Show less') : W(`其余 ${rest} 件`, `${rest} more`)}</button>` : '');
 }
 function nwWxH() {
@@ -61,7 +61,7 @@ function nwGoH() {
   const l = !resumeAllowed() ? [] : pjSesAllList().map(s => ({ ...s, at: nwAt(s) })).filter(s => !s.once || s.at).sort((a, b) => b.at - a.at || b.updated - a.updated).slice(0, 3);
   const st = s => s.asks > 0 || s.st === 'waiting' ? `<i class="sq wait"></i>${L(['等你', 'Needs you'])}` : s.st === 'running' ? `<i class="sq run"></i>${L(['在跑', 'Running'])}` : String(chatDraft(resumeKey('asDraft:' + s.id))).trim() ? L(['草稿', 'Draft']) : esc(fmtAgo(s.updated));
   return !l.length ? '' : nwHd(L(['接着做', 'Resume']), nwLink(L(['全部', 'All']), 'resumeShow()')) + `<div class="nw-go">${l.map(s => { const t = esc(s.title || L(['新会话', 'New chat']));
-    return `<button type="button" onclick="asOpen(${s._pid},${jsq(s.id)})" title="${t}">${agMark(s.agent, 20)}<b translate="no">${t}</b><small>${sideHue(s._pn)}<span translate="no">${esc(s._pn)}</span></small><small>${st(s)}</small></button>`; }).join('')}</div>`;
+    return `<button type="button" onclick="asOpen(${s._pid},${jsq(s.id)})" title="${t}">${agMark(s.agent, 20)}<b translate="no">${t}</b><small>${ndsIcon('folder')}<span translate="no">${esc(s._pn)}</span></small><small>${st(s)}</small></button>`; }).join('')}</div>`;
 }
 function nwRender() {
   if (view !== 'ov') return;

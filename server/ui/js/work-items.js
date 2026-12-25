@@ -49,7 +49,7 @@ function wkPageRender() {
     const pjp = (pj?.projects || []).find(x => x.id === p.id), kbFree = (wkKbT || []).filter(t => !(wkPage.topics || []).some(x => x.id === t.id));
     // 刚建的项目什么都没接：先选从哪开始，不画空看板
     const bare = !smp && !!pjp && !(pjp.dirs || []).length && !['convos', 'items', 'topics', 'outputs', 'lives', 'pieces'].some(k => wkPage[k]?.length);
-    put($('wkMain'), `<div class="sub-hd" data-bar><div class="sub-hd-l">${sideHue(p.name)}<h2 class="sub-title pj-nm" translate="no" title="${L(['点击改名', 'Click to rename'])}" onclick="pjNmEdit(${p.id})">${esc(p.name)}</h2>${p.status === 'done' ? `<span class="num">${L(['已完成', 'Done'])}</span>` : ''}${wkTeamChip(p.id)}</div><div class="sub-hd-r" id="wkBdR"></div></div>${bare ? `<div class="lk-pg">${wkStartHtml(p.id, kbFree)}</div>` : '<div id="wkBd"></div>'}`);
+    put($('wkMain'), `<div class="sub-hd" data-bar><div class="sub-hd-l"><h2 class="sub-title pj-nm" translate="no" title="${L(['点击改名', 'Click to rename'])}" onclick="pjNmEdit(${p.id})">${esc(p.name)}</h2>${p.status === 'done' ? `<span class="num">${L(['已完成', 'Done'])}</span>` : ''}${wkTeamChip(p.id)}</div><div class="sub-hd-r" id="wkBdR"></div></div>${bare ? `<div class="lk-pg">${wkStartHtml(p.id, kbFree)}</div>` : '<div id="wkBd"></div>'}`);
     if (bare) return put($('wkBdR'), bdBar(p.id, wkPage, 0, []));
     return (bdMode[p.id] === 'rp' ? rpRender : bdRender)($('wkBd'), p.id);
   }

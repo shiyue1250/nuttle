@@ -86,7 +86,6 @@
 #page-sc .sc-main #rowUse{padding-top:23px}
 #page-sc .sc-main #rowUse #useSum{display:flex;flex-wrap:wrap;gap:2px 6px;white-space:normal;line-height:1.6}
 #page-sc .sc-main #rowUse #useSum b{font-weight:600;color:var(--brand)}
-#page-sc .sc-main .set-row:focus-visible{outline-offset:-3px}
 
 #page-sc #scComp>.ai-list{margin:0 0 16px;border:1px solid var(--line);background:var(--surface);border-radius:12px;overflow:visible}
 #page-sc #scComp .ai-row{padding:15px;min-width:0;gap:10px;min-height:68px}

@@ -72,7 +72,7 @@ function shOpen(key) {
   const pick = topics ? wkMore(topics) : '';
   const topic = x.linked ? `<div class="sh-topic"><span>${L(['已归入主题「', 'Filed under “'])}<b translate="no">${esc(x.linked.name)}</b>${L(['」', '”'])}</span><span class="grow"></span><button class="mini" onclick="shLink(${x.linked.id},false)">${L(['撤销', 'Undo'])}</button></div>`
     : x.suggest?.name ? `<div class="sh-topic"><span>${L(['AI 建议归入主题「', 'AI suggests the topic “'])}<b translate="no">${esc(x.suggest.name)}</b>${L(['」', '”'])}</span><span class="grow"></span><button class="mini pri" onclick="shLink(${x.suggest.id})">${L(['归入', 'File'])}</button>${pick}</div>`
-    : topics ? `<div class="sh-topic pick">${dropMenu(L(['归入主题', 'File under a topic']) + ' ▾', topics)}</div>` : '';
+    : topics ? `<div class="sh-topic pick">${dropMenu(L(['归入主题', 'File under a topic']) + ndsIcon('down'), topics)}</div>` : '';
   put($('shBody'), `<div class="sh-meta"><span>${L(c)}</span>${esc([x.source || x.host, thTime(x.last_ts)].filter(Boolean).join(' · '))}</div>
     <h2 class="kbc-t" translate="no">${esc(shTitle(x))}</h2>
     ${x.note ? `<p translate="no">${esc(x.note)}</p>` : ''}
@@ -142,7 +142,7 @@ function qaOpen(id) {
   const pick = topics ? wkMore(topics) : '';
   const topic = x.linked ? `<div class="sh-topic"><span>${L(['已归入主题「', 'Filed under “'])}<b translate="no">${esc(x.linked.name)}</b>${L(['」', '”'])}</span><span class="grow"></span><button class="mini" onclick="qaLink(${x.linked.id},false)">${L(['撤销', 'Undo'])}</button></div>`
     : x.suggest?.name ? `<div class="sh-topic"><span>${L(['AI 建议归入主题「', 'AI suggests the topic “'])}<b translate="no">${esc(x.suggest.name)}</b>${L(['」', '”'])}</span><span class="grow"></span><button class="mini pri" onclick="qaLink(${x.suggest.id})">${L(['归入', 'File'])}</button>${pick}</div>`
-    : topics ? `<div class="sh-topic pick">${dropMenu(L(['归入主题', 'File under a topic']) + ' ▾', topics)}</div>` : '';
+    : topics ? `<div class="sh-topic pick">${dropMenu(L(['归入主题', 'File under a topic']) + ndsIcon('down'), topics)}</div>` : '';
   put($('qaBody'), `<div class="sh-meta"><span class="qa-st ${x.status}" title="${esc(L(QA_TIP[x.status]))}">${L(QA_ST[x.status])}</span><span translate="no">${esc([x.asker + L([' 问', ' asked']), shChat(x.chat_id), thTime(x.q_ts)].join(' · '))}</span></div>
     <h2 class="kbc-t" translate="no">${esc(x.question)}</h2>
     ${x.points.length ? `<ul class="qa-pts" translate="no">${x.points.map(p => `<li>${esc(p.text || '')}${p.who?.length ? `<i>${esc(p.who.join(W('、', ', ')))}</i>` : ''}</li>`).join('')}</ul>` : `<p translate="no">${esc(x.answer)}</p>`}

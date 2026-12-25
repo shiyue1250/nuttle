@@ -94,7 +94,7 @@
 </dialog>
 <dialog id="dlgRec" class="drawer dw drawer-w" aria-labelledby="ffHead"></dialog>
 <dialog id="dlgPic" onclick="if (event.target === this || event.target.id === 'picBox' || event.target.id === 'picImg') dlgPic.close()">
-  <div id="picBox"><img id="picImg" referrerpolicy="no-referrer" alt="">
+  <div id="picBox"><img id="picImg" referrerpolicy="no-referrer" alt=""><video id="picVid" controls playsinline hidden></video>
     <button class="th-nav prev" onclick="picGo(-1)" aria-label="上一张">‹</button><button class="th-nav next" onclick="picGo(1)" aria-label="下一张">›</button>
     <span class="th-n" id="picN"></span><button class="mini pic-dl" id="picDl" onclick="picSave()">下载</button><span class="pic-tip" id="picTip" hidden></span></div>
 </dialog>
@@ -257,7 +257,7 @@
     <span class="fu-lb">类型</span><div class="f-chips" id="wrKind"></div>
     <div id="wrWhoR" style="display:contents"><span class="fu-lb">谁来做</span><div class="f-chips" id="wrWho"></div><div class="wr-in" id="wrOtherR"><input id="wrOther" placeholder="对方名字"></div></div>
     <label class="wr-pj" id="wrAskR"><span>提出人</span><input id="wrAsk" placeholder="不知道可以先空着"></label>
-    <label class="wr-pj"><span>截止日期</span><input id="wrDue" type="date"></label>
+    <label class="wr-pj"><span>截止日期</span><input id="wrDue" type="date" required aria-required="false" placeholder="选日期"></label>
     <label class="wr-pj" id="wrCriteriaR"><span id="wrCriteriaLabel"></span><textarea id="wrCriteria" rows="2" maxlength="2000" oninput="drDirty('dlgWxReg')"></textarea></label>
   </div>
   <div id="wrUpd" hidden style="display:flex;flex-direction:column;gap:6px">
@@ -275,7 +275,7 @@
   <span class="fu-lb">从哪来</span>
   <div class="f-chips" id="fuRegVia" onclick="const b=event.target.closest('button');if(b){this.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));drDirty('dlgFuReg')}"><button data-v="电话">电话</button><button data-v="会议">会议</button><button data-v="群聊">群聊</button><button data-v="其他">其他</button></div>
   <span class="fu-lb">不知道可以先空着</span>
-  <div class="fu-two"><label>提出人<input id="fuRegWho"></label><label>截止日期<input id="fuRegDue" type="date"></label></div>
+  <div class="fu-two"><label>提出人<input id="fuRegWho"></label><label>截止日期<input id="fuRegDue" type="date" required aria-required="false" placeholder="选日期"></label></div>
   </div>
   <div class="dft"><button class="mini" onclick="drClose('dlgFuReg')">取消</button><button class="mini pri" onclick="fuRegSave()">添加需求</button></div>
 </dialog>
@@ -284,6 +284,11 @@
   <div class="dhd"><b style="flex:1">自动任务</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('dlgTkHow')">✕</button></div>
   <div class="dbd fu-bd">
   <div id="tkHowB"></div></div>
+</dialog>
+<dialog id="dlgSub" class="drawer dw" aria-label="定时任务" data-guard>
+  <div class="dhd"><b style="flex:1" id="subH">定时任务</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('dlgSub')">✕</button></div>
+  <div class="dbd fu-bd" id="subB"></div>
+  <div class="dft" id="subFt"></div>
 </dialog>
 <dialog id="drPjCfg" class="drawer drawer-w" aria-label="项目配置与关联">
   <div class="dhd"><b style="flex:1" id="pjCfgT" translate="no"></b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drPjCfg')">✕</button></div>
@@ -359,9 +364,10 @@
   <header><b id="dvTitle"></b><button id="dvClose" class="dr-x" onclick="$('deliverySheet').close()">✕</button></header>
   <div id="dvPanel"></div><div id="dvError" role="alert"></div>
 </dialog>
-<dialog id="drFuCard" class="drawer" aria-label="事项">
+<dialog id="drFuCard" class="drawer drawer-w" aria-label="事项">
   <div class="dhd"><b style="flex:1" id="fuCardT" translate="no"></b><span class="fu-nav" id="fuNav"></span><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drFuCard')">✕</button></div>
   <div class="dbd dr-b" id="fuCardB" data-nodirty></div>
+  <div class="dft" id="fuCardF"></div>
 </dialog>
 <!-- 会话成员的角色：谁是客户。客户交付报告只用有客户在的会话 -->
 <dialog id="drWkRoles" class="drawer" aria-label="成员与客户">

@@ -44,7 +44,7 @@ pub fn kind(id: &str) -> Option<&'static Kind> {
 }
 
 const SUMMARY_MAX: usize = 600;
-const BRIEF_MAX: usize = 1500;
+pub(crate) const BRIEF_MAX: usize = 1500;
 /// 执行位默认 3（设置 1～12）；囤囤鼠 Bot 自己的对话不占执行位（不经 track），后台再忙也马上回
 const SLOTS_DEFAULT: usize = 3;
 
@@ -419,8 +419,8 @@ pub const BOT_TOOLS: &[(&str, &str, &str, bool)] = &[
     ("task_status", "查一个任务的状态与结果摘要", r#"{"type":"object","properties":{"task_id":{"type":"integer"}},"required":["task_id"]}"#, true),
     ("task_cancel", "取消一个排着或在跑的任务", r#"{"type":"object","properties":{"task_id":{"type":"integer"}},"required":["task_id"]}"#, true),
     ("task_answer", "用户回答了某个任务提的问题时，把回答交回那个任务继续做", r#"{"type":"object","properties":{"task_id":{"type":"integer"},"text":{"type":"string"}},"required":["task_id","text"]}"#, true),
-    ("schedule", "建一个定时任务（要用户批准）：每天在 times 这些时刻跑。盯外部服务的某个查询时填 source（先自己调一次那个工具确认参数能查到，再把同样的 server、tool、args 填进来）：之后只有新内容才交给模型总结、回到对话并推到手机，没有新内容不打扰。不填 source 则每个时刻都按 brief 交给执行 Bot 做一次（每次都调模型）",
-     r#"{"type":"object","properties":{"title":{"type":"string","description":"一行，如「小程序风向标新帖」"},"brief":{"type":"string","description":"每次要做什么、报告写成什么样"},"times":{"type":"array","items":{"type":"string"},"description":"每天的时刻，如 [\"09:00\",\"12:00\",\"15:00\",\"18:00\",\"21:00\"]"},"source":{"type":"object","properties":{"server":{"type":"string","description":"外部服务 id，函数名 <server>__<tool> 里前半段"},"tool":{"type":"string"},"args":{"type":"object"}}}},"required":["title","brief","times"]}"#, false),
+    ("schedule", "建一个定时任务（要用户批准）：每天在 times 这些时刻跑。盯外部服务的某个查询时填 source（先自己调一次那个工具确认参数能查到，再把同样的 server、tool、args 填进来）：之后只有新内容才交给模型总结、回到对话并推到手机，没有新内容不打扰。要 Claude Code、Codex 这类 AI 在本机某个项目里做的，填 agent 和 project_id：到点在该项目里开一个会话去做。都不填则每个时刻按 brief 交给执行 Bot 做一次（每次都调模型）",
+     r#"{"type":"object","properties":{"title":{"type":"string","description":"一行，如「小程序风向标新帖」"},"brief":{"type":"string","description":"每次要做什么、报告写成什么样"},"times":{"type":"array","items":{"type":"string"},"description":"每天的时刻，如 [\"09:00\",\"12:00\",\"15:00\",\"18:00\",\"21:00\"]"},"source":{"type":"object","properties":{"server":{"type":"string","description":"外部服务 id，函数名 <server>__<tool> 里前半段"},"tool":{"type":"string"},"args":{"type":"object"}}},"agent":{"type":"string","enum":["claude","codex","antigravity","pi"],"description":"可选：交给哪个 AI 做"},"project_id":{"type":"string","description":"填了 agent 时必填：已登记的目录连接器编号（来自 list_project_directories）"}},"required":["title","brief","times"]}"#, false),
     ("schedule_list", "列出已建的定时任务", r#"{"type":"object","properties":{}}"#, true),
     ("schedule_off", "关掉（on=false）或打开（on=true）一个定时任务；remove=true 删除", r#"{"type":"object","properties":{"id":{"type":"integer"},"on":{"type":"boolean"},"remove":{"type":"boolean"}},"required":["id"]}"#, true),
 ];

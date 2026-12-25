@@ -23,7 +23,7 @@ function meHourSvg(hours) {
   const a = hours?.length === 24 ? hours : Array(24).fill(0), mx = Math.max(...a, 1);
   return `<svg viewBox="0 0 400 150" role="img" aria-label="${L(['24 小时 AI 会话活动分布', 'AI session activity by hour'])}">${[30, 65, 100].map(y => `<line class="g" x1="0" y1="${y}" x2="400" y2="${y}"/>`).join('')}`
     + a.map((v, i) => { const h = v / mx * 95; return `<rect class="${v ? 'v' : 'e'}" x="${i * 16 + 4}" y="${119 - h}" width="9" height="${Math.max(h, 2)}"><title>${i}${L(['点', ':00'])} · ${Math.floor(v / 60)}${L(['分钟', ' min'])}</title></rect>`; }).join('')
-    + `<text x="0" y="142">00:00</text><text x="94" y="142">06:00</text><text x="191" y="142">12:00</text><text x="288" y="142">18:00</text><text x="380" y="142">24</text></svg>`;
+    + `<text x="0" y="142">00:00</text><text x="94" y="142">06:00</text><text x="191" y="142">12:00</text><text x="288" y="142">18:00</text><text x="400" y="142" text-anchor="end">24:00</text></svg>`;
 }
 // 一周七个槽：还没到的日子（或读不到）写 —，与真实 0 分开
 function meWeekSvg(days) {

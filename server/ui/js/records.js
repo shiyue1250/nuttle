@@ -336,7 +336,7 @@ function render() {
     const th = c => {
       const sorted = prSort && prSort.field === c, filtered = prFilters.some(f => f.field === c);
       return `<th data-field="${esc(c)}" style="white-space:nowrap"><span class="thl" translate="no" onclick="prSortBy(${jsq(c)})">${esc(lbl[c] || c)}${sorted ? `<span class="ar">${prSort.desc ? '↓' : '↑'}</span>` : ''}</span>`
-        + (colTypes[c] === 'image' ? '' : `<button class="th-f${filtered ? ' on' : ''}" onclick="prFilterOpen(event,${jsq(c)})" title="筛选">▾</button>`) + '</th>';
+        + (colTypes[c] === 'image' ? '' : `<button class="th-f${filtered ? ' on' : ''}" onclick="prFilterOpen(event,${jsq(c)})" title="筛选">${ndsIcon('down')}</button>`) + '</th>';
     };
     const selectable = !isRes || dl;
     put($('prHead'), '<tr>' + (selectable ? `<th style="width:1%"><input type="checkbox" aria-label="${L(['选中本页','Select page'])}" ${rs.length && rs.every(r => prSel.has(prKey(r))) ? 'checked':''} onclick="prPickPage(this.checked)"></th>` : '') + (dl ? `<th style="width:1%">${L(['下载','Download'])}</th>` : '')
@@ -467,7 +467,7 @@ async function prFilterOpen(ev, c) {
     };
     pop.querySelectorAll('input').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') pop.querySelector('#fpOk').click(); });
   } else if (t === 'unix_s') {
-    pop.innerHTML = `<div class="row"><input id="fpMin" type="date" value="${toDate(cur('gte'))}"><span>—</span><input id="fpMax" type="date" value="${toDate(cur('lte') && cur('lte') - 86399)}"></div>
+    pop.innerHTML = `<div class="row"><input id="fpMin" type="date" required aria-required="false" placeholder="${W('开始日期', 'From')}" value="${toDate(cur('gte'))}"><span>—</span><input id="fpMax" type="date" required aria-required="false" placeholder="${W('结束日期', 'To')}" value="${toDate(cur('lte') && cur('lte') - 86399)}"></div>
       <button class="mini pri" id="fpOk">确定</button>`;
     pop.querySelector('#fpOk').onclick = () => {
       const a = pop.querySelector('#fpMin').value, b = pop.querySelector('#fpMax').value;

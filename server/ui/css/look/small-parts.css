@@ -7,8 +7,17 @@
 :where(.dv-note){margin:16px 0 0;padding:0;border-radius:0;background:none}:where(.dv-note)>svg{color:var(--ink-m)}:where(.dv-note.n)>svg{color:var(--brand)}:where(.dv-note.w)>svg{color:var(--acorn)}:where(.dv-note.f)>svg{color:var(--stop)}
 /* 旧卡片的边是用 outline 画的，一起去掉 */
 :where(:is(.pf-hero,.card,.as-main,.pj-as,.kn-c,.kb-ls,.kb-items,#page-pr>.card,#page-tm .empty):not(:focus-visible)){outline:0}
+/* 焦点框画在控件里面：画在外面会被滚动区切掉半边。输入框只把边线换成主色；底色就是主色的（主按钮、开关）和正文链接画在外面 */
+:where(button,a,summary,nt-select,tr,[tabindex]:not([tabindex="-1"])):focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+:where(input,textarea):focus-visible{outline:0}
+:where(.btn-ok,.pri,.track,input:is([type=checkbox],[type=radio],[type=range]),a:not([class]),.olink):focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+:where(.in-ev,.bc-tw) :where(a):focus-visible{outline-offset:-2px}
 /* 提示条：墨色底、和正文相反的字色，圆角 10；里面的按钮只有字 */
 .toast{padding:10px 16px;border-radius:10px;background:var(--ink);color:var(--surface);font-size:14px;font-weight:400;line-height:1.5;box-shadow:var(--nds-lift)}
 .toast .toast-act{min-height:0;margin-left:14px;padding:0;border:0;background:none;color:inherit;font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px}.toast .toast-act:hover{background:none;opacity:.8}
 /* 做成按钮的文字链接：和链接一个样子，不带按钮的外框（Bot 回答里的文件、示例说明里的链接） */
 button.olink{display:inline;min-height:0;margin:0;padding:0;border:0;border-radius:4px;background:none;box-shadow:none;color:var(--brand);font-size:inherit;font-weight:inherit;line-height:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line-2)}button.olink:hover{background:none;color:var(--brand);text-decoration-color:currentColor}
+/* 下拉的箭头：和选择框同一种 */
+.tm-pick>summary::after{content:"";flex:none;width:6px;height:6px;margin:-3px 2px 0 8px;border:solid var(--ink-m);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}summary>.nds-glyph:last-child:not(:first-child),.th-f>.nds-glyph{width:14px;height:14px}
+/* 页签里的数字不跟着名字加粗 */
+button:is(.act,.on,[aria-pressed=true])>small{font-weight:400}

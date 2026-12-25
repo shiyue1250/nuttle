@@ -29,22 +29,27 @@ function fuCard(id) {
   const nb = (x, pri) => x ? `<button class="mini${pri ? ' pri' : ''}" onclick="fuSet(${id},{status:'${x[0]}'})">${x[1]}</button>` : '';
   const give = ['raised', 'doing', 'open'].includes(it.status) && it.kind !== 'decision' ? `<button class="mini" onclick="aiGive(this,{pid:${it.project_id},item:${id},title:${jsq(it.title)}})">${L(['派给 AI…', 'Give to AI…'])}</button>` : '';
   const next = `<div class="cd-next"><span>${NEXT[1]}</span><span class="grow"></span>${give}${nb(NEXT[2])}${nb(NEXT[0], 1)}</div>`;
+  // 右边一列属性：是什么、谁提的、排期、等哪些事项
+  const kv = (t, v) => v ? `<dt>${t}</dt><dd>${v}</dd>` : '', act = ['raised', 'doing', 'open'].includes(it.status) && it.kind !== 'decision';
+  const side = `<dl class="cd-kv">${kv(L(['类型', 'Type']), L(WK_KIND[it.kind] || [it.kind, it.kind]) + (it.kind === 'need' ? `<nt-select class="mini" aria-label="${L(['类别', 'Category'])}" onchange="fuSet(${id},{cat:this.value})">${['新增', '修复', '优化', '调整'].map(c => `<option value="${c}"${fuCat(it) === c ? ' selected' : ''}>${fuCatT(c)}</option>`).join('')}</nt-select>` : ''))}${
+    kv(L(['提出人', 'Raised by']), it.asker && `<span translate="no">${esc(it.asker)}</span>`)}${kv(L(['来自', 'From']), it.via && it.via !== '其他' && `<span translate="no">${esc(it.via)}</span>`)}${
+    kv(L(['排期', 'Date']), `<input type="date" required aria-required="false" placeholder="${L(['选日期', 'Pick a date'])}" aria-label="${L(['排期', 'Date'])}" value="${esc(it.due || '')}" onchange="fuSet(${id},{due:this.value})">`)}${
+    it.project_id > 0 && it.kind !== 'decision' ? kv(L(['等待', 'Waits for']), (it.deps ? it.deps.split(',').map(x => `<span translate="no">#${x} ${esc(fuFind(+x)?.title || '')}${it.waits?.includes(+x) ? '' : ' ✓'}</span>`).join('') : '') + `<button type="button" class="lk-more" onclick="fuDeps(this,${id})">${it.deps ? L(['修改', 'Edit']) : L(['选择事项', 'Choose items'])}</button>`) : ''}</dl>`;
   $('fuCardT').textContent = it.title;
   const sb = fuSibs(id);
-  put($('fuNav'), sb.ids.length > 1 ? `<button class="mini" onclick="fuStep(-1)"${sb.i > 0 ? '' : ' disabled'} aria-label="${L(['上一张', 'Previous'])}">‹</button><span class="sub mono">${sb.i + 1} / ${sb.ids.length}</span><button class="mini" onclick="fuStep(1)"${sb.i < sb.ids.length - 1 ? '' : ' disabled'} aria-label="${L(['下一张', 'Next'])}">›</button>` : '');
+  const step1 = (d, t, on) => `<button type="button" class="nds-icon" onclick="fuStep(${d})"${on ? '' : ' disabled'} title="${t}" aria-label="${t}">${ndsIcon('next')}</button>`;
+  put($('fuNav'), (sb.ids.length > 1 ? step1(-1, L(['上一张', 'Previous']), sb.i > 0) + `<span class="num">${sb.i + 1} / ${sb.ids.length}</span>` + step1(1, L(['下一张', 'Next']), sb.i < sb.ids.length - 1) : '')
+    + agMore((act ? `<button class="ghost" onclick="fuSet(${id},{status:'dropped'})">${L(['不做了', 'Drop'])}</button>` : '') + `<button class="ghost" onclick="fuSet(${id},{dismissed:true});drClose('drFuCard')">${L(['标为无关', 'Dismiss'])}</button>`));
   const dup = fuDup(it);
-  put($('fuCardB'), (dup ? `<div class="fu-dup"><div><strong translate="no">${esc(dup.title)}</strong><span>${L(['可能重复', 'Possible duplicate'])}${dup.due ? ' · ' + L([`截止 ${dup.due.slice(5)}`, `due ${dup.due.slice(5)}`]) : ''}</span></div><a class="olink" role="button" tabindex="0" onclick="fuDupNo(${it.id},${dup.id})" onkeydown="keyAct(event,this)">${L(['不是', 'No'])}</a><button class="mini pri" onclick="fuMerge(${it.id},${dup.id})">${L(['合并', 'Merge'])}</button></div>` : '') + `<div class="sub" style="margin:-4px 0 14px">${[it.asker && `${esc(it.asker)} ${L(['提', 'asked'])}`, it.via && L([`${esc(it.via)}里定的`, `from ${esc(it.via)}`]), L(WK_KIND[it.kind] || [it.kind, it.kind])].filter(Boolean).join(' · ')}</div>${life}
+  put($('fuCardB'), (dup ? `<div class="fu-dup"><div><strong translate="no">${esc(dup.title)}</strong><span>${L(['可能重复', 'Possible duplicate'])}${dup.due ? ' · ' + L([`截止 ${dup.due.slice(5)}`, `due ${dup.due.slice(5)}`]) : ''}</span></div><a class="olink" role="button" tabindex="0" onclick="fuDupNo(${it.id},${dup.id})" onkeydown="keyAct(event,this)">${L(['不是', 'No'])}</a><button class="mini pri" onclick="fuMerge(${it.id},${dup.id})">${L(['合并', 'Merge'])}</button></div>` : '') + `<div class="cd-g"><div>${life}
     ${pend ? `<div class="kr cd-chk"><div class="t">${L(['AI 从群里看出状态变了，先核对', 'The AI thinks the status changed — check it'])}</div><q><span>${fuMd(pend.msg_ts)}${W('：', ': ')}</span>${esc(pend.quote || '')}</q>${fuNoNewTip(it, pend)}<div class="a">${fuChkBtns(it, pend)}</div></div>` : next}
     ${fuAiBack(it)}
-    ${it.project_id > 0 && it.kind !== 'decision' ? `<div class="cd-next"><span>${it.deps ? L(['等 ', 'After ']) + it.deps.split(',').map(x => `#${x} ${esc(fuFind(+x)?.title || '')}${it.waits?.includes(+x) ? '' : ' ✓'}`).join(' · ') : L(['不依赖其他事项', 'No upstream'])}</span><span class="grow"></span><button class="mini" onclick="fuDeps(this,${id})">${L(['设上游…', 'Upstream…'])}</button></div>` : ''}
-    <dl class="cd-kv"><dt>${L(['排期', 'Date'])}</dt><dd><input type="date" aria-label="${L(['排期', 'Date'])}" value="${esc(it.due || '')}" onchange="fuSet(${id},{due:this.value})"></dd>
-    ${it.kind === 'need' ? `<dt>${L(['类别', 'Type'])}</dt><dd><nt-select class="mini" onchange="fuSet(${id},{cat:this.value})">${['新增', '修复', '优化', '调整'].map(c => `<option value="${c}"${fuCat(it) === c ? ' selected' : ''}>${fuCatT(c)}</option>`).join('')}</nt-select></dd>` : ''}</dl>
-    ${it.kind==='need' && it.project_id>0 && !smp && !tm?.shares?.['project:'+it.project_id] ? `<label>${W('验收条件','Acceptance criteria')}<textarea id="fuCriteria" rows="2" maxlength="2000" onchange="fuSet(${id},{criteria:this.value})">${esc(it.criteria||'')}</textarea></label><button class="ghost-pill" id="dvOpen" onclick="dvOpen(${id},${+it.project_id})">${L(['交付与验收','Deliveries & review'])} ›</button>` : ''}
+    ${it.kind==='need' && it.project_id>0 && !smp && !tm?.shares?.['project:'+it.project_id] ? `<h3 class="lk-h">${W('验收条件','Acceptance criteria')}<button type="button" class="lk-more" id="dvOpen" onclick="dvOpen(${id},${+it.project_id})">${L(['交付与验收','Deliveries & review'])} ›</button></h3><textarea id="fuCriteria" rows="2" maxlength="2000" aria-label="${W('验收条件','Acceptance criteria')}" onchange="fuSet(${id},{criteria:this.value})">${esc(it.criteria||'')}</textarea>` : ''}
     <div id="fuAi"></div>
-    <div class="kb-h cd-h">${L(['经过', 'History'])}</div>
-    <div class="cd-tl">${ev.map(e => `<div class="e"><time title="${esc(new Date(e.msg_ts * 1000).toLocaleString())}">${fuMd(e.msg_ts)}</time><div translate="no">${line(e)}${e.quote ? `<q>${wxEmo(esc(e.quote))}</q>` : ''}${e.platform==='nuttle-piece' && /^piece:\d+$/.test(e.ref_id) ? `<button class="sec-link" onclick="casePiece(${+e.ref_id.slice(6)})">${L(['查看成品','Open piece'])} ›</button>` : e.ref_id ? (e.kind === 'ai_start' || e.kind === 'ai_done' ? ` <a class="f-go" onclick="drClose('drFuCard');asOpen(${it.project_id},${jsq(e.ref_id)})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['会话 ›', 'Session ›'])}</a>` : ` <a class="f-go" onclick="wkJump(${id},${jsq(String(e.id))})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['原话 ›', 'Source ›'])}</a>`) : ''}</div></div>`).join('')}</div>
-    <div class="cd-note"><input id="fuNote" placeholder="${L(['补充说明：电话内容、改动内容…', 'Add a note: a call, a change…'])}" onkeydown="if(event.key==='Enter')fuNote(${id})"><button class="mini" onclick="fuNote(${id})">${L(['记下', 'Save'])}</button></div>
-    <div class="cd-low">${['raised', 'doing', 'open'].includes(it.status) && it.kind !== 'decision' ? `<a class="f-go" onclick="fuSet(${id},{status:'dropped'})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['不做了', 'Drop'])}</a>` : ''}<a class="f-go" onclick="fuSet(${id},{dismissed:true});drClose('drFuCard')" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['标为无关', 'Dismiss'])}</a></div>`);
+    <h3 class="lk-h">${L(['经过', 'History'])}</h3>
+    <div class="cd-tl">${[...ev].reverse().map(e => `<div class="e"><time title="${esc(new Date(e.msg_ts * 1000).toLocaleString())}">${fuMd(e.msg_ts)}</time><div translate="no">${line(e)}${e.quote ? `<q${e.quote.length > 90 ? ' class="long" role="button" tabindex="0" onclick="this.classList.toggle(\'all\')" onkeydown="keyAct(event,this)"' : ''}>${wxEmo(esc(e.kind === 'ai_done' ? tkPlain(e.quote) : e.quote))}</q>` : ''}${e.platform==='nuttle-piece' && /^piece:\d+$/.test(e.ref_id) ? `<button class="sec-link" onclick="casePiece(${+e.ref_id.slice(6)})">${L(['查看成品','Open piece'])} ›</button>` : e.ref_id ? (e.kind === 'ai_start' || e.kind === 'ai_done' ? ` <a class="f-go" onclick="drClose('drFuCard');asOpen(${it.project_id},${jsq(e.ref_id)})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['会话 ›', 'Session ›'])}</a>` : ` <a class="f-go" onclick="wkJump(${id},${jsq(String(e.id))})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['原话 ›', 'Source ›'])}</a>`) : ''}</div></div>`).join('')}</div>
+    </div><aside>${side}</aside></div>`);
+  put($('fuCardF'), `<input id="fuNote" placeholder="${L(['补充说明：电话内容、改动内容…', 'Add a note: a call, a change…'])}" onkeydown="if(event.key==='Enter')fuNote(${id})"><button class="mini" onclick="fuNote(${id})">${L(['记下', 'Save'])}</button>`);
   if (!$('drFuCard').open) drOpen('drFuCard');
   if (it.ai) fuAiLoad(it);
 }
@@ -70,7 +75,7 @@ async function fuDeps(btn, id) {
 function fuAiBack(it) {
   const ev = [...(it.events || [])].sort((a, b) => b.id - a.id), done = ev.find(e => e.kind === 'ai_done');
   if (!done || !['raised', 'doing'].includes(it.status) || ev.some(e => e.by === 'human' && e.id > done.id)) return '';
-  return `<div class="kr" style="border:0;padding-top:0"><q><span>${L(['AI 交回：', 'AI reports: '])}</span>${esc((done.quote || '').slice(0, 400))}</q>`
+  return `<div class="kr" style="border:0;padding-top:0"><q><span>${L(['AI 交回：', 'AI reports: '])}</span>${esc(tkPlain(done.quote).slice(0, 400))}</q>`
     + `<div class="a"><button class="mini" onclick="fuSet(${it.id},{note:${jsq(L(['AI 标为完成，核对后未完成', 'AI said done; not yet']))}})">${L(['未完成', 'Not yet'])}</button><button class="mini pri" onclick="fuSet(${it.id},{status:'delivered'})">${L(['记成已上线', 'Mark shipped'])}</button></div></div>`;
 }
 // 上线之后：发给客户（起草一句，只复制不代发）、成本（用时 + 会话 + 用量）、发版（会话期间的提交 + 部署）
@@ -98,6 +103,7 @@ async function fuNote(id) {
   if (!v) return;
   const r = await post('/api/work/item', { id, note: v });
   if (r.error) return toast('✗ ' + r.error);
+  $('fuNote').value = ''; drDirtySet.delete('drFuCard');
   fuRefresh();
 }
 // 核对（第 6 页）：AI 判的上线 / 验收等不直接改状态。原话在上、两个按钮在下；原话像「还是这样」「没部署」的，「还没」是主按钮

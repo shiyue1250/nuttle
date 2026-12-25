@@ -24,18 +24,8 @@
 .bc-in{display:flex;gap:8px;align-items:flex-end;border-top:1px solid var(--line);padding-top:12px}
 .bc-in textarea{flex:1;min-height:44px;max-height:160px;resize:none;font:inherit;font-size:var(--fs-sm);line-height:1.6;padding:10px 12px;border-radius:var(--r-sm)}
 .bc-in .pri{flex-shrink:0;min-height:44px}
-/* Bot 发图片 / 视频（待办 ①②）：回形针图标、待发附件一排缩略图、消息里的图 */
 
 .bc-in.drop{outline:2px dashed var(--accent);outline-offset:4px;border-radius:var(--r-sm)}
-.bc-att{display:flex;flex-wrap:wrap;gap:8px;padding-top:12px}
-.bc-att:empty{display:none}
-.bc-att>span{position:relative;width:64px;height:64px;border-radius:var(--r-sm);overflow:hidden;background:var(--bg2);display:grid;place-items:center;font-size:var(--fs-xs);color:var(--dim)}
-.bc-att img{width:100%;height:100%;object-fit:cover}
-.bc-att>span.f{width:auto;max-width:240px;height:36px;padding:0 28px 0 10px;display:block;line-height:36px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bc-att>span.f button{top:8px}
-.bc-att button{position:absolute;top:2px;right:2px;width:20px;height:20px;padding:0;border-radius:50%;font-size:12px;line-height:1}
-.bc-u .bc-imgs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.bc-u .bc-imgs img{width:96px;height:96px;object-fit:cover;border-radius:var(--r-sm);cursor:zoom-in}
 /* 回答里的表格：多条带数字的内容（赞、评论、阅读）一行一条，数字列右对齐、等宽数字 */
 .bc-tw{overflow-x:auto;margin:4px 0 10px}
 /* 可输入的下拉 .cb（模型选择）：输入框右侧居中的箭头，点开是同宽的选项列表，有几个就显示几个（原生 datalist 箭头不居中、列表像两行） */
@@ -53,10 +43,8 @@
 .bc-tbl th{text-align:left;color:var(--mute);font-weight:600;font-size:var(--fs-xs);padding:6px 8px;border-bottom:1px solid var(--line2);white-space:nowrap}
 .bc-tbl td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.6}
 .bc-tbl .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.bc-tbl td:first-child{min-width:12em}
-.bc-tbl td:not(.num){min-width:8em}
 .pr-rels{margin:4px 0 2px;display:grid;gap:2px}.pr-rel{margin:0;font-size:12px;color:var(--ink-3);display:flex;gap:6px;align-items:baseline;min-width:0;overflow:hidden}.pr-rels{min-width:0}.pr-rel s,.pr-rel span[translate]{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-width:0}
-.bc-media{display:block;max-width:100%;border-radius:var(--r-sm);margin:4px 0}img.bc-media{height:180px;width:auto;object-fit:contain;cursor:zoom-in}video.bc-media{height:240px;background:#000}video.bc-media.big{height:min(72vh,720px)}.bc-vid{position:relative;display:inline-block;max-width:100%}.bc-vx{position:absolute;top:10px;right:6px;width:28px;height:28px;border:0;border-radius:8px;background:rgba(0,0,0,.55);color:#fff;font-size:15px;line-height:1;cursor:pointer}.bc-vx:hover{background:rgba(0,0,0,.8)}audio.bc-media{width:320px}.bc-tbl img.bc-media{height:120px}
+.bc-media{display:block;width:320px;max-width:100%;margin:4px 0}
 /* 视频全屏（ndsFullscreen）：全屏期间其余页面不参与样式与排版，窗口变大时不用等整页重算 */
 .nds-fs{position:fixed;inset:0;width:100%;height:100%;background:#000;object-fit:contain;z-index:2147483647}
 html.fs-on>body>:not(.fs-host){content-visibility:hidden}
@@ -100,7 +88,6 @@ html.fs-on>body>:not(.fs-host){content-visibility:hidden}
 .tm-name{font-size:var(--fs-md);font-weight:600;color:var(--dim)}
 /* 团队名下拉：这个身份下的团队 + 其它身份（换掉原生下拉 .tm-sw）。左对齐弹出；身份行两行字（叫法 + 登录邮箱） */
 .tm-pick>summary{border:0;background:none;padding:2px 6px;font-size:var(--fs-md);font-weight:600;color:var(--dim);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tm-pick>summary::after{content:'▾';margin-left:6px;font-size:var(--fs-xs);color:var(--mute)}
 .tm-pick .more-pop{left:0;right:auto;min-width:240px}
 .tm-pick .more-pop .sep{margin-top:6px;padding:8px 10px 4px;border-top:1px solid var(--line);font-size:var(--fs-xs);color:var(--mute)}
 .tm-pick .more-pop small{display:block;font-weight:400;font-size:var(--fs-xs);color:var(--mute)}
@@ -373,7 +360,6 @@ mark{background:color-mix(in srgb,var(--warn) 26%,transparent);color:inherit;bor
 .in-choose{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4);padding:var(--sp-2) 0}
 .in-opt{font:inherit;display:flex;flex-direction:column;align-items:center;gap:var(--sp-2);padding:32px 16px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--panel);color:var(--fg);cursor:pointer;transition:transform var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease)}
 .in-opt:hover{border-color:var(--accent)}
-.in-opt:focus-visible{outline:none;box-shadow:var(--focus)}
 .in-opt svg{width:44px;height:44px;color:var(--accent)}
 .in-opt b{font-size:var(--fs-md)}
 .in-opt span{font-size:var(--fs-sm);color:var(--mute)}

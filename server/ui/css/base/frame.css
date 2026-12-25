@@ -85,10 +85,9 @@ th{background:var(--surface-2);color:var(--ink-2);font-weight:650;font-size:12px
 .more>summary:hover,.more[open]>summary{background:var(--surface-2);color:var(--ink)}
 .more-pop,.fl-menu,.flt-pop{border:0;border-radius:var(--r-md);background:var(--surface);box-shadow:var(--shadow-float)}
 .more-pop button,.fl-menu button{border-radius:var(--r-sm)}
-/* 抽屉与弹窗：右侧抽屉整高；遮罩只压暗 */
+/* 弹窗：遮罩只压暗 */
 dialog{border:0;border-radius:var(--r-lg);background:var(--surface);box-shadow:var(--shadow-float)}
 dialog::backdrop{background:color-mix(in srgb,var(--forest-deep) 34%,transparent)}
-dialog.drawer{border-radius:var(--r-lg) 0 0 var(--r-lg);background:var(--surface-2)}
 /* 自定义下拉（§5.4）：全应用没有原生 select。<nt-select> 里照常放 option，样子与菜单在它自己的影子节点里（见脚本 NtSelect）；
    .dd-opt / .dd-grp-lbl 是同一套菜单项，给手写的菜单用（logo 弹层等） */
 nt-select{display:inline-flex;min-width:0;max-width:100%;vertical-align:middle;font-size:12.5px}
@@ -182,7 +181,6 @@ nt-select[hidden]{display:none}
 #nwHome[hidden],#nwSub[hidden]{display:none}
 #nwSub{flex:1;min-height:0;display:flex;flex-direction:column}
 #page-ov:is(.at-demo,#demoHome:not([hidden])) #nwHome{display:none}
-#resumeDialog{width:min(94vw,32rem);max-height:80vh;padding:var(--sp-4);border:0;border-radius:var(--r-lg);box-shadow:var(--shadow-float);background:var(--surface);color:var(--ink)}
 #resumeDialog .row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}
 #resumeQ{width:100%;margin-block:var(--sp-3)}
 #resumeRows{overflow:auto;max-height:50vh;margin-bottom:var(--sp-3)}
@@ -365,7 +363,6 @@ nt-select.pg-size{font-size:12px}
 #prPreview small{color:var(--ink-3)}
 #prResult{color:var(--danger)}
 #prSelBar,.pr-selbar .batch-bar-r{flex-wrap:wrap;height:auto}
-#prList .pr-it:focus-visible,#prBody tr:focus-visible{outline:2px solid var(--brand);outline-offset:-3px}
 /* 刚记下：列表框铺到窗口下部，筛选条与分页栏固定、中间滚 */
 #page-pr>.card{flex:1;min-height:0;border-radius:var(--r-lg);box-shadow:var(--shadow-card)}
 #page-pr>.card>.body{flex:1;min-height:0;display:flex;flex-direction:column;padding:0}
@@ -422,7 +419,7 @@ nt-select.pg-size{font-size:12px}
 .cd:focus-visible{border-color:var(--brand)}
 .cd[hidden]{display:none}
 
-.cfg-tabs{margin:12px 20px 0;align-self:flex-start}
+.cfg-tabs{margin:12px 24px 0;align-self:flex-start}
 .cfg-row{flex-wrap:nowrap;padding-inline:0}
 .cfg-row .set-k{width:9em}
 .cfg-v{flex:1;min-width:0;font-size:13px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

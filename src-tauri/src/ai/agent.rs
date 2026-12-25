@@ -1011,6 +1011,13 @@ fn history(db: &Connection, session: &str, before: Option<i64>, limit: i64, whol
     let more = events.len() as i64 > limit;
     events.truncate(limit as usize);
     events.reverse();
+    // 成品卡片：这一轮新建的（建立时间和这条记录差不到一分钟）还是改过的；有封面带上
+    for e in events.iter_mut().filter(|e| e["kind"] == "piece") {
+        let Ok((created, media)) = db.query_row("SELECT created, media FROM pieces WHERE id = ?1", [e["tool"]["id"].as_i64()], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?))) else { continue };
+        let media: Vec<Value> = media.and_then(|m| serde_json::from_str(&m).ok()).unwrap_or_default();
+        e["tool"]["new"] = json!(e["at"].as_i64().unwrap_or(0) - created <= 60);
+        e["tool"]["cover"] = ["cover", "image"].iter().find_map(|k| media.iter().find(|m| m["role"] == *k)).map_or(Value::Null, |m| m["file"].clone());
+    }
     // 输入区那行数字（同 Bot）：这个会话的上下文长度、项目会话今天用了多少 token（攒着没写的由调用方先 flush_usage）
     let ctx: i64 = db.query_row("SELECT through_id FROM bot_contexts WHERE key = ?1", [format!("ctx:{session}")], |r| r.get(0)).unwrap_or(0);
     let today: i64 = db.query_row("SELECT COALESCE(SUM(input + cached + output), 0) FROM llm_usage WHERE day = ?1 AND tag = '项目Pi会话'", [chrono::Local::now().format("%Y-%m-%d").to_string()], |r| r.get(0)).unwrap_or(0);
@@ -2587,7 +2594,8 @@ fn codex_cmd(c: &str) -> String {
 
 // ── 电脑上（设置抽屉）──
 
-pub async fn view(app: &Shared) -> Value {
+/// 电脑上的会话清单：最近 200 个；`open` 是正在看的那个，再旧也带上（只给最近 50 个时，左栏列着的旧会话点开是「当前无法访问」）
+pub async fn view(app: &Shared, open: &str) -> Value {
     let mut inst = installed().await;
     // 能选的模型与强度（同手机）：读 settings 文件，放在拿库锁之前
     let mut agents: Vec<Value> = agents_list(&inst).into_iter().map(with_opts).collect();
@@ -2601,8 +2609,8 @@ pub async fn view(app: &Shared) -> Value {
     let mut sessions: Vec<Value> = db
         .prepare("SELECT s.id, s.project, s.agent, s.title, s.st, s.updated, s.last, s.native IS NOT NULL, (SELECT COUNT(*) FROM agent_asks a WHERE a.session = s.id AND a.result IS NULL), s.model, s.effort, \
             CASE WHEN s.updated BETWEEN ?2 - 7 * 86400 AND ?2 - 86400 THEN (SELECT COUNT(*) FROM (SELECT 1 FROM agent_events e WHERE e.session = s.id AND e.kind = 'me' LIMIT 2)) END \
-            FROM agent_sessions s WHERE s.agent!='pi' OR EXISTS(SELECT 1 FROM agent_pi_sessions owner WHERE owner.session=s.id AND owner.namespace=?1) ORDER BY s.updated DESC LIMIT 50")
-        .and_then(|mut s| s.query_map(params![namespace, now()], |r| Ok(json!({ "id": r.get::<_, String>(0)?, "project": r.get::<_, String>(1)?, "agent": r.get::<_, String>(2)?, "title": r.get::<_, String>(3)?, "st": r.get::<_, String>(4)?, "updated": r.get::<_, i64>(5)?, "last": r.get::<_, String>(6)?, "resumable": r.get::<_, bool>(7)?, "asks": r.get::<_, i64>(8)?, "model": r.get::<_, Option<String>>(9)?, "effort": r.get::<_, Option<String>>(10)?, "once": r.get::<_, Option<i64>>(11)?.map(|n| n == 1), "term": crate::term::open_now(&r.get::<_, String>(0)?) })))?.collect())
+            FROM agent_sessions s WHERE s.agent!='pi' OR EXISTS(SELECT 1 FROM agent_pi_sessions owner WHERE owner.session=s.id AND owner.namespace=?1) ORDER BY s.id=?3 DESC, s.updated DESC LIMIT 200")
+        .and_then(|mut s| s.query_map(params![namespace, now(), open], |r| Ok(json!({ "id": r.get::<_, String>(0)?, "project": r.get::<_, String>(1)?, "agent": r.get::<_, String>(2)?, "title": r.get::<_, String>(3)?, "st": r.get::<_, String>(4)?, "updated": r.get::<_, i64>(5)?, "last": r.get::<_, String>(6)?, "resumable": r.get::<_, bool>(7)?, "asks": r.get::<_, i64>(8)?, "model": r.get::<_, Option<String>>(9)?, "effort": r.get::<_, Option<String>>(10)?, "once": r.get::<_, Option<i64>>(11)?.map(|n| n == 1), "term": crate::term::open_now(&r.get::<_, String>(0)?) })))?.collect())
         .unwrap_or_default();
     let mut asks: Vec<Value> = db
         .prepare("SELECT rid, session, kind, body, created FROM agent_asks WHERE result IS NULL ORDER BY created")
@@ -3177,6 +3185,12 @@ mod tests {
         let h = from_phone(&app, "ph", &json!({ "t": "get", "what": "hist", "session": "s" })).await.unwrap().unwrap();
         assert!(pieces(&h) == 0 && h["events"].as_array().unwrap().iter().any(|e| e["cid"] == "c7"));
         assert_eq!(pieces(&hist(&app.db(), "s", None, 50).unwrap()), 50);
+        // 成品卡片说得出是新建还是改过，有封面带上
+        app.db().execute("INSERT INTO pieces (id, kind, title, body, status, refs, created, updated, media) VALUES (1, 'video', '旧的', '', 'draft', '[]', 1, 1, ?1)", [r#"[{"role":"video","file":"a.mp4"},{"role":"cover","file":"a.png"}]"#]).unwrap();
+        app.db().execute("INSERT INTO pieces (id, kind, title, body, status, refs, created, updated) VALUES (2, 'report', '新的', '', 'draft', '[]', ?1, ?1)", [now()]).unwrap();
+        [1, 2].iter().for_each(|id| emit(&app, "s", "piece", None, Some(json!({ "id": id })), None));
+        let h = hist(&app.db(), "s", None, 2).unwrap();
+        assert_eq!(h["events"].as_array().unwrap().iter().map(|e| (e["tool"]["new"].as_bool(), e["tool"]["cover"].as_str())).collect::<Vec<_>>(), [(Some(false), Some("a.png")), (Some(true), None)]);
         // 首页「待处理」：没答的请求带上是哪家 AI · 哪个项目
         app.db().execute("INSERT INTO agent_asks (rid, session, kind, body, created) VALUES ('r1', 's', 'perm', '{\"sum\":\"运行 cargo test\"}', 0)", []).unwrap();
         // 多带会话号和所属项目，首页点了直接进那个会话

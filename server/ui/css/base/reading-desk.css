@@ -163,7 +163,6 @@ button.ds-cell:hover,button.ds-flat:hover,.ds-nav button:hover,.ds-tool:hover,.d
 .ds-picked{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:160px;color:var(--brand)}
 .ds-chooser,.ds-chooser *,.ds-mini,.ds-mini *,.ds-cards *,.ds-scroll *{box-sizing:border-box}
 .ds-scroll button:disabled,.ds-foot button:disabled{cursor:default;opacity:.55}
-#dsPanel :focus-visible,.ds-cards button:focus-visible,.ds-mini button:focus-visible,.ds-mention:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 /* 专注（NDS 30 immersive）：只收会话清单和侧栏，主导航保留；对话列居中限宽约 900px，滚动条仍在最右 */
 
 .bc-feed:has(.ds-job) .bt-emp{display:none}
@@ -184,7 +183,6 @@ button.ds-cell:hover,button.ds-flat:hover,.ds-nav button:hover,.ds-tool:hover,.d
   --bg:#F3F4F1;--win:#F3F4F1;--surface:#fff;--fill:#ECEEEA;--ink:#161A18;--ink-2:#474D49;--ink-m:#626864;--ink-3:#626864;
   --line:#E3E6E0;--line-2:#CDD2C9;--surface-2:var(--fill);--nds-hover:#E5E8E2;--brand:#1F5A43;--brand-soft:var(--nds-hover);
   --btn-bg:var(--brand);--btn-fg:#fff;--nut:#E2A03A;--cap:#8A5A24;--stop:#C8402F;--acorn:#7A5208;--acorn-soft:var(--fill);--nds-alert:#A5301F;--nds-warn:var(--fill);
-  --pt-l:56%;--pt-c:.13;
   --shadow-card:0 0 #0000;--shadow-win:0 1px 2px rgba(20,26,22,.05),0 12px 32px -18px rgba(20,26,22,.22);--nds-lift:0 20px 50px -14px rgba(20,26,22,.32),0 0 0 1px rgba(20,26,22,.08);
   --glow:linear-gradient(transparent,transparent);--r-xl:12px;--r-lg:10px;--nds-pad:clamp(20px,2.4vw,34px);
   --nds-rail:248px;--nds-bar:46px;--nds-top:54px;--bar-r:12px;--nds-h1:24px;--nds-h2:18px;--nds-h3:16px;--nds-body:15px;--nds-ui:14px;
@@ -194,7 +192,6 @@ button.ds-cell:hover,button.ds-flat:hover,.ds-nav button:hover,.ds-tool:hover,.d
   --bg:#131614;--win:#131614;--surface:#1B1F1D;--fill:#272C29;--ink:#ECEFEC;--ink-2:#BFC6C1;--ink-m:#9BA49E;--ink-3:#9BA49E;
   --line:#2B302D;--line-2:#454C48;--nds-hover:#2F3532;--brand:#7CC7A2;
   --btn-fg:#0F1F18;--nut:#E9B04E;--cap:#B9814A;--stop:#E5705F;--acorn:#EFC67C;--nds-alert:#F2A497;
-  --pt-l:68%;--pt-c:.12;
   --shadow-win:0 14px 36px -18px rgba(0,0,0,.7);--nds-lift:0 22px 56px -14px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.1);
 }
 :root.side-mini{--nds-rail:56px}
@@ -202,12 +199,10 @@ button.ds-cell:hover,button.ds-flat:hover,.ds-nav button:hover,.ds-tool:hover,.d
 :root[data-nds] body{color:var(--ink)}
 :root[data-nds] .app.nds-workspace{background:var(--bg)}
 .nds-glyph,[data-nds-icon]{display:inline-flex;flex:none;align-items:center;justify-content:center;font-style:normal}
-/* 一格颜色 = 项目；一格方块 + 一个词 = 状态；像素标记 = 哪家 AI */
-.pt{display:block;width:10px;height:10px;border-radius:2px;background:oklch(var(--pt-l) var(--pt-c) var(--h));flex:none;margin:0 4px}
+/* 一格方块 + 一个词 = 状态 */
 .sq{display:block;width:8px;height:8px;background:var(--line-2);flex:none}.sq.wait{background:var(--nut)}.sq.run{background:var(--brand)}.sq.bad{background:var(--stop)}
 .px{display:block;flex:none}.px-l{width:var(--s);height:var(--s);border-radius:4px;background:var(--nds-hover);color:var(--ink-2);font:600 calc(var(--s)*.66)/var(--s) var(--font);text-align:center}
 .nds-icon,.nds-link{display:inline-flex;align-items:center;justify-content:center;gap:7px;color:var(--brand);padding:0;border:none;background:transparent;box-shadow:none;border-radius:var(--nds-round);font-size:var(--nds-ui);font-weight:500;cursor:pointer}
 .nds-icon{width:36px;height:36px;color:var(--ink-2)}
 .nds-icon:hover,.nds-link:hover{background:var(--nds-hover);color:var(--ink)}
-.nds-workspace :is(button,a,summary,input,nt-select,[tabindex]):focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
 .nds-workspace .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

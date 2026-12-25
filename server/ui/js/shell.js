@@ -49,6 +49,7 @@ const ndsGlyphs = {
   users:'M16 21v-2q0-4-4-4H6q-4 0-4 4v2M13 7a4 4 0 1 1-8 0a4 4 0 0 1 8 0m4-3a4 4 0 0 1 0 7m2 4q3 1 3 4v2',
   bot:'M6 7h12q2 0 2 2v9q0 2-2 2H6q-2 0-2-2V9q0-2 2-2M9 3h3v4M1 13h3m16 0h3M9 12v3m6-3v3',
   folder:'M2 18V6q0-2 2-2h5l2 3h9q2 0 2 2v9q0 2-2 2H4q-2 0-2-2',
+  folderOpen:'M2 18V6q0-2 2-2h5l2 3h7q2 0 2 2v2M2.4 19.2 5.6 12q.4-1 1.5-1H21q1.7 0 1 1.6l-2.6 6.2q-.5 1.2-1.8 1.2H4q-2 0-2-2',
   phone:'M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2M11 18h2',
   send:'M2 11 22 2l-8 20-3-8-9-3Zm9 3L22 2',
   sliders:'M3 7h3m5 0h10M3 17h10m5 0h3M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Zm7 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z',
@@ -162,8 +163,7 @@ function ndsInit() {
   for(const icon of document.querySelectorAll('[data-nds-icon]')) icon.innerHTML=ndsIcon(icon.dataset.ndsIcon);
   $('ndsSpace').querySelector('span').textContent=L(['我的空间','My space']);
   ndsLabel($('ndsSpace'),L(['切换工作台与空间','Switch workspace']));
-  for(const [id,ico] of Object.entries({navNew:'add',navFind:'search',navOv:'timer',navPr:'layers',navPc:'book',navPj:'folder',navMk:'database',navTm:'users',navSc:'gear'})) $(id).querySelector('i').innerHTML=ndsIcon(ico);
-  $('navWk').querySelector('i').innerHTML=nutMark(15);
+  for(const [id,ico] of Object.entries({navNew:'add',navFind:'search',navOv:'timer',navPr:'layers',navPc:'book',navWk:'bot',navPj:'boxes',navMk:'database',navTm:'users',navSc:'gear'})) $(id).querySelector('i').innerHTML=ndsIcon(ico);
   sideFit();
   // 采集状态在按钮下面打开，我的空间在按钮上面打开
   for(const b of [$('capTrack'),$('ndsSpace')]){

@@ -263,7 +263,7 @@ function sbRender() {
   const idx = x => v.items.indexOf(x);
   // 列按视频类型来（配方 2.0 kinds[].cols）：讲解类没有「必须出现」
   const kc = Object.values(rc?.kinds || {}).find(k => kind && [k.name.zh, k.name.en].includes(kind))?.cols;
-  const order = ['size', 'role', 'line', 'visual', 'must'], col = id => (!kc || kc.includes(id)) && cols.find(c => c.id === id);
+  const order = shots.length ? ['size', 'role', 'line', 'visual', 'must'] : ['line'], col = id => (!kc || kc.includes(id)) && cols.find(c => c.id === id);
   // 同一画面组（按句切的行共用一个画面）的截图合成一格，显示这一组最后一刻（画得最全）；
   // 看图写的列（画面、必须出现）也只在组里第一行显示，其余行留空（只有一张图，逐行写的只是重复或台词换个说法）
   const rows = sbRows(shots, v.shots), gOf = i => rows.length === v.shots.length ? v.shots[i]?.grp : null;

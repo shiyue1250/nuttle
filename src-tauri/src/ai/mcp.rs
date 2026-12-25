@@ -1908,7 +1908,11 @@ impl McpServer {
             title = crate::assess::keep_title(old["title"].as_str().unwrap_or(""), title);
         }
         match crate::pieces::save(&db, &json!({ "id": p.id, "kind": "assess", "title": title, "body": body, "refs": refs }), &agent_name(&ctx)) {
-            Ok(v) => ok(json!({ "ok": true, "piece_id": v["id"], "title": v["title"], "note": "saved as a draft assessment; the person edits it before sending it to a partner or customer" })),
+            Ok(v) => {
+                drop(db);
+                piece_card(&self.app, &ctx, &v);
+                ok(json!({ "ok": true, "piece_id": v["id"], "title": v["title"], "note": "saved as a draft assessment; the person edits it before sending it to a partner or customer" }))
+            }
             Err(e) => ok(json!({ "error": e })),
         }
     }

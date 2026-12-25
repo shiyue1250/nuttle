@@ -451,7 +451,7 @@ async def main():
                     for (const p of ['data', 'dl']) { fcOpen(p); await new Promise(r => setTimeout(r, 600)); over('fc:' + p); }
                     fcOpen(null);
                 } else for (const v of ['ov', 'pr', 'dl', 'in', 'kb', 'wk', 'mk', 'sc']) { v === 'mk' ? pfGo('weixin') : tab(v); await new Promise(r => setTimeout(r, 700)); over(v); }
-                // 等打开动画（从右边 24px 滑进来）真的播完再量：只等固定 400 ms 时，机器一忙就量到半路（自检 2026-10-26 偶发「drawer 824~1304」）
+                // 等打开动画真的播完再量：只等固定 400 ms 时，机器一忙就量到半路（自检 2026-10-26 偶发「drawer 824~1304」）
                 drOpen('drPolicy'); await new Promise(r => setTimeout(r, 50));
                 await Promise.all($('drPolicy').getAnimations().map(a => a.finished.catch(() => {})));
                 const d = $('drPolicy').getBoundingClientRect();

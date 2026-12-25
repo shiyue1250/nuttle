@@ -42,11 +42,11 @@ function pjSesAllList(source=agData,includeLoose=false) {
   return (source?.sessions || []).map(s => { const c = (source.projects || []).find(c => c.id === s.project), id = c?.project_id; return id == null ? (includeLoose ? {...s,_pid:null,_pn:s.project_name||''} : null) : { ...s, _pid: id, _pn: (pj?.projects || []).find(p => p.id === id)?.name || c.name || '' }; })
     .filter(Boolean).sort((a, b) => live(b) - live(a) || b.updated - a.updated);
 }
-// 一个项目的会话：会话清单只有最近 50 个，更早的从项目自己那份补上
+// 一个项目的会话：会话清单装得下就只看清单（缺的是删掉了的）；清单满了，更早的从项目自己那份补上
 function pjSesOf(p) {
   if (!p) return [];
   const list = pjSesAllList().filter(s => s._pid === p.id), have = new Map(list.map(s => [s.id, s]));
-  for (const s of bdPg[p.id]?.sessions || p.recent || []) have.has(s.id) ? have.get(s.id).once ??= s.once : list.push(s);
+  for (const s of bdPg[p.id]?.sessions || p.recent || []) have.has(s.id) ? have.get(s.id).once ??= s.once : agData?.sessions?.length >= SIDE_ALL && list.push(s);
   return list;
 }
 // 会话此刻的状态：等你、在跑，其余写多久以前
@@ -72,7 +72,7 @@ function pjRender() {
   const n = (p, k) => `<span class="lk-n num ${k}">${p.progress?.[k] || ''}</span>`;
   put($('pjBody'), `<div class="lk-tbl"><div class="lk-tr lk-th"><span>${L(['项目', 'Project'])}</span><span>${L(['最近会话', 'Latest chat'])}</span><span>${L(['在做', 'Doing'])}</span><span>${L(['受阻', 'Blocked'])}</span></div>${rows.map(({ p, pid, s: [s] }) =>
     `<div class="lk-tr${p.status === 'done' ? ' done' : ''}" ${p.__remote ? `data-team="${esc(p.__team.id)}" data-object="${esc(p.__object)}"` : `data-project="${p.id}"`} role="button" tabindex="0" onclick="${p.__remote ? `wkTmGo(${jsq(p.__team.id)},${jsq(p.__object)})` : `wkGo(${p.id})`}" onkeydown="if(event.target===this)keyAct(event,this)">`
-    + `<span class="lk-nm">${sideHue(p.name)}<b translate="no" title="${esc(p.name + (p.goal ? ' · ' + p.goal : ''))}">${esc(p.name)}</b>${p.__team ? `<small translate="no">${esc(p.__team.name)}</small>` : ''}${p.sample ? `<small>${L(['示例', 'Sample'])}</small>` : p.status === 'done' ? `<small>${L(['已完成', 'Done'])}</small>` : ''}</span>`
+    + `<span class="lk-nm"><b translate="no" title="${esc(p.name + (p.goal ? ' · ' + p.goal : ''))}">${esc(p.name)}</b>${p.__team ? `<small translate="no">${esc(p.__team.name)}</small>` : ''}${p.sample ? `<small>${L(['示例', 'Sample'])}</small>` : p.status === 'done' ? `<small>${L(['已完成', 'Done'])}</small>` : ''}</span>`
     + (s ? `<button type="button" class="lk-ls" title="${esc(s.title)}" onclick="event.stopPropagation();asOpen(${pid},${jsq(s.id)})">${agMark(s.agent)}<span translate="no">${esc(s.title || L(['新会话', 'New chat']))}</span>${pjSesSt(s)}</button>` : '<span></span>')
     + n(p, 'doing') + n(p, 'blocked') + '</div>').join('')}</div>`);
 }

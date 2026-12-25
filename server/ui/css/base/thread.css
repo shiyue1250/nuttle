@@ -1,7 +1,7 @@
 /* 视频 + 评论详情：左边视频与信息，右边评论区，楼中楼缩进 */
 #dlgThread{width:1180px;max-width:96vw}
 #dlgPic{width:auto;max-width:94vw;background:transparent;box-shadow:none;border:none}
-#picBox{position:relative;display:grid;place-items:center;min-width:240px}
+#picBox{position:relative;display:grid;place-items:center;width:94vw;min-width:240px}#picVid{height:90vh;max-width:100%;border-radius:12px;background:#000}
 /* 图框固定按视口算、图在框里 scale-down（大图等比缩到放得下，小图原尺寸）：原来靠弹窗按内容收缩，
    囤囤鼠窗口（WebKit）里点开评论配图只有缩略图那么大（截图）；Chrome 正常。点框里空白处也关 */
 #picImg{width:94vw;height:90vh;object-fit:scale-down;display:block}

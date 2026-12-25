@@ -389,7 +389,6 @@ mark.th-cited{background:color-mix(in srgb,var(--accent) 22%,transparent);color:
 .kb-hd .wk-tt>summary{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:2px 6px;margin-left:-6px;border:0;background:none;border-radius:8px;font-size:inherit}
 .kb-hd .wk-tt>summary:hover,.kb-hd .wk-tt[open]>summary{background:var(--panel2)}
 .kb-hd .wk-tt h2{flex:none;margin:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}   /* .kb-hd h2 原是 flex:1，放进 summary 里会被拉开又截断 */
-.wk-tt>summary>i{font-style:normal;color:var(--mute)}
 .wk-tt .more-pop{left:0;right:auto;width:280px;max-height:60vh;overflow:auto}
 .bd-chk{white-space:nowrap;color:var(--warn)}
 /* 群聊右栏三类页签 */

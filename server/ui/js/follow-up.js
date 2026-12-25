@@ -43,7 +43,7 @@ function fuGroups(items) {
   };
 }
 const fuRow = ({ t, sm = '', st = '', cls = '', act = '', go = '', open = '', faded = false, rc = '' }) => `<div class="rw${faded ? ' faded' : ''}${rc ? ' ' + rc : ''}" role="button" tabindex="0" onclick="${open}" onkeydown="keyAct(event,this)"><div class="t" translate="no">${t}${sm ? `<small>${sm}</small>` : ''}</div>`
-  + `<span class="f-st ${cls}">${st}</span>${act ? `<span class="f-go" onclick="event.stopPropagation();${go}" role="button" tabindex="0" onkeydown="keyAct(event,this)">${act}</span>` : '<span></span>'}</div>`;
+  + `<span class="f-st ${cls}">${st}</span>${act ? `<span class="f-go" onclick="event.stopPropagation();${go}" role="button" tabindex="0" onkeydown="keyAct(event,this)">${act}</span>` : ''}</div>`;
 // 一行事项：已到期 / 说法不一致 / 已承诺
 function fuItemRow(i, g) {
   const open = `fuCard(${i.id})`;

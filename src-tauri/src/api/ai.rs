@@ -561,8 +561,8 @@ pub(super) async fn api_agent_media(Query(q): Q, req: axum::extract::Request) ->
     }
 }
 
-pub(super) async fn api_agent(State(app): State<Shared>) -> R {
-    let mut v = crate::agent::view(&app).await;
+pub(super) async fn api_agent(State(app): State<Shared>, Query(q): Q) -> R {
+    let mut v = crate::agent::view(&app, q.get("sid").map(String::as_str).unwrap_or("")).await;
     v["crews"] = json!(store::with_reader(&app, crate::crew::list).await.map_err(ie)?);
     Ok(j(v))
 }

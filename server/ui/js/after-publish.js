@@ -196,7 +196,7 @@ const pcPjName = id => (pj?.projects || fuData?.projects || []).find(p => p.id =
 // 一份成品一块：封面（没有封面放正文开头），标题两行，待发或类型 + 时间。此刻与成品页同一块
 const lkSheet = s => `<span class="lk-sheet"><span translate="no">${esc(s)}</span></span>`;
 const lkTile = (go, t, face, sub, o = '') => `<button type="button" class="lk-oc" ${o} onclick="${go}" title="${esc(t)}"><span class="lk-cv">${face}</span><b translate="no">${esc(t)}</b><small>${sub}</small></button>`;
-const pcText = x => { const s = (x.excerpt || '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\|[\s:|-]*-{3,}[\s:|-]*/g, ' ').replace(/\s*\|\s*/g, ' · ').replace(/[*#`>]+/g, '').replace(/\s+/g, ' ').trim(); return x.title && s.startsWith(x.title) ? s.slice(x.title.length).replace(/^[\s·：:—-]+/, '') : s; };
+const pcText = x => { const s = tkPlain(x.excerpt); return x.title && s.startsWith(x.title) ? s.slice(x.title.length).replace(/^[\s·：:—-]+/, '') : s; };
 const pcReady = x => x.status === 'ready' && !PC_DOC.has(x.kind);
 function pcTile(x, go, o = '') {
   const m = Array.isArray(x.media) ? x.media : [], i = m.find(i => i.role === 'cover' && i.file) || m.find(i => i.role === 'image' && i.file), t = x.title || W('未命名', 'Untitled');

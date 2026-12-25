@@ -342,7 +342,7 @@ async function dsJobGo(j){
   const gen=teamPageGeneration;
   try{
     if(!j||!j.room||j.room==='personal'){tab('bot');btTabSet('chat');return dsOpen('bc',j?'job':'devices',j?{id:j.id,next:true}:{});}
-    const data=await resumeRead();if(gen!==teamPageGeneration)return;
+    const data=await resumeRead(j.room.split(':')[2]);if(gen!==teamPageGeneration)return;
     const r=data.rows.find(x=>dsSameRoom(x,j));
     if(!r)return toast(W('发起这项委托的会话已不可访问','The conversation that started this job is unavailable'));
     agSet(data.ag);pj=data.projects;asOpen(r.pid,r.sid);

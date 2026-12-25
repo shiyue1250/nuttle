@@ -136,7 +136,7 @@ async function bdGoal(at, pid) {
 let pjCfg = { pid: 0, tab: 'link' };
 function pjCfgOpen(pid, tabK) { pjCfg = { pid, tab: tabK || 'link' }; pjCfgRender(); drOpen('drPjCfg'); }
 function pjCfgRender() {
-  const pid = pjCfg.pid, p = (pj?.projects || []).find(x => x.id === pid), pg = bdPg[pid] || {}, cv = pg.convos || p?.convos || [];
+  const pid = pjCfg.pid, p = (pj?.projects || []).find(x => x.id === pid), pg = bdPg[pid] || {}, cv = pg.convos || (p?.convos || []).map((c, i) => ({ ...c, name: p.groups?.[i] }));
   const tabs = [['link', L(['目录、群聊与 AI', 'Folders, chats & AI'])], ['people', L(['成员与客户', 'People'])], ['run', L(['自动任务', 'Automatic tasks'])]];
   const row = (k, v, btn, js) => `<div class="set-row cfg-row"><span class="set-k">${k}</span><span class="cfg-v" translate="no">${v}</span><button class="mini" onclick="${js}">${btn}</button></div>`;
   const n = (x, u) => x ? L([`${x} ${u[0]}`, `${x} ${u[1]}`]) : L(['未设置', 'Not set']);

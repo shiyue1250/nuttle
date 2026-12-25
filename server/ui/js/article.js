@@ -99,9 +99,9 @@ function docPic(el) {
   const all = [...el.closest('.th-doc').querySelectorAll('img.th-dimg')];
   picOpen(all.map(i => i.src), all.indexOf(el));
 }
-// 对话里发出去的图（Bot 与项目会话同一套）：点开看大图，同一条消息的图左右切换
+// 对话里发出去的、输入框里待发的图（Bot 与项目会话同一套）：点开看大图，同一条消息的图左右切换
 function bcPic(el) {
-  const all = [...(el.closest('.bc-a') || el.parentNode).querySelectorAll('img')];
+  const all = [...(el.closest('.bc-a,.bc-att') || el.parentNode).querySelectorAll('img')];
   picOpen(all.map(i => i.src), all.indexOf(el));
 }
 // 文档目录：按正文标题列出来（飞书左侧的目录也是由标题生成），点了跳到那一节，打开时标出正读到的那一节。

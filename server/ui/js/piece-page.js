@@ -52,7 +52,7 @@ function pcReadView(c, opt) {
   const off=pcRailHid(),name=W('来源与版本','Sources and versions'),kind=L(PC_KIND[c.kind]||PC_KIND.other);
   const hd=`<div class="sub-hd pc-shd" data-bar><div class="sub-hd-l"><button class="nds-icon back-btn" title="${W('返回','Back')}" aria-label="${W('返回','Back')}" onclick="pcBack()">${ndsIcon('back')}</button>${seg||`<h2>${kind}</h2>`}${pc.ver?`<span class="num">${W(`第 ${pc.ver} 版`,`Version ${pc.ver}`)}</span>`:''}</div>
     <div class="sub-hd-r">${sec==='content'?find+`<button type="button" id="pcRailBtn" aria-pressed="${!off}" onclick="pcRailT()">${name}</button>`:''}${menu}<button onclick="pcMode('edit')">${W('编辑','Edit')}</button>${go[first]||''}</div></div>`;
-  const meta=`<div class="lk-mt">${owner?`<button type="button" class="pc-pj" onclick="wkGo(${c.project_id})">${sideHue(owner)}<b translate="no">${esc(owner)}</b></button>`:''}
+  const meta=`<div class="lk-mt">${owner?`<button type="button" class="pc-pj" onclick="wkGo(${c.project_id})">${ndsIcon('folder')}<b translate="no">${esc(owner)}</b></button>`:''}
     ${doc?'':`<span class="stt ${{ready:'warn',published:'on'}[c.status]||''}">${L(PC_ST[c.status]||PC_ST.draft)}</span>`}<span>#${c.id}</span>${c.updated?`<span>${fmtAgo(c.updated)}</span>`:''}
     ${(c.source||'').startsWith('desk:')?`<button type="button" class="lk-more" onclick="pcJobGo(${c.id})">${W('回到原委托','Back to the job')}</button>`:''}</div>`;
   return hd + `<section class="pc-read pc-rd lk-rd"><h1 translate="no">${esc(title)}</h1>${meta}${sec === 'after' ? pcAfterView(c) : `${pc.ver ? pcVerBar(c) : ''}${kit ? pcKitView(c) : ''}<div class="pc-pv" id="pcPv" translate="no"></div>`}</section>`

@@ -18,7 +18,22 @@ dialog .nds-pi-status{padding:0;border:0;background:none}
 #dlgK #ndsFindKinds button{height:32px;padding:0 12px;border-radius:8px;color:var(--ink-2);font-size:13.5px;font-weight:400}#dlgK #ndsFindKinds button:hover{background:none;color:var(--ink)}#dlgK #ndsFindKinds button[aria-pressed=true]{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink);font-weight:600}
 #dlgK #ndsFindCount{padding:0 24px 6px;border:0;background:none}#dlgK #kpPrev p{padding:0;border-radius:0;background:none}#dlgK mark{padding:0;background:none;color:var(--brand);font-weight:600}#dlgK #ndsFindScope{--select-line:transparent;--select-bg:transparent}#dlgK .kp-ft kbd{background:none}#dlgK #kpPair article{border-radius:8px}
 /* 事项、问答、设备、企业服务 */
-dialog .cd-next{margin:0;padding:12px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none}#drFuCard .cd-next+.cd-next{margin-top:0}#fuCardB>#dvOpen{align-self:flex-start;width:auto;height:32px;padding:0 12px;border-radius:8px}
+dialog .cd-next{margin:0;padding:0;border-radius:0;background:none;color:var(--ink);font-size:14px}
+/* 事项：左边进展和经过，右边一列属性，底下补一句 */
+.cd-g{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:0 28px;align-items:start}.cd-g>aside{position:sticky;top:0;padding-left:24px;box-shadow:-1px 0 var(--line)}
+.cd-g>aside .cd-kv{grid-template-columns:minmax(0,1fr);gap:2px;margin:0}.cd-g>aside dt{color:var(--ink-m);font-size:12.5px}.cd-g>aside dd{margin:0 0 14px;color:var(--ink);font-size:14px;overflow-wrap:anywhere}.cd-g>aside dd:last-child{margin:0}.cd-g>aside dd>span{width:100%}.cd-g>aside .lk-more{margin:0}
+.cd-g>div>.lk-h{margin:24px 0 4px}.cd-g .cd-life{margin:0 0 18px}.cd-g #fuCriteria{width:100%;box-sizing:border-box}
+#drFuCard .cd-tl .e{padding:10px 0;font-size:13.5px;line-height:1.6}#drFuCard .cd-tl .e:first-child{border-top:0}.cd-tl q.long{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}.cd-tl q.long.all{display:block}.cd-tl q.long:hover{color:var(--ink)}
+.fu-nav{display:flex;align-items:center;gap:2px;flex:none}.fu-nav .nds-icon{width:30px;height:30px}.fu-nav .nds-icon:first-child svg{transform:scaleX(-1)}.fu-nav .nds-icon:disabled{opacity:.35}.fu-nav .num{color:var(--ink-m);font-size:12.5px}
+#fuCardF #fuNote{flex:1;min-width:0;height:34px;min-height:0}
+@media(max-width:760px){.cd-g{grid-template-columns:minmax(0,1fr);gap:20px}.cd-g>aside{position:static;padding:0;box-shadow:none}}
+/* 一行里的输入框跟旁边的按钮一样高 */
+dialog .actions>:is(input:not([type=checkbox],[type=radio]),nt-select){height:34px;min-height:0!important;padding-block:0}
+/* 定时任务表单：交给谁一排、每天几个时刻一排 */
+.fu-bd>.nw-ai{justify-content:flex-start;margin-inline:-10px}.fu-bd>.nw-ai svg:not(.px){width:18px;height:18px}.sub-tm{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.sub-tm>span{display:inline-flex;align-items:center;gap:2px}.sub-tm input{width:auto}.sub-tm .nds-icon{width:30px;height:30px}.sub-tm .nds-icon svg{width:15px;height:15px}
+.tk-how-t{height:auto;min-height:0;margin:0;padding:0;border:0;background:none;box-shadow:none;color:inherit;font:inherit;text-align:left}.tk-how-t:hover{color:var(--brand)}.tk-how em,#btAuto em{color:var(--stop);font-style:normal}
+/* 日期框：空着写「选日期」，不摆浏览器那串「年/月/日」 */
+input[type=date]{display:inline-flex;align-items:center;min-width:130px;cursor:pointer}:root:not(.mac) input[type=date]:invalid:not(:focus)::-webkit-datetime-edit{display:none}:root:not(.mac) input[type=date]:invalid:not(:focus)::before{content:attr(placeholder);flex:1;color:var(--ink-m)}input[type=date]::-webkit-calendar-picker-indicator{opacity:.55}
 dialog .ai-list{padding:0;border:0;border-radius:0;background:none}dialog .ai-ft{padding:12px 0 0;border:0}#pjCvH:empty{display:none}
 .cy-lv-t,.cy-lv-t:is(.full,.read,.none){padding:0;border-radius:0;background:none;color:var(--ink-m);font-size:13px;font-weight:400}.cy-lv-t.full{color:var(--ink)}
 .qa-st,.qa-st:is(.solved,.answered,.unsolved){margin:0;padding:0;border-radius:0;background:none;color:var(--ink-m);font-size:13px;font-weight:500}.qa-st.solved{color:var(--brand)}.qa-st.unsolved{color:var(--acorn)}.sh-meta{gap:10px}
@@ -38,7 +53,7 @@ dialog .mini-list{border:0;border-radius:0;background:none}dialog .mini-list>.it
 dialog .more.txt>summary{width:auto;padding:0 12px;border:1px solid var(--line-2);color:var(--ink);font-size:13.5px;white-space:nowrap}
 dialog .back-btn{height:32px;min-height:0;margin-left:-8px;padding:0 8px;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--ink-2);font-size:13.5px;font-weight:400}dialog .back-btn:hover{background:var(--fill);color:var(--ink)}
 /* 等你拍板：左边一行一条，右边一栏正文 */
-.dc-two{grid-template-columns:260px minmax(0,1fr);gap:0}.dc-l{gap:8px;padding-right:12px}.dc-l .seg{margin-left:-2px}.dc-list{gap:2px}.dc-r{padding-left:28px}
+.dc-two{grid-template-columns:260px minmax(0,1fr);gap:0}.dc-l{gap:8px;padding-right:12px}.dc-l .seg{margin-left:-2px}.dc-list{gap:2px}.dc-r{padding-left:28px}.dc-two{min-height:min(400px,56vh)}.dc-two.one{grid-template-columns:minmax(0,1fr)}.dc-two.one .dc-l{padding-right:0}.dc-two.one .nds-empty{margin:auto}
 .dc-row,.dc-row.on{padding:9px 10px;border:0;border-radius:9px;background:none}.dc-row:hover{background:var(--nds-hover)}.dc-row.on{background:var(--fill)}.dc-row b{font-size:14px;font-weight:500}.dc-row.on b{font-weight:600}.dc-row small{color:var(--ink-m);font-size:12.5px}
 .dc h3{font-size:19px;font-weight:700}.dc-sec{gap:4px}.dc-sec small{color:var(--ink-m);font-size:12.5px}.dc-sec p{font-size:14.5px;line-height:1.75}.dc-sec q{padding:0 0 0 12px;border-left:2px solid var(--line-2);border-radius:0;background:none;color:var(--ink-2);font-size:14px;line-height:1.75}.dc-sug{padding:0;border-radius:0;background:none}.dc-item{font-size:14px}
 /* 交付与验收 */

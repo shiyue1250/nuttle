@@ -136,6 +136,8 @@ def main():
     kb, _, _ = call('/api/kb')
     for t in ((kb or {}).get('topics') or [])[:3]:
         cases.append(('/api/kb/topic', f"知识分类 {t['id']}", f"/api/kb/topic?id={t['id']}", None))
+    for t in (call('/api/things')[0] or [])[:3]:   # 被提到最多的在最前，也最慢
+        cases.append(('/api/things/one', f"事物 {t['name']}（{t['mentions']} 条）", f"/api/things/one?id={t['id']}", None))
     cases.append(('/api/kb/review', '月度回顾', '/api/kb/review?month=' + time.strftime('%Y-%m'), None))
     # 搜索与聚焦数据
     for w in ('剪辑', 'a'):

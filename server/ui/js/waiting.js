@@ -14,7 +14,7 @@ function tdItem(i, g) {
 function tdAct() {
   const g = fuGroups(fuData?.items || []), h = fuHero(), hid = h?.x.id, not = i => i.id !== hid;
   const mails = (mb?.awaiting || []).map(m => fuRow({ t: esc(m.subject || L(['（无主题）', '(no subject)'])), sm: esc(m.from_name || ''), st: fuRel(m.at, true), act: L(['无需回复 ›', 'No reply ›']), go: `mbDismiss(${jsq(m.id)})`, open: `mbOpenMail(${jsq(m.id)})` }));
-  const rows = [...(h ? [fuRow({ t: esc(h.x.title), sm: esc(h.pn), st: esc(h.why), cls: 'warn', open: `fuCard(${hid})`, rc: 'top' })] : []),
+  const rows = [...(h ? [fuRow({ t: esc(h.x.title), sm: esc(h.pn), st: esc(h.why), cls: h.cls, open: `fuCard(${hid})`, rc: 'top' })] : []),
     ...g.off.filter(not).map(i => tdItem(i, 'off')), ...g.due.filter(i => not(i) && !tdLate(i)).map(i => tdItem(i, 'due')),
     ...fuAtRows(fuData?.at, null, true), ...g.mine.filter(not).map(i => tdItem(i, 'mine')), ...mails];
   return { g, rows, late: g.due.filter(i => not(i) && tdLate(i)), n: rows.filter(r => !r.includes('rw faded')).length };

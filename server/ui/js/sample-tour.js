@@ -110,7 +110,7 @@ const GP = {
       done: () => smp.st.topics.length >= 2 && !gpOpen('dlgPjCv') },
     { spot: gpOne('[data-tour=wk-as]'), t: L(['打开 AI 会话', 'Open an AI session']), d: L(['已关联目录、群聊与知识。进入项目会话梳理需求。', 'With the folder, chat and topics in place, ask the assistant to review the requirements.']),
       acts: [{ el: gpOne('[data-tour=wk-as]'), wait: 300 }], done: () => view === 'as' && ses.pid === SMP_PID && !!document.querySelector('#asMdl') },
-    { read: 1, dwell: 2800, spot: gpOne('#asMdl'), t: L(['可选多类执行引擎', 'Choose a local engine']), d: L(['此处展示示例引擎。实际可用的引擎取决于本机配置。', 'These are sample engines. Your local setup determines which engines are available.']), leave: () => gpType('asTx', smp.turns[0].content) },
+    { read: 1, dwell: 2800, spot: gpOne('.nw-ai'), t: L(['可选多类执行引擎', 'Choose a local engine']), d: L(['此处展示示例引擎。实际可用的引擎取决于本机配置。', 'These are sample engines. Your local setup determines which engines are available.']), leave: () => gpType('asTx', smp.turns[0].content) },
     { spot: () => smp.st.busy || smp.st.turn >= 1 ? $('asFeed') : document.querySelector('#asMain .bc-in'), keep: () => smp.st.turn === 0 && gpType('asTx', smp.turns[0].content), t: L(['发出首条指令', 'Send the first request']), d: L(['先让 AI 梳理需求、风险和计划，确认后再改文件', 'Ask for the requirements, risks and a plan. File changes will wait for your approval.']),
       acts: [{ pre: () => gpType('asTx', smp.turns[0].content), el: gpSendBtn }], done: () => smp.st.turn >= 1 && !smp.st.busy },
     { read: 1, dwell: 6600, autoScroll: 1, spot: gpLastA, scrollTo: gpLastTop, t: L(['查看 AI 梳理与预警', 'Review the findings']), d: L(['降价后毛利低于 45% 红线，另有两处待澄清', 'The price cut brings the margin below 45%. Two details need clarification.']), leave: () => gpType('asTx', smp.turns[2].content) },

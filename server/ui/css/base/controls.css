@@ -222,7 +222,6 @@ h1,h2,h3,.hf-t,.in-sum h2{text-wrap:balance}
 
 .card.pf-entry{display:flex;flex-direction:row;align-items:center;gap:12px;padding:14px 16px;text-align:left;cursor:pointer;transition:box-shadow var(--t-fast),transform var(--t-fast)}
 .card.pf-entry:hover{background:color-mix(in srgb,var(--panel) 96%,var(--fg))}  /* 悬停只换底色（原来上浮 1px） */
-.pf-entry:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .pf-entry.off{opacity:.7}
 .pf-entry .mk-icon{width:34px;height:34px}
 .pf-entry .t{flex:1;min-width:0}
@@ -272,7 +271,7 @@ h1,h2,h3,.hf-t,.in-sum h2{text-wrap:balance}
 .mk-mod .nm .sub{font-size:var(--fs-xs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mk-mod .acts{display:flex;align-items:center;gap:var(--sp-2);flex:none}
 .mk-mod.off .nm{opacity:.65}
-/* 模块行里的次级开关（微信「在转发菜单里显示囤囤鼠」）：放在说明下面一行，不和右边的按钮挤 */
+/* 开关带一句话（直播录视频、关注这份分析） */
 .pf-sw{display:inline-flex;align-items:center;gap:var(--sp-2);align-self:flex-start;margin-top:4px;font-size:var(--fs-xs);color:var(--dim)}
 .mk-risk{font-size:var(--fs-xs);color:var(--tint-fg);background:var(--tint);border-radius:var(--r-sm);padding:2px var(--sp-2);align-self:flex-start;margin-top:2px}
 .todo .mk-risk{background:none;padding:0;margin-top:2px}
@@ -289,7 +288,7 @@ h1,h2,h3,.hf-t,.in-sum h2{text-wrap:balance}
 .ml-main{flex:1;min-width:0;display:grid}
 .ext-row{cursor:pointer}.ext-chev{color:var(--mute);transition:transform var(--t-fast) var(--ease)}.ext-row.open .ext-chev{transform:rotate(90deg)}
 /* 模型行主体与「添加模型」是原生按钮，去掉按钮外观、保留原来的行样式 */
-.ml-hit:focus-visible{border-radius:8px;outline-offset:4px}.ml-hit,.ml-add{flex:1;min-width:0;display:flex;align-items:center;gap:var(--sp-3);margin:0;padding:var(--sp-1) 0;border:0;background:none;box-shadow:none;text-align:left;font:inherit;color:inherit;white-space:normal;cursor:pointer}
+.ml-hit,.ml-add{flex:1;min-width:0;display:flex;align-items:center;gap:var(--sp-3);margin:0;padding:var(--sp-1) 0;border:0;background:none;box-shadow:none;text-align:left;font:inherit;color:inherit;white-space:normal;cursor:pointer}
 .ml-hit:hover,.ml-add:hover,.ml-hit:active:not(:disabled),.ml-add:active:not(:disabled){background:none;transform:none}
 .ml-add{flex:none;display:inline-flex;color:var(--accent)}
 .ml-row.cy-lv{flex-direction:column;align-items:stretch;gap:var(--sp-2)}.ml-row.cy-lv p{margin:0}.ml-row.cy-lv .seg{align-self:flex-start}
@@ -314,7 +313,6 @@ h1,h2,h3,.hf-t,.in-sum h2{text-wrap:balance}
 .ps-checks input::before{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform var(--t-press) var(--ease-move)}
 .ps-checks input:checked{background:var(--brand-bright)}
 .ps-checks input:checked::before{transform:translateX(14px)}
-.ps-checks input:focus-visible{box-shadow:var(--focus)}
 /* 详情里的旧版本 */
 .th-att{margin-top:var(--sp-1)}
 .th-vers{margin-top:var(--sp-2);display:grid;gap:var(--sp-2)}
@@ -376,7 +374,7 @@ h1,h2,h3,.hf-t,.in-sum h2{text-wrap:balance}
 .fl-tabs button small{color:var(--mute);font-variant-numeric:tabular-nums}
 .fl-tabs button:hover{border-color:var(--line2);color:var(--fg)}
 .fl-tabs button.act{background:var(--accent-soft);border-color:transparent;color:var(--accent);font-weight:600}
-.fl-tabs button.act small{color:inherit;opacity:.7}
+.fl-tabs button.act small{color:inherit}
 /* 卡头：标题、新动静数、刷新图标、「＋ 关注」菜单 */
 .fl-new{font-size:var(--fs-xs);font-weight:600;color:var(--accent)}
 .fl-ic{width:30px;height:30px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:transparent;box-shadow:none;color:var(--mute);cursor:pointer}
@@ -609,12 +607,9 @@ details[open]:not(.more):not(.flt):not(.fl-add):not(.wk-out-m):not(.ind-sw)>summ
 #prBody .row-act{background:transparent;box-shadow:none;color:var(--dim);opacity:0}  /* 悬停那一行才出现 */
 #prBody tr:hover .row-act,#prBody .row-act:focus-visible{background:var(--panel2);color:var(--fg);opacity:1}
 #prMore{margin-left:var(--sp-2)}
-/* 抽屉（方案 6.3）：编辑配置时从右侧滑入，宽 480，内容多的 640；点遮罩不关，Esc / 关闭有改动先问 */
-dialog.drawer{margin:0 0 0 auto;height:100%;max-height:100%;width:min(480px,100vw);max-width:100vw;border-radius:var(--r) 0 0 var(--r);transform:translateX(24px)}
-dialog.drawer[open]{display:flex;flex-direction:column;transform:none}
-@starting-style{dialog.drawer[open]{opacity:0;transform:translateX(24px)}}
-dialog.drawer.drawer-w{width:min(640px,100vw)}
-dialog.drawer>.dbd{flex:1;max-height:none;align-content:start}
+/* 编辑配置、看详情的弹窗（class 仍叫 drawer）：居中，高度随内容，太长时里面滚；点外面、Esc、关闭一样，有改动先问。尺寸在 find-drawers.css */
+dialog.drawer[open]{display:flex;flex-direction:column}
+dialog.drawer>.dbd{align-content:start}
 .bc-engine{display:flex;flex-direction:column;gap:var(--sp-3);min-width:0}
 .bc-engine p{margin:0}
 .bc-engine-options{display:grid;gap:var(--sp-2)}
@@ -721,8 +716,6 @@ button.pri:hover{filter:brightness(1.06);background:var(--action)}
 button.ghost{background:transparent;border-color:transparent;box-shadow:none;color:var(--accent);padding:4px 8px}
 button.ghost:hover{background:var(--accent-soft);color:var(--accent)}
 button.mini{font-size:var(--fs-sm);padding:3px 10px;border-radius:8px}
-/* 统一聚焦环（DESIGN.md 第 4 节）：此前按钮没有任何聚焦可见性，键盘操作看不到焦点在哪 */
-button:focus-visible,a:focus-visible,[tabindex]:focus-visible,summary:focus-visible{outline:none;box-shadow:var(--focus)}
 /* 系统「减少动态效果」时全站不播动效（原来只有几处单独关，弹窗、菜单、抽屉照样动） */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after,::backdrop{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-property:opacity,background-color,border-color,color!important;scroll-behavior:auto!important}}
 /* 弹窗打开时自身拿焦点，WebKit 会画系统蓝框（outline:auto）；焦点提示交给里面的控件 */
@@ -742,7 +735,7 @@ input::placeholder,textarea::placeholder{color:var(--mute)}
 /* 抽屉里一栏一个输入：上面小字标题、下面整宽输入框（连接器抽屉） */
 .fld{display:grid;gap:6px}.fld>span{font-size:var(--fs-xs);color:var(--mute)}.fld input{width:100%}
 textarea{resize:vertical;line-height:1.55}
-input:focus,textarea:focus{outline:none;background:var(--panel);border-color:color-mix(in srgb,var(--accent) 55%,transparent);box-shadow:var(--focus)}
+input:focus,textarea:focus{outline:none;background:var(--panel);border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
 .card.tint input{background:rgba(255,255,255,.55)}
 
 /* ── 分段控件 ── */

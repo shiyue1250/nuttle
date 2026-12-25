@@ -134,10 +134,9 @@ async function bmPause(off){if(!bm||bmBusy)return;const seq=bmSeq,ticket=bmBusy=
 async function bmDelete(i){const v=bm?.list[i];if(!v||bmBusy)return;const at={namespace:bm.namespace,epoch:bm.epoch},seq=bmSeq,ticket=bmBusy={};try{await postJ('/api/bot/memory/delete',{...at,id:v.id,revision:v.revision});bmGone(v,at);if(seq===bmSeq)await bmLoad();}catch(e){if(seq===bmSeq)toast(e.message);}finally{if(bmBusy===ticket){bmBusy=false;bmRender();}}}
 const bmGone=(v,at)=>toast(v.state==='candidate'?L(['没有采用','Rejected']):L(['已删除','Deleted']),{label:L(['撤销','Undo']),run:async()=>{try{await postJ('/api/bot/memory',{...at,id:v.id,restore:true});}catch(e){return toast(e.message);}if(pjRule)pjRule.st=v.state;if($('drBotMemory').open)bmLoad();if(btMemCurrent(btMem))btMemLoad(btMem.page,true);}});
 
-// 输入区模型左边一行数字：上下文 / 压缩线 · 今日（Bot 自己的 token）。点一下改压缩线
 const bcWan = n => n >= 1e4 ? L([(n / 1e4).toFixed(n < 1e5 ? 1 : 0).replace(/\.0$/, '') + ' 万', n >= 1e6 ? (n / 1e6).toFixed(n < 1e7 ? 1 : 0).replace(/\.0$/, '') + 'M' : Math.round(n / 1e3) + 'k']) : String(n || 0);
-// 上下文快到自动压缩的上限（九成）才在输入框边上写出来，平时在模型菜单里看
-const bcCtxHot = () => bc?.compact_at && bc.ctx > bc.compact_at * .9 ? `<span class="as-hi" translate="no">${L(['上下文', 'Context'])} ${Math.round(bc.ctx / bc.compact_at * 100)}%</span>` : '';
+// 输入框下面一行：上下文 / 自动压缩的上限（点一下改）· 今天用了多少；到九成变色
+const bcUse = () => bc?.compact_at ? `<div class="in-use" translate="no"><button type="button"${bc.ctx > bc.compact_at * .9 ? ' class="hot"' : ''} onclick="bcCtxEdit()" title="${L(['修改自动压缩的上限', 'Change when to compact'])}">${L(['上下文', 'Context'])} ${bcWan(bc.ctx)} / ${bcWan(bc.compact_at)}</button><span>${L(['今日', 'Today'])} ${bcWan(bc.today)}</span></div>` : '';
 async function bcCtxEdit() {
   const v = await askPop(null, { title: L(['上下文超过多少万 tokens 时自动压缩', 'Compact when context exceeds (×10k tokens)']), value: String(bc.compact_at / 1e4), ok: L(['保存', 'Save']) });
   const n = Math.round(parseFloat(v) * 1e4); if (v === null || !(n > 0)) return;

@@ -31,7 +31,7 @@ function compRender() {
     $('btnComp').hidden = true; return;
   }
   $('btnComp').hidden = false;
-  $('cpYt').textContent = r.installed ? r.ytdlp || '' : ''; $('cpQjs').textContent = r.installed ? `${String(r.quickjs || '').replace(/^v/, '')} · ${L(['yt-dlp 自带', 'bundled with yt-dlp'])}` : '';
+  $('cpYt').textContent = r.installed ? r.ytdlp || '' : ''; $('cpQjs').innerHTML = r.installed ? `<span class="mono">${esc(String(r.quickjs || '').replace(/^v/, ''))}</span> · ${L(['yt-dlp 自带', 'bundled with yt-dlp'])}` : '';
   $('cpQjsSt').className = 'cp-st' + (r.installed ? ' on' : ''); $('cpQjsSt').textContent = r.installed ? L(['就绪', 'Ready']) : L(['未安装', 'Not installed']);
   $('compState').className = 'cp-st' + (r.installed && !r.busy ? ' on' : '');
   $('compState').innerHTML = esc(r.busy ? L(['正在安装 / 更新…', 'Installing / updating…'])

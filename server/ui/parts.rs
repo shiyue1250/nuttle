@@ -124,6 +124,7 @@ ui_page! {
     "js/project-notes.js"                       // 项目笔记
     "js/bot-panes.js"                           // 任务、定时与自动
     "js/bot-chat.js"                            // Bot 对话
+    "js/chat-media.js"                          // 对话里的图片和视频
     "js/bot-engine.js"                          // 执行引擎
     "js/bot-memory.js"                          // 记忆、项目规则
     "js/skills.js"                              // 技能

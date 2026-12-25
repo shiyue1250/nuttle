@@ -129,16 +129,17 @@ function paDone(v, direct) {
 // 弹窗已经又开着：是紧接着的下一问，这个 close 是上一问迟到的，不算取消（验证：dialog 的 close 不像 popover 的 toggle 会合并，
 // 「新建团队项目 → 选参与人」「选主题 → 确认共享」这类连问两句的，第二问一弹出就被当成取消，点什么都没反应）
 $('popAsk').addEventListener('close', () => { if (paRes && !$('popAsk').open) { const r = paRes; paRes = null; r(null); } });
-const paOff = e => {
-  // 下拉菜单会伸到弹窗边界以外，只有遮罩上的按下和点击才算取消。
-  const dialog = $('popAsk');
-  if (e.target !== dialog) return false;
-  const r = dialog.getBoundingClientRect();
-  return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+const dlgOff = e => {
+  // 下拉菜单会伸到弹窗边界以外，只有遮罩上的按下和点击才算
+  const d = e.target;
+  if (!d.matches?.('#popAsk,dialog.drawer')) return null;
+  const r = d.getBoundingClientRect();
+  return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom ? d : null;
 };
-let paOut = false;
-$('popAsk').addEventListener('pointerdown', e => { paOut = paOff(e); });
-$('popAsk').addEventListener('click', e => { if (paOut && paOff(e)) $('popAsk').close(); paOut = false; });
+document.addEventListener('click', e => { if (e.target.type === 'date' && !e.target.disabled) e.target.showPicker(); });   // 日期框点哪里都弹日历
+let dlgOut = null;
+document.addEventListener('pointerdown', e => { dlgOut = dlgOff(e); });
+document.addEventListener('click', e => { const d = dlgOut; dlgOut = null; if (d && dlgOff(e) === d) d.matches('#popAsk,.dw:not([data-guard])') ? d.close() : drClose(d.id); });
 for(const el of [$('paInput'),$('paArea')])el.addEventListener('keydown',e=>{
   if(e.key!=='Enter'||e.isComposing||e.keyCode===229||ndsTyping()||el.dataset.multi&&!(e.ctrlKey||e.metaKey))return;
   e.preventDefault();e.stopPropagation();
