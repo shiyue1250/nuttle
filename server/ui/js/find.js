@@ -17,7 +17,7 @@ const KP_CMDS = () => fcMQ.matches ? [
   [L(['成品', 'Pieces']), 'piece chengpin', () => tab('pc')],
   [L(['刚记下', 'Captured']), 'data shuju gangjixia captured', () => tab('pr')],
   [L(['下载', 'Downloads']), 'download xiazai', () => tab('dl')],
-  [L(['来源管理', 'Sources']), 'source laiyuan platform pingtai plugin chajian', () => srcOpen()],
+  [L(['来源', 'Sources']), 'source laiyuan platform pingtai plugin chajian', () => srcOpen()],
   [L(['团队', 'Team']), 'team tuandui', () => tab('tm')],
   [L(['设置', 'Settings']), 'settings shezhi', () => tab('sc')],
   [state?.paused ? L(['恢复采集', 'Resume capture']) : L(['暂停采集', 'Pause capture']), 'pause resume zanting huifu caiji', () => toggleCapture()],

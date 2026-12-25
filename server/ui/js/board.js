@@ -79,7 +79,7 @@ function bdRender(el, pid) {
     const sq = { block: 'bad', doing: 'run', todo: '' }, ic = (icon, t, js, more = '') => `<button type="button" class="nds-icon" title="${t}" aria-label="${t}" onclick="${js}"${more}>${ndsIcon(icon)}</button>`;
     put(el, '');
     put(el, `<div class="lk-bt"></div>` + (done ? `<div class="lk-pg" data-k="live"><div class="lk-dn"></div></div>` : `<div class="lk-kb" style="--n:${cols.length}">${cols.map(([k, t]) => `<section class="lk-kc" data-k="${k}"><header>${k === 'ses' ? '' : `<i class="sq ${sq[k]}"></i>`}<b>${t}</b><span class="num"></span><i></i>${k === 'ses'
-      ? (crewN ? ic('users', L(['小组', 'Group']), `crewOpen(${pid})`) : '') + ic('add', L(['新会话', 'New chat']), team ? 'tmBdAi()' : p?.dirs?.length || smp ? `asOpen(${pid},null)` : `pjAttach(${pid})`, ' data-tour="wk-as"') : k === 'todo' ? ic('add', L(['登记事项', 'Add item']), add) : ''}</header><div></div></section>`).join('')}</div>
+      ? (crewN ? nwLink(L(['小组', 'Group']), `crewOpen(${pid})`) : '') + ic('add', L(['新会话', 'New chat']), team ? 'tmBdAi()' : p?.dirs?.length || smp ? `asOpen(${pid},null)` : `pjAttach(${pid})`, ' data-tour="wk-as"') : k === 'todo' ? ic('add', L(['登记事项', 'Add item']), add) : ''}</header><div></div></section>`).join('')}</div>
       <div class="lk-drop">${[['todo', L(['要做', 'To do'])], ['doing', L(['在做', 'Doing'])], ['live', L(['完成', 'Done'])]].filter(x => !cols.some(y => y[0] === x[0])).map(([k, t]) => `<div data-k="${k}">${t}</div>`).join('')}</div>`));
   }
   const bar = el.querySelector('.lk-bt'); put(bar, top); bar.hidden = !top;

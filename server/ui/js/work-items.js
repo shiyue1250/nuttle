@@ -12,6 +12,7 @@ async function loadWk() {
   if (wkCur == null || (wkCur > 0 && !r.projects.some(p => p.id === wkCur)) || (wkCur === 0 && !wkLoose.length)) wkCur = act[0]?.id ?? (wkLoose.length ? 0 : done[0]?.id ?? null);
   if (wkCur == null) for (const t of tm?.teams || []) { const p = (t.projects || []).find(p => p.readable && (!p.mine || p.authority==='enterprise')); if (p) { wkCur = -2; wkTm = t.id + '/' + p.obj; break; } }
   wkMine = r.mine || [];
+  if (wkCur !== cur0) sideRender();   // 没指定项目时挑的那个，左栏也跟着标出来
   if (wkCur === -2) return wkTmPage();
   if (wkCur === -1) return wkMinePage();
   if (wkCur == null) return tab('pj');   // 没有项目可看：项目页有新建和示例，不另画一张空看板

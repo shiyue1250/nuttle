@@ -1108,7 +1108,6 @@ window.EN = {
   // 第 1 批（v19 骨架）：左栏、顶栏
   "此刻": "Now",
   "刚记下": "Captured",
-  "来源管理": "Sources",
   "记录中": "Recording",
   "切换工作台与空间": "Switch workspace and space",
   "工作台与采集状态": "Workspace and capture status",

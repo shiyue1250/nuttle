@@ -126,7 +126,7 @@ async function mlToggle(pid, mid, on) {
 async function mlOpen() {
   ml = await req('/api/mail').catch(e => (toast(e.message), null));
   if (!ml) return;
-  if (!ml.installed) return toast(L(['先在「设置 → 采集」中开启邮箱', 'Turn Mail on under Settings → Capture first']));
+  if (!ml.installed) return toast(L(['先在「来源」中开启邮箱', 'Turn Mail on under Sources first']));
   ml.accounts.length ? mlBack() : mlEdit('');
   drOpen('dlgMail');
 }

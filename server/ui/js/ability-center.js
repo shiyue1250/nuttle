@@ -5,7 +5,7 @@ function ndsRecordsStart(){
   if(!empty)return;
   put($('ndsNoRecords'),`${ndsIcon('layers')}<strong>${W('暂无记录','No records yet')}</strong>
     <span>${W('接入常用的应用或文件夹后，可在此查找并引用原话','Connect an app or folder to find and cite sources here')}</span>
-    <div class="acts"><button type="button" class="btn-ok" onclick="srcOpen()">${W('来源管理','Manage sources')}</button>
+    <div class="acts"><button type="button" class="btn-ok" onclick="srcOpen()">${W('来源','Sources')}</button>
     <button type="button" class="ghost-pill" onclick="gpStart('g3')">${W('体验示例','Try sample')}</button></div>`);
 }
 function ndsChatAbility(id){

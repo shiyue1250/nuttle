@@ -6,7 +6,9 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - New: RedNote albums: choose Download on a creator's album to save every note's text and its original images without watermarks
 - New: Database backup: a compressed copy every week in the folder you choose, 1 to 8 copies kept, restore any time (Settings → Devices & backup; off by default)
 - Improved: A new look: chats and projects sit in the left column, each screen does one thing, in light and dark
-- Improved: Now shows only today's capture by hour, what waits for you, group chats and recent pieces
+- Improved: Chats sit folded under their project in the left column; open one project at a time. Each chat shows the logo of its AI
+- Improved: Sources, Team and Settings stay at the foot of the left column; Sources is its own page with switches, counts and the last 14 days
+- Improved: Now shows only today's capture by hour, chats to resume, what waits for you, group chats and recent pieces
 - Improved: An AI's steps, the pieces it hands back and the terminal open beside the chat; click again to close
 - Improved: The board has Chats, Blocked, Doing and To do; empty columns take no space, and Done has its own page
 - Improved: What an AI hands back counts as done; send it back if it is wrong

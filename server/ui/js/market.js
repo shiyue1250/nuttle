@@ -31,7 +31,7 @@ async function loadPlatforms() {
     const { data, items } = await readPlatforms();
     if (seq !== catalogSeq) return;
     PLATS = data; CATALOG = items;
-    if ($('scCap').classList.contains('cur')) scSrcDraw();
+    renderMarket();
   } catch {
     if (seq === catalogSeq && view === 'mk') mkFeedback('local');
   }
@@ -39,7 +39,7 @@ async function loadPlatforms() {
 // 平台包 id（实体的 platform）或平台 id → 平台
 const catOf = p => CATALOG.find(c => c.id === p || (c.packs || []).includes(p) || (c.plugins || []).includes(p));
 // 英文里数量是 1 时把复数名词改回单数（1 sessions → 1 session）。只认计数用的名词，别的 -s 结尾不动
-const EN1 = /(^|[\s>(·“"+])1((?:<\/\w+>)? (?:more |new |selected |open |saved |unread |running |original |possible )?)(models|commands|edits|items|days|hours|minutes|seconds|weeks|months|times|messages|sources|quotes|emails|comments|shots|members|posts|capabilities|chats|tokens|projects|records|steps|findings|solutions|pieces|images|replies|attachments|groups|lives|pages|seats|results|chars|characters|notes|schedules|topics|versions|requests|calls|platforms|things|shares|files|asks|participants|materials|clips|segments|searches|terms|devices|endpoints|interfaces|excerpts|roles|downloads|favorites|hits|passages|memories|skills|tasks|keyframes|suggestions|notices|reminders|merges|decisions|checks|tools|reads|batches|runs|pairs|questions|assessments|folders|sessions|products|videos|beats|people|sites|plugins|accounts|jobs|analyses|likes|views|errors|lines|words|rules|cases)\b/g;
+const EN1 = /(^|[\s>(·“"+])1((?:<\/\w+>)? (?:AI |more |new |selected |open |saved |unread |running |original |possible )?)(models|commands|edits|items|days|hours|minutes|seconds|weeks|months|times|messages|sources|quotes|emails|comments|shots|members|posts|capabilities|chats|tokens|projects|records|steps|findings|solutions|pieces|images|replies|attachments|groups|lives|pages|seats|results|chars|characters|notes|schedules|topics|versions|requests|calls|platforms|things|shares|files|asks|participants|materials|clips|segments|searches|terms|devices|endpoints|interfaces|excerpts|roles|downloads|favorites|hits|passages|memories|skills|tasks|keyframes|suggestions|notices|reminders|merges|decisions|checks|tools|reads|batches|runs|pairs|questions|assessments|folders|sessions|products|videos|beats|people|sites|plugins|accounts|jobs|analyses|likes|views|errors|lines|words|rules|cases)\b/g;
 const en1 = s => typeof s === 'string' && s.includes('1') ? s.replace(EN1, (m, a, q, n) => a + '1' + q + (n === 'people' ? 'person' : n === 'analyses' ? 'analysis' : n.endsWith('ies') ? n.slice(0, -3) + 'y' : /(?:ch|sh|x|ss)es$/.test(n) ? n.slice(0, -2) : n.slice(0, -1))) : s;
 const L = pair => LANG === 'en' ? en1(pair[1] || pair[0]) : pair[0];
 const zu = s => LANG === 'en' ? '' : s;   // 只有中文要写的量词（份、条…）；L 的英文留空会退回中文
@@ -65,7 +65,7 @@ async function loadMarket(refresh = false) {
   const current = () => mkRead === task && task.generation === teamPageGeneration && task.sample === smp;
   mkFeedback();
   let partial = false;
-  if (refresh) { $('mkUpd').disabled = true; $('mkUpd').textContent = L(['正在检查…', 'Checking…']); }
+  if (refresh) toast(L(['正在检查…', 'Checking…']));
   try {
     if (refresh) {
       try {
@@ -103,7 +103,6 @@ async function loadMarket(refresh = false) {
     return false;
   } finally {
     if (mkRead === task) mkRead = null;
-    if (refresh) { $('mkUpd').disabled = false; $('mkUpd').textContent = L(['检查更新', 'Check for updates']); }
   }
 }
 // 版本比较：只在来源版本更新时提示更新（防止旧索引把新版本「更新」回旧版本）
@@ -207,7 +206,7 @@ function devOpen(again) {
 }
 // 来源的清单在「设置 › 采集」；点进去是这一个来源的功能开关、最近记下与卸载
 let pfCur = null, pfBack = '';
-const srcOpen = () => { pfCur = null; tab('mk'); };
+const srcOpen = () => { pfCur = null; pfBack = ''; tab('mk'); };
 let sampleSeq=0;
 // 平台详情里直接列最近记下的几条。一个平台可能分几处存（公众号、视频号、微信本机），合起来按时间排
 let pfRows=null, pfWant='';
@@ -235,13 +234,27 @@ function catalogArchives(){
   const live=new Set(PLATS.platforms.map(p=>p.id));
   return sideSources.filter(x=>x.n&&x.kind==='record'&&!live.has(x.platform)&&!live.has(catOf(x.platform)?.id));
 }
+// 来源清单：一行一个，写已记下多少、近 14 天每天新进多少；只有一项的直接开关，有几项的进去分别开（一个总开关会把原来关着的也打开）
+function srcList() {
+  const inst = PLATS.platforms.filter(p => p.installed), why = new Map(pfAttention(inst).map(a => [a.p.id, a.why])), all = [...inst].sort((a, b) => why.has(b.id) - why.has(a.id) || pfN(b) - pfN(a)).concat(PLATS.platforms.filter(p => !p.installed));
+  $('mkTitle').textContent = L(['来源', 'Sources']); $('mkN').textContent = inst.length;
+  put($('mkDetR'), agMore(`<button class="ghost" onclick="loadMarket(true)">${L(['检查更新', 'Check for updates'])}</button><button class="ghost" onclick="tab('sc');scGo('scCap',false,'diagnose',true)">${L(['采集诊断', 'Capture diagnostics'])}</button>`)
+    + `<button type="button" class="btn-ok" onclick="flRemoteLoad(true);drOpen('drFollowMgr')">${L(['管理关注', 'Follows'])}</button>`);
+  put($('mkBody'), `<div class="lk-tbl"><div class="lk-tr lk-th sr"><span>${L(['来源', 'Source'])}</span><span>${L(['已记下', 'Captured'])}</span><span>${L(['近 14 天', '14 days'])}</span><span></span></div>${all.map(p => {
+    const on = p.parts.filter(m => m.installed && m.enabled).length, n = pfN(p), go = `pfGo(${jsq(p.id)})`;
+    return `<div class="lk-tr sr${p.installed ? '' : ' off'}" role="button" tabindex="0" onclick="${go}" onkeydown="if(event.target===this)keyAct(event,this)"><span class="lk-nm">${pfIco(p)}<b translate="no">${esc(LP(p.name))}</b>${why.has(p.id) ? `<span class="stt bad">${esc(why.get(p.id))}</span>` : ''}</span><span class="lk-n num">${n ? n.toLocaleString() : ''}</span><span>${p.installed ? pfSpark(p) : ''}</span>
+      <span class="sr-on" onclick="event.stopPropagation()">${mkBusy === p.id ? `<small>${L(['处理中…', 'Working…'])}</small>` : !p.installed ? `<button type="button" class="ghost-pill" onclick="pfInstall(${jsq(p.id)})">${L(['连接', 'Connect'])}</button>` : p.parts.length > 1 || p.parts[0].local === 'wechat-chat' ? `<button type="button" class="sc-n num" onclick="${go}">${on} / ${p.parts.length}</button>` : pfSw(p, p.parts[0])}</span></div>`;
+  }).join('')}${catalogArchives().map(x => `<div class="lk-tr sr" role="button" tabindex="0" onclick="sideOpen(${jsq(x.name)})" onkeydown="keyAct(event,this)"><span class="lk-nm">${appIco(appOf(x.platform, x.entity))}<b translate="no">${esc(srcLabel(x))}</b></span><span class="lk-n num">${x.n.toLocaleString()}</span><span></span><span class="sr-on"><small>${L(['仅历史', 'History only'])}</small></span></div>`).join('')}</div>`);
+  gdPlatChecked();   // 上手清单第 2 步：看过来源清单就算确认过
+}
 function renderMarket() {
-  if ($('scCap').classList.contains('cur')) scSrcDraw();
+  if (PLATS) $('scSrcN').textContent = PLATS.platforms.filter(p => p.installed).length;
   if (market && $('devTools').classList.contains('cur')) devOpen(true);
   if (view !== 'mk') return;
   if (!PLATS) return put($('mkBody'), mkIssue ? '' : `<div class="empty">${L(['读取中…', 'Loading…'])}</div>`);
   const cur = pfFind(pfCur);
-  if (!cur) return srcOpen();
+  if (!cur) return srcList();
+  $('mkN').textContent = '';
   put($('mkTitle'), pfIco(cur) + esc(LP(cur.name)));
   const { busy, one, missing } = pfState(cur), have = cur.parts.filter(m => m.installed).map(m => m.id), chat = /weixin|wechat|telegram|feishu/i.test(cur.id);
   put($('mkDetR'), busy ? '' : !cur.installed ? `<button class="btn-ok" onclick="pfInstall(${jsq(cur.id)})">${L(['连接', 'Connect'])}</button>`
@@ -319,7 +332,7 @@ function pfDetail(p) {
 function pfDataLinks(p) {
   const ss = sideSources.filter(s => s.kind !== 'product' && s.n && s.platform !== 'wechat-local' && (catOf(s.platform) || catOf(s.plugin))?.id === p.id).sort((a, b) => b.n - a.n);
   const one = ss.length === 1;
-  return ss.map(s => `<a class="olink" role="button" tabindex="0" onclick="sideOpen(${jsq(s.name)})" onkeydown="keyAct(event,this)" translate="no">${esc(one ? L(['已采集', 'Collected']) : srcLabel(s))} ${s.n.toLocaleString()} ${L(['条', 'items'])} ›</a>`).join('<span class="sub"> · </span>');
+  return ss.map(s => `<a class="olink" role="button" tabindex="0" onclick="sideOpen(${jsq(s.name)})" onkeydown="keyAct(event,this)" translate="no">${esc(one ? L(['已采集', 'Collected']) : srcLabel(s))} ${L([`${s.n.toLocaleString()} 条`, `${s.n.toLocaleString()} items`])} ›</a>`).join('');
 }
 async function pfAfter() { mkBusy = ''; await loadPlatforms(); renderMarket(); poll(); }
 // 连接平台（parts 不传 = 全部不带风险说明的模块）；带风险说明的模块先确认

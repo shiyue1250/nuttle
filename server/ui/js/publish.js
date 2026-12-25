@@ -15,9 +15,7 @@ function pubButton(label,fn,cls='ghost-pill',icon=''){
   return `<button type="button" class="${cls}" onclick="${esc(fn)}">${icon?ndsIcon(icon):''}${esc(label)}</button>`;
 }
 function pubHead(actions){
-  const title=pubDesk.mode==='package'?W('图文物料','Article assets'):W('发布跟踪','Publishing');
-  const node=$('pubHead');
-  put(node,deskBar(title,actions));
+  put($('pubHead'),pubDesk.mode==='package'?deskBar(W('图文物料','Article assets'),actions):`<div class="sub-hd-l">${pcTabs('pub')}</div><div class="sub-hd-r">${actions}</div>`);
 }
 function pubClose(refresh=true){
   const d=pubDesk;if(!d)return;

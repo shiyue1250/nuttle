@@ -2,7 +2,7 @@ function ndsAssistant(k,inner,id=null,o={}){
   const canUse=id!=null&&(typeof id==='string'||Number.isSafeInteger(id));
   const tool=(action,icon,label)=>`<button type="button" class="nds-icon" title="${label}" aria-label="${label}" onclick="ndsReplyAction('${k}',this,'${action}')">${ndsIcon(icon)}</button>`;
   const foot=(o.foot||'')+(canUse?`<span class="nds-answer-tools">${tool('reply','reply',W('引用回复','Quote reply'))}${resumeAllowed()&&teamPageScope?tool('save','keep',W('存为成品草稿','Save as draft')):''}${tool('copy','copy',W('复制原文','Copy text'))}</span>`:'');
-  return `<div class="bt-bm nds-answer${o.same?' same':''}"${canUse?` data-message="${esc(String(id))}"`:''}><span class="bt-av">${o.same?'':agMark(k==='bc'?'pi':o.agent,21)}</span><div class="bt-bd">${inner}${foot?`<footer class="nds-answer-foot">${foot}</footer>`:''}</div></div>`;
+  return `<div class="bt-bm nds-answer${o.same?' same':''}"${canUse?` data-message="${esc(String(id))}"`:''}><span class="bt-av">${o.same?'':k==='bc'?nutMark(21):agMark(o.agent,21)}</span><div class="bt-bd">${inner}${foot?`<footer class="nds-answer-foot">${foot}</footer>`:''}</div></div>`;
 }
 async function ndsReplyAction(k,btn,act){
   const line=btn.closest('.nds-answer'),id=line?.dataset.message;

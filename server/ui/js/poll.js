@@ -61,6 +61,7 @@ async function pollOnce() {
     if (view === 'dl') loadDownloads();
     // 导航角标：进行中的下载条数；设置页的下载目录
     $('nDl').textContent = state.downloads_active || '';
+    if (view === 'pr' || view === 'dl') put($('prTabs'), recTabs(view));
     // 输入框只在点「更改」时出现、那时才填，轮询只更新显示的路径
     $('dlDirText').textContent = state.download_dir || state.download_dir_effective || '';
     // 微信看门狗兜底：SSE 断线时，靠 3 秒轮询对比 wx_last_change 也能补刷（实时主路径是下面的 wxSSE）

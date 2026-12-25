@@ -7,8 +7,8 @@
 .brief-pair footer{padding:11px 16px}
 .brief-nav{display:none}
 #briefDesk:not([hidden]){display:flex;flex-direction:column;flex:1;min-height:0}
-#page-in.brief-personal :is(#inTitle,#inJsw,#inDgBtn,#inNewB),#inSeg:not(:empty)~#inTitle{display:none}
-#inJsw nt-select{--select-line:transparent;--select-bg:transparent;max-width:320px}
+#page-in.brief-personal :is(#inTitle,#inJsw,#inDgBtn,#inNewB),#inTabs:not(:empty)~#inTitle{display:none}
+#inJsw{flex:none;padding:14px 34px 0}#inJsw:empty{display:none}#inJsw nt-select{--select-line:transparent;--select-bg:transparent;--select-pad:0px;max-width:100%;font-size:17px}
 /* 选的那一列在左，同刚记下、群聊 */
 @media(min-width:791px){
 #page-kb :is(#kbReview,#kbThingsView):not([hidden]){display:grid;grid-template:minmax(0,1fr) auto/288px minmax(0,1fr)}

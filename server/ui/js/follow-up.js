@@ -85,7 +85,6 @@ async function fuLoad(force) {
     if (fuBusy !== request || sample !== smp || generation !== teamPageGeneration) return fuData;
     if (r && !r.error) { fuData = r.items ? r : { ...fuData, ...r }; fuAt = Date.now(); }
     if (m) { mb = m; mbAt = Date.now(); }   // 等你回的邮件进「今天」
-    if (!pj) req('/api/projects').then(x => { if (sample === smp && generation === teamPageGeneration) pj = x; }).catch(() => {});   // 卡片上「交给 AI 做」要知道项目接没接目录
   } finally { if (fuBusy === request) fuBusy = false; }
   if (view === 'ov') nwRender();
   renderFocus();   // 小窗里勾掉一件，当场就少一件

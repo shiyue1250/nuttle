@@ -94,7 +94,7 @@ async function mdvLoadList(d,group,more=false){
     else if(!d.items.length){
       ++d.seq;d.session=null;d.record=null;
       mdvInfo($('mdvReport'),d.filter?W('没有匹配的场次','No matching sessions'):W('暂无直播记录','No recorded sessions'),
-        d.filter?pubButton(W('清除搜索','Clear search'),'mdvResetQuery()','ghost-pill'):pubButton(W('管理直播来源','Manage sources'),"srcOpen()",'ghost-pill','database'));
+        d.filter?pubButton(W('清除搜索','Clear search'),'mdvResetQuery()','ghost-pill'):pubButton(W('来源','Sources'),"srcOpen()",'ghost-pill','database'));
     }
   }catch(e){
     if(mdvLive(d)&&seq===d.searchSeq&&d.mode==='live')mdvInfo($('mdvReport'),e.message,pubButton(W('重试','Retry'),'mdvLoadList(mediaDesk)','ghost-pill'));

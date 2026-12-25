@@ -1,7 +1,7 @@
 // 页面切换：左侧导航 + URL hash，刷新不丢位置。
 // 导航 4 项：首页 / 数据（实体 pr + 原始接口 ep，页顶子切换）/ 市场 mk / 设置 sc
 const PAGES = ['ov', 'ep', 'pr', 'in', 'kb', 'dl', 'mk', 'sc', 'wx', 'wk', 'bot', 'sb', 'pc', 'tm', 'rd', 'pj', 'as'];
-const NAV = { ov: 'Ov', sb: 'Pr', pc: 'Pc', pr: 'Pr', ep: 'Sc', in: 'Pc', kb: 'Pc', dl: 'Pr', mk: 'Sc', sc: 'Sc', wx: 'Pr', wk: 'Pj', bot: 'Wk', tm: 'Tm', pj: 'Pj', as: 'Pj' };   // 项目页、AI 会话页归「项目」
+const NAV = { ov: 'Ov', sb: 'Pr', pc: 'Pc', pr: 'Pr', ep: 'Sc', in: 'Pc', kb: 'Pc', dl: 'Pr', mk: 'Mk', sc: 'Sc', wx: 'Pr', wk: 'Pj', bot: 'Wk', tm: 'Tm', pj: 'Pj', as: 'Pj' };   // 项目页、AI 会话页归「项目」
 // 简报与分析（v19）：从成品页的页签进，左栏亮「成品」（原来归 Bot）
 // 聊天页不是一级入口：侧栏高亮停在你从哪一页点进来的那一项
 let wxNavFrom = 'mk';
@@ -10,13 +10,7 @@ const ENT_HIDE = ['ov', 'pj', 'wk', 'kb', 'in', 'pc', 'pr', 'dl', 'mk', 'wx', 'a
 function tab(v) {
   if(v!==view&&!ndsLeaveManaged())return;
   if(v==='rc')v='mk';   // 旧「场景」页的链接
-  if(v==='mk'){
-    if(!pfCur&&!document.documentElement.classList.contains('ent-space')){
-      tab('sc');if(view!=='sc')return;
-      scGo('scCap');return void $('scSrcN').closest('header').scrollIntoView();
-    }
-    if(view!=='mk')pfBack=view==='sc'?'':view;
-  }
+  if(v==='mk'&&view!=='mk')pfBack=pfCur?view:'';   // 从别的页直接进某个来源的，返回时回那一页；从清单进的回清单
   if(v!==view&&reportDesk)reportClose();
   if(v!==view&&view==='ep'){epProof=null;epPage=[];epVisible=[];}
   if(v!==view&&view==='sc'&&svcPanel){const current=svcPanel.section;svcClose();current.dataset.reenter='service';}
@@ -65,7 +59,7 @@ function tab(v) {
   // 离开的页面里还在播的视频 / 音频停掉（分镜页播着视频回首页，声音还在）
   document.querySelectorAll('.page:not(.act) video, .page:not(.act) audio').forEach(m => m.pause());
   const nv = NAV[ndsRoot()]||NAV[v];
-  ['Ov', 'Wk', 'Pj', 'Pr', 'Kb', 'Pc', 'Tm', 'Dl', 'Sc'].forEach(n => {
+  ['Ov', 'Wk', 'Pj', 'Pr', 'Kb', 'Pc', 'Tm', 'Dl', 'Mk', 'Sc'].forEach(n => {
     const link = $('nav' + n);
     link.classList.toggle('act', nv === n);
     if (nv === n) link.setAttribute('aria-current', 'page');

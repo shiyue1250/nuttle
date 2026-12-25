@@ -77,10 +77,10 @@ function renderBots() {
   const run = (tk?.items || []).some(c => ['queued', 'running'].includes(c.status)), own = resumeAllowed() && teamPageScope, at = ndsToolPage() ? 'caps' : btTab;
   const tb = (k, t) => `<button type="button" role="tab" aria-selected="${at === k}" class="${at === k ? 'act' : ''}" data-bt-tab="${k}" onclick="btTabSet('${k}')">${k === 'tasks' && run ? '<i class="sq run"></i>' : ''}${t}</button>`;
   put($('btTabs'), tb('chat', W('对话','Chat')) + tb('tasks', W('定时与自动','Schedules')) + tb('caps', W('能力中心','Capabilities')) + tb('mem', W('记忆','Memory')));
-  const icon = (js, i, t, at = '') => `<button type="button" class="nds-icon" onclick="${js}" title="${t}" aria-label="${t}"${at}>${ndsIcon(i)}</button>`, it = (js, t) => `<button class="ghost" onclick="${js}">${t}</button>`;
+  const it = (js, t) => `<button class="ghost" onclick="${js}">${t}</button>`;
   put($('btR'), `<button class="bt" id="bcEngineNotice" onclick="bcEngine()" hidden></button>`
     + (at === 'tasks' ? `<button class="bt pri" onclick="tkNewSub()">${L(['＋ 新建定时任务', '+ New scheduled task'])}</button>`
-      : at === 'chat' ? icon('bcNew()', 'edit', L(['新对话', 'New chat'])) + icon('btTkToggle()', 'panel', L(['执行任务', 'Tasks']), ` id="btTkB" aria-expanded="${btTkOn()}"`) : '')
+      : at === 'chat' ? `<button type="button" onclick="bcNew()">${L(['新对话', 'New chat'])}</button><button type="button" id="btTkB" aria-expanded="${btTkOn()}" onclick="btTkToggle()">${L(['执行任务', 'Tasks'])}</button>` : '')
     + agMore((at === 'chat' ? (dsContext('bc') ? it("dsOpen('bc','search')", L(['查找会话内容', 'Find in conversation'])) : '') + it('bmOpen()', L(['工作原则', 'Working rules'])) + ndsChatMore('bc')
         : own ? it("wfOpen('bc')", L(['工作流程', 'Workflows'])) : '')
       + (btTab === 'mem' ? it("nwSubGo('me')", L(['我的 AI 画像', 'My AI profile'])) : '')

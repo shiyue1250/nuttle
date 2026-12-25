@@ -12,6 +12,8 @@ Nuttle is built on the work of others. This file lists what ships inside the app
 | Niphra Sans typeface | `server/vendor/niphra-latin.woff2` | SIL Open Font License 1.1 (`server/vendor/Niphra-OFL.txt`) |
 | SILK speech codec (decoder) | `src-tauri/vendor/silk/` | BSD-style, Skype Limited (`src-tauri/vendor/silk/LICENSE-silk-rs` and the headers of each source file) |
 | hudsucker (patched) | `src-tauri/vendor/hudsucker/` | MIT or Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`) |
+| Marks of Claude, Codex and Gemini | `server/ui/html/shell.html` (`ag-…` symbols), taken from `@lobehub/icons-static-svg` | MIT for the drawings; the names and logos belong to their owners and only show which AI runs a chat |
+| Mark of Pi | `server/ui/html/shell.html` (`ag-pi`), from pi.dev | belongs to its owner, shown for the same purpose |
 
 ## Rust crates
 

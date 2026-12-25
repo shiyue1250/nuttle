@@ -42,7 +42,7 @@
 
 #page-pj .pane-col-scroll{overflow-x:hidden}
 
-#subData:has(#ndsDataTitle)>.plat-pills>.p-pill.act,.main.at-dl #subData>.plat-pills{display:none}
+.main.at-dl #subData>.plat-pills{display:none}
 #page-wk .pj-hd2 .sub-hd-l{min-width:min(100%,290px)!important}
 #page-wk .pj-hd2 .sub-hd-l .pj-nm{display:block}
 

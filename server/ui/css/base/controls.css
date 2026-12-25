@@ -98,7 +98,7 @@ code,pre,.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
 #navDl i{}
 
 /* 一个身份一个空间：企业身份下，个人的导航项、搜索、最近记下、小窗、工作台切换都不出现（切回囤囤鼠账号就回来） */
-.ent-space #navOv,.ent-space #navPj,.ent-space #navKb,.ent-space #navPc,.ent-space #navPr,.ent-space #navDl,.ent-space #indSw,.ent-space #liveRec,.ent-space #capTrack{display:none!important}
+.ent-space #navOv,.ent-space #navPj,.ent-space #navKb,.ent-space #navPc,.ent-space #navPr,.ent-space #navDl,.ent-space #navMk,.ent-space #indSw,.ent-space #liveRec,.ent-space #capTrack{display:none!important}
 #entWho{display:block;cursor:pointer;font-size:var(--fs-xs);color:var(--accent);font-weight:600;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* 采集状态胶囊（方案第 4 节：原来是没有字的开关）：在名字下面一行，绿点 + 「采集中」，暂停时灰色空心点 + 「已暂停」 */
 .cap-pill{flex:none;display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border:0;border-radius:var(--r-pill);background:var(--accent-soft);color:var(--accent);box-shadow:none;font-size:var(--fs-xs);font-weight:600;letter-spacing:normal;white-space:nowrap}

@@ -144,7 +144,7 @@ async fn album(app: &Shared, did: i64, rid: i64, keep: &Path, tab: &mut Value) -
     let mut data: Value = serde_json::from_str(&data).map_err(|e| e.to_string())?;
     // 视频由小红书插件挑最高清的一路：没有它先说，不等下到一半
     let film = match data["metadata"]["video"] == true {
-        true => Some(plugins::loaded().iter().find(|p| p.id == "nuttle.xiaohongshu").cloned().ok_or("下载视频需先在「设置 → 采集」中开启小红书，再点击「重试」")?),
+        true => Some(plugins::loaded().iter().find(|p| p.id == "nuttle.xiaohongshu").cloned().ok_or("下载视频需先在「来源」中开启小红书，再点击「重试」")?),
         false => None,
     };
     if !pace(app, did).await {

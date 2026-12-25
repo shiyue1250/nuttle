@@ -56,7 +56,7 @@ const ndsGlyphs = {
   boxes:'m12 2 9 5v10l-9 5-9-5V7l9-5M3 7l9 5 9-5m-9 5v10',
   code:'M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16',
   help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2l-2 2v1m0 3h.1',
-  gear:'M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M5.300 18.700l2.100-2.100M16.600 7.400l2.100-2.100',shelf:'M5.500 4h13A2.500 2.500 0 0 1 21 6.500v11a2.500 2.500 0 0 1-2.500 2.500h-13A2.500 2.500 0 0 1 3 17.500v-11A2.500 2.500 0 0 1 5.500 4zM9 4v16',timer:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2'
+  gear:'M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z',board:'M5.500 4h13A2.500 2.500 0 0 1 21 6.500v11a2.500 2.500 0 0 1-2.500 2.500h-13A2.500 2.500 0 0 1 3 17.500v-11A2.500 2.500 0 0 1 5.500 4zM9 4v16M15 4v16',shelf:'M5.500 4h13A2.500 2.500 0 0 1 21 6.500v11a2.500 2.500 0 0 1-2.500 2.500h-13A2.500 2.500 0 0 1 3 17.500v-11A2.500 2.500 0 0 1 5.500 4zM9 4v16',timer:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2'
 };
 function ndsIcon(id) {
   return '<svg class="nds-glyph" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="' +
@@ -76,7 +76,7 @@ function ndsDate() {
 // re-read the delivery version before allowing approval.
 function ndsRoot(){
   if(view==='rd')return rdFrom==='pj'||rdFrom==='wk'?'pj':'pc';
-  return ({wk:'pj',as:'pj',dl:'pr',sb:'pr',wx:'pr',mk:'sc',in:'pc',kb:'pc',ep:'sc'})[view]||view;
+  return ({wk:'pj',as:'pj',dl:'pr',sb:'pr',wx:'pr',in:'pc',kb:'pc',ep:'sc'})[view]||view;
 }
 function ndsRootGo(){
   const root=ndsRoot();
@@ -105,17 +105,15 @@ function ndsLevelBack(){
   if(view==='sc'&&scIn)return reportDesk?.run?reportBack():scGo(SC_IN[scIn][0]);
   if(view==='ep'){tab('sc');return scGo('devTools',false,'advanced');}
   if(view==='mk'){
-    pfCur=null;if(pfBack)return tab(pfBack);
-    tab('sc');if(view==='sc'&&(scIn||!$('scCap').classList.contains('cur')))scGo('scCap');
-    return;
+    const b=pfBack;pfCur=null;pfBack='';return tab(b||'mk');
   }
   return ndsRootGo();
 }
 // 直播复盘、合并转发、图文物料、会中小窗这几页的标题栏：左边标题，右边动作；返回用统一的那个，回到打开它的那一页
 const deskBar=(title,right='',n='')=>`<div class="sub-hd-l"><h2 class="sub-title">${title}</h2>${n}</div><div class="sub-hd-r">${right}</div>`;
 function ndsTrailSync(){
-  const back=$('ndsLevelBack'),desk=meetingBoard||mediaDesk||pubDesk||forwardDesk&&!forwardDesk.overlay,piece=view==='pc'&&pc.solo&&pc.cur&&!pubDesk;
-  back.hidden=document.documentElement.classList.contains('ent-space')||!!smp&&view!=='wx'||!(desk||piece||view==='ov'&&nw.sub||view==='wx'&&wxInner()||view==='pj'&&!!pjReport||view==='kb'&&kn.v!=='topics'||view==='sc'&&scIn||view==='pr'&&prReads()||view==='as'&&ndsToolPage()||['rd','as','wk','dl','in','ep','mk','sb'].includes(view));
+  const back=$('ndsLevelBack'),desk=meetingBoard||mediaDesk||pubDesk?.mode==='package'||forwardDesk&&!forwardDesk.overlay,piece=view==='pc'&&pc.solo&&pc.cur&&!pubDesk;
+  back.hidden=document.documentElement.classList.contains('ent-space')||!!smp&&view!=='wx'||!(desk||piece||view==='ov'&&nw.sub||view==='wx'&&wxInner()||view==='pj'&&!!pjReport||view==='kb'&&kn.v!=='topics'||view==='sc'&&scIn||view==='pr'&&prReads()||view==='as'&&ndsToolPage()||view==='mk'&&!!pfCur||['rd','as','wk','ep','sb'].includes(view));
   document.body.classList.toggle('can-back',!back.hidden);
   if(!back.hidden)ndsLabel(back,piece?W('返回成品库','Back to library'):W('返回上一页','Back to previous page'));
 }
@@ -148,14 +146,8 @@ function ndsOption(el,html,action){
   b.onclick=action;el.append(b);return b;
 }
 function ndsPage(home) {
-  const pages={
-    ov:['此刻','Now'],pr:['刚记下','Captured'],pc:['成品','Pieces'],pj:['项目','Projects'],wk:['项目看板','Project board'],bot:['Bot','Bot'],
-    as:['项目会话','Project chat'],mk:['来源管理','Sources'],sc:['设置','Settings'],tm:['团队','Team'],wx:['聊天记录','Messages'],
-    kb:['知识','Knowledge'],in:['简报与分析','Briefs'],dl:['下载','Downloads'],rd:['阅读','Reader'],sb:['拆镜头','Storyboard'],ep:['原始接口','Endpoints']
-  };
-  const title=view==='tm'&&document.documentElement.classList.contains('ent-space')?L(['企业','Company']):L(pages[view]||pages.ov);
-  $('ndsDataTitle').textContent=view==='dl'?L(['视频与直播','Media']):'';$('prTabs').hidden=view==='dl';$('dlHd').hidden=view!=='dl';$('prHd').hidden=view!=='pr';
-  put($('prTabs'),recTabs('pr'));ndsLabel($('prFind'),W('搜索','Search'));$('prFind').innerHTML=ndsIcon('search');
+  $('dlHd').hidden=view!=='dl';$('prHd').hidden=view!=='pr';
+  put($('prTabs'),recTabs(view));ndsLabel($('prFind'),W('搜索','Search'));$('prFind').innerHTML=ndsIcon('search');
   ndsTrailSync();
   if (home) ndsDate();
 }
@@ -170,8 +162,8 @@ function ndsInit() {
   for(const icon of document.querySelectorAll('[data-nds-icon]')) icon.innerHTML=ndsIcon(icon.dataset.ndsIcon);
   $('ndsSpace').querySelector('span').textContent=L(['我的空间','My space']);
   ndsLabel($('ndsSpace'),L(['切换工作台与空间','Switch workspace']));
-  for(const [id,ico] of Object.entries({navNew:'add',navFind:'search',navOv:'timer',navPr:'layers',navPc:'book',navPj:'folder',navTm:'users',navSc:'gear'})) $(id).querySelector('i').innerHTML=ndsIcon(ico);
-  $('navWk').querySelector('i').innerHTML=agMark('pi',15);
+  for(const [id,ico] of Object.entries({navNew:'add',navFind:'search',navOv:'timer',navPr:'layers',navPc:'book',navPj:'folder',navMk:'database',navTm:'users',navSc:'gear'})) $(id).querySelector('i').innerHTML=ndsIcon(ico);
+  $('navWk').querySelector('i').innerHTML=nutMark(15);
   sideFit();
   // 采集状态在按钮下面打开，我的空间在按钮上面打开
   for(const b of [$('capTrack'),$('ndsSpace')]){

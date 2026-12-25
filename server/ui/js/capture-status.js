@@ -30,7 +30,7 @@ function railPopRender() {
       + (list.length ? `<div class="dd-grp-lbl">${L([`需要处理 (${list.length})`, `Needs attention (${list.length})`])}</div>`
         + list.map(x => `<div class="rp-row"><div><b translate="no">${esc(x.t)}</b><small>${esc(x.s)}</small></div>${x.go ? `<button class="mini pri" onclick="${close}${esc(x.go)}">${L(['去处理', 'Fix'])}</button>` : ''}</div>`).join('')
         : state?.paused ? '' : `<div class="rp-ok">${ndsIcon('check')}${L(['全部来源运行正常', 'All sources are working'])}</div>`)
-      + `<button class="dd-opt" onclick="${close}srcOpen()"><span>${L(['来源管理', 'Sources'])}</span></button>`);
+      + `<button class="dd-opt" onclick="${close}srcOpen()"><span>${L(['来源', 'Sources'])}</span></button>`);
   }
   // 工作台（原右上角那颗切换，菜单内容还是 indMenuRender 画的那份）+ 企业空间
   const ent = entState?.connections || [], cur = ent.find(c => c.selected);

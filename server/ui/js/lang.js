@@ -57,7 +57,7 @@ function errTr(s) {
 const TR_ATTRS = ['title', 'placeholder', 'aria-label'];
 // 仅页面初次渲染时整句匹配，避免把用户的文件名、原话或项目名当成按钮文案。
 const SHELL_EN = {
-  "示例": "Example", "自动播放": "Autoplay", "打开目录": "Open folder", "清空已结束": "Clear finished",
+  "来源": "Sources", "示例": "Example", "自动播放": "Autoplay", "打开目录": "Open folder", "清空已结束": "Clear finished",
   "已发现接口": "Detected endpoints", "站点": "Site", "路径": "Path", "搜索标题、作者…": "Search titles or authors\u2026",
   "在该来源中搜索": "Search this source", "批量拆镜头": "Split into shots", "加入项目": "Add to project",
   "移除引用": "Remove references", "批量导出": "Export selected",
@@ -95,7 +95,7 @@ const SHELL_EN = {
   "恢复原顺序": "Restore original order", "新会话": "New chat", "无法读取微信设置": "Could not read the WeChat settings", "正文字号": "Text size", "登录": "Sign in",
   "登录后可在多台设备间同步": "Sign in to sync between your devices", "目录与 WebDAV": "Folders & WebDAV", "等你决定": "Needs you", "等你拍板": "Needs you",
   "能力中心": "Capabilities", "让外部 AI 读取资料（MCP）": "Let other AI read your data (MCP)", "记录": "Recording", "读入所选": "Import selected",
-  "读入聊天…": "Import chats…", "调整镜头": "Adjust shots", "身份与空间": "Identity & space", "近一天": "Last day", "近一小时": "Last hour", "近七天": "Last 7 days",
+  "调整镜头": "Adjust shots", "身份与空间": "Identity & space", "近一天": "Last day", "近一小时": "Last hour", "近七天": "Last 7 days",
   "采集诊断": "Capture diagnostics", "高级接口": "Advanced interfaces", "帧率": "Frame rate", "引导与示例": "Guide and demos", "最近请求时间": "Last request",
   "粘贴视频或小红书专辑链接": "Paste a video link or a RedNote board link",
 };

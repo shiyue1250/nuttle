@@ -13,15 +13,14 @@ function prFind() {
   if ($('prKw').value) { $('prKw').value = ''; pagePr = 1; return loadPr(); }
   prHdSync();
 }
-// 刚记下｜群聊 共用一条栏
-const recTabs = k => [['pr', W('刚记下', 'Captured')], ['wx', W('群聊', 'Chats')]].map(([v, t]) => `<button type="button" aria-pressed="${v === k}" onclick="tab('${v}')">${t}</button>`).join('');
+// 刚记下｜群聊｜下载 共用一条栏；正在下载的条数写在「下载」后面
+const recTabs = k => [['pr', W('刚记下', 'Captured')], ['wx', W('群聊', 'Chats')], ['dl', W('下载', 'Downloads') + (state?.downloads_active ? `<span class="num">${state.downloads_active}</span>` : '')]].map(([v, t]) => `<button type="button" aria-pressed="${v === k}" onclick="tab('${v}')">${t}</button>`).join('');
 function prHdSync() {
   $('page-pr').classList.toggle('find',!!$('prKw').value||$('prFind').getAttribute('aria-pressed')==='true');
   $('btnFav').textContent=W('只看收藏','Starred only');$('btnFav').setAttribute('aria-pressed',prFav);
   $('prPagePick').textContent=L(['选中本页','Select page']);
   $('prKw').setAttribute('aria-label',W('搜索原文、群名或发言人','Search text, chats or authors'));
   $('prMulti').textContent=W('多选','Select');
-  $('prMedia').textContent=W('视频与直播','Media');
   $('cardFlow').hidden = !prOpen.trend;
   $('btnTrend').textContent = prOpen.trend ? L(['收起趋势', 'Hide trend']) : L(['近 14 天趋势', '14-day trend']);
 }
@@ -268,7 +267,7 @@ function epRows(kw){
   $('epPurge').disabled=epBusy||!state.stats.raw||!!smp;
   $('epEnable').textContent=filtered?W('采集筛选结果','Enable results'):W('全部采集','Enable all');
   $('epDisable').textContent=filtered?W('停采筛选结果','Pause results'):W('全部停采','Pause all');
-  const empty=`<tr><td colspan="7" class="ep-empty">${$('kw').hasAttribute('aria-busy')?tmLoadingState(['搜索中…','Searching…']):filtered?dsMiss(W('没有匹配的请求','No matching requests'),'epFilter(true)'):dsNone('database',W('尚未收到请求','No requests yet'),W('检查来源是否开启，再在对应网站刷新页面','Check that the source is on, then refresh the website'),pubButton(W('来源管理','Manage sources'),'srcOpen()'))}</td></tr>`;
+  const empty=`<tr><td colspan="7" class="ep-empty">${$('kw').hasAttribute('aria-busy')?tmLoadingState(['搜索中…','Searching…']):filtered?dsMiss(W('没有匹配的请求','No matching requests'),'epFilter(true)'):dsNone('database',W('尚未收到请求','No requests yet'),W('检查来源是否开启，再在对应网站刷新页面','Check that the source is on, then refresh the website'),pubButton(W('来源','Sources'),'srcOpen()'))}</td></tr>`;
   put($('epBody'),page.length?page.map((e,i)=>{
     const h=hit(e),label=ifaceLabel(e)?.text;
     const mapped=e.mapped?(staleFor(e)?W('映射待核对','Check mapping'):W('已映射','Mapped')):W('无匹配映射','No mapping');

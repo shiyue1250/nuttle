@@ -27,7 +27,7 @@ button.lk-ln:hover b,.lk-ln>button.lk-x:hover>b{color:var(--brand)}
 @media(max-width:1040px){.lk-gal.five{grid-template-columns:repeat(4,minmax(0,1fr))}.lk-gal.five>:nth-child(5){display:none}}
 @media(max-width:640px){.lk-gal,.lk-gal.five{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px}.lk-gal.five>:nth-child(n+5){display:none}}
 /* 内容铺到白面板的边：每页自己有一块滚动区，内容最宽 1080 */
-@media(min-width:641px){.nds-workspace .main-area>.main:is(.at-ov,.at-pc,.at-pj,.at-pr,.at-wx,.at-wk,.at-sc,.at-kb,.at-in){padding:0;overflow:hidden}.nds-workspace .main>:is(#page-ov,#page-pc,#page-pj,#page-pr,#page-wx,#page-wk,#page-sc,#page-kb,#page-in).act{max-width:none;height:auto;flex:1 1 0;min-height:0;display:flex;flex-direction:column}}
+@media(min-width:641px){.nds-workspace .main-area>.main:is(.at-ov,.at-pc,.at-pj,.at-pr,.at-wx,.at-wk,.at-sc,.at-kb,.at-in,.at-mk){padding:0;overflow:hidden}.nds-workspace .main>:is(#page-ov,#page-pc,#page-pj,#page-pr,#page-wx,#page-wk,#page-sc,#page-kb,#page-in,#page-mk).act{max-width:none;height:auto;flex:1 1 0;min-height:0;display:flex;flex-direction:column}}
 .lk-pg{flex:1;min-height:0;box-sizing:border-box;width:auto;max-width:none;margin:0;padding:26px 34px 40px;border:0;background:none;overflow:auto}.lk-pg>*{max-width:1080px;margin-inline:auto}
 @media(max-width:640px){.lk-pg{padding:20px 20px 32px}}
 /* 分段选择：选中的加底加粗，外面不套框 */

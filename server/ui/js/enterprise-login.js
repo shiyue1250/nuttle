@@ -43,9 +43,10 @@ async function entSummaryRead(seq) {
     const nt = $('navTm');
     // 企业空间的外壳：左栏的「团队」写成「企业」；左上角采集状态的位置写当前登录的企业账号
     if (nt) {
-      delete nt.dataset.ent; nt.title = current ? current.email : '';
+      delete nt.dataset.ent;
       const label = [...nt.childNodes].find(n => n.nodeType === 3);
       if (label) label.nodeValue = current ? L(['企业', 'Company']) : L(['团队', 'Team']);
+      sideTips(); if (current) nt.title = current.email;
     }
     let who = $('entWho');
     if (!who && $('capTrack')) { who = document.createElement('span'); who.id = 'entWho'; who.setAttribute('translate', 'no'); $('capTrack').after(who);

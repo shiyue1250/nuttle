@@ -5,7 +5,7 @@ function ndsBotFrame(){
   if(search&&!search.hasAttribute('aria-label'))search.setAttribute('aria-label',search.placeholder);
 }
 function ndsWelcome(ready){
-  return `<div class="as-empty">${agMark('pi',28)}<h2>${ready?W('今天从哪里开始？','What shall we work on?'):W('先写下你想做的事','What would you like to do?')}</h2>${ndsSuggestOn()?`<div class="nds-prompts">${sgHtml()}</div>`:''}${smp?'':`<button type="button" class="nds-link" onclick="gpStart('p1')">${W('体验示例','Try an example')}</button>`}</div>`;
+  return `<div class="as-empty">${nutMark(28)}<h2>${ready?W('今天从哪里开始？','What shall we work on?'):W('先写下你想做的事','What would you like to do?')}</h2>${ndsSuggestOn()?`<div class="nds-prompts">${sgHtml()}</div>`:''}${smp?'':`<button type="button" class="nds-link" onclick="gpStart('p1')">${W('体验示例','Try an example')}</button>`}</div>`;
 }
 function ndsPrompt(text){
   if(!bcBusy&&ndsSuggestOn())ndsInsertPrompt('bc',text);

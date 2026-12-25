@@ -1,6 +1,6 @@
 // 进出示例空间时，把各页面缓存的数据作废重读（首页「今天」「关注」、微信跟进栏、周报）
 function smpRefresh() {   // 进出都忘掉存着的内容：进去不露自己的，出来不留示例的
-  home = kb = kbPg = sh = qa = tm = mb = digestP = useData = pjAi = nw.pieces = null; homeAt = sideAt = nw.piecesAt = 0;
+  home = kb = kbPg = sh = qa = tm = mb = digestP = useData = pjAi = nw.pieces = null; homeAt = sideAt = sesAt = nw.piecesAt = 0;
   fuData = null; follows = null; wk = null; wkU = ''; wkPjs = null; mwSel = null; mwWk = null;
   loadFollows(); fuLoad(true).then(() => view === 'ov' && nwRender());
 }

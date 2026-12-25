@@ -1,45 +1,67 @@
-// ── 左栏的会话清单：每一页都一样。等你的在最前，其余按项目；在跑的位置固定，不因为谁先更新就上下跳 ──
-const SIDE_MAX = 4, SIDE_DAYS = 7;   // 每个项目最多几条、几天内的；更早的在搜索和项目页里
+// ── 左栏的项目树：等你的会话在最前；下面一行一个项目，点开才列它的看板、小组和会话，一次只开一个 ──
+const SIDE_PJ = 10, SIDE_MAX = 8;   // 左栏最多几个项目、打开的项目里最多几条会话；其余在项目页、看板里
 const sideHue = name => `<i class="pt" style="--h:${flHue(name)}"></i>`;
-let sesAt = 0;
-// 跟着 3 秒那一轮走，6 秒取一次；会话页、项目页自己在取的时候（agSet）不重复取
+let sesAt = 0, sidePid = +localStorage.sidePj || 0, sideCur = 0, sideOrd = [];   // 打开着的项目；正在看的页面属于哪个项目；上一次画出来的次序
+// 跟着 3 秒那一轮走，6 秒取一次；会话页、项目页自己在取的时候（agSet）不重复取。
+// 树要会话和项目两份清单，手里没有项目清单（刚打开、刚进出示例）时一起取，先到的先画；小窗没有左栏，只取这一次
 function sideTick() {
-  if (document.hidden || fcMQ.matches || Date.now() - sesAt < 6000) return;
+  if (document.hidden || fcMQ.matches && pj || Date.now() - sesAt < (pj && agData ? 6000 : 2500)) return;
   sesAt = Date.now();
-  const generation = teamPageGeneration, sample = smp;
-  req('/api/agent').then(a => { if (generation === teamPageGeneration && sample === smp) agSet(a); }).catch(() => {});
+  const generation = teamPageGeneration, sample = smp, live = () => generation === teamPageGeneration && sample === smp;
+  if (!pj) req('/api/projects').then(x => { if (live()) { pj ||= x; sideRender(); } }).catch(() => {});
+  req('/api/agent').then(a => { if (live()) agSet(a); }).catch(() => {});
 }
-function sideRender() {
-  const now = Date.now() / 1000, here = view === 'as' && !ses.crew ? ses.sid : '', board = view === 'wk' && wkCur > 0 ? wkCur : view === 'as' && ses.crew ? ses.pid : 0;
+function sideRender(shown) {
+  if (!pj || !agData) sideTick();
+  const now = Date.now() / 1000, crewAt = view === 'as' && ses.crew || 0, here = view === 'as' && !crewAt ? ses.sid : '', board = view === 'wk' && wkCur > 0 ? wkCur : 0, cur = board || view === 'as' && ses.pid || 0;
+  if (cur !== sideCur) { sideCur = cur; if (cur) localStorage.sidePj = sidePid = cur; }   // 进到哪个项目就打开哪个；自己收起来的，换页之前不再撑开
+  document.documentElement.classList.toggle('in-team', !!tm?.teams?.length);
   const waits = s => s.asks > 0 || s.st === 'waiting', runs = s => !waits(s) && s.st === 'running';
-  const list = pjSesAllList().filter(s => waits(s) || runs(s) || s.id === here || (now - s.updated < SIDE_DAYS * 86400 && !(s.once && now - s.updated > 86400)));
-  const at = s => runs(s) ? Infinity : s.updated;
-  list.sort((a, b) => at(b) - at(a) || (a.id < b.id ? -1 : 1));
-  const row = s => {
+  const row = (on, go, icon, t, tail = '', cls = '', tip = '') => `<a class="ses${on ? ' act' : ''}${cls}" role="button" tabindex="0" onclick="${go}" onkeydown="keyAct(event,this)"${tip ? ` title="${esc(tip)}"` : ''}${on ? ' aria-current="page"' : ''}>${icon}<span${tip ? ' translate="no"' : ''}>${t}</span>${tail}</a>`;
+  const chat = s => {
     const on = s.id === here, t = s.title || L(['新会话', 'New chat']), draft = !on && String(chatDraft(resumeKey('asDraft:' + s.id))).trim();
-    return `<a class="ses${on ? ' act' : ''}${waits(s) ? ' wait' : runs(s) ? ' run' : ''}" role="button" tabindex="0" onclick="asOpen(${s._pid},${jsq(s.id)})" onkeydown="keyAct(event,this)" title="${esc(t)}"${on ? ' aria-current="page"' : ''}>${agMark(s.agent)}<span translate="no">${esc(t)}</span>${runs(s) ? `<small class="on"><i class="sq run"></i>${L(['在跑', 'Running'])}</small>` : draft ? `<small class="on">${L(['草稿', 'Draft'])}</small>` : `<small>${esc(fmtAgo(s.updated))}</small>`}</a>`;
+    return row(on, `asOpen(${s._pid},${jsq(s.id)})`, agMark(s.agent), esc(t), runs(s) ? `<small class="on"><i class="sq run"></i>${L(['在跑', 'Running'])}</small>` : draft ? `<small class="on">${L(['草稿', 'Draft'])}</small>` : `<small>${esc(fmtAgo(s.updated))}</small>`, waits(s) ? ' wait' : '', `${agName(s.agent)} · ${t}`);
   };
-  const wait = list.filter(waits), rest = list.filter(s => !waits(s)), pids = [...new Set(rest.map(s => s._pid))];
-  put($('sideSes'), (wait.length ? `<div class="ses-g wait"><i class="sq wait"></i>${L(['等你', 'Needs you'])}</div>${wait.map(row).join('')}` : '')
-    + pids.map(p => {
-      const all = rest.filter(s => s._pid === p), name = all[0]._pn;
-      return `<div class="ses-g${board === p ? ' act' : ''}"><button type="button" onclick="wkGo(${p})"${board === p ? ' aria-current="page"' : ''}>${sideHue(name)}<span translate="no">${esc(name)}</span></button><button type="button" class="nds-icon" onclick="asOpen(${p},null)" title="${L(['新会话', 'New chat'])}" aria-label="${L(['新会话', 'New chat'])}">${ndsIcon('add')}</button></div>${all.filter((s, i) => i < SIDE_MAX || s.id === here).map(row).join('')}`;
-    }).join(''));
-  // 会话、看板在清单里已经标出来了，上面的「项目」就不再亮
-  if (view === 'as' || view === 'wk') { const on = !$('sideSes').querySelector('.act'); $('navPj').classList.toggle('act', on); on ? $('navPj').setAttribute('aria-current', 'page') : $('navPj').removeAttribute('aria-current'); }
+  // 指针停在左栏上时次序不动，免得点下去那一刻换了行
+  const ord = [], hold = (l, id) => $('sideSes').matches(':hover') ? l.sort((a, b) => sideOrd.indexOf(id(a)) - sideOrd.indexOf(id(b))) : l;
+  const wait = pjSesAllList().filter(waits), rows = pjRows().filter(r => r.pid);
+  const list = hold(rows.filter((r, i) => i < SIDE_PJ && r.s.length && r.p.status !== 'done' || r.pid === cur), r => r.pid);
+  const html = (wait.length ? `<div class="ses-g"><i class="sq wait"></i>${L(['等你', 'Needs you'])}</div>${wait.map(chat).join('')}` : '')
+    + list.map(({ p, pid, s }) => {
+      const all = s.filter(x => !waits(x) && (!x.once || runs(x) || x.id === here || now - x.updated < 86400)), some = hold(all.filter((x, i) => i < SIDE_MAX || x.id === here), x => x.id), n = all.filter(runs).length, on = sidePid === pid, c = (agData?.crews || []).find(x => x.project === pid), nm = esc(p.name);
+      ord.push(pid, ...some.map(x => x.id));
+      return `<div class="sp${on ? ' open' : ''}${cur === pid ? ' cur' : ''}" data-p="${pid}"><div class="sp-h"><button type="button" class="sp-t" aria-expanded="${on}" onclick="sidePick(${pid})" title="${nm}">${sideHue(p.name)}<span translate="no">${nm}</span>${n ? `<small title="${L([`${n} 个在跑`, `${n} running`])}"><i class="sq run"></i>${n}</small>` : ''}${ndsIcon('next')}</button><button type="button" class="nds-icon" onclick="asOpen(${pid},null)" title="${L(['新会话', 'New chat'])}" aria-label="${L(['新会话', 'New chat'])}">${ndsIcon('add')}</button></div><div class="sp-l"><div>${
+        row(board === pid, `wkGo(${pid})`, ndsIcon('board'), L(['看板', 'Board']))}${c?.n > 1 ? row(crewAt === pid, `crewOpen(${pid})`, ndsIcon('users'), L(['小组', 'Group']), crewFresh(c) ? crewDot() : '') : ''}${some.map(x => chat({ ...x, _pid: pid })).join('')}${all.length > some.length ? row(false, `wkGo(${pid})`, ndsIcon('list'), L(['全部会话', 'All chats'])) : ''}</div></div></div>`;
+    }).join('');
+  sideOrd = ord;
+  shown ? putMark($('sideSes'), html) : put($('sideSes'), html);
+  if (view === 'ov' && !nw.sub) put($('nwGo'), nwGoH());   // 首页「接着做」用的是同一份
+  // 会话、看板在树里已经标出来了，「项目」就不再亮
+  if (view === 'as' || view === 'wk') { const on = !$('sideSes').querySelector('.act,.sp.cur'); $('navPj').classList.toggle('act', on); on ? $('navPj').setAttribute('aria-current', 'page') : $('navPj').removeAttribute('aria-current'); }
 }
-// 新会话：在哪个项目里就开在哪个项目，别的页开在最近用的那个；一个项目都没接就去问 Bot
+// 点项目：展开它、收起别的；再点一下收起。只换样式不重画，展开收起才有过程
+function sidePick(p) {
+  localStorage.sidePj = sidePid = sidePid === p ? 0 : p;
+  for (const g of $('sideSes').querySelectorAll('.sp')) { const on = +g.dataset.p === sidePid; g.classList.toggle('open', on); g.querySelector('.sp-t').setAttribute('aria-expanded', on); if (on) setTimeout(() => g.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 240); }
+  sideRender(true);
+}
+// 新会话：在哪个项目里就开在哪个项目，别的页开在左栏打开着的、最近用的那个；一个项目都没接就去问 Bot
 function sideNew() {
-  const p = view === 'as' && ses.pid > 0 ? ses.pid : view === 'wk' && wkCur > 0 ? wkCur : pjSesAllList().sort((a, b) => b.updated - a.updated)[0]?._pid;
+  const p = view === 'as' && ses.pid > 0 ? ses.pid : view === 'wk' && wkCur > 0 ? wkCur : sidePid || pjSesAllList().sort((a, b) => b.updated - a.updated)[0]?._pid;
   p > 0 ? asOpen(p, null) : tab('bot');
 }
 // 收起左栏：自己收的记在本机；窗口窄自动收，这时展开是盖在内容上，点别处收回
 const sideNarrow = matchMedia('(max-width:1039px)');
+function sideTips() {   // 收起后只剩图标，指到写名字
+  const mini = document.documentElement.classList.contains('side-mini');
+  for (const a of document.querySelectorAll('.side .nav a')) a.title = mini ? [...a.childNodes].map(n => n.nodeType === 3 || n.localName === 'span' ? n.textContent.trim() : '').join('') : '';
+}
 function sideFit(over = false) {
   const c = document.documentElement.classList;
   c.toggle('side-over', over);
   c.toggle('side-mini', !over && (sideNarrow.matches || localStorage.sideFold === '1'));
   ndsLabel($('railFold'), c.contains('side-mini') ? W('展开左栏', 'Expand sidebar') : W('收起左栏', 'Collapse sidebar'));
+  sideTips();
 }
 function railFold() {
   const c = document.documentElement.classList;

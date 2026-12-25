@@ -46,7 +46,7 @@ function ffEmpty(d,message,retry){
   $('ffHead').innerHTML=deskBar(W('合并转发','Forwarded chats'),d.overlay?ffExitButton():'');
   $('ffStream').innerHTML=`<div class="nds-empty" role="status">${ndsIcon('chat')}<strong>${esc(message)}</strong>
     ${retry?pubButton(W('重新读取','Reload'),'ffEnter()','ghost-pill','reset'):''}
-    ${pubButton(W('来源管理','Manage sources'),"srcOpen()",'btn-ok','database')}</div>`;
+    ${pubButton(W('来源','Sources'),"srcOpen()",'btn-ok','database')}</div>`;
   $('ffFoot').replaceChildren();
 }
 async function ffEnter(target=null){

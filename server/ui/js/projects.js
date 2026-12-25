@@ -10,6 +10,7 @@ async function loadPj() {
   if(generation!==teamPageGeneration||teamNeedsReopen)return;
   if (!r) return put($('pjBody'), `<p class="sub">${L(['读取失败', 'Failed to load'])}</p>`);
   pj = r;
+  sideRender();
   if (view === 'pj') pjRender();
   pjAi = await ai;
   if(generation!==teamPageGeneration||teamNeedsReopen)return;
@@ -51,9 +52,14 @@ function pjSesOf(p) {
 // 会话此刻的状态：等你、在跑，其余写多久以前
 const pjSesSt = s => s.asks > 0 || s.st === 'waiting' ? `<small class="lk-st wait"><i class="sq wait"></i>${L(['等你', 'Needs you'])}</small>`
   : s.st === 'running' ? `<small class="lk-st"><i class="sq run"></i>${L(['在跑', 'Running'])}</small>` : `<small>${esc(fmtAgo(s.updated))}</small>`;
+// 项目按最近一次会话排，在跑的在前、做完的在后；项目页和左栏同一个次序
+function pjRows() {
+  const at = r => r.s[0]?.st === 'running' ? Infinity : r.s[0]?.updated || 0;
+  return pjViewProjects().map(p => { const own = p.__remote ? p.__part : p; return { p, pid: own?.id, s: pjSesOf(own) }; })
+    .sort((a, b) => (a.p.status === 'done') - (b.p.status === 'done') || (at(a) === at(b) ? (b.p.updated || 0) - (a.p.updated || 0) : at(b) > at(a) ? 1 : -1));
+}
 function pjRender() {
-  const rows = pjViewProjects().map(p => { const own = p.__remote ? p.__part : p; return { p, pid: own?.id, s: pjSesOf(own)[0] }; })
-    .sort((a, b) => (a.p.status === 'done') - (b.p.status === 'done') || (b.s?.updated || 0) - (a.s?.updated || 0) || (b.p.updated || 0) - (a.p.updated || 0));
+  const rows = pjRows();
   const loose = (wkLoose || []).filter(i => !wkFin(i.status)).length, b = (js, t, n) => `<button class="ghost" onclick="${js}">${t}${n ? `<small class="num">${n}</small>` : ''}</button>`;
   if (!wkPjs && !pjRender.busy) pjRender.busy = wkPjsLoad().then(() => { pjRender.busy = null; if (wkPjs && view === 'pj') pjRender(); });   // 没取到就等下一次刷新，不在这里接着取
   put($('pjHd'), `<div class="sub-hd-l"><h2 class="sub-title">${L(['项目', 'Projects'])}</h2><span class="num">${rows.length || ''}</span></div><div class="sub-hd-r">${agMore(
@@ -64,7 +70,7 @@ function pjRender() {
   if (!rows.length && !smp) return put($('pjBody'), dsNone('boxes', L(['暂无项目', 'No projects yet']), L(['将工作目录、群聊与知识归入同一项目，交由 AI 持续推进', 'Put a folder, chats and knowledge into one project and let the AI keep it moving']),
     `<button class="btn-ok" onclick="pjNew(this)">${L(['新建项目', 'New project'])}</button><button class="ghost-pill" onclick="gpStart('g1')">${L(['体验示例', 'Try the sample'])}</button>${pjFound?.length ? `<button class="nds-link" onclick="pjFoundOpen()">${L([`发现 ${pjFound.length} 个已用过 AI 的本机目录`, `${pjFound.length} folders already used with AI`])}</button>` : ''}`));
   const n = (p, k) => `<span class="lk-n num ${k}">${p.progress?.[k] || ''}</span>`;
-  put($('pjBody'), `<div class="lk-tbl"><div class="lk-tr lk-th"><span>${L(['项目', 'Project'])}</span><span>${L(['最近会话', 'Latest chat'])}</span><span>${L(['在做', 'Doing'])}</span><span>${L(['受阻', 'Blocked'])}</span></div>${rows.map(({ p, pid, s }) =>
+  put($('pjBody'), `<div class="lk-tbl"><div class="lk-tr lk-th"><span>${L(['项目', 'Project'])}</span><span>${L(['最近会话', 'Latest chat'])}</span><span>${L(['在做', 'Doing'])}</span><span>${L(['受阻', 'Blocked'])}</span></div>${rows.map(({ p, pid, s: [s] }) =>
     `<div class="lk-tr${p.status === 'done' ? ' done' : ''}" ${p.__remote ? `data-team="${esc(p.__team.id)}" data-object="${esc(p.__object)}"` : `data-project="${p.id}"`} role="button" tabindex="0" onclick="${p.__remote ? `wkTmGo(${jsq(p.__team.id)},${jsq(p.__object)})` : `wkGo(${p.id})`}" onkeydown="if(event.target===this)keyAct(event,this)">`
     + `<span class="lk-nm">${sideHue(p.name)}<b translate="no" title="${esc(p.name + (p.goal ? ' · ' + p.goal : ''))}">${esc(p.name)}</b>${p.__team ? `<small translate="no">${esc(p.__team.name)}</small>` : ''}${p.sample ? `<small>${L(['示例', 'Sample'])}</small>` : p.status === 'done' ? `<small>${L(['已完成', 'Done'])}</small>` : ''}</span>`
     + (s ? `<button type="button" class="lk-ls" title="${esc(s.title)}" onclick="event.stopPropagation();asOpen(${pid},${jsq(s.id)})">${agMark(s.agent)}<span translate="no">${esc(s.title || L(['新会话', 'New chat']))}</span>${pjSesSt(s)}</button>` : '<span></span>')

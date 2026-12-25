@@ -427,7 +427,7 @@ async function gpPfConnect(capOk, prefs, tx) {
   if (!capOk) { tab('sc'); scGo('scCap',false,'downloads'); await gpW(350); return spot('#btnInstall', L(tx.cap[0]), L(tx.cap[1])); }
   await loadPlatforms();
   const ps = PLATS?.platforms || [], target = prefs.map(id => ps.find(p => p.id === id && !p.installed)).find(Boolean) || ps.find(p => !p.installed);
-  if (!target) { srcOpen(); await gpW(350); return spot('#scSrcs', L(tx.all[0]), L(tx.all[1])); }
+  if (!target) { srcOpen(); await gpW(350); return spot('#mkBody', L(tx.all[0]), L(tx.all[1])); }
   pfGo(target.id); await gpW(400);
   if (gpG3Btn()) spot('#mkDetR button[onclick^="pfInstall"]', L(tx.one[0]), L(tx.one[1]));
   else spot('#mkBody', L(tx.card[0]), L(tx.card[1]));

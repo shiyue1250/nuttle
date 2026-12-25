@@ -26,7 +26,7 @@ async function gdBrowse(btn) {
   const root = h => h.replace(/^\*\./, '').replace(/^www\./, '');
   const seen = new Set(), sites = [];
   for (const p of ps) { const r = root(p.host); if (!seen.has(r)) { seen.add(r); sites.push({ r, url: 'https://' + (p.host.startsWith('*.') ? 'www.' + r : p.host), name: gdCut((p.label || r).split(/\s*\/\s*/)[0], 12) }); } }
-  if (!sites.length) { srcOpen(); return spot('#scSrcs', L(['平台', 'Platforms']), L(['在微信电脑版中打开公众号文章或视频号，浏览即可采集', 'Open an article or video in desktop WeChat to capture it'])); }
+  if (!sites.length) { srcOpen(); return spot('#mkBody', L(['平台', 'Platforms']), L(['在微信电脑版中打开公众号文章或视频号，浏览即可采集', 'Open an article or video in desktop WeChat to capture it'])); }
   const pref = GD_PREF[LANG === 'en' ? 'en' : 'zh'], rank = s => { const i = pref.findIndex(d => s.r === d || s.r.endsWith('.' + d)); return i < 0 ? 99 : i; };
   const top = sites.map((s, i) => [s, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).slice(0, 4).map(([s]) => s);
   const v = await askPop(btn, { title: L(['选择要浏览的网站', 'Choose a site to browse']), actions: top.map(s => [s.url, s.name === s.r ? s.r : W(`${s.name}（${s.r}）`, `${s.name} (${s.r})`)]) });
@@ -38,7 +38,7 @@ const STEPS = [
     go: async () => { tab('sc'); scGo('scCap',false,'downloads'); await gpW(350); spot('#btnInstall', L(['浏览器扩展', 'Browser extension']), L(['点击「Chrome」或「Edge」接入浏览器；采集微信电脑版可安装下方证书', 'Click Install for browsers; use the certificate below for WeChat'])); } },
   { t: ['确认要采集的平台', 'Check platforms to capture'], d: ['检查常用网站，如 B 站、小红书、微信', 'Enable the sites you browse, such as Bilibili, RedNote or WeChat'],
     done: s => !!s.guide?.plat_checked || s.stats.raw > 0,
-    go: () => { srcOpen(); spot('#scSrcs', L(['确认平台', 'Check platforms']), L(['已开启的平台在浏览器打开网页即可自动采集', 'Enabled platforms capture automatically as you browse'])); } },
+    go: () => { srcOpen(); spot('#mkBody', L(['确认平台', 'Check platforms']), L(['已开启的平台在浏览器打开网页即可自动采集', 'Enabled platforms capture automatically as you browse'])); } },
   { t: ['浏览网站，采集第一条内容', 'Browse a site to capture your first item'], d: ['打开已开启平台的网页，浏览任意内容', 'Open an enabled site and view any page'],
     done: s => s.stats.raw > 0, go: btn => gdBrowse(btn) },
   { t: ['向 Bot 提问并查看出处', 'Ask Bot and check the source'],
@@ -124,7 +124,7 @@ function problem(s) {
   const alive = s.ext.config_ago !== null && s.ext.config_ago < EXT_ALIVE;
   if (alive && s.ext.err) return ['ext-err', '#capTrack', '浏览器扩展注入报错', W(`扩展在注册采集脚本时出错：${esc(s.ext.err)}。在 chrome://extensions 中刷新扩展后重试。`, `The extension hit an error while registering capture scripts: ${esc(s.ext.err)}. Reload it at chrome://extensions and try again.`)];
   if (alive && extOld(s.ext.version, s.ext.latest)) return ['ext-old', '#capTrack', '浏览器扩展需要更新', W(`当前扩展 ${esc(s.ext.version || '0.4 以前')}，应用内置 ${esc(s.ext.latest)}。在 chrome://extensions 中点击扩展的刷新按钮即可。`, `The extension is ${esc(s.ext.version || 'older than 0.4')}; this app comes with ${esc(s.ext.latest)}. Open chrome://extensions and click the reload button of the extension.`)];
-  if (alive && s.ext.scripts === 0 && (s.platforms || []).some(p => p.enabled)) return ['ext-noinject', '#capTrack', '浏览器扩展未注入任何平台', W('扩展已连接，但未在任何平台注入采集脚本。在 chrome://extensions 中刷新扩展，或检查「来源管理」中的平台是否已启用。','The extension is connected but captures on no platform. Reload it on chrome://extensions, or check that platforms are on under Sources.')];
+  if (alive && s.ext.scripts === 0 && (s.platforms || []).some(p => p.enabled)) return ['ext-noinject', '#capTrack', '浏览器扩展未注入任何平台', W('扩展已连接，但未在任何平台注入采集脚本。在 chrome://extensions 中刷新扩展，或检查「来源」中的平台是否已启用。','The extension is connected but captures on no platform. Reload it on chrome://extensions, or check that platforms are on under Sources.')];
   // 只在真会漏采时才算问题：系统代理没在采集（扩展是唯一通道），且 Chrome / Edge 开着却收不到心跳。浏览器没开是正常状态
   if (!alive && s.ext.config_ago !== null && s.browser_running === true) return ['ext-off', '#capTrack', '浏览器扩展已断开', '浏览器已打开，但超过 1 分钟未收到扩展心跳，扩展可能已停用。在 chrome://extensions 中启用扩展。'];
   return null;

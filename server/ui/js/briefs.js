@@ -26,7 +26,6 @@ function inReadReset(keepChoice = false) {
   if (!keepChoice) { inSel = null; inF = { lv: '', plat: '' }; }
   inFltOpen = false;
   put($('inRes'), ''); put($('inJsw'), '');
-  $('inTitle').textContent = L(['简报与分析', 'Briefs & analyses']);
   $('inRes').removeAttribute('aria-busy');
 }
 function inReadFailed(list) {
@@ -34,7 +33,6 @@ function inReadFailed(list) {
   if (list) {
     ins = null; ++inSelectSeq; inPoll = null;
     put($('inJsw'), '');
-    $('inTitle').textContent = L(['简报与分析', 'Briefs & analyses']);
   }
   $('inRes').removeAttribute('aria-busy');
   const message = list ? L(['无法读取简报列表', 'Could not load the list of briefs']) : L(['无法读取这份简报', 'Could not load this brief']);
@@ -97,7 +95,6 @@ document.addEventListener('click', e => { if (inFltOpen && !e.target.closest('.f
 function renderInJobs() {
   if (!ins.jobs.some(j => j.id === inSel)) inSel = (ins.jobs.find(j => j.status === 'done') || ins.jobs[0])?.id ?? null;
   put($('inJsw'), ins.jobs.length ? `<nt-select class="compact" aria-label="${L(['往期简报', 'Past briefs'])}" onchange="inSwitch(+this.value)">${ins.jobs.map(j => `<option value="${j.id}"${j.id === inSel ? ' selected' : ''}>#${j.id} ${esc(j.title)}${j.status !== 'done' ? L(['（待处理）', ' (pending)']) : /[（(]\d+[)）]$/.test(j.title) ? '' : W(`（${j.items}）`, ` (${j.items})`)}</option>`).join('')}</nt-select>` : '');
-  $('inTitle').textContent = ins.jobs.find(j => j.id === inSel)?.title || L(['简报与分析', 'Briefs & analyses']);
   inJswFade();
   inLoadSel();
 }
@@ -268,13 +265,14 @@ function briefArchive(){
 }
 // 定期简报｜汇总与分析：没有本人工作区时只有后一页，不摆页签
 function briefSeg(k){
+  put($('inTabs'),smp?'':pcTabs('in'));
   put($('inSeg'),resumeAllowed()&&teamPageScope?`<div class="seg-pill">${[['desk',W('定期简报','Scheduled briefs'),'briefEnter()'],['arch',W('汇总与分析','Digests & analyses'),'briefArchive()']].map(([v,t,go])=>
     `<button type="button" aria-pressed="${v===k}" onclick="${go}">${t}</button>`).join('')}</div>`:'');
 }
-// 成品｜经验 共用一条栏，少用的几页收在 ⋯ 里
-const pcTabs = k => `<div class="seg-pill">${[['pc', W('成品', 'Pieces'), "tab('pc')"], ['kb', W('经验', 'Experience'), smp ? "kbPg=kbPg||{};tab('kb')" : "ndsInsightGo('topics')"]].map(([v, t, go]) => `<button type="button" aria-pressed="${v === k}" onclick="${go}">${t}</button>`).join('')}</div>`;
-const pcMore = (own = '') => smp ? '' : agMore(own + [["ndsInsightGo('in')", W('简报与分析', 'Briefs & analysis')], ["ndsInsightGo('things')", W('事物', 'Things')], ["ndsInsightGo('assess')", W('需求评估', 'Assessment')], ['caseOpen()', W('实操案例', 'Practice cases')], ["pubOpen('performance')", W('发布跟踪', 'Publishing')]].map(([go, t]) => `<button type="button" class="ghost" onclick="${go}">${t}</button>`).join(''));
-// 事物、需求评估、简报都是从「成品」或「经验」的 ⋯ 点进来的，返回就回那一页
+// 成品｜经验｜简报｜发布跟踪 共用一条栏，少用的几页收在 ⋯ 里
+const pcTabs = k => `<div class="seg-pill">${[['pc', W('成品', 'Pieces'), "tab('pc')"], ['kb', W('经验', 'Experience'), smp ? "kbPg=kbPg||{};tab('kb')" : "ndsInsightGo('topics')"], ...(smp ? [] : [['in', W('简报', 'Briefs'), "ndsInsightGo('in')"], ...(resumeAllowed() ? [['pub', W('发布跟踪', 'Publishing'), "pubOpen('performance')"]] : [])])].map(([v, t, go]) => `<button type="button" aria-pressed="${v === k}" onclick="${go}">${t}</button>`).join('')}</div>`;
+const pcMore = (own = '') => smp ? '' : agMore(own + [["ndsInsightGo('things')", W('事物', 'Things')], ["ndsInsightGo('assess')", W('需求评估', 'Assessment')], ['caseOpen()', W('实操案例', 'Practice cases')]].map(([go, t]) => `<button type="button" class="ghost" onclick="${go}">${t}</button>`).join(''));
+// 事物、需求评估是从「成品」或「经验」的 ⋯ 点进来的，返回就回那一页
 function knBack(){
   if(view==='kb'&&['records','case','answer','shares','qa'].includes(kn.v)){knView('home');return knLoad();}
   kn.from==='kb'?ndsInsightGo('topics'):tab('pc');
@@ -371,7 +369,7 @@ function briefFilterChats(text){
       <span><b translate="no" title="${esc(c.name)}">${esc(c.name)}</b>${c.gone||mixed?`<small>${esc(c.gone?W('来源不可用','Unavailable'):platName(c.key[0]))}</small>`:''}</span></label>`;
   }).join('');
   $('briefChats').innerHTML=html||`<p>${b.chats.length?W('未找到群聊','No matching chats'):W('暂无可用的本地群聊','No local chats available')}</p>
-    <button class="ghost-pill" onclick="srcOpen()">${W('来源管理','Sources')}</button>`;
+    <button class="ghost-pill" onclick="srcOpen()">${W('来源','Sources')}</button>`;
 }
 function briefPick(i,el){
   const b=briefDesk;if(!briefLive(b)||b.data.plan||b.busy)return;
@@ -675,7 +673,6 @@ function inGo(id) {
   if (dlgIn.open) dlgIn.close();
   if (inSelJ?.id !== id) {
     ++inSelectSeq; inReadWait(); put($('inJsw'), '');
-    $('inTitle').textContent = ins?.jobs.find(x => x.id === id)?.title || L(['简报与分析', 'Briefs & analyses']);
   }
   inSel = id; inF = { lv: '', plat: '' }; inOrd = null;
   briefShowArchive();

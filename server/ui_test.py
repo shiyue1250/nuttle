@@ -490,7 +490,7 @@ async def main():
         assert cv['downloaded'] == 1 and cv['failed'] == ['__smokeUI_2'], cv
         log('  ✓ ids 生效：只下了这两个，失败的是 404 那个')
 
-        # ---- TC-IN-47：侧栏没有「洞察」；#in 是「简报与分析」页，算 Bot 的产出、侧栏高亮 Bot；没有「新建分析」----
+        # ---- TC-IN-47：侧栏没有「洞察」；#in 是「成品」的页签「简报」，侧栏高亮「成品」；没有「新建分析」----
         log()
         log('TC-IN-47 洞察撤出导航：')
         r = json.loads(await ev(ws, '''(async () => {
@@ -499,7 +499,7 @@ async def main():
                 pcAct: $('navPc').classList.contains('act'), newBtn: !!document.getElementById('inNewBtn'), picker: !!document.getElementById('cardInNew') });
         })()''', await_promise=True))
         log('  %s' % r)
-        assert r == {'navIn': False, 'page': True, 'h1': '简报与分析', 'pcAct': True, 'newBtn': False, 'picker': False}, r
+        assert r == {'navIn': False, 'page': True, 'h1': '简报', 'pcAct': True, 'newBtn': False, 'picker': False}, r
         await ev(ws, "tab('ov'); null")
         log('  ✓ 侧栏没有「洞察」，#in 是「简报与分析」，侧栏高亮成品，没有「新建分析」')
 
@@ -582,7 +582,7 @@ async def main():
         nav = await ev(ws, "[...document.querySelectorAll('.nav:not(.side-src) a')].filter(a => a.checkVisibility()).map(a => (a.childNodes[1]?.textContent || a.getAttribute('aria-label')).trim()).join(' / ')")
         log('  导航: ' + nav)
         log('  界面骨架里残留的中文: %s' % (left or '无'))
-        assert nav == 'New chat / Search / Now / Captured / Pieces / Projects / Bot / Settings', nav   # 新版外观：左栏顶上新会话、搜索，团队有待处理才露出，设置在左下角只有图标
+        assert nav == 'New chat / Search / Now / Captured / Pieces / Bot / Projects / Sources / Settings', nav   # 左栏：主导航和来源、设置；团队在加入了团队时才露出
         assert not left, left
         await ev(ws, "localStorage.setItem('ui_lang', 'zh'); null")
         log('  ✓ 导航、页头、按钮、表头、侧栏状态都已是英文')

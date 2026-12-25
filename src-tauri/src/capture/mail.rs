@@ -243,7 +243,7 @@ pub fn config(db: &Connection) -> Value {
 /// provider 不传按地址后缀认；"custom" 要带 host。secret 不传 = 不改
 pub fn save(db: &Connection, b: &Value) -> Result<Value, String> {
     if !installed(db) {
-        return Err("请先在「设置 → 采集」中开启邮箱".into());
+        return Err("请先在「来源」中开启邮箱".into());
     }
     let user = b["user"].as_str().unwrap_or("").trim().to_lowercase();
     if !(user.contains('@') && user.len() <= 254 && !user.contains(char::is_whitespace)) {

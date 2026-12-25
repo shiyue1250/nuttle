@@ -8,10 +8,7 @@ function scGo(id, recheck, detail='', service=false) {
   if(id==='devTools'&&detail==='advanced')devOpen();
   if(id==='scComp')cpLoad(recheck);
   if(id==='scLook'){themeSync();skinApply();}
-  if(id==='scCap'){
-    scSrcDraw();
-    if(view==='sc'){gdPlatChecked();if(!market&&!mkRead&&!mkIssue)loadMarket();}   // 上手清单第 2 步：看过来源清单就算确认过
-  }
+  if(id==='scCap'&&view==='sc'&&!market&&!mkRead&&!mkIssue)loadMarket();
   if(id==='scAcct')$('ndsTeams').querySelector('.set-v').textContent=(tm?.teams||[]).map(t=>t.name).join(W('、',', '));
   const sec=$(id);delete sec.dataset.reenter;
   document.querySelectorAll('.sc-main>.sc-grp').forEach(g=>g.classList.toggle('cur',g===sec));

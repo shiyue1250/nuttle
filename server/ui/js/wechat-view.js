@@ -79,6 +79,7 @@ function wxFlwDraw() {
   const cur = wxChatData.find(c => c.username === wxConvoU), out = all.filter(x => has(x.name || x.id));
   put($('wxFlw'), (cur && !q && !ids.has(wxConvoU) && !$('wxConvoView').hidden ? row(cur.username, cur.name, cur.summary, cur.last_time) : '')
     + out.map(x => row(x.id, x.name || x.id, x.missing ? L(['待读取', 'Not read yet']) : x.summary, x.last_time, x.unread, x.source)).join('')
+    + (out.length && !q ? `<button type="button" class="lk-add" onclick="wxImportOpen()">${ndsIcon('add')}<span>${L(['读入更多聊天', 'Add more chats'])}</span></button>` : '')
     + (q ? wxChatData.filter(c => !ids.has(c.username) && has(c.name)).slice(0, 60).map(c => row(c.username, c.name || c.username, c.summary, c.last_time)).join('') : '')
     || (q ? dsNone('search', L(['没有匹配的会话', 'No matching chats'])) : dsNone('chat', L(['尚未关注群聊', 'No chats followed yet']), '', `<button type="button" class="btn-ok" onclick="flRemoteLoad(true);drOpen('drFollowMgr')">${W('管理关注', 'Follows')}</button>`)));
 }

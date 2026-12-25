@@ -21,20 +21,6 @@ function scPlace(id,key='') {
   $('scRecheck').hidden=id!=='scComp';
   if(view==='sc')ndsTrailSync();
 }
-// 来源一行一个：只有一项的直接开关，有几项的进去分别开（一个总开关会把原来关着的也打开）
-function scSrcDraw() {
-  if(!PLATS)return;
-  const inst=PLATS.platforms.filter(p=>p.installed),why=new Map(pfAttention(inst).map(a=>[a.p.id,a.why]));
-  $('scSrcN').textContent=inst.length;
-  put($('scSrcs'),[...inst,...PLATS.platforms.filter(p=>!p.installed)].map(p=>{
-    const n=p.parts.filter(m=>m.installed&&m.enabled).length,go=`onclick="pfGo(${jsq(p.id)})"`;
-    return `<div class="set-row"><button type="button" class="sc-src" ${go}>${pfIco(p)}<span translate="no">${esc(LP(p.name))}</span></button>
-      ${why.has(p.id)?`<span class="stt bad">${esc(why.get(p.id))}</span>`:''}
-      ${mkBusy===p.id?`<span class="set-v">${W('处理中…','Working…')}</span>`:!p.installed?`<button type="button" class="ghost-pill" onclick="pfInstall(${jsq(p.id)})">${W('连接','Connect')}</button>`
-        :p.parts.length>1||p.parts[0].local==='wechat-chat'?`<button type="button" class="sc-n num" ${go}>${n} / ${p.parts.length}</button>`:pfSw(p,p.parts[0])}</div>`;
-  }).join('')+catalogArchives().map(x=>`<button type="button" class="set-row" onclick="sideOpen(${jsq(x.name)})"><span class="set-k">${appIco(appOf(x.platform,x.entity))}<span translate="no">${esc(srcLabel(x))}</span></span>
-    <span class="set-v num">${x.n.toLocaleString()} · ${W('仅历史','History only')}</span></button>`).join(''));
-}
 // 设置里的每一行都能在搜索里直接找到：整行可点的直接打开，其余跳到那一行
 const scFind=()=>[...document.querySelectorAll('#page-sc .sc-grp .set-row:not([hidden])>.set-k')]
   .filter(k=>!(k.closest('.own-only')&&document.documentElement.classList.contains('ent-space'))).map(k=>{

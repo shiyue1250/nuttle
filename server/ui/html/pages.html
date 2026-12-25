@@ -5,6 +5,7 @@
         <section id="ndsStartPage" hidden></section>
         <div class="sub-hd" data-bar><div class="sub-hd-l"><h2 class="sub-title" id="nwGreetT"></h2><time class="num" id="ndsDate"></time></div></div>
         <section class="nw-day" id="nwDay"></section>
+        <section id="nwGo"></section>
         <div class="nw-two"><section id="nwNodL"></section><section id="nwWx"></section></div>
         <section id="nwOut"></section>
       </div>
@@ -82,7 +83,8 @@
     </section>
 
     <section class="page" id="page-mk">
-      <div class="sub-hd" id="mkHd" data-bar><div class="sub-hd-l"><h2 class="sub-title" id="mkTitle"></h2></div><div class="sub-hd-r" id="mkDetR"></div></div>
+      <div class="sub-hd" id="mkHd" data-bar><div class="sub-hd-l"><h2 class="sub-title" id="mkTitle"></h2><span class="num" id="mkN"></span></div><div class="sub-hd-r" id="mkDetR"></div></div>
+      <div id="mkNotice" class="ask-card full" role="status" hidden><span id="mkMessage"></span><button type="button" id="mkRetry" class="ghost-pill" onclick="loadMarket(mkIssue==='update')"></button></div>
       <div class="lk-pg" id="mkBody"></div>
     </section>
     <!-- 知识：分类 = 不变的需求；看过的内容、群里聊的编成一条条方案，新的取代旧的，每条都能回到原文 -->
@@ -154,8 +156,9 @@
     <!-- 知识 · 简报（原洞察页）：顶上一行切换往期简报与分析，选中那份平铺成卡（与首页同一组件）；简报设置收进按钮 -->
     <section class="page" id="page-in">
       <div id="briefDesk" hidden></div>
-      <div class="sub-hd" id="briefArchiveHead" data-bar><div class="sub-hd-l"><div id="inSeg"></div><h2 class="sub-title" id="inTitle" translate="no">简报与分析</h2><span id="inJsw"></span></div>
-        <div class="sub-hd-r"><button class="ghost-pill" id="inDgBtn" onclick="inPanel()" aria-expanded="false"></button><button class="btn-ok" id="inNewB" onclick="inNew()">新建分析</button></div></div>
+      <div class="sub-hd" id="briefArchiveHead" data-bar><div class="sub-hd-l"><div id="inTabs"></div><h2 class="sub-title" id="inTitle">简报</h2></div>
+        <div class="sub-hd-r"><div id="inSeg"></div><button class="ghost-pill" id="inDgBtn" onclick="inPanel()" aria-expanded="false"></button><button class="btn-ok" id="inNewB" onclick="inNew()">新建分析</button></div></div>
+      <div id="inJsw"></div>
       <div id="ndsBriefLayout"><section class="card" id="cardDigest" hidden>
         <header><h2>简报 <button type="button" class="qm" data-tip="到点先更新知识，再汇总成简报，并发到推送地址" data-tip-en="On schedule: update knowledge, then write the brief and send it to push targets">?</button></h2>
           <span class="grow"></span><span class="track" id="dgOn" role="switch" tabindex="0" aria-label="简报开关" onclick="dgToggle()" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();this.click()}"><span class="knob"></span></span></header>
@@ -235,7 +238,6 @@
             <button type="button" class="btn-ok wx-l" id="wxImportPick" onclick="wxBatchImport()" hidden disabled>读入所选</button>
             <details class="more" id="wxMore"><summary aria-label="更多操作">⋯</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">
               <button class="ghost" onclick="flRemoteLoad(true);drOpen('drFollowMgr')">管理关注</button>
-              <button class="ghost wx-c" onclick="wxImportOpen()">读入聊天…</button>
               <button class="ghost" id="wxFavBtn" onclick="wxSync()">读入收藏</button>
               <button class="ghost wx-l" id="wxConfigHelp" onclick="wxHow()" hidden>读取提示</button>
               <button class="ghost" onclick="wxLeave()">微信设置</button>
@@ -351,6 +353,7 @@
             <div class="set-row" id="rowBrx"><span class="set-k">浏览器扩展</span><span class="set-v"><span id="extState"></span></span>
               <span class="acts" id="btnInstall"><button class="ghost-pill" onclick="installExt('chrome')">Chrome</button><button class="ghost-pill" onclick="installExt('edge')">Edge</button></span></div>
             <div class="set-row" id="rowCert"><span class="set-k">本机采集证书 <button type="button" class="qm" data-tip="安装后可采集微信电脑版中打开的视频号、公众号。" data-tip-en="Lets Nuttle capture Channels and Official Accounts opened in WeChat for PC.">?</button></span><span class="set-v" id="certState"></span><span class="acts" id="certAct"></span></div>
+            <button type="button" class="set-row own-only" onclick="srcOpen()"><span class="set-k">来源</span><span class="set-v num" id="scSrcN"></span></button>
             <button type="button" class="set-row own-only" onclick="tab('dl')"><span class="set-k">下载队列</span></button>
             <div class="set-row" id="rowDl"><span class="set-k">下载位置</span>
               <span class="set-v" id="dlDirView"><span class="mono ell" id="dlDirText" translate="no"></span></span>
@@ -361,10 +364,7 @@
             <div class="set-row" id="rowSq"><span class="set-k">拆镜头队列 <button type="button" class="qm" data-tip="按队列切镜头、取关键帧、转写台词；并发越多越占资源" data-tip-en="Queued: shots, keyframes and transcription; more at once uses more resources">?</button></span><span class="set-v" id="sqSum"><span class="sub">读取中…</span></span>
               <button class="ghost-pill" onclick="sqOpen()">管理</button></div>
             <button type="button" class="set-row" onclick="scGo('scCap',false,'diagnose',true)" data-search="排查 记录 inspect"><span class="set-k">采集诊断</span></button>
-          </div>
-          <header class="own-only"><h3 class="grow">来源 <span class="num" id="scSrcN"></span></h3><button type="button" class="ghost-pill" id="mkUpd" onclick="loadMarket(true)">检查更新</button><button type="button" class="ghost-pill" onclick="flRemoteLoad(true);drOpen('drFollowMgr')">管理关注</button></header>
-          <div id="mkNotice" class="ask-card full own-only" role="status" hidden><span id="mkMessage"></span><button type="button" id="mkRetry" class="ghost-pill" onclick="loadMarket(mkIssue==='update')"></button></div>
-          <div class="set-list own-only" id="scSrcs"></div></div>
+          </div></div>
           <!-- 手机：配对设备与项目放一起——配项目就是为了在手机上用 -->
           <div class="sc-grp" id="scPhone"><header><h2></h2></header><div class="set-list">
             <div class="set-row" id="syncEntry"><span class="set-k">我的设备</span><span class="set-v">登录后可在多台设备间同步</span><button class="ghost-pill" onclick="scGo('scAcct')">登录</button></div>

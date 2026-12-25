@@ -54,9 +54,10 @@ const agSet = r => {
   return r;
 };
 async function agLoad() { return agSet(await req('/api/agent').catch(() => null)); }
-// 各家 AI 的像素标记，每个字符一格；认不出的一家给一个空框
-const AG_PX = { claude: '#..#..#/.#.#.#./..###../#######/..###../.#.#.#./#..#..#', codex: '......./##...../.##..../..##.../.##..../##.####/.......', antigravity: '...#.../..###../..#.#../.##.##./.#...#./##...##/#.....#', pi: '...c.../.ccccc./ccccccc/.nnnnn./.nnnnn./..nnn../...n...', other: '#######/#.....#/#.....#/#.....#/#.....#/#.....#/#######' };
-const agMark = (id, size = 14) => {
-  const k = AG_PX[id] ? id : 'other', ink = { '#': 'currentColor', c: 'var(--cap)', n: 'var(--nut)' };
-  return `<svg class="px px-${k}" width="${size}" height="${size}" viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true">${AG_PX[k].split('/').map((l, y) => l.replace(/([#cn])\1*|\.+/g, (m, c, x) => c ? `<rect x="${x}" y="${y}" width="${m.length}" height="1" fill="${ink[c]}"/>` : '')).join('')}</svg>`;
+// 各家 AI 用它们自己的标志（图形在 shell.html 顶上）；认不出的一家写名字的头一个字
+const agMark = (id, size = 16) => {
+  const k = id === 'antigravity' || /gemini/i.test(agName(id)) ? 'gemini' : id;
+  return ['claude', 'codex', 'gemini', 'pi'].includes(k) ? `<svg class="px" width="${size}" height="${size}" aria-hidden="true"><use href="#ag-${k}"/></svg>` : `<b class="px px-l" style="--s:${size}px" aria-hidden="true">${esc([...String(agName(id) || '?')][0].toUpperCase())}</b>`;
 };
+// 囤囤鼠 Bot 自己的标志：像素橡果，每个字符一格（c 帽、n 果）
+const nutMark = size => `<svg class="px" width="${size}" height="${size}" viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true">${['...c...', '.ccccc.', 'ccccccc', '.nnnnn.', '.nnnnn.', '..nnn..', '...n...'].map((l, y) => l.replace(/([cn])\1*|\.+/g, (m, c, x) => c ? `<rect x="${x}" y="${y}" width="${m.length}" height="1" fill="var(--${c === 'c' ? 'cap' : 'nut'})"/>` : '')).join('')}</svg>`;
