@@ -3,6 +3,8 @@
 .pc-pj{display:inline-flex;align-items:center;gap:7px;height:auto;min-height:24px;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--ink);font-size:inherit}.pc-pj:hover b{color:var(--brand)}.pc-read>.lk-mt>.stt{font-size:inherit}.pc-read>.lk-mt>.lk-more{margin-left:0}
 .pc-verbar{gap:8px 14px;margin:0 0 20px;padding:10px 14px;border-radius:10px;background:var(--fill);color:var(--ink-2);font-size:13.5px}.pc-verbar .pc-open{color:var(--brand);font-weight:600}
 .pc-shd .pc-search-in .more-pop{width:260px}.pc-shd #pcFindQ{width:100%;background:var(--fill)}
+/* 正文自带复制到公众号用的内联字号和字色；列表项套在里面一层，跟外层的段落走 */
+#pcPv li{color:inherit!important;font-size:inherit!important;line-height:inherit!important}
 /* 发布包：封面在左，发之前要做的几步在右 */
 .pc-kit{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 26px;margin-bottom:24px}.pc-kit>.pc-cover{flex:none;width:260px;max-width:100%;margin:0;border:0;border-radius:10px;background:var(--fill)}
 .pc-acts{display:flex;flex-direction:column;align-items:flex-start;gap:2px}.pc-acts>button{height:34px;min-height:0;margin:0;padding:0 12px;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--ink-2);font-size:14px;font-weight:400}.pc-acts>button:hover{background:var(--fill);color:var(--ink)}
