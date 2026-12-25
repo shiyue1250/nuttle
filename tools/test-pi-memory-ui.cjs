@@ -1,6 +1,6 @@
 const fs=require('fs'),path=require('path'),assert=require('assert');
 const pp=require('E:/nuttle-video/tools/node_modules/puppeteer-core');
-const repo=path.resolve(__dirname,'..'),source=fs.readFileSync(path.join(repo,'server/ui.html'),'utf8');
+const repo=path.resolve(__dirname,'..'),source=require('../server/ui-page.cjs').page;
 const out=path.resolve(repo,process.env.NUTTLE_PI_UI_EVIDENCE||fs.readFileSync(path.join(repo,'docs/evidence/.latest-pi-implementation'),'utf8').trim());
 const code=source.slice(source.indexOf('let bcEngineBusy=false'),source.indexOf('// ── Bot 技能'));
 const chat=source.slice(source.indexOf('function bcHtml()'),source.indexOf('\nfunction bcScroll()'));

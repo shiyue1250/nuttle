@@ -1,0 +1,38 @@
+/* ── 新版外观 · 左列 288 + 右边一块（群聊、设置共用），群聊的对话 ── */
+.lk-two{flex:1;min-height:0;display:grid;grid-template-columns:288px minmax(0,1fr);grid-template-rows:minmax(0,1fr)}.lk-two[hidden]{display:none}
+.lk-two>aside{box-sizing:border-box;min-width:0;min-height:0;padding:10px 8px;border-right:1px solid var(--line);overflow:auto}
+.lk-rc{display:block;box-sizing:border-box;width:100%;height:auto;min-height:0;margin:0;padding:10px;border:0;border-radius:9px;background:none;box-shadow:none;color:var(--ink);font-weight:400;text-align:left}.lk-rc:hover{background:var(--nds-hover)}.lk-rc[aria-current=true]{background:var(--fill)}
+.lk-rc>span{display:flex;align-items:baseline;gap:10px;min-width:0}.lk-rc :is(b,small){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lk-rc b{font-size:14px;font-weight:500;line-height:1.5}.lk-rc[aria-current=true] b{font-weight:600}.lk-rc small{margin-top:2px;color:var(--ink-m);font-size:12.5px;line-height:1.6}.lk-rc time{flex:none;color:var(--ink-m);font-size:12.5px;font-variant-numeric:tabular-nums}.lk-rc i{flex:none;color:var(--ink-2);font-size:12.5px;font-style:normal}
+.lk-q{box-sizing:border-box;width:100%;height:34px;margin:0;padding:0 12px;border:0;border-radius:8px;background:var(--fill);color:var(--ink);font-size:13.5px}
+#page-wx .wx-view,.wx-view{flex:1;height:auto;min-height:0;display:flex;flex-direction:column;gap:0}#wxView.convo .wx-l,#wxView:not(.imp) .wx-l,#wxView.imp :is(.wx-c,#wxFind){display:none}
+#wxFlQ{display:none;margin-bottom:8px}.wx-view.find #wxFlQ{display:block}
+#wxView #wxKeyBar:not([hidden]),#wxView.convo #wxKeyBar:not([hidden]){display:flex;align-items:center;margin:0;padding:10px 20px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none}.wx-pass-in::placeholder{font-family:var(--font)}
+#page-wx #wxOff:not([hidden]){margin:0;border:0;border-radius:0;box-shadow:none}
+#wxConvoView{position:relative;display:flex;flex-direction:column;gap:0;min-width:0;min-height:0;border:0;border-radius:0;background:none}#wxConvoView[hidden]{display:none}
+.wx-nm{flex:none;display:flex;align-items:baseline;gap:10px;min-width:0;padding:16px max(34px,calc((100% - 680px)/2)) 12px;color:var(--ink-m);font-size:12.5px}.wx-nm h1{min-width:0;margin:0;color:var(--ink);font-size:19px;font-weight:700;line-height:1.4;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wx-nm span{flex:none}
+#page-wx .wx-convo-row,.wx-convo-row{flex:1;min-height:0;display:flex}.wx-convo-row[hidden]{display:none}
+#page-wx #wxMsgBox#wxMsgBox,#wxMsgBox{flex:1;display:flex;min-width:0;min-height:0;border:0;border-radius:0;background:none;box-shadow:none;overflow:visible}
+#wxMsgBox>.wx-convo,#page-wx #wxConvoMsgs{flex:1;min-width:0;padding:8px max(34px,calc((100% - 680px)/2)) 26px;border:0;border-radius:0;background:none;display:flex;flex-direction:column;gap:7px}
+#page-wx .wx-msgbox .wx-msg,.wx-msgbox .wx-msg{gap:2px;max-width:86%;padding:0;border:0;font-size:15px}.wx-by{display:flex;align-items:baseline;gap:8px;margin-top:11px}.wx-by time{color:var(--ink-m);font-size:12.5px;font-variant-numeric:tabular-nums}
+.wx-msg .wx-from{padding:0;color:var(--ink);font-size:13px;font-weight:600}.wx-from.fl:hover{color:var(--brand)}.wx-from.on::before{color:var(--nut)}
+.wx-msg .wx-bubble{padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--ink);font-size:15px;line-height:1.7}.wx-msg.me{margin-top:8px}.wx-msg.me .wx-bubble{padding:8px 13px;border-radius:10px;background:var(--fill)}
+.wx-msg :is(.wx-linkcard,.wx-voice,.wx-rec){padding:10px 13px;border:0;border-radius:10px;background:var(--fill)}.wx-msg .wx-linkcard:hover{background:var(--nds-hover)}.wx-msg :is(.wx-img,.wx-vid){border-radius:8px;box-shadow:none}
+.wx-sys{margin:6px 0;padding:0;border-radius:0;background:none;color:var(--ink-m);font-size:12.5px}.wx-rem-bar{margin:0 34px 8px;border-radius:8px;background:var(--fill);color:var(--ink-2);font-size:13px}
+#page-wx #wxMsgTools,#wxMsgTools{display:flex;flex-wrap:nowrap;align-items:center;gap:14px;margin:0;padding:0 max(34px,calc((100% - 680px)/2)) 8px;border:0;background:none}#wxMsgTools[hidden]{display:none}#page-wx #wxMsgQ,#wxMsgQ{flex:1;width:auto;max-width:320px}#wxMsgTools .lk-flt{flex:none;margin:0}#wxMsgTools .lk-flt>:first-child{margin-left:0}
+/* 跟进：点开才出现 */
+#page-wx .wk-side,#wkSide{display:none}.wx-view.wk-open #wkSide{position:absolute;inset:0 0 0 auto;z-index:4;display:flex;flex-direction:column;gap:14px;box-sizing:border-box;width:min(340px,100%);max-height:none;margin:0;padding:12px 16px 20px;border:0;border-left:1px solid var(--line);border-radius:0;background:var(--surface);box-shadow:-12px 0 28px -18px rgba(0,0,0,.28);overflow:auto}
+.wk-side-hd{display:flex;align-items:center;gap:8px}.wk-side-hd>:last-child{margin-left:auto}#wxMode{display:inline-flex;gap:2px;padding:0;border:0;background:none}#wxMode[hidden]{display:none}#wxMode button{height:30px;min-height:0;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--ink-2);font-size:13.5px;font-weight:400}#wxMode [aria-pressed=true]{background:var(--fill);color:var(--ink);font-weight:600}
+#wkSide .wk-card{padding:0;border:0;border-radius:0;background:none;box-shadow:none}#wkSide .wx-hits,#wkSide #wxHits:not([hidden]){display:flex;flex-direction:column;gap:2px;width:auto;padding:0;border:0;border-radius:0;background:none;overflow:visible}#wkSide .wx-hit{border-radius:8px}
+#page-wx .nds-ractions #wkMini,.nds-ractions #wkMini{display:inline-flex}.wx-rem .nds-ractions #wkMini{display:none}
+.nds-ractions .more-pop nt-select{width:100%;max-width:none;height:36px;--select-height:36px;--select-line:transparent;--select-bg:transparent}
+/* 今天：话题一条条，右边是人、问答、分享 */
+#wxToday{padding:4px 34px 32px}#page-wx #wxToday .gt,#wxToday .gt{padding:0;border:0;border-radius:0;background:none;box-shadow:none}#wxToday .gt-wrap{grid-template-columns:minmax(0,1fr) 280px;gap:36px;max-width:1000px;margin-inline:auto}#wxToday .gt-hd b{font-size:14.5px;font-weight:600}#wxToday .gt-t b{font-size:14px;font-weight:600}#wxToday .gt-t p{white-space:normal;color:var(--ink-2);font-size:14px;line-height:1.65}
+@media(max-width:1180px){#wxToday .gt-wrap{grid-template-columns:minmax(0,1fr)}}
+/* 读入聊天 */
+#wxView #wxListView:not([hidden]){gap:0;grid-template-columns:minmax(0,1fr) 340px}#wxListView :is(#wxLocalList,.wx-locals>section){border:0;border-radius:0;background:none;box-shadow:none}#wxListView #wxLocalList{border-right:1px solid var(--line)}#wxListView .wx-locals{gap:8px}
+@media not all and (min-width:980px) and (min-height:535px){.lk-two{grid-template-columns:minmax(0,1fr)}.lk-two>aside{border-right:0}.wx-view.convo #wxSide{display:none}.wx-nm{padding-inline:max(20px,calc((100% - 680px)/2))}#wxMsgTools,#page-wx #wxMsgTools{padding-inline:20px}#wxView #wxListView:not([hidden]){grid-template-columns:minmax(0,1fr)}}
+#dlgWx :is(#wxTabs,#wxSide,#wxFind,.wx-c){display:none}#dlgWx .lk-two{grid-template-columns:minmax(0,1fr)}
+@media(min-width:1180px){#page-wx .wx-view.wk-open #wxConvoView{padding-right:320px}#page-wx .wx-view.wk-open #wkSide{width:320px;box-shadow:none}}
+/* 合并转发里选群：平铺的行 */
+#ffStream .ff-into.ff-group{width:calc(100% + 20px);margin:0 -10px;padding:11px 10px;border-radius:9px;background:none}#ffStream .ff-into.ff-group:hover{background:var(--nds-hover)}
+.wx-regd{height:auto;padding:0;border:0;border-radius:0;background:none}.wx-regd:hover{text-decoration:underline;text-underline-offset:3px}

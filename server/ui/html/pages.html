@@ -1,0 +1,416 @@
+    <section class="page" id="page-ov">
+      <div class="demo-home" id="demoHome" hidden></div>
+      <!-- 首页「此刻」：今天记下的数与时段、等你拍板、群聊、刚整理好（nwRender）；二级页 #nwSub：等你处理、关于我、邮件简报 -->
+      <div id="nwHome">
+        <section id="ndsStartPage" hidden></section>
+        <div class="sub-hd" data-bar><div class="sub-hd-l"><h2 class="sub-title" id="nwGreetT"></h2><time class="num" id="ndsDate"></time></div></div>
+        <section class="nw-day" id="nwDay"></section>
+        <div class="nw-two"><section id="nwNodL"></section><section id="nwWx"></section></div>
+        <section id="nwOut"></section>
+      </div>
+      <div id="nwSub" hidden>
+      <div class="sub-hd" data-bar><div class="sub-hd-l"><h2 class="sub-title" id="scT"></h2><span class="num" id="scS"></span></div><div class="sub-hd-r" id="scR"></div></div>
+      <div class="lk-pg" id="scWrap">
+        <div id="scToday"></div>
+        <div id="scMe" hidden></div>
+        <div id="scMail" hidden></div>
+      </div>
+      </div>
+    </section>
+
+    <section class="page" id="page-ep">
+      <div class="sub-hd" data-bar><div class="sub-hd-l"><h2 class="sub-title">原始接口与发现</h2></div><div class="sub-hd-r">
+        <button class="ghost-pill" id="epFileOpen" onclick="openExports()" hidden>打开导出文件夹</button>
+        <div id="epActions">
+          <button type="button" class="ghost-pill" id="epEnable" onclick="epCapture(true)" disabled>全部采集</button>
+          <button type="button" class="ghost-pill" id="epDisable" onclick="epCapture(false)" disabled>全部停采</button>
+          <button type="button" class="ghost-pill" id="epPurge" onclick="purge()" disabled>清理原始记录</button>
+        </div>
+      </div></div>
+      <!-- 平台需求信号：页面顶上一条横幅，同意 / 不发送 / 先不管（关掉不算拒绝，下次进来再问） -->
+      <div class="banner" id="sigBanner" hidden>
+        <div class="bn-t"><b>参与选择下一个支持的平台</b>
+          <span class="sub">每天发一次主域名与已连接平台，不含路径、内容和账号</span>
+          <details class="bn-d"><summary class="sub">查看发送内容</summary><div class="sub" id="sigWhat"></div></details></div>
+        <div class="bn-a"><button class="mini" onclick="sigAnswer(false)">不发送</button><button class="mini pri" onclick="sigAnswer(true)">同意发送</button>
+          <button class="ghost mini" onclick="$('sigBanner').hidden=true;sigLater=true" title="下次再问" aria-label="下次再问">×</button></div>
+      </div>
+      <div class="pane-box full" id="epBox">
+        <div class="l2-panel-hd"><div style="display:flex;align-items:center;gap:12px"><div class="seg-pill" id="epSeg"><button class="act" data-t="ep" onclick="epTab('ep')">已发现接口</button><button data-t="site" onclick="epTab('site')">网站</button></div><span class="sub" id="dsNote"></span></div>
+          <div id="epFilters">
+            <nt-select id="epSource" aria-label="站点" onchange="epFilter()"><option value="">全部站点</option></nt-select>
+            <nt-select id="epAge" aria-label="最近请求时间" onchange="epFilter()"><option value="">全部时间</option><option value="3600">近一小时</option><option value="86400">近一天</option><option value="604800">近七天</option></nt-select>
+            <input id="kw" class="pj-search" type="search" placeholder="筛选接口 / 搜索响应内容" oninput="epFilter();searchContent()">
+            <button type="button" class="nds-link" onclick="openExports()" id="epExports" title="打开导出文件夹" aria-label="打开导出文件夹"><i data-nds-icon="folder"></i></button>
+          </div></div>
+        <div class="tbl-scroll" id="viewEp"><table class="sb-tbl sb-compact"><thead><tr>
+            <th>站点</th><th>路径</th><th class="ta-c">次数</th><th>用途</th><th class="ta-c">最近</th><th class="ta-c">启用</th><th></th>
+          </tr></thead><tbody id="epBody"><tr><td colspan="7"><div class="tm-loading" role="status"><i class="tm-loading-spinner"></i><span>读取中…</span></div></td></tr></tbody></table></div>
+        <div class="pane-scroll" id="discover" style="padding:0;gap:0" hidden></div>
+        <div class="pane-foot"><span id="epFootN"></span><div class="pager" id="epPager"></div></div>
+      </div>
+    </section>
+
+    <section class="page" id="page-pr">
+      <section id="mediaDesk" hidden></section>
+      <section id="ffThread" hidden></section>
+      <!-- 近 14 天记下 / AI 读取（原首页底部链路带，续四挪来）：平台按钮切换下面列表的来源 -->
+      <div class="card flow" id="cardFlow" hidden>
+        <div class="fw-st" id="fwSeen"></div>
+        <div class="fw-st ai" id="fwAgent"></div>
+        <div class="pr-ov" id="prOv" hidden></div>
+      </div>
+      <div class="card">
+        <div class="body flush">
+          <div class="pr-state" id="prState" role="status" aria-live="polite" hidden></div>
+          <!-- 勾选后才出现：已选 N 条 · 下载选中 · 拆镜头 · 取消；下载选中不弹确认，结果用提示条报开始 / 跳过 / 失败数 -->
+          <div class="batch-bar pr-selbar" id="prSelBar" hidden><div class="batch-bar-l"><button type="button" class="chk-btn on" title="选中本页" aria-label="选中本页" onclick="prPickPage(true)">✓</button><b id="prSelN" aria-live="polite"></b></div><div class="batch-bar-r"><button class="ghost-pill" id="btnDlSel" onclick="dlSelected(this)">下载选中</button><button class="ghost-pill" id="btnSqSel" onclick="sqSelected()">批量拆镜头</button><button class="ghost-pill" id="prStar" onclick="prReview('star')">收藏</button><button class="ghost-pill" id="prUnstar" onclick="prReview('unstar')">取消收藏</button><button class="ghost-pill" id="prLink" onclick="prReview('link')">加入项目</button><button class="ghost-pill" id="prUnlink" onclick="prReview('unlink')">移除引用</button><button class="ghost-pill" id="prExport" onclick="prReview('export')">批量导出</button><button class="sec-link" onclick="prResetSelection();render();prSelLabel()">取消</button></div></div>
+          <div class="pr-chips" id="prChips" hidden></div>
+          <div id="ndsRecords">
+<div class="nds-empty" id="ndsNoRecords" hidden></div>
+<div id="prFeed">
+            <label class="record-search"><i data-nds-icon="search"></i><input id="prKw" type="search" class="pj-search" placeholder="搜索标题、作者…" aria-label="在该来源中搜索" oninput="prKwIn()"></label>
+            <div id="viewPr" style="overflow-x:auto">
+            <div class="pr-list" id="prList" hidden></div>
+            <table id="prTable"><thead id="prHead"></thead><tbody id="prBody"></tbody></table>
+          </div>
+          <div class="pager" id="prPager"></div>
+          </div>
+          <aside id="ndsDetail" hidden></aside></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page" id="page-mk">
+      <div class="sub-hd" id="mkHd" data-bar><div class="sub-hd-l"><h2 class="sub-title" id="mkTitle"></h2></div><div class="sub-hd-r" id="mkDetR"></div></div>
+      <div class="lk-pg" id="mkBody"></div>
+    </section>
+    <!-- 知识：分类 = 不变的需求；看过的内容、群里聊的编成一条条方案，新的取代旧的，每条都能回到原文 -->
+    <section class="page" id="page-pc"><div id="pcView"></div><div id="pcWeb" class="pc-web" hidden></div><div id="pubWorkspace" hidden>
+        <header id="pubHead" class="sub-hd" data-bar></header>
+        <section class="pub-frame"><div class="pub-work"><div id="pubMain"></div><footer id="pubFoot" hidden></footer></div>
+        <aside id="pubSide"></aside></section></div></section>
+
+    <section class="page" id="page-kb">
+      <!-- 知识：一页、没有页签。顶上一个输入框，左「我会的」，右「我在跟的」；主题、事物、群分享、问答是点进去的子视图（左上「‹ 知识」回来） -->
+      <div class="sub-hd" data-bar><div class="sub-hd-l"><span id="kbBack"></span><h2 class="sub-title" id="kbH">知识</h2><div id="kbSeg"></div></div><div class="sub-hd-r"><div class="kb-bar" id="kbBar"></div></div></div>
+      <div id="knView"></div>
+
+      <div id="kbTopicsView" hidden>
+        <section id="kbReview" class="brief-pair" hidden></section>
+        <div class="kb-g"><aside class="nds-topics"><label class="nds-topic-search"><i data-nds-icon="search"></i><input type="search" id="ndsTopicQ" oninput="ndsFilterTopics()"></label><div class="kb-list" id="kbList"></div></aside><div id="kbMain"><div class="tm-loading" role="status"><i class="tm-loading-spinner"></i><span>读取中…</span></div></div></div>
+      </div>
+      <section id="kbThingsView" class="brief-pair review-work" hidden>
+        <div id="tgMain" class="brief-paper"></div>
+        <footer id="tgFoot"></footer>
+        <aside><div class="brief-side" id="tgList"></div></aside>
+      </section>
+      <div id="kbSharesView" hidden></div>
+      <div id="kbQaView" hidden></div>
+    </section>
+
+    <!-- Bot：左边一行一个 Bot，右边是选中那个的产出流 -->
+    <section class="page" id="page-bot">
+      <div class="sub-hd bot-sub-hd" data-bar><div class="sub-hd-l"><h2 class="sub-title">囤囤鼠 Bot</h2><div class="seg-pill" id="btTabs" role="tablist"></div></div><div class="sub-hd-r" id="btR"></div></div>
+      <div class="chat-layout" id="btChat">
+        <div class="chat-main-col"><div class="bt-box" id="botPane"></div></div>
+        <aside class="side-pane" id="btTk" hidden></aside>
+      </div>
+      <div class="bt-pane" id="btPane" hidden></div>
+    </section>
+
+    <!-- 在做：左列在做的几件 + 做完的 + 还没归的事项；右边一件事：目标、进度、事项、时间线、交付物、关联的会话 -->
+    <!-- 项目：跟进项目与目录项目合成一张；一行一个项目，目录 + AI 是挂在项目下的开发连接器 -->
+    <section class="page" id="page-pj">
+      <div class="sub-hd" id="pjHd" data-bar><div class="sub-hd-l"><h2 class="sub-title">项目</h2></div></div>
+      <div id="pjBody" class="lk-pg"><div class="tm-loading" role="status"><i class="tm-loading-spinner"></i><span>读取中…</span></div></div>
+      <section id="pjWeek" hidden></section>
+      <section id="meetingDesk" hidden></section>
+    </section>
+    <!-- 项目会话：标题栏（项目 / 标题 … 小组 ⋯）、对话、输入框；步骤、成品、成员在旁边那一栏打开 -->
+    <section class="page" id="page-as">
+      <div class="chat-layout" id="asLay">
+        <div class="chat-main-col">
+          <div class="sub-hd chat-hd" id="ndsAsTitle" data-bar>
+            <div class="sub-hd-l"><button type="button" id="asBack" onclick="asBack()"></button><span class="bar-sl" aria-hidden="true">/</span><h2 class="sub-title" id="asTitle" translate="no">AI 会话</h2></div>
+            <div class="sub-hd-r"><span id="asMks"></span><span id="asR"></span></div>
+          </div>
+          <div class="as-main bt-box" id="asMain"></div>
+        </div>
+        <aside class="side-pane" id="asPane" hidden></aside>
+      </div>
+    </section>
+
+    <section class="page" id="page-wk">
+      <div id="wkMain"><div class="tm-loading" role="status"><i class="tm-loading-spinner"></i><span>读取中…</span></div></div>
+    </section>
+
+    <!-- 团队（团队版第一期）：项目 / 团队资料 / 成员；共享出来的只读，内容在本机解开 -->
+    <section class="page" id="page-tm">
+      <div class="sub-hd" id="tmHd" data-bar><div class="sub-hd-l"><h2 class="sub-title">团队</h2></div></div>
+      <div id="tmBody"></div>
+    </section>
+
+    <!-- 知识 · 简报（原洞察页）：顶上一行切换往期简报与分析，选中那份平铺成卡（与首页同一组件）；简报设置收进按钮 -->
+    <section class="page" id="page-in">
+      <div id="briefDesk" hidden></div>
+      <div class="sub-hd" id="briefArchiveHead" data-bar><div class="sub-hd-l"><div id="inSeg"></div><h2 class="sub-title" id="inTitle" translate="no">简报与分析</h2><span id="inJsw"></span></div>
+        <div class="sub-hd-r"><button class="ghost-pill" id="inDgBtn" onclick="inPanel()" aria-expanded="false"></button><button class="btn-ok" id="inNewB" onclick="inNew()">新建分析</button></div></div>
+      <div id="ndsBriefLayout"><section class="card" id="cardDigest" hidden>
+        <header><h2>简报 <button type="button" class="qm" data-tip="到点先更新知识，再汇总成简报，并发到推送地址" data-tip-en="On schedule: update knowledge, then write the brief and send it to push targets">?</button></h2>
+          <span class="grow"></span><span class="track" id="dgOn" role="switch" tabindex="0" aria-label="简报开关" onclick="dgToggle()" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();this.click()}"><span class="knob"></span></span></header>
+        <div class="body dg-g"><div id="ndsDigestHint"></div>
+          <span class="sub">频率</span><div class="ps-plats" id="dgFreq"><label><input type="checkbox" value="day"> <span>每天</span></label><label><input type="checkbox" value="week"> <span>每周（周一）</span></label><label><input type="checkbox" value="month"> <span>每月（1 号）</span></label></div>
+          <span class="sub">时间</span><div><input type="time" id="dgTime" aria-label="时间" style="width:auto"></div>
+          <span class="sub">下一期</span><div id="dgNext" class="sub">—</div>
+          <span></span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="mini" id="dgTrial" onclick="dgTrial()" hidden></button><button class="mini pri" onclick="dgSave()">保存</button><button class="mini" onclick="dgRun(this)">立即生成</button><span class="sub" id="dgNote"></span></div>
+        </div>
+      </section>
+      <div id="inRes"></div></div>
+    </section>
+
+    <section class="page" id="page-dl">
+
+      <!-- 粘贴链接下载：还没接入的网站的视频，交给视频下载组件；浏览过的视频照旧在详情里点下载 -->
+      <div class="pane-box full">
+        <div class="dl-head">
+          <form class="dl-url-bar" onsubmit="event.preventDefault();dlLink()">
+            <input id="dlUrl" placeholder="粘贴视频或小红书专辑链接" aria-label="媒体链接" oninput="dlNote()" autocomplete="off" spellcheck="false">
+            <button type="submit" class="btn-ok" id="dlUrlBtn" disabled>解析链接</button>
+          </form>
+          <div id="dlNote" role="status"></div>
+          <div class="dl-tools">
+            <div id="dlSeg"></div>
+            <input id="dlQ" class="pj-search" type="search" placeholder="搜索文件名、来源…" aria-label="搜索下载" oninput="dlFilterQ()">
+            <span id="dlStatus"></span><span class="track" id="dlQueue" role="switch" tabindex="0" aria-labelledby="dlStatus" aria-disabled="true" onclick="dlQueueChange(this)" onkeydown="keyAct(event,this)"><span class="knob"></span></span>
+          </div>
+        </div>
+        <div id="dlList" class="pane-scroll rows"><div class="tm-loading" role="status"><i class="tm-loading-spinner"></i><span>读取中…</span></div></div>
+        <div class="pane-foot" id="dlFoot"></div>
+      </div>
+    </section>
+
+    <!-- 微信本机聊天（方案 6.3：长内容 + 自带导航，从弹窗改成页面）：平台 → 微信 → 聊天记录。
+         「读取微信本地数据」总开关去掉了——它就是平台详情里「聊天与群聊」「收藏」两个开关一起开关 -->
+    <section class="page" id="page-sb"><div id="sbView"></div>
+<section id="sbCut" aria-labelledby="sbCutTitle" hidden>
+  <header data-bar><h2 id="sbCutTitle"></h2><span id="sbCutStatus" role="status"></span></header>
+  <div id="ndsCutSettings">
+    <div class="nds-cut-grid">
+      <section>
+        <div class="nds-cut-nav"><div><b id="ndsCutCount"></b><small id="ndsCutIncluded"></small></div>
+          <button type="button" class="nds-link dr-x" onclick="sbCutClose(true)">调整镜头</button></div>
+        <div id="sbCutRows"></div>
+        <div class="nds-cut-save"><button type="button" id="ndsCutCreate" class="btn-ok"></button></div>
+      </section>
+      <section class="nds-cut-details">
+        <div id="ndsCutEditor"></div>
+        <div id="ndsCutHint"></div>
+        <button type="button" id="sbCutReset" class="nds-link">恢复原顺序</button>
+        <footer><span id="ndsEdlHint"></span>
+    <label><nt-select id="sbCutRate" aria-label="帧率"><option>24</option><option selected>25</option><option>30</option><option>50</option><option>60</option></nt-select> fps</label>
+    <button class="ghost-pill" id="sbCutExport">导出 EDL</button>
+   </footer>
+      </section>
+    </div>
+  </div>
+</section></section>
+    <!-- 在做的交付物（由抽屉改为整页）：总结可改 → 阅读 → 复制 / 下载 / 推送 -->
+    <section class="page" id="page-rd"><article class="rd">
+      <div class="page-hd" data-bar><button class="pf-back" id="rdBack" onclick="rdBack()"></button><h1 id="wkOutTitle"></h1><span class="wk-meta" id="wkOutMeta"></span><span class="grow"></span><span class="wk-out-acts" id="wkOutActs"></span></div>
+      <div class="rd-paper"><div id="wkOutLead"></div><div class="wk-doc" id="wkOutDoc" translate="no"></div></div>
+      <iframe class="wk-frame" id="wkOutFrame" title="客户交付报告预览" sandbox="allow-same-origin allow-modals" hidden></iframe>
+      <div id="wkOutBasis"></div>
+      <p class="sub" id="wkOutNote" style="margin:0"></p>
+    </article></section>
+
+    <section class="page" id="page-wx">
+      <div id="wxView" class="wx-view">
+        <div class="wx-hd" data-bar>
+          <button type="button" class="nds-icon" id="wxCloseBtn" aria-label="返回" title="返回" onclick="dlgWx.close()" hidden><i data-nds-icon="back"></i></button>
+          <div class="sub-hd-l"><div class="seg-pill" id="wxTabs"></div></div>
+          <div class="sub-hd-r">
+            <div class="seg-pill" id="wxSeg" hidden><button data-t="chat" onclick="wxTab('chat')">聊天</button><button data-t="today" onclick="wxTab('today')">今天</button></div>
+            <button type="button" class="nds-icon" id="wxFind" onclick="wxFindGo()"></button>
+            <button type="button" class="btn-ok wx-l" id="wxImportPick" onclick="wxBatchImport()" hidden disabled>读入所选</button>
+            <details class="more" id="wxMore"><summary aria-label="更多操作">⋯</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">
+              <button class="ghost" onclick="flRemoteLoad(true);drOpen('drFollowMgr')">管理关注</button>
+              <button class="ghost wx-c" onclick="wxImportOpen()">读入聊天…</button>
+              <button class="ghost" id="wxFavBtn" onclick="wxSync()">读入收藏</button>
+              <button class="ghost wx-l" id="wxConfigHelp" onclick="wxHow()" hidden>读取提示</button>
+              <button class="ghost" onclick="wxLeave()">微信设置</button>
+              <button class="ghost wx-l danger-t" id="wxForgetKey" onclick="wxForget()" hidden>清除密钥</button>
+            </div></details>
+          </div>
+        </div>
+        <div class="wx-bar" id="wxKeyBar" hidden></div>
+        <div class="card" id="wxOff" hidden>
+          <div class="empty nds-empty" id="wxNotOn"><i data-nds-icon="chat"></i>
+            <strong>「聊天与群聊」未开启</strong><span>在微信设置中选择允许读取的内容</span>
+            <button class="btn-ok" onclick="wxLeave()">微信设置</button>
+          </div>
+          <div class="empty nds-empty" id="wxMissing" hidden><i data-nds-icon="alert"></i>
+            <strong>无法读取微信设置</strong><button class="ghost-pill" onclick="wxEnter()">重试</button>
+          </div>
+        </div>
+        <div id="wxListView" class="wx-pane" hidden>
+          <section id="wxLocalList">
+            <header><b id="wxAllChats">全部会话</b><input id="wxChatSearch" class="wx-search" type="search" aria-label="搜索本机微信会话" placeholder="搜索本机微信会话…" oninput="wxChatFilter()"></header>
+            <div id="wxChatList" class="wx-chatlist"></div>
+            <footer><span id="wxLastRead"></span><button class="nds-link" type="button" id="wxRefreshList" onclick="wxChats(true)">更新列表</button></footer>
+          </section>
+          <aside class="wx-locals">
+            <section>
+              <header><b>读取范围</b><span class="lvl-badge">只读本机库</span></header>
+              <div class="wx-local-pane">
+                <div id="wxScope" role="group" aria-label="每个会话读取范围">
+                  <button type="button" aria-pressed="true" data-limit="500" onclick="wxSelectRange(this)">最近 500 条</button>
+                  <button type="button" aria-pressed="false" data-limit="2000" onclick="wxSelectRange(this)">最近 2000 条</button>
+                  <button type="button" aria-pressed="false" data-limit="all" onclick="wxSelectRange(this)">全部</button>
+                </div>
+                <div class="wx-controls"><span id="wxPickedN"></span><button type="button" class="nds-link" id="wxUnpick" onclick="wxSelectNone()" hidden>取消选择</button></div>
+                <label id="wxIncludeWrap" hidden><input id="wxIncludeFav" type="checkbox" onchange="wxLocalPanel()">同时读入收藏</label>
+                <p id="wxImportResult" role="status"></p>
+              </div>
+            </section>
+            <section>
+              <header><b>数据目录</b><span class="lvl-badge" id="wxLocalBadge"></span><button type="button" class="nds-link" id="wxFolderPick" onclick="wxPickDir()">更改</button></header>
+              <div class="wx-local-pane"><code id="wxFolderText" translate="no"></code></div>
+            </section>
+          </aside>
+        </div>
+        <div class="lk-two" id="wxTwo" hidden>
+          <aside id="wxSide"><input type="search" id="wxFlQ" class="lk-q" oninput="wxFlwDraw()"><div id="wxFlw"></div></aside>
+          <div id="wxConvoView" class="wx-pane" hidden>
+            <header class="wx-nm"><h1 id="wxHdTitle" translate="no"></h1><span id="wxMem"></span><span class="wx-hd-sub" id="wxHdSub" translate="no"></span></header>
+            <div class="wx-rem-bar" id="wxRemBar" hidden></div>
+            <div class="pj-tools" id="wxMsgTools" hidden><input id="wxMsgQ" class="lk-q" type="search" placeholder="搜索发言人、原话…" oninput="wxMsgFilter()"><div class="lk-flt" id="wxMsgTy"></div></div>
+            <div class="wx-convo-row"><div class="wx-msgbox" id="wxMsgBox"><div id="wxConvoMsgs" class="wx-convo"></div></div></div>
+            <div id="wxToday" class="wx-today" hidden></div>
+            <aside class="wk-side" id="wkSide"><div class="wk-side-hd"><div class="seg-pill" id="wxMode" hidden></div><button type="button" class="nds-icon" id="wkSideX" onclick="$('wxView').classList.remove('wk-open')"></button></div><div id="wkPanel"></div><div id="wxRel"></div><div class="wx-hits" id="wxHits" hidden></div></aside>
+            <div class="nds-ractions"><button type="button" class="btn-ok" id="wxCiteB" onpointerdown="if(event.button===0)event.preventDefault()" onclick="wxCite()"></button><button type="button" class="ghost-pill" id="wxSum" onclick="wxSumGo()"></button><span class="grow"></span>
+              <button type="button" class="ghost-pill" id="wkMini" onclick="$('wxView').classList.toggle('wk-open')"></button>
+              <details class="more" id="wxMsgMore"><summary aria-label="更多操作">⋯</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">
+                <nt-select id="wxConvoRange" onchange="wxConvoLoad(false)" class="wx-sel"><option value="500">最近 500 条</option><option value="2000">最近 2000 条</option><option value="all">全部（较慢）</option></nt-select>
+                <button class="ghost" id="wxMsgFind" onclick="wxMsgFindGo()"></button>
+                <button class="ghost" id="wxConvoImport" onclick="wxImportCurrent()">读入数据</button>
+                <button class="ghost" id="wxShareToday" onclick="obShare('chat:wechat-local/' + wxConvoU, $('wxMsgMore'))">分享今天的整理…</button>
+                <button class="ghost" id="wxCopyRef" onclick="refCopy(this)"></button>
+              </div></details></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="page" id="page-sc">
+      <div class="sub-hd" data-bar><div class="sub-hd-l"><h2 class="sub-title" id="scTitle">设置</h2></div>
+        <div class="sub-hd-r"><button type="button" class="ghost-pill" id="scRecheck" onclick="cpLoad(true)" hidden>重新检查</button></div></div>
+      <section id="sendDesk" hidden></section>
+      <!-- 六组，左边目录右边内容；二级页（组件、企业服务、采集诊断…）不进目录，见 SC_IN -->
+      <div class="sc-g">
+        <nav class="sc-navbox" id="scNav" aria-label="设置分组"></nav>
+        <div class="sc-main">
+          <div class="sc-grp cur" id="scLook"><header><h2></h2></header>
+            <div id="thSeg" class="nds-choices nds-themes" data-option="theme"></div><span class="sr-only" id="thSum"></span>
+            <div class="set-row" id="ndsReadLine" data-search="字体 大小 阅读 font reading"><span class="set-k">正文字号</span><div class="nds-choices" data-option="size"></div></div>
+            <p class="nds-sample" id="ndsSample"></p>
+            <div class="set-row" id="rowLang" data-search="中文 英文 语言 english chinese"><span class="set-k">界面语言</span><div class="nds-choices" id="ndsLang" translate="no"><button type="button" onclick="langPick(this,'zh')">中文</button><button type="button" onclick="langPick(this,'en')">English</button></div></div>
+            <div class="set-row" id="rowSkin" data-search="形象 吉祥物 character mascot skin"><span class="set-k">小囤皮肤</span><div id="skinGrid"></div></div>
+          </div>
+          <!-- 没登录在页里直接登录；登录了写邮箱与版本 -->
+          <div class="sc-grp" id="scAcct"><header><h2></h2></header>
+            <div class="acct" id="acctBox"><span class="sub">读取中…</span></div>
+            <div class="set-list">
+              <button type="button" class="set-row" id="ndsTeams" onclick="tab('tm')" data-search="成员 邀请 共享 项目 team members invite"><span class="set-k">团队与共享</span><span class="set-v"></span></button>
+              <button type="button" class="set-row" onclick="scGo('scAcct',false,'profile',true)" data-search="切换 预览 首页名称 空间 switch space home name"><span class="set-k">身份与空间</span></button>
+              <button type="button" class="set-row" onclick="scGo('scAcct',false,'enterprise',true)" data-search="部署 公钥 实例 成员 备份 deployment key instance backup"><span class="set-k">企业服务</span></button>
+            </div></div>
+          <div class="sc-grp" id="scAi"><header><h2></h2><button type="button" class="ghost-pill" id="scAiDemo" onclick="gpStart('p5')" hidden>体验示例</button></header><div class="set-list">
+            <div id="useAis"></div>
+            <div class="set-row" id="rowLlm" data-search="推理 强度 主力 模型 供应商 图片 视频 API 密钥 reasoning provider key"><span class="set-k">对话模型与思考方式 <button type="button" class="qm" data-tip="对话模型需支持看图；生图、生视频按服务商计费，生成前报价" data-tip-en="The chat model must read images; image and video generation is billed by the provider and quoted first">?</button></span><span class="set-v" id="llmSum">读取中…</span><span id="ndsModelChoice" hidden></span>
+              <button class="ghost-pill" onclick="llmPing(this)">测试连接</button><button class="ghost-pill" onclick="llmOpen()">配置模型</button></div>
+            <button type="button" class="set-row" onclick="llmOpen('img')" data-search="生图 生视频 image video"><span class="set-k">图片与视频模型</span><span class="set-v" id="mdMore"></span></button>
+            <div class="set-row" id="rowUse" data-search="7 天 余额 计费 额度 token quota billing usage"><span class="set-k">用量 <button type="button" class="qm" data-tip="仅统计本机：外部 AI 取自其本机记录，囤囤鼠取自自身的模型调用" data-tip-en="This computer only: external AIs from local records, Nuttle from its own model calls">?</button></span><span class="set-v" id="useSum"><span class="sub">读取中…</span></span>
+              <button class="ghost-pill" onclick="useOpen()">查看</button></div>
+            <div class="set-row" id="rowPolicy"><span class="set-k">AI 权限策略</span><span class="set-v" id="polSum"><span class="sub">读取中…</span></span>
+              <button class="ghost-pill" onclick="drOpen('drPolicy')">管理</button></div>
+            <div class="set-row" id="rowMcp"><span class="set-k">让外部 AI 读取资料（MCP） <button type="button" class="qm" data-tip="接入 Claude / Codex" data-tip-en="Connect Claude / Codex">?</button></span><span class="set-v" id="mcpSum"></span>
+              <button class="ghost-pill" onclick="drOpen('drMcp')">管理</button></div>
+            <div class="set-row" id="rowRelay"><span class="set-k">云端 AI 中继 <button type="button" class="qm" data-tip="经官网中继读本机，默认只读；加密转发不存储，需本机运行" data-tip-en="Reads this computer through the relay, read-only by default; encrypted and never stored; Nuttle must be running">?</button></span><span class="set-v" id="rlSum"></span><span id="rlAct" class="acts"></span></div>
+            <div class="set-row" id="rowExt"><span class="set-k">外部服务与技能 <button type="button" class="qm" data-tip="改动数据的能力是否先批准，按「AI 权限」中「Bot 执行工具」的设置；令牌仅存本机" data-tip-en="Whether actions that change data ask you first follows “Bot tools” under AI permissions; tokens stay on this computer">?</button></span><span class="set-v" id="extSum"><span class="sub">读取中…</span></span>
+              <button class="ghost-pill" onclick="extOpen()">管理</button></div>
+            <button type="button" class="set-row" onclick="bmOpen()" data-search="囤囤鼠 记忆 个人 偏好 personal memory preferences"><span class="set-k">长期记忆</span></button>
+            <button type="button" class="set-row" onclick="ndsChatAbility()" data-search="工具 方法 技能 服务 插件 MCP tools methods skills plugins"><span class="set-k">能力中心</span></button>
+            <button type="button" class="set-row" onclick="tab('bot');if(view==='bot')btTabSet('tasks')" data-search="频率 自动 周期 计划 任务 schedule tasks automation"><span class="set-k">定时与自动</span></button>
+            <!-- Bot 顶上的轮换建议有没有用：本机记的展示 / 点了 / 发出，哪类来的点得最多 -->
+            <div class="set-row" id="rowSug"><span class="set-k" id="ndsSuggestLabel">Bot 建议开关</span><span class="set-v" id="sugSum"><span class="sub">读取中…</span></span>
+              <button type="button" id="ndsPromptToggle" role="switch" aria-checked="false" aria-labelledby="ndsSuggestLabel" aria-describedby="sugSum" class="track" onclick="ndsTogglePrompts()"><span class="knob"></span></button></div>
+          </div></div>
+          <div class="sc-grp" id="scCap"><header><h2></h2></header><div class="set-list">
+            <div class="set-row" id="rowRec" data-search="采集 暂停 恢复 pause resume capture"><span class="set-k" id="recK">记录</span><span class="set-v" id="recSt"></span>
+              <button type="button" role="switch" id="recSw" aria-checked="false" aria-labelledby="recK" class="track" onclick="toggleCapture()"><span class="knob"></span></button></div>
+            <div class="set-row" id="rowBrx"><span class="set-k">浏览器扩展</span><span class="set-v"><span id="extState"></span></span>
+              <span class="acts" id="btnInstall"><button class="ghost-pill" onclick="installExt('chrome')">Chrome</button><button class="ghost-pill" onclick="installExt('edge')">Edge</button></span></div>
+            <div class="set-row" id="rowCert"><span class="set-k">本机采集证书 <button type="button" class="qm" data-tip="安装后可采集微信电脑版中打开的视频号、公众号。" data-tip-en="Lets Nuttle capture Channels and Official Accounts opened in WeChat for PC.">?</button></span><span class="set-v" id="certState"></span><span class="acts" id="certAct"></span></div>
+            <button type="button" class="set-row own-only" onclick="tab('dl')"><span class="set-k">下载队列</span></button>
+            <div class="set-row" id="rowDl"><span class="set-k">下载位置</span>
+              <span class="set-v" id="dlDirView"><span class="mono ell" id="dlDirText" translate="no"></span></span>
+              <span class="set-v" id="dlDirEdit" hidden><input id="dlDirInput" onkeydown="if(event.key==='Enter')saveDlDir();if(event.key==='Escape')dlDirEditing(false)">
+                <button class="btn-ok" onclick="saveDlDir()">保存</button><button class="ghost-pill" onclick="dlDirEditing(false)">取消</button><small class="sub" id="dlDirNote" role="status" aria-live="polite"></small></span>
+              <span class="acts" id="dlDirActs"><button class="ghost-pill" onclick="dlDirEditing(true)">更改</button><button class="ghost-pill" onclick="dlOpenDir()">打开</button></span></div>
+            <!-- 拆镜头队列：切镜头、关键帧、转写、定类型按队列一条条做，同时几个由用户选 -->
+            <div class="set-row" id="rowSq"><span class="set-k">拆镜头队列 <button type="button" class="qm" data-tip="按队列切镜头、取关键帧、转写台词；并发越多越占资源" data-tip-en="Queued: shots, keyframes and transcription; more at once uses more resources">?</button></span><span class="set-v" id="sqSum"><span class="sub">读取中…</span></span>
+              <button class="ghost-pill" onclick="sqOpen()">管理</button></div>
+            <button type="button" class="set-row" onclick="scGo('scCap',false,'diagnose',true)" data-search="排查 记录 inspect"><span class="set-k">采集诊断</span></button>
+          </div>
+          <header class="own-only"><h3 class="grow">来源 <span class="num" id="scSrcN"></span></h3><button type="button" class="ghost-pill" id="mkUpd" onclick="loadMarket(true)">检查更新</button><button type="button" class="ghost-pill" onclick="flRemoteLoad(true);drOpen('drFollowMgr')">管理关注</button></header>
+          <div id="mkNotice" class="ask-card full own-only" role="status" hidden><span id="mkMessage"></span><button type="button" id="mkRetry" class="ghost-pill" onclick="loadMarket(mkIssue==='update')"></button></div>
+          <div class="set-list own-only" id="scSrcs"></div></div>
+          <!-- 手机：配对设备与项目放一起——配项目就是为了在手机上用 -->
+          <div class="sc-grp" id="scPhone"><header><h2></h2></header><div class="set-list">
+            <div class="set-row" id="syncEntry"><span class="set-k">我的设备</span><span class="set-v">登录后可在多台设备间同步</span><button class="ghost-pill" onclick="scGo('scAcct')">登录</button></div>
+            <div class="set-row cy" id="cyBox" data-search="设备名 远程权限 同步 device access sync" hidden></div>
+            <!-- 手机：扫码配对后在手机上给电脑上的 Claude Code 发消息、看回复、批准操作 -->
+            <div class="set-row" id="rowPhone" data-search="连接 配对 扫码 pairing QR phone"><span class="set-k">手机 <button type="button" class="qm" data-tip="在手机上给电脑上的 Claude Code 发消息、看回复、批准操作；端到端加密" data-tip-en="Message Claude Code on this computer from your phone, read replies, approve actions; end-to-end encrypted">?</button></span><span class="set-v" id="phSum"><span class="sub">读取中…</span></span>
+              <button class="ghost-pill" onclick="phOpen()">管理</button></div>
+            <div class="set-row" id="rowPush" data-search="通知 目标 发送 频率 脱敏 notifications target"><span class="set-k">推送出口</span><span class="set-v" id="pushSum"><span class="sub">读取中…</span></span>
+              <button class="ghost-pill" onclick="drOpen('drPush')">管理</button></div>
+            <button type="button" class="set-row" onclick="scGo('scOut',false,'delivery')" data-search="推送 渠道 接收人 格式 保存位置 recipients format storage"><span class="set-k">外发与导出</span></button>
+            <button type="button" class="set-row own-only" onclick="tab('in')" data-search="简报 日报 brief digest"><span class="set-k">定期简报</span></button>
+            <div class="set-row" id="rowPartner"><span class="set-k">伙伴网页 <button type="button" class="qm" data-tip="伙伴在专属网页提需求，进「此刻」的「等你拍板」；本机加密" data-tip-en="Partners post requests on their page, landing under Needs you; encrypted here">?</button></span><span class="set-v" id="ptSum"><span class="sub">读取中…</span></span>
+              <button class="ghost-pill" onclick="ptOpen()">管理</button></div>
+            <div class="set-row" id="rowBak"><span class="set-k">主库备份 <button type="button" class="qm" data-tip="每周一次，电脑空闲时进行；新的一份核对无误后才删旧的" data-tip-en="Weekly, while the computer is idle; an old copy is deleted only after the new one is verified">?</button></span><span class="set-v" id="bkSum"><span class="sub">读取中…</span></span><span id="bkAct" class="acts"></span></div>
+            <div class="set-row" id="rowExport"><span class="set-k">导出全部数据 <button type="button" class="qm" data-tip="不含原始接口响应" data-tip-en="Raw responses not included">?</button></span>
+              <button class="ghost-pill" onclick="exportAll(this)">导出</button></div>
+            <button type="button" class="set-row" onclick="scGo('scCap',false,'folders',true)" data-search="本地 文件 文件夹 路径 NAS 网盘 local files paths drive"><span class="set-k">目录与 WebDAV</span></button>
+          </div></div>
+          <!-- 关于：版本与更新由 svcUpdate 画在最上面 -->
+          <div class="sc-grp" id="devTools"><header><h2></h2></header>
+            <div class="set-list" data-pref-detail="update">
+              <button type="button" class="set-row" onclick="scGo('scComp')" data-search="环境 运行 引擎 yt-dlp QuickJS HEVC 转写 播放 runtime engines"><span class="set-k">组件</span></button>
+              <button type="button" class="set-row" onclick="gdForce=true;renderGuide();drOpen('drGuide')" data-search="帮助 引导 教程 help guide tour"><span class="set-k">上手清单与演示</span></button>
+              <button type="button" class="set-row" onclick="scGo('devTools',false,'feedback')" data-search="用户群 建议 feedback report"><span class="set-k">问题反馈</span></button>
+              <button type="button" class="set-row" onclick="scGo('devTools',false,'advanced')" data-search="开发者 原始接口 developer endpoints"><span class="set-k">高级接口</span></button>
+            </div>
+            <div class="set-list" data-pref-detail="advanced">
+              <button type="button" class="set-row" onclick="tab('ep')"><span class="set-k">原始接口</span></button>
+              <div class="set-row" id="rowSig"><span class="set-k">平台需求信号 <button type="button" class="qm" data-tip="每天发送已开启发现的主域名与平台数；不含路径、内容、账号" data-tip-en="Sent daily: discovered domains and platform count; no paths, content or accounts">?</button></span><span class="set-v sub" id="sigSum"></span><span class="acts" id="sigAct"></span></div>
+              <div class="set-row" id="rowDevEx" hidden><span class="set-k">清单外的插件</span><div class="mk-grid" id="devExtras"></div></div>
+            </div></div>
+          <!-- 组件：囤囤鼠用到的外部程序与模型都在这一页，一行一个写真名（Pi / Node / 各家 AI / yt-dlp / QuickJS / HEVC / 转写模型 / 浏览器扩展） -->
+          <div class="sc-grp" id="scComp">
+            <h3>AI</h3><div class="ai-list" id="cpAi"><div class="ai-row"><div class="lb"><small>读取中…</small></div></div></div><div id="agCustom" class="ag-form" hidden></div>
+            <h3>下载与播放</h3><div class="ai-list">
+              <div class="ai-row"><span class="ai-ic">Y</span><div class="lb"><b translate="no">yt-dlp</b><small class="mono" id="cpYt"></small></div><span class="cp-st" id="compState"></span><button class="ghost-pill" id="btnComp" onclick="compUpdate()">安装</button></div>
+              <div class="ai-row cp-sub"><span class="cp-br"></span><div class="lb"><b translate="no">QuickJS</b><small class="mono" id="cpQjs"></small></div><span class="cp-st" id="cpQjsSt"></span></div>
+              <div class="ai-row" id="cpHevc" hidden><span class="ai-ic">H</span><div class="lb"><b>HEVC 视频扩展</b><small class="mono" id="cpHevcV"></small></div><span class="cp-st" id="cpHevcSt"></span><button class="ghost-pill" id="cpHevcBtn" onclick="hevcAsk()" hidden>安装</button></div>
+            </div>
+            <h3>语音转写</h3><div class="ai-list" id="cpAsr"></div>
+            <h3>采集</h3><div class="ai-list">
+              <div class="ai-row"><span class="ai-ic">E</span><div class="lb"><b>浏览器扩展</b><small class="mono" id="cpExtV"></small></div><span class="cp-st" id="cpExtSt"></span><button class="ghost-pill" onclick="scGo('scCap')">设置</button></div>
+            </div></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+  </div>

@@ -1,0 +1,20 @@
+/* 引导弹层贴合配色：driver.css 不在层里，这几条也得在层外 */
+.driver-popover.db-pop{background:var(--panel);color:var(--fg);border-radius:var(--r-sm);box-shadow:var(--shadow-lg);
+  font-family:var(--font);max-width:340px;padding:16px 18px}
+.driver-popover.db-pop .driver-popover-title{font-size:var(--fs-md);font-weight:700}
+.driver-popover.db-pop .driver-popover-description{font-size:var(--fs-sm);color:var(--dim);line-height:1.7;margin-top:6px}
+.driver-popover.db-pop .driver-popover-progress-text{color:var(--mute);font-size:var(--fs-xs)}
+.driver-popover.db-pop .driver-popover-footer button{font:inherit;font-size:var(--fs-xs);text-shadow:none;border:none;
+  border-radius:6px;padding:5px 12px;background:var(--panel2);color:var(--fg)}
+.driver-popover.db-pop .driver-popover-footer .driver-popover-next-btn{background:var(--action);color:var(--action-fg)}
+.driver-popover.db-pop .driver-popover-close-btn{color:var(--mute)}
+.driver-popover.db-pop .dm-talk{margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--tint,rgba(240,200,120,.14));color:var(--fg);font-size:var(--fs-xs)}
+.driver-popover.db-pop .dm-talk b{display:block;color:var(--warn,#c99a3c);margin-bottom:2px}
+.driver-popover.db-pop .driver-popover-arrow-side-top{border-top-color:var(--panel)}
+.driver-popover.db-pop .driver-popover-arrow-side-bottom{border-bottom-color:var(--panel)}
+.driver-popover.db-pop .driver-popover-arrow-side-left{border-left-color:var(--panel)}
+.driver-popover.db-pop .driver-popover-arrow-side-right{border-right-color:var(--panel)}
+.driver-active .dm-auto,.driver-active .dm-auto *{pointer-events:auto}
+/* 兜底：高亮期间打开的对话框 / 抽屉永远能点（driver.js 把整页设成 pointer-events:none，弹窗在它之上也点不动） */
+.driver-active dialog[open],.driver-active dialog[open] *{pointer-events:auto}
+html.demo .driver-active-element{outline:2px solid var(--accent);outline-offset:6px;border-radius:var(--r);animation:dm-focus 1.6s var(--ease) infinite}

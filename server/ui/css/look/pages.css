@@ -1,0 +1,25 @@
+/* ── 新版外观 · 各页（2026-12-25）：标题栏放标题和这一页的动作，页里不再套第二层卡片框 ── */
+@media(min-width:641px){
+  #mainSc :is(#page-ov,#page-pc,#page-pj,#page-kb,#page-tm,.chat-layout,.chat-main-col,.wx-view,article.rd){position:static}
+  #mainSc [data-bar]{position:absolute;inset:0 0 auto;z-index:6;display:flex;flex-flow:row nowrap;align-items:center;justify-content:flex-start;gap:8px;box-sizing:border-box;height:var(--nds-bar);min-height:0;max-width:none;width:auto;margin:0;padding:0 var(--bar-r) 0 16px;background:none;border:0;border-radius:0;box-shadow:none;pointer-events:none}
+  body.can-back #mainSc [data-bar]{padding-left:46px}
+  [data-bar] :is(button,a,input,details,label,nt-select,[onclick],[tabindex]){pointer-events:auto}   /* 空白处和标题按住能拖窗口 */
+  [data-bar] :where(.sub-hd-l,.sub-hd-r,.pr-hd,.dl-hd,.plat-pills,.tm-seg){display:flex;flex-flow:row nowrap;align-items:center;gap:4px;height:auto;min-height:0;margin:0;padding:0;border:0;background:none;min-width:0}
+  [data-bar] .sub-hd-l{flex:0 1 auto;gap:8px}[data-bar] :is(.sub-hd-r,.pr-hd,.dl-hd){margin-left:auto;flex:none}
+  [data-bar] :is(h1,h2,.sub-title,.chat-title){min-width:0;max-width:none;margin:0;padding:0;font-size:14.5px;font-weight:600;line-height:1.4;letter-spacing:0;color:var(--ink);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  [data-bar] :is(.num,.lvl-badge,h1>small){margin:0;padding:0;border:0;background:none;color:var(--ink-m);font-size:14px;font-weight:400;font-variant-numeric:tabular-nums}
+  [data-bar] :is(button,summary,a[onclick]){display:inline-flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;height:30px;min-height:0;min-width:30px;width:auto;margin:0;padding:0 10px;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--ink-2);font-size:13.5px;font-weight:400;line-height:1;white-space:nowrap}
+  [data-bar] :is(button,summary,a[onclick]):hover{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)}
+  [data-bar] :is(button,summary,a):is(.act,[aria-pressed=true]),[data-bar] [open]>summary{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink);font-weight:600}
+  [data-bar] :is(.btn-ok,.pri,.tm-pri>summary):not(.ghost){padding:0 12px;background:var(--brand);color:var(--btn-fg);font-weight:600}
+  [data-bar] :is(.btn-ok,.pri,.tm-pri>summary):not(.ghost):hover{background:color-mix(in srgb,var(--brand) 88%,var(--ink));color:var(--btn-fg)}
+  [data-bar] :is(button,summary):is(.nds-icon,.ic){width:30px;padding:0}
+  [data-bar] .bd-x{height:20px;min-width:20px;width:20px;padding:0}
+  [data-bar] :is(.seg-pill,.view-tog,.seg){display:inline-flex;gap:2px;height:auto;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+  [data-bar] nt-select{width:auto;min-width:0;max-width:170px;height:30px;font-size:13.5px;--select-height:30px;--select-pad:10px;--select-line:transparent;--select-bg:transparent;--ink:var(--ink-2)}
+  [data-bar] input[type=search]{height:30px;box-sizing:border-box;border:1px solid transparent;border-radius:8px;background:var(--surface);font-size:13.5px}
+  [data-bar] svg{width:16px;height:16px;flex:none}
+  [data-bar] .more{position:relative;margin:0}
+  [data-bar] .more-pop :is(button,a){display:flex;width:100%;height:34px;justify-content:flex-start;font-size:13.5px;color:var(--ink)}
+  #subData>.plat-pills>.p-pill.act,#subData #btnFav[style*=none]{display:none}
+}

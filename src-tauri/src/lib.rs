@@ -609,12 +609,12 @@ pub fn run() {
             // 不要系统标题栏：控制台侧栏已有标志和名称，重复且突兀。拖动区与三个窗口按钮由控制台自己画
             #[cfg(not(target_os = "macos"))]
             let win = win.decorations(false);
-            // macOS：保留系统红黄绿按钮（标题栏叠在内容上、不显示标题），侧栏透出系统毛玻璃；页面透明底，内容区自己铺底色（ui.html 的 .mac）
+            // macOS：保留系统红黄绿按钮（标题栏叠在内容上、不显示标题），侧栏透出系统毛玻璃；页面透明底，内容区自己铺底色（server/ui 的 .mac）
             #[cfg(target_os = "macos")]
             let win = win
                 .title_bar_style(tauri::TitleBarStyle::Overlay)
                 .hidden_title(true)
-                // 红黄绿在 44px 标题栏里上下居中（ui.html .tauri.mac .winbar）
+                // 红黄绿在 44px 标题栏里上下居中（server/ui 的 .tauri.mac .winbar）
                 .traffic_light_position(tauri::LogicalPosition::new(14.0, 24.0))
                 .transparent(true)
                 .effects(tauri::window::EffectsBuilder::new().effect(tauri::window::Effect::Sidebar).state(tauri::window::EffectState::FollowsWindowActiveState).build());
@@ -625,7 +625,7 @@ pub fn run() {
             } else {
                 win
             };
-            // 窗口真有系统材质时才让页面透明（html.vibrant，见 ui.html「窗口外框」）
+            // 窗口真有系统材质时才让页面透明（html.vibrant，见 server/ui「窗口外框」）
             let win = if win::vibrant() {
                 win.initialization_script("(()=>{const f=()=>document.documentElement.classList.add('vibrant');document.documentElement?f():addEventListener('DOMContentLoaded',f)})()")
             } else {
@@ -634,7 +634,7 @@ pub fn run() {
             win.build()?;
             // 托盘：关窗口只是藏起来，采集照常；退出走托盘菜单
             let db = state_db.db();
-            // 没设过界面语言（新装）：跟系统，中文系统用中文、其他一律英文。页面同一规则（ui.html LANG），
+            // 没设过界面语言（新装）：跟系统，中文系统用中文、其他一律英文。页面同一规则（server/ui/js/lang.js 的 LANG），
             // 这里先存下来，托盘、菜单栏、简报、MCP 从第一次启动起就和页面一致；之后用户在设置里改的为准
             if store::setting(&db, "ui_lang", "").is_empty() {
                 let zh = sys_locale::get_locale().is_some_and(|l| l.to_lowercase().starts_with("zh"));

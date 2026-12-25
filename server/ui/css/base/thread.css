@@ -1,0 +1,185 @@
+/* 视频 + 评论详情：左边视频与信息，右边评论区，楼中楼缩进 */
+#dlgThread{width:1180px;max-width:96vw}
+#dlgPic{width:auto;max-width:94vw;background:transparent;box-shadow:none;border:none}
+#picBox{position:relative;display:grid;place-items:center;min-width:240px}
+/* 图框固定按视口算、图在框里 scale-down（大图等比缩到放得下，小图原尺寸）：原来靠弹窗按内容收缩，
+   囤囤鼠窗口（WebKit）里点开评论配图只有缩略图那么大（截图）；Chrome 正常。点框里空白处也关 */
+#picImg{width:94vw;height:90vh;object-fit:scale-down;display:block}
+/* 微信只有缩略图时：放大到能看个大概，下面写明怎么看原图 */
+#picImg.thumb{width:min(480px,90vw);height:auto}
+/* 平台图床的图（经 /api/img）可下载，存进下载目录 */
+.pic-dl{position:absolute;top:12px;right:12px;background:rgb(0 0 0 / .55);color:#fff;box-shadow:none;border:0}
+.pic-dl:hover{background:rgb(0 0 0 / .7)}
+.pic-dl[hidden]{display:none}
+.pic-tip{margin-top:var(--sp-2);max-width:min(480px,90vw);padding:8px 12px;border-radius:var(--r-sm);background:var(--panel);color:var(--fg);font-size:var(--fs-sm);line-height:1.6;text-align:center;box-shadow:var(--shadow)}
+.th{display:grid;grid-template-columns:minmax(300px,400px) minmax(0,1fr);height:78vh}
+.th-l{overflow:auto;overscroll-behavior:contain;padding:16px 18px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:12px}
+.th-media{position:relative;flex-shrink:0;border-radius:8px;overflow:hidden;background:#111;height:min(50vh,520px);max-width:100%;margin:0 auto;display:grid;place-items:center}
+.th-media video,.th-media img{width:100%;height:100%;object-fit:contain;display:block}
+.th-media .th-cta{position:absolute;inset:auto 12px 12px 12px;display:flex;gap:8px;justify-content:center}
+.th-title{font-size:var(--fs-md);font-weight:700;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.th-media.th-car{background:var(--panel2)}
+.th-nav{position:absolute;top:50%;transform:translateY(-50%);width:36px;height:36px;border:none;border-radius:50%;background:rgb(0 0 0 / .62);color:#fff;font-size:19px;line-height:1;cursor:pointer;transition:background var(--t-fast)}
+.th-nav:hover{background:rgb(0 0 0 / .7)}
+.th-nav.prev{left:10px}
+.th-nav.next{right:10px}
+.th-vid{position:relative;margin:14px 0;border-radius:8px;overflow:hidden;background:#111;aspect-ratio:16/9;display:grid;place-items:center}
+.th-art .th-vid img{position:absolute;inset:0;width:100%;height:100%;margin:0;object-fit:cover;opacity:.8;border-radius:0}
+.th-vid span{position:relative;color:#fff;background:rgb(0 0 0 / .55);padding:6px 14px;border-radius:999px;font-size:var(--fs-sm)}
+/* 正文里嵌的视频号（取不到封面）：一张卡片，作者 + 简介 + 回微信看 */
+.th-vid.th-snap{aspect-ratio:auto;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:12px 16px;background:var(--panel2);border:1px solid var(--line)}
+.th-vid.th-snap b{font-size:var(--fs-sm)}
+.th-vid.th-snap span{background:none;color:var(--fg);padding:0;border-radius:0;font-size:var(--fs-sm);white-space:pre-line}
+.th-vid.th-snap small{color:var(--dim);font-size:var(--fs-xs)}
+.th-media .th-live{position:absolute;top:10px;left:10px;font-size:var(--fs-xs);font-weight:600;letter-spacing:.06em;padding:3px 8px;border-radius:6px;background:rgb(0 0 0 / .55);color:#fff}
+.th-media .th-n{position:absolute;top:10px;right:10px;font-size:var(--fs-xs);padding:3px 8px;border-radius:6px;background:rgb(0 0 0 / .55);color:#fff}
+.th-art{max-width:680px;margin:8px auto 0;font-size:var(--fs-md);line-height:1.9;color:var(--fg);word-break:break-word}
+.th-art h2{font-size:calc(var(--fs-md) * 1.3);line-height:1.5;margin:4px 0 6px;text-wrap:balance}
+.th-art > .sub{display:block;margin-bottom:18px}
+.th-art p{margin:0 0 .9em}
+/* 飞书文档：全文按原文顺序——标题、列表（按层级缩进）、表格、分隔线；与文章同一栏宽与字号 */
+.th-doc h3,.th-doc h4,.th-doc h5{margin:1.4em 0 .4em;line-height:1.5}
+.th-doc h3{font-size:calc(var(--fs-md) * 1.25)}.th-doc h4{font-size:calc(var(--fs-md) * 1.1)}.th-doc h5{font-size:var(--fs-md)}
+.th-doc p{margin:0 0 .5em}
+.th-doc .li{margin:0 0 .3em;padding-left:calc(var(--d, 0) * 1.4em + 1.2em);text-indent:-1.2em}
+.th-doc hr{border:0;border-top:1px solid var(--line);margin:1.2em 0}
+.th-doc table{border-collapse:collapse;width:100%;table-layout:fixed;margin:.6em 0 1em;font-size:var(--fs-sm);line-height:1.6}
+/* 单元格 overflow:hidden：还没懒加载的图片排版时会撑宽单元格，整栏出现横向滚动条（实测） */
+.th-doc th,.th-doc td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top;overflow-wrap:anywhere;overflow:hidden}
+/* 文档图片：段落里整行的图居中、带图注；表格里的图限高 */
+.th-doc figure{margin:.8em 0}
+.th-doc figcaption{margin-top:4px;text-align:center;font-size:var(--fs-xs);color:var(--mute)}
+.th-doc .th-dimg{display:block;max-width:100%;height:auto;margin:6px auto;border-radius:8px;border:1px solid var(--line);cursor:zoom-in}
+.th-doc .th-dvidw{display:flex;flex-direction:column;align-items:center;gap:6px;margin:6px 0}
+.th-doc .th-dvid{display:block;max-width:100%;max-height:480px;border-radius:8px;background:#000}
+.th-doc .th-dvidn{display:flex;align-items:center;gap:8px;color:var(--ink-2)}
+/* 文档里的链接是正文的一部分：动作色 + 下划线（不用 .olink 那种灰色小字） */
+.th-doc .th-dlink{color:var(--accent);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.th-doc :is(h3,h4,h5){scroll-margin-top:8px}
+/* 文档目录：左栏，按标题层级缩进，一级加粗；读到的那一节动作色 */
+/* 不加「目录」小标题：一列章节名自己就说明了是什么，而且文档里常有一节就叫「目录」，会连着出现两次 */
+.th-toc{display:flex;flex-direction:column;gap:1px;padding-top:12px;border-top:1px solid var(--line);flex:none}
+.th-toc a{padding:4px 8px 4px calc(8px + var(--d, 0) * 14px);border-radius:6px;color:var(--dim);text-decoration:none;font-size:var(--fs-sm);line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.th-toc a:hover{background:var(--panel2)}
+.th-toc a.on{color:var(--accent);background:var(--accent-soft)}
+.th-doc td .th-dimg,.th-doc th .th-dimg{max-height:240px;margin:4px 0}
+.th-doc .th-dmiss{color:var(--mute);font-size:var(--fs-xs)}
+.th-doc p,.th-doc .li{overflow-wrap:anywhere}
+.th-doc th{background:var(--panel2);font-weight:600}
+.th-rich{color-scheme:light;background:#fff;color:#333;padding:18px 20px;border-radius:8px;font-size:14px;line-height:1.75;overflow-x:auto}
+.th-rich p{margin:0}
+.th-rich pre{white-space:pre-wrap;word-break:break-all}
+.th-art img{display:block;max-width:100%;height:auto;margin:14px auto;border-radius:8px}
+/* flex:none：左栏内容超高时（如文档目录很长），带 overflow 的这一行会被弹性布局压成 0 高（实测） */
+.th-meta{font-size:var(--fs-xs);color:var(--mute);line-height:1.8;flex:none}.th-meta span{white-space:nowrap}
+.th-meta b{color:var(--fg);font-weight:600;font-variant-numeric:tabular-nums}
+.th-r{display:flex;flex-direction:column;min-height:0}
+.th-cap{display:flex;align-items:center;gap:var(--sp-3);padding:12px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+/* 没有评论可看时只留一栏（右半边一大片空白）：内容在上，下面一行说怎么补进来；有了评论再分两栏。th-bare = 这类数据本来就没有评论，那一行也不要 */
+#dlgThread:has(.th-solo){width:480px}
+.th-text{margin:var(--sp-2) 0 var(--sp-3);white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--fs-sm);line-height:1.7}
+.th.th-solo{grid-template-columns:minmax(0,1fr);height:auto;max-height:82vh;overflow:auto}
+.th.th-solo .th-l{border-right:0;overflow:visible}
+.th.th-solo .th-list,.th.th-solo #thSort,.th.th-bare .th-r{display:none}
+.th.th-solo .th-cap{border-bottom:0;border-top:1px solid var(--line)}
+.th-cap b{font-size:var(--fs-md)}
+.cm-img{cursor:zoom-in;display:inline-block;vertical-align:top;max-width:160px;max-height:160px;border-radius:var(--r-sm);margin:var(--sp-2) var(--sp-2) 0 0;object-fit:cover}
+.th-list{flex:1;overflow:auto;overscroll-behavior:contain;padding:4px 18px 18px}
+html:is(.at-dlg,dialog[open]){overflow:hidden}
+.cm{display:grid;grid-template-columns:32px minmax(0,1fr);gap:10px;padding:12px 0;border-top:1px solid var(--line)}
+.cm:first-child{border-top:none}
+.cm .av{width:32px;height:32px;border-radius:50%;background:var(--panel2);object-fit:cover}
+.cm .who{font-size:var(--fs-xs);color:var(--dim)}
+.cm .who b{color:var(--fg);font-weight:600;margin-right:6px}
+.cm .who.lr{display:flex;align-items:baseline;gap:0}
+.cm .cm-like{margin-left:auto;padding-left:12px;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.cm .txt{margin:3px 0 4px;white-space:pre-wrap;word-break:break-word;line-height:1.6}
+.cm .meta{font-size:var(--fs-xs);color:var(--mute);display:flex;gap:14px;align-items:center}
+.cm .subs{margin-top:6px;border-left:2px solid var(--line);padding-left:12px}
+.cm .subs .cm{grid-template-columns:24px minmax(0,1fr);padding:8px 0;border-top:none}
+.cm .subs .av{width:24px;height:24px}
+.cm.focus>div>.txt{background:var(--mark);border-radius:4px}
+tr.clickrow{cursor:pointer}
+tr.clickrow:hover td{background:var(--panel2)}
+.th-more{font-size:var(--fs-xs);color:var(--mute);padding:4px 0}
+/* 微信聊天记录：按聊天框显示，「我」靠右；连续同一人的消息不重复昵称与头像 */
+.wc{display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-2) 0}
+.wc-t{align-self:center;font-size:var(--fs-xs);color:var(--mute);margin:var(--sp-3) 0 var(--sp-1)}
+.wc-m{display:flex;gap:var(--sp-2);align-items:flex-start;max-width:78%}
+.wc-m.cont{margin-top:-2px}
+.wc-m .av{flex:none;width:32px;height:32px;border-radius:var(--sp-2);background:var(--panel2);color:var(--dim);display:grid;place-items:center;font-size:var(--fs-xs);font-weight:600}
+.wc-m.cont .av{visibility:hidden;height:0}
+.wc-m>div{min-width:0}
+.wc-n{font-size:var(--fs-xs);color:var(--mute);margin:0 0 2px 2px}
+.wc-b{background:var(--panel2);border-radius:var(--sp-1) var(--r-sm) var(--r-sm) var(--r-sm);padding:var(--sp-2) var(--sp-3);white-space:pre-wrap;word-break:break-word;line-height:1.6}
+.wc-m.me{align-self:flex-end;flex-direction:row-reverse}
+.wc-m.me .av{background:var(--accent-soft);color:var(--accent)}
+.wc-m.me .wc-b{background:var(--accent-soft);border-radius:var(--r-sm) var(--sp-1) var(--r-sm) var(--r-sm)}
+.wc-m.focus .wc-b{box-shadow:0 0 0 2px var(--accent)}
+.wc-tag{color:var(--dim);font-size:var(--fs-xs)}
+.wc-ctl{display:flex;flex-direction:column;gap:var(--sp-2);margin-top:var(--sp-3);font-size:var(--fs-sm)}
+.wc-ctl .k{font-size:var(--fs-xs);color:var(--mute);margin-right:var(--sp-2)}
+.wc-ctl .chip{cursor:pointer;margin:0 var(--sp-1) var(--sp-1) 0}
+.wc-ctl nt-select{max-width:100%}
+/* 数据查看：左原始 JSON，右按类型解析的预览，两边可互相定位 */
+#dlgView{width:1240px;max-width:96vw}
+.vw{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);height:74vh}
+.vw-pane{display:flex;flex-direction:column;min-height:0;min-width:0}
+.vw-pane+.vw-pane{border-left:1px solid var(--line)}
+.vw-cap{display:flex;align-items:center;gap:var(--sp-3);padding:10px 16px;border-bottom:1px solid var(--line);
+  font-size:var(--fs-xs);font-weight:600;color:var(--dim);flex-wrap:wrap}
+.tx-s{content-visibility:auto;contain-intrinsic-block-size:auto 56px;overflow-clip-margin:40px}.tx-full .tx-s{content-visibility:visible}   /* 长文章、长文档、长成品的段落（longBlocks）；要跳到某一节时整篇排一次 */
+.tx-b{content-visibility:auto;contain-intrinsic-block-size:auto 800px}   /* 长文本的一块（longText）：屏幕外的不排版 */
+.jv{flex:1;overflow:auto;margin:0;padding:12px 16px;font:12px/1.7 var(--mono);white-space:pre-wrap;word-break:break-all}
+.jv .k{color:var(--accent)}.jv .n{color:var(--warn)}.jv .b{color:var(--danger)}
+.jv [id]{cursor:pointer;border-radius:3px}
+.jv [id]:hover{background:var(--panel2)}
+.jv .hit,.pv .hit{background:var(--mark)!important;box-shadow:0 0 0 2px var(--mark)}
+.pv{flex:1;overflow:auto;padding:12px 16px}
+.rec{border:1px solid var(--line);border-radius:var(--r-sm);margin:0 0 12px;overflow:hidden}
+.rec>h4{margin:0;padding:8px 12px;font-size:var(--fs-xs);color:var(--dim);background:var(--panel2);font-weight:600}
+.fr{display:grid;grid-template-columns:150px minmax(0,1fr);gap:var(--sp-3);padding:7px 12px;border-top:1px solid var(--line);cursor:pointer;align-items:start}
+.rec>h4+.fr{border-top:none}
+.fr:hover{background:var(--panel2)}
+.fr .fk{font:12px/1.6 var(--mono);color:var(--dim);word-break:break-all}
+.fr .fv{min-width:0;font-size:var(--fs-sm);word-break:break-all}
+.fr .fv.t{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap}
+.fr .fv img{display:block;max-width:220px;max-height:160px;border-radius:8px;background:var(--bg)}
+.fr .fv video{display:block;max-width:100%;max-height:220px;border-radius:8px;background:#000}
+.fr .fv audio{width:100%}
+.fr .fv .tag{font-size:var(--fs-xs);color:var(--mute);margin-left:6px}
+.vchip{border:1px solid var(--line2);background:transparent;border-radius:var(--r-pill);padding:2px 10px;font-size:var(--fs-xs);box-shadow:none}
+.vchip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+/* 接口弹框：用途列是常驻输入框，一眼可见可编辑 */
+table.iface td{vertical-align:middle}
+table.iface .purpose{width:100%;min-width:140px;padding:6px 10px;border:1px solid var(--line2);background:var(--panel)}
+table.iface .purpose:hover{border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+table.iface .purpose::placeholder{color:var(--mute)}
+.dbd pre{margin:0;font-size:var(--fs-xs);line-height:1.55;white-space:pre-wrap;word-break:break-all}
+
+.kv{display:grid;grid-template-columns:auto 1fr;gap:var(--sp-2) 14px;font-size:var(--fs-sm)}
+.kv dt{color:var(--dim)}
+.kv dd{margin:0}
+.usage{font-size:var(--fs-sm);line-height:1.75}
+.usage code{background:var(--panel2);padding:1.5px 6px;border-radius:6px;font-size:var(--fs-xs)}
+.usage li{margin-bottom:3px}
+.asks{display:grid;grid-template-columns:1fr;gap:var(--sp-3)}
+/* 新采到的记录闪一下，一眼看出数据在动 */
+/* 定位高亮（合并原 wx-hl 与 flash）：跳到某一条、刚补进来的评论；外圈与底色亮一下再回到原样 */
+@keyframes hl{0%,40%{box-shadow:0 0 0 3px color-mix(in srgb,var(--warn) 55%,transparent);background-color:color-mix(in srgb,var(--warn) 14%,transparent)}}
+tbody tr.flash{animation:hl var(--t-hl) var(--ease)}
+.cm.fresh{animation:hl var(--t-hl) var(--ease)}
+tbody tr.hl td{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+tbody tr.hl td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+.divider{display:flex;align-items:center;gap:var(--sp-3);margin:8px 0 10px;color:var(--mute);font-size:var(--fs-xs);white-space:nowrap}
+.divider::after{content:"";height:1px;background:var(--line);flex:1}
+
+/* 工具清单表格 */
+.tools{width:100%;border-collapse:collapse;font-size:var(--fs-sm);border-radius:var(--r-sm);overflow:hidden;background:var(--panel2)}
+.tools th{font-size:var(--fs-xs);padding:8px 13px;border-bottom:1px solid var(--line)}
+.tools td{padding:9px 13px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.55}
+.tools tr:last-child td{border-bottom:none}
+.tools td:first-child{white-space:nowrap;border-right:1px solid var(--line);width:1%}
+.tools code{background:transparent;border:none;padding:0;font-size:var(--fs-xs);color:var(--accent);font-weight:600}
+/* 系统设了「减少动态效果」就全部关掉 */

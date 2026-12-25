@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for looking at the code. This repository holds the Nuttle desktop app: the Rust backend (`src-tauri/`), the console UI (`server/ui.html`), the browser extension (`extension/`) and the built-in capture plugins (`plugins/`). Platform packs and mapping cards live in the [`registry`](https://github.com/shiyue1250/nuttle-registry) submodule.
+Thanks for looking at the code. This repository holds the Nuttle desktop app: the Rust backend (`src-tauri/`), the console UI (`server/ui/`), the browser extension (`extension/`) and the built-in capture plugins (`plugins/`). Platform packs and mapping cards live in the [`registry`](https://github.com/shiyue1250/nuttle-registry) submodule.
 
 ## Build
 
@@ -18,7 +18,7 @@ You need a recent stable Rust toolchain, Node.js 22 (a few tests start small Nod
 Run the debug build from `src-tauri/`:
 
 ```bash
-NUTTLE_DIR=/path/to/an/empty/folder NUTTLE_UI_FILE=../server/ui.html cargo run
+NUTTLE_DIR=/path/to/an/empty/folder NUTTLE_UI_FILE=../server/ui cargo run
 ```
 
 - `NUTTLE_DIR` keeps your test data away from a real installation.

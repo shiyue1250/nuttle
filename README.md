@@ -110,7 +110,7 @@ Results can be pushed to Feishu, a webhook, Bark or ntfy.
 git clone --recursive https://github.com/shiyue1250/nuttle
 cd nuttle/src-tauri
 cargo test --lib
-NUTTLE_DIR=/path/to/an/empty/folder NUTTLE_UI_FILE=../server/ui.html cargo run
+NUTTLE_DIR=/path/to/an/empty/folder NUTTLE_UI_FILE=../server/ui cargo run
 ```
 
 Prerequisites, tests and how to send changes: [CONTRIBUTING.md](CONTRIBUTING.md). How the code is laid out: [src-tauri/ARCHITECTURE.md](src-tauri/ARCHITECTURE.md). Third-party software: [THIRD-PARTY.md](THIRD-PARTY.md). The [`mcp/`](mcp/) bridge keeps its own MIT licence.

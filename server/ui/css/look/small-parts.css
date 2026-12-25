@@ -1,0 +1,14 @@
+/* ── 新版外观 · 通用小件：没单独写过样子的都按这里，不套胶囊 ── */
+:where(.chip,.lvl-badge,.st-status-pill,.cnt){margin:0;padding:0;border:0;border-radius:0;background:none;color:var(--ink-m);font-family:inherit;font-size:12.5px;font-weight:400}
+:where(.chip.m,.chip.w,.lvl-badge.on,.st-status-pill.pub){color:var(--brand)}:where(.chip.a,.lvl-badge.warn,.st-status-pill.pending){color:var(--acorn)}:where(.chip.b,.lvl-badge.bad){color:var(--stop)}
+:where(button.chip,.chip[onclick]){height:28px;min-height:0;padding:0 10px;border-radius:8px;background:var(--fill);color:var(--ink);cursor:pointer}:where(.chip[onclick].w){background:var(--brand);color:var(--btn-fg)}
+:where(.btn-no,.mini,.ghost-pill){border-radius:8px}:where(.f-go,.pj-add){padding:0;border:0;border-radius:0;background:none;color:var(--brand)}
+:where(.tg){padding:0;border-radius:0;background:none;color:var(--ink-m);font-size:12.5px;font-weight:500}:where(.tg.n){color:var(--brand)}:where(.tg.w){color:var(--acorn)}:where(.tg.f){color:var(--stop)}
+:where(.dv-note){margin:16px 0 0;padding:0;border-radius:0;background:none}:where(.dv-note)>svg{color:var(--ink-m)}:where(.dv-note.n)>svg{color:var(--brand)}:where(.dv-note.w)>svg{color:var(--acorn)}:where(.dv-note.f)>svg{color:var(--stop)}
+/* 旧卡片的边是用 outline 画的，一起去掉 */
+:where(:is(.pf-hero,.card,.as-main,.pj-as,.kn-c,.kb-ls,.kb-items,#page-pr>.card,#page-tm .empty):not(:focus-visible)){outline:0}
+/* 提示条：墨色底、和正文相反的字色，圆角 10；里面的按钮只有字 */
+.toast{padding:10px 16px;border-radius:10px;background:var(--ink);color:var(--surface);font-size:14px;font-weight:400;line-height:1.5;box-shadow:var(--nds-lift)}
+.toast .toast-act{min-height:0;margin-left:14px;padding:0;border:0;background:none;color:inherit;font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px}.toast .toast-act:hover{background:none;opacity:.8}
+/* 做成按钮的文字链接：和链接一个样子，不带按钮的外框（Bot 回答里的文件、示例说明里的链接） */
+button.olink{display:inline;min-height:0;margin:0;padding:0;border:0;border-radius:4px;background:none;box-shadow:none;color:var(--brand);font-size:inherit;font-weight:inherit;line-height:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line-2)}button.olink:hover{background:none;color:var(--brand);text-decoration-color:currentColor}

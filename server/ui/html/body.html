@@ -1,0 +1,16 @@
+</style>
+</head>
+<body>
+
+<div class="winbar" data-tauri-drag-region></div>
+<div class="winbtns" aria-label="窗口">
+  <button onclick="win('minimize')" title="最小化"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg></button>
+  <button onclick="win('toggle_maximize')" title="最大化 / 还原"><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9"/></svg></button>
+  <button class="x" onclick="win('close')" title="关闭"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"/></svg></button>
+</div>
+<details class="ind-sw" id="indSw" hidden><summary id="indSwT"></summary><div class="fl-menu" id="indMenu"></div></details>
+<div class="rail-pop" id="railPop" popover="auto" aria-label="工作台与采集状态"></div>
+<div class="gp-menu" id="gpMenu" hidden aria-label="引导与示例"></div>
+<div id="smpDim" hidden></div><div id="smpShield" hidden></div><div id="smpSpot" hidden></div>
+<div id="smpCursor" hidden><svg viewBox="0 0 22 22" width="22" height="22" aria-hidden="true"><path d="M4 2.5v15l4.2-3.6 2.7 6 2.6-1.2-2.7-5.9 5.6-.4z" fill="#1d2330" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg><i></i></div>
+<div id="smpDock" role="group" aria-labelledby="smpT" aria-describedby="smpD" hidden><div class="pg"><i id="smpPg"></i></div><div class="l"><span>示例</span><em id="smpStep"></em></div><div class="m" aria-live="polite" aria-atomic="true"><b id="smpT"></b><p id="smpD"></p></div><button class="ghost" id="smpAuto" onclick="gpAuto()">自动播放</button><button class="ghost" id="smpQuit" onclick="smpOff(true)">退出演示</button><button id="smpNext" onclick="gpAct()">下一步</button></div>

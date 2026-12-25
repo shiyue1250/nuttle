@@ -1,0 +1,163 @@
+/* NDS 26–27 · 同一套会话工作区，标题下拉只在用户切换会话时占位。 */
+.chat-layout{--nds-tasks:clamp(244px,21vw,316px)}
+#page-as #ndsAsTitle{display:flex;align-items:center;flex:none;min-width:0;min-height:76px;gap:12px;padding:12px 23px;margin:0;background:var(--surface);border:none;overflow:visible;flex-wrap:nowrap}
+#page-as #ndsAsTitle>.nds-glyph,#page-as #ndsAsTitle>[data-nds-icon]{display:grid;place-items:center;flex:none;width:36px;color:var(--ink-2)}
+#ndsAsTitle .sub-hd-l{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:0;flex:1;min-width:0;overflow:visible}
+#ndsAsTitle .sub-hd-r,#asR{display:flex;flex:none;align-items:center;gap:6px;flex-wrap:nowrap}
+#ndsAsTitle #asMode[hidden],#asMode:empty{display:none}
+
+#ndsAsTitle #asBack{font-size:var(--nds-small);color:var(--ink-m);overflow:hidden;text-overflow:ellipsis;max-width:100%;padding:0;line-height:1.6;margin:0;background:none;border:none;min-height:0;height:auto;font-weight:400;box-shadow:none}
+#ndsAsTitle #asBack{max-width:55%;flex:none;padding:4px 8px;margin:-4px -8px}
+/* 看着小的按钮，能点的范围放到 32 上下 */
+.star-btn{position:relative}.star-btn::after{content:"";position:absolute;inset:-6px}
+#ndsAsTitle #asBack:hover{color:var(--brand);text-decoration:underline}
+
+:root[data-nds] #page-as .sub-hd h2#asTitle{font-size:calc(var(--nds-h3) + 1px);font-weight:650;line-height:1.5;color:var(--ink)}
+   /* 112 = 标题加「管理成员与工作组」那一行：矮窗口里让任务列表去滚，不切掉这一行 */
+
+.chat-layout .ds-mini>.ds-cell.ds-neutral{background:var(--brand-soft);min-height:44px;border:none}
+.chat-layout .ds-mini .ds-cell{font-size:var(--nds-ui);border:none;box-shadow:none}
+.chat-layout .ds-mini .ds-row .ds-cell{min-height:54px}
+.chat-layout .ds-mini .ds-row .ds-cell:hover{background:var(--nds-hover)}
+
+.crew-new{display:inline-grid;place-items:center;min-width:18px;height:18px;margin-left:6px;padding:0 5px;border-radius:9px;background:var(--danger);color:var(--accent-fg);font-size:11px;font-weight:600;line-height:1}
+/* 成员的脸：外圈颜色分 AI（Claude 橙、Codex 绿）；在跑的外圈转，出错、等你的整圈变色 */
+.crew-f{position:relative;flex:none;display:grid;place-items:center;width:var(--f,24px);height:var(--f,24px);border-radius:36%;color:var(--ink-3)}
+.crew-f .ds-face{display:block;width:100%;height:100%;border-radius:inherit}.crew-f .ds-face rect{rx:0}
+.crew-f.me{background:var(--brand);color:var(--surface);font-size:12px;font-weight:600;font-style:normal}
+.crew-f.a-claude{color:var(--acorn-mid)}.crew-f.a-codex{color:var(--brand)}
+
+/* 接力过程：左边一条线串起每一棒 */
+
+.crew-who{height:auto;min-height:0;min-width:0;padding:0;border:0;background:none;font-size:inherit;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button.crew-who{cursor:pointer}button.crew-who:hover{color:var(--brand);text-decoration:underline}
+
+.crew-more{grid-column:2;justify-self:start;height:24px;min-height:0;padding:0;border:0;background:none;color:var(--brand);font-size:var(--nds-mini);font-weight:400;cursor:pointer}
+.crew-err{grid-column:2;color:var(--danger);font-size:var(--nds-mini)}
+
+/* 输入：收件人和字在同一个框里 */
+
+.crew-at{position:absolute;left:12px;right:12px;bottom:100%;margin-bottom:4px;max-height:248px;overflow:auto;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:var(--shadow-float)}
+.crew-row{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;min-height:48px;height:auto;padding:6px 8px;border:0;border-radius:8px;background:none;color:var(--ink);text-align:left;cursor:pointer}
+.crew-row .crew-f{--f:28px}
+.crew-row:hover,.crew-row.on{background:var(--nds-hover)}
+.crew-row b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}.crew-row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mute);font-size:var(--nds-mini)}
+/* 小组会话（占满对话区）：和会话同一套气泡，头像换成成员的脸 */
+#asFeed .crew-a{gap:14px}#asFeed .crew-a>.bt-av{width:32px;height:32px;padding:0;cursor:pointer}
+#asFeed .crew-a>.bt-av .crew-f{--f:32px}#asFeed .crew-a>.bt-av .ds-face{width:32px;height:32px}
+.crew-a .nds-answer-name{align-items:center;gap:8px}.crew-a .nds-answer-name small .nds-glyph{width:12px;height:12px;margin-right:4px;vertical-align:-1px}
+
+.crew-long{max-height:252px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
+.open>.crew-long{max-height:none;-webkit-mask-image:none;mask-image:none}
+.crew-a .crew-more,.crew-tome .crew-more{height:30px;font-size:var(--nds-small)}
+.crew-a .crew-more::before{content:attr(data-more)}.crew-a .open>.crew-more::before{content:attr(data-less)}
+.crew-tome{align-self:flex-end;display:flex;align-items:center;gap:6px;margin:8px 4px -8px;color:var(--ink-m);font-size:var(--nds-small)}.crew-tome .nds-glyph{width:12px;height:12px}
+.crew-topic{flex:none;display:flex;align-items:center;gap:10px;width:100%;height:auto;min-height:36px;margin-top:14px;padding:0;border:0;background:none;color:var(--ink-m);font-size:var(--nds-small);font-weight:500;cursor:pointer}
+.crew-topic::after{content:"";flex:1 1 24px;height:1px;background:var(--line)}
+.crew-topic b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--ink)}.crew-topic:hover b{color:var(--brand)}
+.crew-topic>span{flex:none}
+.crew-fresh{flex:none;display:flex;align-items:center;gap:10px;color:var(--danger);font-size:var(--nds-mini);font-weight:600}.crew-fresh::before,.crew-fresh::after{content:"";flex:1;height:1px;background:color-mix(in srgb,var(--danger) 35%,transparent)}
+
+:root[data-nds] .crew-pick .sec-link{flex:none;max-width:220px;padding-left:5px}.crew-pick .crew-f{--f:24px}
+.crew-pick .sec-link>span:nth-child(2){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:root[data-nds] #asCrew{padding-left:9px;flex:none}
+:root[data-nds] .crew-pick #asCrew{background:var(--brand-soft);border-color:var(--brand);color:var(--brand)}
+:root[data-nds] .crew-pick .sec-link:not(#asCrew)[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--btn-fg)}
+.crew-pick .run-dot{flex:none}.crew-pick [data-st=waiting] .run-dot{background:var(--warn)}.crew-pick [data-st=error] .run-dot{background:var(--danger)}
+.crew-pick [aria-pressed=true]:not(#asCrew) .run-dot{box-shadow:0 0 0 2px var(--btn-fg)}   /* 选中是深底，点要有一圈浅边才看得见 */
+.bc-u+.crew-err{display:block;text-align:right}
+:root[data-nds] .chat-main-col .bt-box .bc-in>button.pri.crew-note{background:var(--surface-2);color:var(--ink-2)}
+
+:is(.crew-lrow b,.seg-pill) i.crew-new{vertical-align:1px;width:8px;min-width:8px;height:8px;padding:0}
+
+.crew-mem{flex:1;min-height:0;overflow:auto;padding:8px}.crew-mem .crew-row{grid-template-columns:28px minmax(0,1fr) auto auto}
+
+:root[data-nds] .chat-main-col .bt-box .bc-in{border-radius:var(--r-xl);padding:14px 14px 10px;gap:4px}
+
+:root[data-nds] .chat-main-col .bt-box .bc-in .ds-mention{order:1}
+:root[data-nds] .chat-main-col .bt-box .bc-in .nds-chat-skill{display:inline-flex;align-items:center;order:2;gap:2px;min-width:0;max-width:30%;border-radius:var(--nds-round)}
+.nds-chat-skill.picked{background:var(--brand-soft)}
+.nds-chat-skill button.nds-link{min-width:0;display:flex;align-items:center;gap:6px;padding:0 7px;height:32px;color:var(--ink-2);font-size:var(--nds-small);font-weight:500}
+.nds-chat-skill .nds-icon{height:28px;width:28px;flex:none}
+.nds-chat-skill button span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:120px}
+.nds-chat-skill button svg{width:16px;flex:none}
+
+:root[data-nds] .chat-main-col .bt-box .bc-in>button.pri:not(.nds-stop){width:36px;height:36px;padding:0;border-radius:50%;justify-content:center}
+:root[data-nds] .chat-main-col .bt-box .bc-in>button.pri>span{display:none}
+
+@media(min-width:841px) and (min-height:741px){
+  :root[data-nds] .chat-main-col .bc-pref{width:calc(100% - 44px)}
+  :root[data-nds] .chat-main-col .bt-box .bc-in{width:calc(100% - 44px);margin-bottom:25px}
+}
+@media(max-width:1099px),(max-height:740px){
+  #page-as #ndsAsTitle{min-height:62px;gap:6px;padding:8px 14px}
+
+}
+@media(max-width:840px){
+  #page-as #ndsAsTitle>.nds-glyph,#page-as #ndsAsTitle>[data-nds-icon]{display:none}
+  #ndsAsTitle .sub-hd-r,#asR{gap:2px}
+  #ndsAsTitle .nds-icon{width:32px!important;min-width:0}
+
+  #ndsAsTitle #asBack{max-width:70%}
+
+}
+@media(max-width:640px){
+  #page-as #ndsAsTitle{flex-wrap:wrap;row-gap:2px;padding:5px 10px}
+  #ndsAsTitle .sub-hd-r{margin-left:auto}
+  #ndsAsTitle .sub-hd-l{flex-basis:145px}
+
+  #ndsAsTitle #asBack{max-width:100%}
+
+}
+.chat-main-col .bc-feed .bt-day{font-size:var(--nds-small);color:var(--ink-m);font-weight:400}
+.chat-main-col .bc-feed .nds-answer{max-width:100%;gap:16px;padding-top:14px;width:100%;flex:none;align-items:flex-start}
+.chat-main-col .bc-feed .nds-answer>.bt-av{width:28px;height:28px;margin:0;border:none;background:none;display:flex;align-items:center;justify-content:center;color:var(--ink-2);box-shadow:none}
+.nds-answer>.bt-av svg{width:20px;height:20px}
+
+.nds-answer-name{display:flex;align-items:baseline;gap:10px;font-size:var(--nds-reading);line-height:1.75;min-width:0}
+.nds-answer-name b{font-weight:600;flex:none}
+.nds-answer-name small{font-size:var(--nds-small);color:var(--ink-m);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#asFeed .nds-answer{gap:8px}
+#asFeed .nds-answer>.bt-av{justify-content:flex-start}
+.chat-main-col .bc-feed .nds-answer .bc-a:not(.bt-card){padding:0;box-shadow:none;border:none;background:none;max-width:100%}
+.chat-main-col .bc-feed .nds-answer .bc-a:not(.bt-card)>:first-child{margin-top:0}
+.chat-main-col .bc-feed .nds-answer .bc-a:not(.bt-card)>:last-child{margin-bottom:0}
+.nds-answer-tools{display:flex;gap:3px;margin-left:-7px}
+.nds-answer-tools .nds-icon{padding:0;color:var(--ink-m);height:30px;width:30px}
+.nds-answer-tools .nds-icon svg{width:15px;height:15px}
+.chat-main-col .bc-feed .nds-answer .bc-a>.bc-cp{display:none}
+.chat-layout .ds-mini>.ds-cell.ds-neutral{padding:8px 10px;border-radius:var(--nds-round);gap:8px}
+.ds-mini>.ds-neutral svg{width:16px;height:16px;flex:none}
+
+.chat-layout .ds-mini .ds-meta{display:block;line-height:1.55;margin-top:2px}
+
+.nds-job-task svg,.nds-job-foot svg,.ds-job>.ds-row svg{width:16px;height:16px;flex:none}
+.nds-job-task span{grid-column:1/-1;display:flex;align-items:center;gap:6px;font-size:var(--nds-small);color:var(--ink-m);overflow:hidden;text-overflow:ellipsis}
+.nds-job-task span svg{width:14px;height:14px;color:var(--acorn)}
+.chat-main-col .bc-feed .ds-cards{margin:0 0 0 44px;min-width:0;flex:none}
+#asFeed .ds-cards{margin-left:36px}
+.chat-main-col .ds-cards .ds-job{padding:0;border-radius:var(--r-xl);margin:0;box-shadow:var(--shadow-card);max-width:100%}
+.chat-main-col .ds-job>.ds-row:first-child{padding:16px 20px 10px;gap:9px}
+.chat-main-col .ds-job h3{font-size:var(--nds-h3);font-weight:600;line-height:1.5;margin:0;overflow-wrap:anywhere}
+.chat-main-col .ds-job>.ds-row .ds-mark{font-size:var(--nds-small);font-weight:500;line-height:1.6;border:0;border-radius:6px;white-space:nowrap}
+.chat-main-col .ds-job>.ds-row .ds-mark.ask{background:var(--acorn-soft);color:var(--acorn)}
+.chat-main-col .ds-job .ds-lineup{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(96px,100%),1fr));background:none;padding:4px 10px 10px;gap:4px;margin-bottom:6px}
+.chat-main-col .ds-job .ds-lineup .ds-who{font-size:var(--nds-small);gap:2px;line-height:1.5;text-align:center;font-weight:400;background:none;color:var(--ink-m)}
+.ds-job .ds-lineup .ds-who:hover{background:var(--nds-hover)}
+.ds-job .ds-lineup .ds-who b{color:var(--ink);font-size:var(--nds-ui);font-weight:600}
+.ds-who .nds-face{position:relative;display:flex;align-items:center;justify-content:center;z-index:1}
+.ds-who .nds-face>.nds-glyph{position:absolute;right:-1px;bottom:2px;width:15px;height:15px;background:var(--brand);color:var(--btn-fg);border:1px solid var(--surface);border-radius:50%;padding:1px;z-index:2}
+.ds-who.delivered:not(:first-child):before{border-top-style:solid;border-color:var(--brand)}
+.chat-main-col .ds-job .nds-job-foot{background:color-mix(in srgb,var(--surface-2) 60%,var(--surface));border-top:1px solid var(--line);padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.nds-job-foot button{display:inline-flex;align-items:center;gap:6px;min-height:var(--nds-compact);white-space:nowrap}
+.nds-job-foot button.ds-flat{font-size:var(--nds-small);font-weight:500;color:var(--ink-2)}
+.nds-job-foot button.btn-ok{height:38px;border-radius:var(--nds-round);font-size:var(--nds-ui);padding-inline:15px;font-weight:600}
+.chat-main-col .ds-job .ds-answers:not([hidden]){border-top:1px solid var(--line);padding:15px 20px;gap:9px;font-size:var(--nds-ui)}
+.chat-main-col .ds-job .ds-answers[hidden]{display:none}
+@media(max-width:840px){
+ .chat-main-col .bc-feed .ds-cards,#asFeed .ds-cards{margin-inline:0}
+ .chat-main-col .ds-job .nds-job-foot{gap:6px;padding:8px}
+ .chat-main-col .ds-job .ds-lineup{padding-inline:0;grid-template-columns:repeat(auto-fit,minmax(min(75px,100%),1fr))}
+ .nds-job-foot .ds-muted{display:none}
+ .nds-job-foot .btn-ok{margin-left:auto}
+}

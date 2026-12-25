@@ -1,6 +1,6 @@
-// 控制台英文对照。手工维护：改了 ui.html 的中文文案，在这里同步加一行。
+// 控制台英文对照。手工维护：改了 server/ui/ 里的中文文案，在这里同步加一行。
 // EN：界面上出现的中文原文（整段或拼接片段）→ 英文；EN_RE：带参数的整行句式，参数里的用户数据原样保留。
-// 运行时由 ui.html 的 tr() 使用：先整行查 EN，再试 EN_RE，最后按 EN 的片段拼；拼完仍有中文（混着用户数据）就整行不译。
+// 运行时由 ui/js/lang.js 的 tr() 使用：先整行查 EN，再试 EN_RE，最后按 EN 的片段拼；拼完仍有中文（混着用户数据）就整行不译。
 window.EN = {
   "尚未识别到已发布的内容，或尚未记录到数据": "The published post is not identified yet, or no figures are recorded",
   "未关联对标作品，无法判断问题在脚本、选题还是发布时间。": "No benchmark is linked, so the cause cannot be narrowed down to script, topic or posting time.",

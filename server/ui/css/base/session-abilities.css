@@ -1,0 +1,196 @@
+/* A single conversation surface for private and project chats. */
+:root[data-nds] .nds-workspace :is(.sub-hd,.as-row)[hidden]{display:none!important}
+:root[data-nds] .nds-workspace .main:is(.at-bot,.at-as,:is(#page-bot,#page-as).act){height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+:root[data-nds] .nds-workspace .main:is(.at-talk,#page-bot.nds-talking.act,#page-as.act){padding:0}
+:root[data-nds] .nds-workspace :is(#page-bot,#page-as).act{min-width:0;min-height:0;flex:1;display:flex;flex-direction:column;overflow:hidden}
+#page-bot #btChat:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) var(--nds-tasks);grid-template-rows:minmax(0,1fr);flex:1;gap:0;min-height:0;min-width:0;background:var(--surface);overflow:hidden}
+
+#btChat>.chat-main-col{min-width:0;min-height:0;border:none;box-shadow:none;display:flex;flex-direction:column;overflow:hidden;border-radius:0;background:var(--surface)}
+#page-bot #btChat[hidden],#page-bot #btPane[hidden]{display:none}
+
+#page-bot.nds-talking .bot-sub-hd{padding:8px 16px 0;background:var(--surface);margin:0;border:0}
+
+.chat-layout .tr-hd b{font-size:var(--nds-h3);font-weight:600}
+
+.chat-layout .ds-mini .ds-cell{background:none;text-align:left}
+.chat-layout .ds-mini .ds-meta,.chat-layout .ds-mini .ds-flat{font-size:var(--nds-small)}
+
+.tr-none{display:block;padding:6px 0 12px;color:var(--ink-m);font-size:var(--nds-small)}
+#btJobs{border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:4px}#btJobs>.tr-hd{padding-inline:0}#btJobs .tr-row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+
+#page-bot #botPane,#page-as #asMain{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
+#page-bot #botPane>.bc-feed,#page-as #asMain>.bc-feed{min-width:0;flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+
+#botPane .nds-prompts{display:flex;flex-direction:column;gap:8px;width:min(100%,380px)}
+#botPane .nds-prompts button{min-height:44px;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 14px;color:var(--ink-2);font-size:var(--nds-ui);line-height:1.45;background:var(--surface);border-radius:var(--nds-round);border:1px solid var(--line);white-space:normal;text-align:left;font-weight:400}
+#botPane .nds-prompts button:hover{background:var(--nds-hover);border-color:var(--brand)}
+#botPane .nds-prompts svg{flex:none;color:var(--brand)}
+
+/* 个人偏好提示与下面的快捷入口、输入框同宽对齐（原来铺满整列，左边贴着分隔线） */
+:root[data-nds] .chat-main-col .bc-pref{margin:0 auto;width:calc(100% - 40px);max-width:980px;box-sizing:border-box}
+
+:root[data-nds] .chat-main-col .bt-box .bc-in{flex:none;width:calc(100% - 40px);max-width:980px;padding:12px 14px 10px;margin:5px auto 18px;gap:6px;background:var(--surface);box-shadow:none;border:1px solid var(--line-2);border-radius:var(--r-lg)}
+:root[data-nds] .chat-main-col .bt-box .bc-in:focus-within{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 10%,transparent)}
+:root[data-nds] .chat-main-col .bt-box .bc-in textarea{height:auto;border:none;line-height:1.6;color:var(--ink);font-size:var(--nds-body);min-height:max(37px,var(--in-h,0px));max-height:min(32vh,max(200px,var(--in-h,0px)));font-weight:400}
+:root[data-nds] .chat-main-col .bt-box .bc-in :is(.nds-chat-skill .nds-link,.ds-mention,.bc-mdl>summary){height:32px;display:inline-flex;align-items:center;padding:0 7px;border:0;border-radius:var(--nds-round);font-size:var(--nds-small);font-weight:500;box-shadow:none;color:var(--ink-2);background:none}
+:root[data-nds] .chat-main-col .bt-box .bc-in .ds-mention{font-size:17px}
+
+:root[data-nds] .chat-main-col .bt-box .bc-in :is(.nds-chat-skill .nds-link,.ds-mention,.bc-mdl>summary):hover{background:var(--nds-hover)}
+:root[data-nds] .chat-main-col .bt-box .bc-in>button.pri{display:flex;align-items:center;gap:6px;height:34px;min-width:34px;padding:0 12px;font-size:var(--nds-ui);background:var(--brand);color:var(--btn-fg);border-radius:var(--nds-round);border:0;font-weight:600;box-shadow:none}
+
+#page-as .chat-hd{min-height:54px;padding:8px 16px}
+
+#page-pj .pane-col-scroll{overflow-x:hidden}
+
+#subData:has(#ndsDataTitle)>.plat-pills>.p-pill.act,.main.at-dl #subData>.plat-pills{display:none}
+#page-wk .pj-hd2 .sub-hd-l{min-width:min(100%,290px)!important}
+#page-wk .pj-hd2 .sub-hd-l .pj-nm{display:block}
+
+@media(max-width:1099px){
+ #page-bot #btChat:not([hidden]),#page-as #asLay:not(.rail-off):not(:has(#asRail[hidden])){grid-template-columns:minmax(0,1fr)}
+
+ #page-bot #btR #bcEngineNotice{max-width:7em}
+
+}
+@media(max-width:840px),(max-height:740px){
+ :root[data-nds] .chat-main-col .bc-pref{width:calc(100% - 24px)}
+
+ :root[data-nds] .chat-main-col .bt-box .bc-in{width:calc(100% - 24px);margin-bottom:10px;padding:8px;gap:4px}
+ :root[data-nds] .chat-main-col .bt-box .bc-in textarea{min-height:max(30px,var(--in-h,0px))}
+
+}
+@media(max-width:840px){   /* 只看宽度：窗口矮时页头更不能多占一行 */
+ #page-wk .pj-hd2 .sub-hd-l{min-width:100%!important}
+ #page-wk .pj-hd2 #wkBdR{margin:0;justify-content:start}
+}
+
+/* Capability center, workflow pages and shared permission surfaces */
+
+body[data-peek] :is(#btTk>.bt-jobs:not([hidden])>.tr-hd,#btTk>.bt-jobs[hidden]~.tr-hd){padding-right:46px}   /* 给右上角的关闭按钮让位：只让最上面那一行 */
+body[data-peek] :is(#btTk):focus{outline:none}
+#btTabs [data-bt-tab]{display:inline-flex;align-items:center;gap:5px}
+#btTabs .nds-glyph{width:16px;height:16px}
+#page-bot .bt-caps-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;min-height:var(--nds-btn);margin:0 0 14px}
+#page-bot .bt-caps-bar .plat-pills{flex-wrap:wrap}
+#page-bot .bt-caps-bar :is(button.p-pill,button.ghost-pill,button.btn-ok){height:var(--nds-compact)!important;font-size:var(--nds-ui)!important;padding-inline:12px}
+#page-bot #btPane .pane-split{gap:16px}
+#page-bot #btPane .pane-box{min-width:0}
+#page-bot #btPane .pane-box :is(.list-nav-row,.tk-row){border-radius:var(--nds-round);padding:14px 12px;border:1px solid transparent;min-height:68px}
+#page-bot #btPane .pane-box .list-nav-row.act{background:var(--brand-soft);color:var(--brand)}
+#page-bot #btPane .pane-box :is(.sk-md,.tk-res){font-size:var(--nds-reading);line-height:1.78}
+
+#page-bot .bot-sub-hd .sub-hd-l{flex-wrap:wrap;gap:16px}
+#page-bot .bot-sub-hd #btR{flex-wrap:wrap}
+#page-bot .bot-sub-hd #btR .ghost-pill{min-width:0}
+/* These two dialogs cover the working pane. The app frame stays in place. */
+:root[data-nds] :is(#wfPanel,#abilityPanel:has(.nds-skillspace)){
+ --nds-inset:var(--nds-rail);
+ position:fixed;inset:var(--nds-top) 8px 8px var(--nds-inset);margin:0;width:auto;max-width:none;
+ height:auto;max-height:none;padding:0;box-sizing:border-box;background:var(--surface);color:var(--ink);
+ box-shadow:none;border:none;border-radius:0 0 12px 12px;overflow:hidden;font-size:var(--nds-ui)
+}
+
+:root[data-nds] :is(#wfPanel,#abilityPanel:has(.nds-skillspace))::backdrop{background:transparent;backdrop-filter:none}
+:root[data-nds] :is(#wfPanel,#abilityPanel:has(.nds-skillspace))[open]{display:flex;flex-direction:column;align-items:stretch;gap:0}
+#ndsFlowHead{display:flex;gap:12px;align-items:center;justify-content:space-between;flex:none;flex-wrap:wrap;padding:18px var(--nds-pad) 14px}
+.nds-flow-name{display:flex;min-width:0;max-width:100%;align-items:center;gap:12px;flex:1 1 auto}
+.nds-flow-name h1{font-size:var(--nds-h1);font-weight:600;color:var(--ink);margin:0;line-height:1.4;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.nds-flow-name .nds-link{background:var(--brand-soft);color:var(--brand);font-size:var(--nds-small);max-width:45%;height:30px;padding:0 9px;flex:none}
+.nds-flow-name .nds-link span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nds-flow-name .nds-link svg{flex:none}
+.nds-flow-steps{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+:root[data-nds] #wfPanel #wfBar{display:flex;align-items:center;padding:0 var(--nds-pad);gap:14px;flex-wrap:nowrap;flex:none;min-width:0;overflow-x:auto;scrollbar-width:thin;background:var(--surface);border-bottom:1px solid var(--line)}
+:root[data-nds] #wfPanel #wfBar>button{height:48px;display:flex;align-items:center;gap:7px;border-radius:0;border:0;padding:0 6px;flex:none;white-space:nowrap;background:none;box-shadow:none;font-size:var(--nds-ui);font-weight:500;color:var(--ink-2)}
+:root[data-nds] #wfPanel #wfBar .nds-link{margin-left:auto;color:var(--brand)}
+:root[data-nds] #wfPanel #wfBar>button[aria-current="true"]{color:var(--brand);font-weight:600;box-shadow:inset 0 -3px var(--brand)}
+:root[data-nds] #wfPanel #wfBar>button:hover{color:var(--brand);background:var(--nds-hover)}
+:root[data-nds] #wfPanel :is(.ghost-pill,.btn-ok),:root[data-nds] #abilityPanel :is(.ghost-pill,.btn-ok){height:auto;line-height:1.35;font-size:var(--nds-ui);min-height:var(--nds-compact);white-space:normal;word-break:keep-all;flex-shrink:0;max-width:100%;text-align:center;padding:7px 12px}
+:root[data-nds] #wfPanel .ghost-pill{background:var(--surface);border:1px solid var(--line-2);color:var(--ink-2)}
+:root[data-nds] :is(#wfPanel,#abilityPanel) .ghost-pill:is(.act,[aria-pressed="true"],[aria-current="true"]){color:var(--brand);background:var(--brand-soft);border-color:transparent}
+:root[data-nds] #wfPanel #wfMain{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(330px,1fr);gap:16px;flex:1 1 auto;min-height:0;padding:0 var(--nds-pad) 18px;overflow:hidden}
+:root[data-nds] #wfPanel #wfMain:is([data-page=market],[data-page=groups],[data-page=rule]){grid-template-columns:minmax(330px,1fr) minmax(0,1.44fr)}
+:root[data-nds] #wfPanel #wfMain .wf-pane{display:flex;flex-direction:column;gap:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-xl);min-width:0;min-height:0;overflow:hidden}
+:root[data-nds] #wfPanel #wfMain .wf-scroll{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:20px;line-height:1.62;font-size:var(--nds-ui)}
+:root[data-nds] #wfPanel .wf-scroll h2{font-size:var(--nds-h2);font-weight:600;line-height:1.5}
+:root[data-nds] #wfPanel .wf-metrics>small{display:block;overflow-wrap:anywhere}
+#wfPanel .wf-cmp{overflow-x:auto;margin:12px 0}#wfPanel .wf-cmp table{width:100%;border-collapse:collapse;font-size:var(--nds-ui)}
+#wfPanel .wf-cmp :is(th,td){background:none;padding:10px 12px;border:0;border-top:1px solid var(--line);text-align:right;font-weight:500;white-space:nowrap}#wfPanel .wf-cmp tr>:first-child{padding-left:0;text-align:left;color:var(--ink-2);font-weight:400}#wfPanel .wf-cmp tr>:last-child{padding-right:0}#wfPanel .wf-cmp th{white-space:normal;word-break:keep-all}
+#wfPanel .wf-cmp thead th{border-top:0;font-size:var(--nds-h3);font-weight:600;vertical-align:bottom}#wfPanel .wf-cmp thead small{display:block;font-size:var(--nds-small);font-weight:400;color:var(--ink-m)}#wfPanel .wf-cmp tbody tr:first-child td{font-size:var(--nds-h2);font-weight:600}
+#wfPanel .wf-cmp~details small{display:block;overflow-wrap:anywhere}
+:root[data-nds] #wfPanel .wf-scroll h3{font-size:var(--nds-h3);font-weight:600;margin-top:15px;line-height:1.45}
+:root[data-nds] #wfPanel .wf-scroll :is(.sub,small){font-size:var(--nds-small);color:var(--ink-m);line-height:1.65}
+:root[data-nds] #wfPanel .wf-note{background:var(--surface-2);padding:12px 14px;color:var(--ink-2);line-height:1.65;border:0;border-radius:var(--nds-round)}
+:root[data-nds] #wfPanel .wf-scroll :is(input:not([type=checkbox]),textarea,nt-select){border:1px solid var(--line-2);color:var(--ink);background:var(--surface);font-size:var(--nds-ui);border-radius:var(--nds-round);line-height:1.52;min-height:var(--nds-compact)}
+:root[data-nds] #wfPanel .wf-scroll textarea{min-height:110px}
+:root[data-nds] #wfPanel .wf-scroll :is(.wf-item,article){border:1px solid var(--line);box-shadow:none;background:var(--surface);font-size:var(--nds-body);line-height:1.4;gap:10px;padding:14px 12px;border-radius:var(--r-md);margin:8px 0;color:var(--ink)}
+:root[data-nds] #wfPanel .wf-scroll .wf-item{min-height:62px}
+:root[data-nds] #wfPanel .wf-scroll .wf-item:hover{background:var(--nds-hover);border-color:var(--line-2)}
+:root[data-nds] #wfPanel .wf-scroll .wf-item.act{border-color:var(--brand);background:var(--brand-soft)}
+:root[data-nds] #wfPanel .wf-scroll .wf-item>i{font-size:var(--nds-small);width:28px;min-width:28px;height:28px;border-radius:50%;background:var(--surface-2);color:var(--brand);display:inline-grid;place-items:center}
+:root[data-nds] #wfPanel .wf-scroll .wf-item.act>i{background:var(--brand);color:var(--btn-fg)}
+:root[data-nds] #wfPanel .wf-foot{display:flex;flex-wrap:wrap;gap:6px;padding:12px 16px;min-height:0;flex:none;max-height:32%;overflow-y:auto;overscroll-behavior:contain;background:var(--surface);border-top:1px solid var(--line)}
+#ndsFlowHead .act{background:var(--brand-soft)}
+#ndsFlowHead~#wfToast:not(:empty){flex:none;max-height:14vh;overflow-y:auto;padding:10px 16px;margin:0 var(--nds-pad) 12px;border-radius:var(--nds-round);line-height:1.5}
+#ndsFlowHead~#wfToast:empty{display:none}
+.nds-flow-version small{margin-left:12px}
+.nds-flow-version footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+:root[data-nds] #abilityPanel:has(.nds-skillspace)>header{flex:none;display:flex;align-items:center;justify-content:space-between;padding:16px var(--nds-pad);border-bottom:1px solid var(--line);background:var(--surface)}
+:root[data-nds] #abilityPanel:has(.nds-skillspace) #abilityTitle{font-size:var(--nds-h2);font-weight:600}
+#abilityPanel:has(.nds-skillspace) #abilityContent{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;padding:16px var(--nds-pad) 18px;overflow:hidden}
+#abilityPanel:has(.nds-skillspace) :is(.ability-actions){display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0}
+
+#abilityPanel:has(.nds-skillspace) #abilityQ{width:min(100%,420px);height:var(--nds-btn);background:var(--surface);border:1px solid var(--line-2);border-radius:var(--nds-round);font-size:var(--nds-ui);padding:0 14px}
+.nds-skillspace{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,1.6fr);gap:14px;flex:1 1 auto;min-height:0}
+#abilityPanel .nds-skillspace #abilityList,#ndsSkillView{min-height:0;display:block;overflow-y:auto;overscroll-behavior:contain;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:12px;overflow-wrap:anywhere;line-height:1.6}
+#abilityPanel .nds-skillspace .ability-item{display:flex;gap:12px;align-items:center;justify-content:space-between;width:100%;min-height:78px;border-radius:var(--nds-round);padding:14px;border:1px solid transparent;text-align:left;color:var(--ink);font-size:var(--nds-body)}
+#abilityPanel .nds-skillspace .ability-item:hover{background:var(--nds-hover)}
+#abilityPanel .nds-skillspace .ability-item[aria-current=true]{background:var(--brand-soft);border-color:var(--brand)}
+#abilityPanel .nds-skillspace .ability-item :is(small,span:last-child){font-size:var(--nds-small);color:var(--ink-m)}
+#abilityPanel .nds-skillspace .ability-item span:last-child{flex:none;max-width:40%}
+#abilityPanel .nds-skillspace #ndsSkillView{padding:24px}
+#ndsSkillView .nds-empty{margin-top:10%}
+#ndsSkillView h3{font-size:var(--nds-h2);margin:15px 0}
+#ndsSkillView .sk-md{padding:16px;background:var(--surface-2);overflow-wrap:anywhere}
+#abilityPanel #abilityAlert:empty{display:none}
+#abilityPanel #abilityAlert:not(:empty){max-height:14vh;overflow:auto}
+#dsPanel{box-shadow:var(--nds-lift)}
+#dsPanel .ds-head{padding:16px 20px;min-height:64px;flex:none}
+#dsPanel .ds-head h2{font-size:var(--nds-h2);font-weight:600}
+#dsPanel .ds-scroll{padding:18px 22px;line-height:1.65;font-size:var(--nds-ui);overscroll-behavior:contain}
+#dsPanel :is(.ds-field,.ds-cell,.ds-flat,.ds-quick,.ds-block,.ds-nav,.ds-nav button,.ds-note){border-radius:var(--nds-round)}
+#dsPanel .ds-foot{background:var(--surface);padding:14px 20px;flex-wrap:wrap}
+#dsPanel :is(.ds-foot,.ds-head) button{min-height:var(--nds-compact);font-size:var(--nds-ui);font-weight:500}
+#dsPanel .ds-nav{display:flex;align-items:center;gap:5px;flex-wrap:wrap;max-width:100%;background:var(--surface-2);padding:4px}
+#dsPanel .ds-nav button{font-size:var(--nds-small);font-weight:500;flex:1 0 auto;height:32px;padding:0 9px;color:var(--ink-2)}
+#dsPanel .ds-nav button[aria-current=true]{background:var(--brand-soft);color:var(--brand)}
+#dsPanel .ds-meta{font-size:var(--nds-small);color:var(--ink-m)}
+#dsPanel :is(.ds-scroll,.ds-head) h3{font-size:var(--nds-h3)}
+.ds-job{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px}
+.ds-job .ds-lineup{background:var(--surface-2);border-radius:var(--nds-round);padding:14px}
+@media(max-width:1150px){
+ :root[data-nds] #wfPanel #wfBar{gap:5px}
+ :root[data-nds] #wfPanel #wfBar>button{font-size:var(--nds-small);gap:4px;padding:0 5px}
+ #ndsFlowHead{padding-block:12px}
+ :root[data-nds] #wfPanel .wf-foot{padding:10px}
+ :root[data-nds] #wfPanel #wfMain .wf-scroll{padding:14px}
+}
+@media(max-width:840px){
+ :root[data-nds] #wfPanel #wfMain,:root[data-nds] #wfPanel #wfMain:is([data-page=market],[data-page=groups],[data-page=rule]){display:flex;flex-direction:column;overflow-y:auto;gap:10px;scroll-padding-top:8px}
+ :root[data-nds] #wfPanel #wfMain .wf-pane{display:block;min-height:auto;overflow:visible;flex:none}
+ :root[data-nds] #wfPanel #wfMain .wf-scroll{overflow:visible;scrollbar-gutter:auto}
+ :root[data-nds] #wfPanel .wf-foot{position:sticky;bottom:0;background:var(--surface);max-height:25vh;padding:10px;border-radius:0 0 var(--r-xl) var(--r-xl)}
+ #abilityPanel:has(.nds-skillspace) #abilityContent{overflow:auto;scroll-padding-top:10px}
+ #abilityPanel .nds-skillspace{display:flex;flex-direction:column;flex:none;min-height:auto}
+ #abilityPanel .nds-skillspace #abilityList,#abilityPanel .nds-skillspace #ndsSkillView{flex:none;overflow:visible}
+ #abilityPanel .nds-skillspace #ndsSkillView{min-height:260px}
+ #ndsFlowHead{gap:8px;padding-block:10px}
+ .nds-flow-name h1{font-size:var(--nds-h2)}
+ .nds-flow-steps{gap:4px}
+ :root[data-nds] #wfPanel :is(.ghost-pill,.btn-ok){font-size:var(--nds-small);padding-inline:8px}
+ :root[data-nds] #wfPanel #wfBar>button>svg{display:none}
+}
+@media(max-width:699px){
+ :root[data-nds] :is(#wfPanel,#abilityPanel:has(.nds-skillspace)){--nds-inset:8px}
+ :root[data-nds] #wfPanel #wfBar>button{height:40px;font-size:var(--nds-mini)}
+ #ndsFlowHead .nds-flow-name{display:none}
+}

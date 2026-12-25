@@ -106,7 +106,7 @@ docker run -i --rm -v nuttle-data:/data nuttle-mcp
 git clone --recursive https://github.com/shiyue1250/nuttle
 cd nuttle/src-tauri
 cargo test --lib
-NUTTLE_DIR=/一个空目录 NUTTLE_UI_FILE=../server/ui.html cargo run
+NUTTLE_DIR=/一个空目录 NUTTLE_UI_FILE=../server/ui cargo run
 ```
 
 环境要求、测试和提交改动的方式见 [CONTRIBUTING.md](CONTRIBUTING.md)；代码结构见 [src-tauri/ARCHITECTURE.md](src-tauri/ARCHITECTURE.md)；第三方软件见 [THIRD-PARTY.md](THIRD-PARTY.md)。[`mcp/`](mcp/) 桥接程序仍是 MIT 许可证。

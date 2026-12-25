@@ -1,0 +1,16 @@
+/* ── 新版外观 · 分镜：左边视频，右边镜头清单，中间一条线，都不套框 ── */
+#page-sb #sbView,#page-sb #sbCut{margin:0;padding:0}#page-sb #sbView .sb-split,#sbCut .nds-cut-grid{gap:0}
+#page-sb #sbView .sb-split{grid-template-columns:minmax(0,1fr) clamp(320px,34%,460px)}
+#page-sb #sbView .pane-box,#sbCut .nds-cut-grid>section{border:0;border-radius:0;background:none;box-shadow:none}
+#page-sb #sbView .sb-l.pane-box{gap:12px;padding:20px 28px 16px 34px}#page-sb #sbView .sb-rbox,#sbCut .nds-cut-grid>section+section{border-left:1px solid var(--line)}
+#ndsStoryboard .nds-source-head b{font-size:17px}#page-sb #sbView .sb-l.pane-box>:is(video,.sb-novid){border-radius:10px;background:#101312}
+#ndsStoryboard .nds-shot-transport button,#ndsStoryboard .nds-shot-transport button:first-child{border:0;border-radius:8px;background:none;color:var(--ink-2)}#ndsStoryboard .nds-shot-transport button:hover{background:var(--fill);color:var(--ink)}
+#ndsStoryboard .nds-shot-mode{gap:8px;min-height:0;padding:14px 20px 10px;border:0}#ndsStoryboard .nds-shot-mode b{font-size:14.5px}#ndsStoryboard .nds-shot-mode .seg-pill{padding:0;background:none}#ndsStoryboard .nds-shot-mode .seg-pill>button{height:30px;padding:0 10px;border-radius:8px;color:var(--ink-m);font-size:13.5px;font-weight:400}#ndsStoryboard .nds-shot-mode .seg-pill>button.act{background:var(--fill);color:var(--ink);font-weight:600}
+#ndsShotRail{padding:0 12px 12px}#ndsShotRail .nds-beat{margin:16px 8px 4px;color:var(--ink-m);font-size:13px;font-weight:600}
+#ndsShotRail>*{flex:none}#ndsShotRail .nds-shot-row{min-height:0;padding:0 10px 0 0;border:0;border-radius:9px}#ndsShotRail .nds-shot-row button{padding:8px}#ndsShotRail .nds-shot-row:has(button[aria-current]){background:var(--fill)}#ndsShotRail .nds-shot-row time{font-size:13.5px}#ndsShotRail .nds-shot-row strong{font-size:12.5px}
+#ndsStoryboard .nds-shot-actions{min-height:0;padding:12px 20px;font-size:13.5px}#ndsStoryboard .nds-shot-actions .btn-ok{height:34px;min-height:0}
+#page-sb #sbView .sb-tb thead th{background:var(--surface)}
+#sbCut .nds-cut-nav{padding:16px 24px 12px 34px;font-size:14.5px}#sbCut #sbCutRows{padding:0 16px 12px 24px;border:0}#sbCut #sbCutRows .cut-line{padding:0 10px;border-radius:9px}#sbCut #sbCutRows .cut-line:has([aria-current=true]){background:var(--fill)}#sbCut #sbCutRows .nds-cut-state{padding:0;border-radius:0;background:none;color:var(--ink-m)}#sbCut .nds-cut-save{padding:12px 24px 16px 34px}
+#sbCut .nds-cut-details{padding:18px 34px 20px 28px}#sbCut .nds-cut-frame{padding:0;border-radius:0;background:none}#sbCut #ndsCutEditor textarea{border-radius:8px}#sbCut #ndsCutEditor .nds-cut-nav{padding:0 0 14px;font-size:16px}
+@media(max-width:940px),(max-height:720px){#page-sb #sbView .sb-l.pane-box{padding:14px 18px 12px 20px}#ndsStoryboard .nds-shot-mode{padding:10px 14px 6px}#sbCut .nds-cut-nav,#sbCut .nds-cut-save{padding-inline:20px 16px}#sbCut #sbCutRows{padding-inline:10px}#sbCut .nds-cut-details{padding:14px 20px}}
+@media(max-width:692px){#page-sb #sbView .sb-split{grid-template-columns:minmax(0,1fr)}#page-sb #sbView .sb-rbox,#sbCut .nds-cut-grid>section+section{border-left:0;border-top:1px solid var(--line)}}

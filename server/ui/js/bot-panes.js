@@ -1,0 +1,489 @@
+// 「怎么跑」：定时任务和自动任务合成一张表，每类一行 名字 + 什么时候跑 + 关 / 先询问 / 自动；同时最多跑几个；新建定时任务。只列已开平台对应的类别
+// 只列 TK_WHEN 里有的：真的会自己跑、这一档后端也认的。人点了才跑的（直播总结、零件拆解、生成预检、待处理、需求评估）和另有开关的历史摘要不列
+const TK_WHEN = { group_today: ['跟进的群有新消息时', 'When followed chats get new messages'], qa: ['群里有新问答时', 'When a chat has new Q&A'], shares: ['群里有人分享链接时', 'When someone shares a link'],
+  kb: ['每期简报之前', 'Before each brief'], digest: ['按简报设置的时间', 'On your brief schedule'], mail: ['每天定时', 'Daily'],
+  work: ['跟进的群每小时 · 每周出周报草稿', 'Hourly for tracked chats · weekly report draft'], insight: ['设了定时的分析到点时', 'When a scheduled analysis is due'] };
+const TK_PLAT = { group_today: 'wechat-local', qa: 'wechat-local', shares: 'wechat-local', work: 'wechat-local', mail: 'mail' };
+const tkPlatOn = id => (PLATS?.platforms || []).some(p => p.id === (catOf(id)?.id || id) && p.installed && p.enabled);
+let tkDigest=null;
+const tkDigestCtl = () => `<span style="display:flex;align-items:center;gap:8px;flex-shrink:0"><span class="sub">${tkDigest?.enabled ? L([`已开启 · ${tkDigest.time || ''}`, `On · ${tkDigest.time || ''}`]) : L(['已关闭', 'Off'])}</span><button class="ghost-pill" style="height:26px;font-size:11.5px;padding:0 9px" onclick="dlgTkHow.open&&dlgTkHow.close();tab('in');inPanel()">${L(['设置', 'Set up'])}</button></span>`;
+async function tkHow() {
+  if (view === 'bot' && btTab === 'tasks' && !dlgTkHow.open) return btAutoLoad();
+  const [m, sb, dg, ext, mail] = await Promise.all([req('/api/tasks/modes'), req('/api/subs'), req('/api/digest'), bcExt || req('/api/mcp-servers'), mb || req('/api/mailbot')].map(p => Promise.resolve(p).catch(() => null)));
+  tkDigest = dg; bcExt = ext; mb = mail;
+  if (!m) return toast(L(['读取失败', 'Could not load']));
+  if (!PLATS) await loadPlatforms().catch(() => {});
+  const seg = (cur, opts, on) => `<span class="seg">${opts.map(([v, z, e]) => `<button class="${String(cur) === String(v) ? 'act' : ''}" onclick="${on(v)}">${L([z, e])}</button>`).join('')}</span>`;
+  const DEF = { group_today: ['群的今天', 'Group today'], qa: ['群里的问答', 'Group Q&A'], shares: ['分享沉淀', 'Shared links'], kb: ['知识更新', 'Knowledge update'], digest: ['简报', 'Brief'], mail: ['邮件简报', 'Mail brief'],
+    work: ['项目跟进', 'Project tracking'], insight: ['洞察', 'Insight'] };
+  const row = (name, when, ctl) => `<div class="tk-how"><span><b>${name}</b><small>${when}</small></span>${ctl}</div>`;
+  // 邮件简报那一行带「推送到…」「立即生成」（原在邮箱 Bot 的菜单里）
+  const mailX = k => k === 'mail' && mb ? ` · <a class="olink" onclick="mbSettings(this)" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['推送到…', 'Push to…'])}</a> · <a class="olink" onclick="mbRun(this)" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['立即生成', 'Make one now'])}</a>` : '';
+  const into = $('drPjCfg').open && pjCfg.tab === 'run' ? $('pjCfgB') : null;
+  put(into || $('tkHowB'), m.modes.filter(x => TK_WHEN[x.kind] && (!TK_PLAT[x.kind] || tkPlatOn(TK_PLAT[x.kind]))).map(({ kind: k, mode: v }) => row(esc(L(DEF[k])), L(TK_WHEN[k])
+      .replace(L(['每天定时', 'Daily']), k === 'mail' && mb?.config?.time ? L([`每天 ${mb.config.time}`, `Daily at ${mb.config.time}`]) : L(['每天定时', 'Daily'])) + mailX(k),
+      k === 'digest' ? tkDigestCtl() : seg(v, [['off', '关', 'Off'], ['ask', '先询问', 'Ask'], ['auto', '自动', 'Auto']], x => `tkMode(${jsq(k)},'${x}')`))).join('')
+    // ponytail: 定时任务后端只有开 / 关，先给两档；要「先询问」得在 subs 加一档
+    + (sb?.items || []).map(s => row(esc(s.title) + ` <button type="button" class="nds-icon" title="${L(['删除', 'Delete'])}" aria-label="${L(['删除', 'Delete'])}" onclick="subDel(this,${s.id})">${ndsIcon('bin')}</button>`, L(['每天 ', 'Daily ']) + esc((s.times || []).join(' ')) + (s.source?.type === 'mcp' ? ' · ' + subSrc(s.source) : ''),
+      seg(s.on ? 'auto' : 'off', [['off', '关', 'Off'], ['auto', '自动', 'Auto']], x => `subSet({id:${s.id},on:${x === 'auto'}})`))).join('')
+    + row(L(['同时执行上限', 'Run at most']), L(['对话中发起的任务另计', 'Tasks you start in chat are not counted']), seg(m.slots, [...new Set([1, 2, 3, 4, 6, 8, 12, m.slots])].sort((a, b) => a - b).map(n => [n, String(n), String(n)]), x => `tkSlots(${x})`))
+    + `<a class="f-go" style="display:block;text-align:left;padding-top:12px" onclick="tkNewSub()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['＋ 新建定时任务', '+ New scheduled task'])}</a>`);
+  if (!into && !dlgTkHow.open) dlgTkHow.showModal();
+}
+// 定时任务在对话里建（Bot 认得「每天几点帮我…」）：把开头填进输入框
+function tkNewSub() {
+  dlgTkHow.close(); drClose('drTask'); drClose('drPjCfg');
+  if (view !== 'bot') tab('bot');
+  setTimeout(() => { const i = $('bcIn'); if (!i) return; i.value = L(['每天 9 点帮我看看', 'Every day at 9, check ']); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 200);
+}
+const tkMail = () => { const b = (mb?.briefs || [])[0]; if (b) mbOpen(b.id); else tab('bot'); };
+// 来源写服务名与能力名（生财有术「帖子查询」），不写 scys / searchTopic
+function subSrc(src) {
+  const sv = (bcExt?.items || []).find(x => x.id === src.server), tl = sv?.tools?.find(x => x.name === src.tool);
+  const nm = `${sv?.name || src.server}「${tl ? extCap(tl) : src.tool}」`;
+  return L([`盯${nm}，有新内容才报`, `Watching ${nm}; reports only new items`]);
+}
+async function subDel(btn, id) {
+  if (await askPop(btn, { input: false, title: L(['删除该定时任务？', 'Delete this scheduled task?']), msg: L(['已有的执行记录保留', 'Past runs are kept']), ok: L(['删除', 'Delete']), danger: true }) !== null) subSet({ id, remove: true });
+}
+async function subSet(b) {
+  try { await postJ('/api/subs', b); } catch (e) { return toast(e.message); }
+  if (b.run) toast(L(['已开始，结果会出现在任务里', 'Started; the result shows up in tasks']));
+  tkHow();
+}
+async function tkMode(kind, mode) {
+  try { await postJ('/api/tasks/modes', { kind, mode }); } catch (e) { toast(e.message); }
+  tkHow();
+}
+async function tkSlots(n) {
+  try { await postJ('/api/tasks/modes', { slots: n }); } catch (e) { toast(e.message); }
+  tkHow();
+}
+async function tkCancel(id, btn) {
+  btn.style.pointerEvents = 'none';
+  try { await postJ('/api/tasks/cancel', { id }); } catch (e) { toast(e.message); }
+  if ($('drTask').open) tkDrawer();
+  await tkRefresh();
+}
+async function tkAnswer(id, text, btn) {
+  btn.disabled = true;
+  try { await postJ('/api/tasks/answer', { id, text }); } catch (e) { toast(e.message); }
+  if ($('drTask').open) tkDrawer();
+  await tkRefresh();
+}
+// Bot 页：页头一行（标题 + 轮换建议 + 在跑 / ⋯），下面白色对话框把消息区和输入框框在一起
+function renderBots() {
+  if (!bots) return;
+  const run = (tk?.items || []).some(c => ['queued', 'running'].includes(c.status)), own = resumeAllowed() && teamPageScope, at = ndsToolPage() ? 'caps' : btTab;
+  const tb = (k, t) => `<button type="button" role="tab" aria-selected="${at === k}" class="${at === k ? 'act' : ''}" data-bt-tab="${k}" onclick="btTabSet('${k}')">${k === 'tasks' && run ? '<i class="sq run"></i>' : ''}${t}</button>`;
+  put($('btTabs'), tb('chat', W('对话','Chat')) + tb('tasks', W('定时与自动','Schedules')) + tb('caps', W('能力中心','Capabilities')) + tb('mem', W('记忆','Memory')));
+  const icon = (js, i, t, at = '') => `<button type="button" class="nds-icon" onclick="${js}" title="${t}" aria-label="${t}"${at}>${ndsIcon(i)}</button>`, it = (js, t) => `<button class="ghost" onclick="${js}">${t}</button>`;
+  put($('btR'), `<button class="bt" id="bcEngineNotice" onclick="bcEngine()" hidden></button>`
+    + (at === 'tasks' ? `<button class="bt pri" onclick="tkNewSub()">${L(['＋ 新建定时任务', '+ New scheduled task'])}</button>`
+      : at === 'chat' ? icon('bcNew()', 'edit', L(['新对话', 'New chat'])) + icon('btTkToggle()', 'panel', L(['执行任务', 'Tasks']), ` id="btTkB" aria-expanded="${btTkOn()}"`) : '')
+    + agMore((at === 'chat' ? (dsContext('bc') ? it("dsOpen('bc','search')", L(['查找会话内容', 'Find in conversation'])) : '') + it('bmOpen()', L(['工作原则', 'Working rules'])) + ndsChatMore('bc')
+        : own ? it("wfOpen('bc')", L(['工作流程', 'Workflows'])) : '')
+      + (btTab === 'mem' ? it("nwSubGo('me')", L(['我的 AI 画像', 'My AI profile'])) : '')
+      + it('pjAiOpen()', L(['组件', 'Components'])) + it("briefShowArchive();$('cardDigest').hidden&&inPanel()", L(['简报设置', 'Brief settings']))
+      + `<hr class="wk-hr"><button class="ghost danger-t" onclick="bcClear()">${L(['删除全部记录', 'Delete all history'])}</button>`));
+  $('btChat').hidden = btTab !== 'chat'; $('btPane').hidden = btTab === 'chat';
+  if (btTab !== 'chat') btPaneRender();
+  if (!btSched && !renderBots.asked) { renderBots.asked = 1; btAutoLoad(); }
+  bcEngineNotice();
+  if (!bcEngineSeq) void bcEngineRefresh();
+  feedPut($('botPane'), bcHtml(), 'bcIn', 'bot');
+  resumeRestore();
+  sgRender();
+  btTkRender();
+  ndsBotFrame();
+  if(btTab==='chat')dsRefresh('bc');
+}
+// 右边那一栏，默认收着：k = 'tasks' 执行任务；'steps' 一次回答走了哪几步（id = 回答的编号，'0' = 正在做的这一轮）。读不到就说读不到，不当成空闲
+let tkErr = false, btCur = null, btBad = false, btTop = 0, btSide = null;   // btCur 栏里正在看的任务；btBad 只看未完成的；btTop 回列表时的滚动位置
+const btTkOn = () => btSide?.k === 'tasks';
+function btSideSet(v) { if (!v && !btSide) return; btSide = v; if (view === 'bot' && bots) renderBots(); }
+function btTkToggle() { btSideSet(btTkOn() ? null : { k: 'tasks' }); }
+function bcStepsGo(id) { btSideSet(btSide?.k === 'steps' && btSide.id === id ? null : { k: 'steps', id }); }
+// 旁边那一栏的抬头：项目会话和 Bot 同一个样子
+const paneHd = (t, n, act, close) => `<header data-tauri-drag-region><b translate="no">${esc(t)}</b>${n ? `<span class="num">${esc(n)}</span>` : ''}<span class="grow"></span>${act || ''}<button type="button" class="nds-icon" onclick="${close}" title="${L(['收起', 'Close'])}" aria-label="${L(['收起', 'Close'])}">${ndsIcon('close')}</button></header>`;
+function btTkRender() {
+  const on = btTab === 'chat' && !!btSide, el = $('btTk'), close = 'btSideSet(null)';
+  $('page-bot').classList.toggle('with-pane', on); el.hidden = !on;
+  if (!on) return;
+  if (btSide.k === 'steps') {
+    const s = bcSteps(btSide.id), b = el.querySelector('.as-pb'), end = btSide.id === '0' && (!b || b.scrollHeight - b.scrollTop - b.clientHeight < 40);
+    put(el, paneHd(L(['步骤', 'Steps']), s.length, '', close) + `<div class="as-pb">${s.map(x => `<div class="${x.st === 'fail' ? 'bad' : ''}" title="${esc(x.err || x.args || '')}"><i>${{ fail: '✗', run: '…' }[x.st] || '✓'}</i><b translate="no">${esc(bcStepName(x))}</b><span translate="no">${esc(x.err || x.args || '')}</span></div>`).join('')}</div>`);
+    if (end) el.querySelector('.as-pb').scrollTop = 1e6;
+    return;
+  }
+  queueMicrotask(() => dsMount('bc'));
+  const items = tk?.items || [], cur = btCur && items.find(c => c.id === btCur);
+  if (cur) return put(el, paneHd(L(['执行任务', 'Tasks']), '', `<button type="button" class="bt" onclick="btTkBack()">${L(['返回列表', 'Back to list'])}</button>`, close) + `<div class="as-pb tr-body bt-tkb bt-tkd">${tkDetailHtml(cur, '')}</div>`);
+  btCur = null;
+  const st = c => c.status === 'waiting' ? ['wait', L(['待确认', 'Needs you'])] : c.status === 'failed' ? ['bad', L(['未完成', 'Failed'])] : ['running', 'queued'].includes(c.status) ? ['run', L(['执行中', 'Running'])] : ['', c.kind === 'custom' && c.status !== 'done' ? L(['定时', 'Scheduled']) : fmtAgo(c.ended || c.created)];
+  const row = c => `<button type="button" class="tr-row" title="${esc(c.title)}" onclick="btTkOpen(${c.id})"><i class="sq ${st(c)[0]}"></i><span class="cut" translate="no">${esc(c.title)}</span><small class="num">${c.n > 1 ? `×${c.n} · ` : ''}${st(c)[1]}</small></button>`;
+  queueMicrotask(btJobsFill);
+  put(el, paneHd(L(['执行任务', 'Tasks']), tk?.total ?? items.length, `<button type="button" class="bt" onclick="btTabSet('tasks')">${W('全部','All')}</button>`, close) + `<div class="as-pb tr-body bt-tkb">`
+    + (tkErr ? `<p>${L(['任务列表读取失败', 'Could not load tasks'])} <a class="f-go" onclick="tkRefresh()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a></p>` : tkFold(items.filter(c => !btBad || c.status === 'failed')).map(row).join('') || `<p class="sub">${L(['暂无执行任务', 'No tasks yet'])}</p>`)
+    + '<div id="btJobs" class="bt-jobs" hidden></div></div>');
+}
+// 栏里的「最近委托」
+function btJobsFill(){
+  const box=$('btJobs'),ctx=dsContext('bc');
+  if(!box||!ctx)return;
+  resumeJobRecent(ctx).then(r=>{
+    if(!box.isConnected||!dsValid(ctx))return;
+    const jobs=(r?.jobs||[]).filter(j=>!j.probe).sort((a,b)=>(b.updated||0)-(a.updated||0)).slice(0,3);
+    // 没有委托也留着入口（NDS 30 hub：最近委托 / 新委托常驻）
+    box.hidden=false;
+    put(box,`<div class="tr-hd"><b>${W('最近委托','Recent jobs')}</b><button type="button" class="nds-link" onclick="ndsBrief('bc')">＋ ${W('新委托','New job')}</button></div>`
+      +(jobs.length?'':`<small class="tr-none">${W('暂无委托','No jobs yet')}</small>`)+jobs.map(j=>`<button type="button" class="tr-row" data-job="${esc(j.id)}"><span class="tr-row-t" translate="no">${esc((j.short?'C-'+j.short+' · ':'')+j.title)}</span>${dsBadge(j.state)}</button>`).join(''));
+    box.querySelectorAll('[data-job]').forEach((b,i)=>b.onclick=()=>dsJobGo(jobs[i]));
+  }).catch(()=>{});
+}
+// ── 页签：任务 / 能力 / 记忆（页内）──
+let btTab = 'chat', btTkF = 'all', btTkQ = '', btSched = null, btMemF = 'all', btMemQ = '';
+const btMemSel = new Set();
+let btSkId = '', btSkSrc = null;
+async function btSkPick(id) {
+  const sample = smp, generation = teamPageGeneration;
+  btSkId = id; $('btPane')._h = null; btPaneRender();
+  const r = await req(`/api/bot/skills/source?id=${encodeURIComponent(id)}`).catch(e => ({ error: e.message }));
+  if (btSkId !== id || sample !== smp || generation !== teamPageGeneration) return;
+  btSkSrc = r.error ? { id, text: '' } : { ...r, id };
+  $('btPane')._h = null; btPaneRender();
+}
+function btSkHome() { const d = $('drSkill'), h = $('skHd'), b = $('skBody'); if (h && h.parentNode !== d) d.prepend(h); if (b && b.parentNode !== d) d.append(b); }
+// 记忆列表和编辑抽屉使用不同的页码和请求序号。输入保存在当前身份的页面内。
+let btMem = null;
+function btMemReset() {
+  clearTimeout(btMem?.timer);
+  btMem = null; btMemQ = ''; btMemF = 'all'; btMemSel.clear();
+  const pane = $('btPane');
+  if (pane?.dataset.k === 'mem') { pane._h = null; put(pane, ''); delete pane.dataset.k; }
+}
+function btMemCurrent(s) {
+  return !!s && s === btMem && s.sample === smp && s.generation === teamPageGeneration;
+}
+function btMemSession() {
+  if (!btMemCurrent(btMem)) {
+    btMemReset();
+    btMem = { sample: smp, generation: teamPageGeneration, page: 1, draft: '', seq: 0, busy: false, loading: false };
+  }
+  return btMem;
+}
+function btMemPaint() {
+  if (view === 'bot' && btTab === 'mem') btPaneRender();
+}
+async function btMemLoad(page = 1, keep = false) {
+  const s = btMemSession(), seq = ++s.seq;
+  clearTimeout(s.timer);
+  s.loading = !keep; s.error = ''; btMemSel.clear();
+  if (!keep) btMemPaint();
+  const q = new URLSearchParams({
+    page, size: 30, q: btMemQ.trim(), origin: btMemF === 'candidate' ? 'all' : btMemF,
+    state: btMemF === 'candidate' ? 'candidate' : ''
+  });
+  if (btMemQ.trim()) q.set('captions', JSON.stringify(['user:', 'bot_chat:', 'pi_run:', 'default_rules', 'rule_file:', ''].map(bmSource)));
+  try {
+    const data = await req('/api/bot/memory?' + q);
+    if (!btMemCurrent(s) || s.seq !== seq) return;
+    if (s.data && (data.namespace !== s.data.namespace || data.epoch !== s.data.epoch)) {
+      btMemReset(); teamReload(); return;
+    }
+    const last = Math.max(1, Math.ceil(data.total / data.size));
+    if (page > last) return btMemLoad(last, keep);
+    s.data = data; s.page = page;
+  } catch (e) {
+    if (!btMemCurrent(s) || s.seq !== seq) return;
+    s.error = e.message || L(['读取失败', 'Could not load memories']);
+  }
+  s.loading = false;
+  if (view === 'bot' && btTab === 'mem') {
+    renderBots();
+    if (!keep && $('btMemList')) $('btMemList').scrollTop = 0;
+  }
+}
+function btMemFilter(key) {
+  btMemF = key; btMemLoad();
+}
+function btMemRows(event) {
+  const s = btMemSession();
+  btMemQ = $('btMemQ').value;
+  clearTimeout(s.timer); ++s.seq; btMemSel.clear();
+  s.loading = true; btMemPaint();
+  if (event?.isComposing) return;
+  s.timer = setTimeout(() => { if (btMemCurrent(s)) btMemLoad(); }, 190);
+}
+function btMemTog(id) {
+  const s = btMem;
+  if (!btMemCurrent(s) || s.busy || s.loading || s.error) return;
+  const key = String(id);
+  if (!s.data?.list.some(v => String(v.id) === key)) return;
+  btMemSel.has(key) ? btMemSel.delete(key) : btMemSel.add(key);
+  btMemPaint();
+  $('btMemList')?.querySelector('[data-mem-id="' + key + '"]')?.focus({ preventScroll: true });
+}
+const btMemDetail = i => bmDetail(i, btMem?.data), btMemDelete = i => btMemDelSel(null, i);
+function btMemEditAt(i) {
+  const s = btMem, v = s?.data?.list[i];
+  if (!btMemCurrent(s) || s.busy || s.loading || s.error || !v || bmBusy) return;
+  pjRule = null; ++bmSeq; bm = s.data; bmError = ''; bmKind = bmQ = bmProject = ''; bmPage = 1;
+  bmInline = s; $('bmTitle').textContent = L(['长期记忆', 'Long-term memory']);
+  drOpen('drBotMemory'); bmEditStart(v);
+}
+async function btMemAdd() {
+  const s = btMem, input = $('btMemNew'), raw = input?.value || '', content = raw.trim();
+  if (!btMemCurrent(s) || !s.data || s.busy || !content || ndsIMEBox===$('btMemNew')) return;
+  const { namespace, epoch } = s.data;
+  s.busy = true; s.draft = raw; btMemPaint();
+  try {
+    const saved = await postJ('/api/bot/memory', { content, scope: 'user', priority: 100, project_id: '', namespace, epoch, source: 'user:memory-editor' });
+    if (!btMemCurrent(s)) return;
+    if (s.draft === raw) {
+      s.draft = '';
+      if ($('btMemNew')?.value === raw) $('btMemNew').value = '';
+    }
+    toast(saved?.duplicate ? L(['记忆已存在', 'Memory already saved']) : L(['已添加记忆', 'Memory added']));
+    if (!s.loading) await btMemLoad(s.page);
+  } catch (e) { if (btMemCurrent(s)) toast(e.message); }
+  finally { if (btMemCurrent(s)) { s.busy = false; btMemPaint(); } }
+}
+async function btMemDelSel(btn, index) {
+  const s = btMem;
+  if (!btMemCurrent(s) || !s.data || s.busy || s.loading || s.error) return;
+  const { namespace, epoch, list } = s.data, seq = s.seq;
+  const single = index !== undefined;
+  const rows = single ? [list[index]] : list.filter(v => btMemSel.has(String(v.id)));
+  const n = rows.length;
+  if (!n || !rows[0]) return;
+  const valid = () => btMemCurrent(s) && s.seq === seq;
+  s.busy = true;
+  try {
+    const yes = single || await askPop(btn, {
+      title: L([`删除这 ${n} 条记忆？`, `Delete these ${n} memories?`]),
+      msg: L(['删除记忆不删原始聊天', 'Deleting a memory keeps the chat']),
+      input: false, danger: true, ok: L(['删除', 'Delete'])
+    });
+    if (yes === null || !valid()) return;
+    let bad = 0;
+    for (const { id, revision } of rows) {
+      if (!valid()) return;
+      try { await postJ('/api/bot/memory/delete', { namespace, epoch, id, revision }); if (single) bmGone(rows[0], { namespace, epoch }); }
+      catch (e) { bad++; if (single && valid()) toast(e.message); }
+    }
+    if (!valid()) return;
+    if (!single && bad) toast(L([`${bad} 条删除失败`, `${bad} could not be deleted`]));
+    await btMemLoad(s.page, single);
+  } finally { if (btMemCurrent(s)) { s.busy = false; btMemPaint(); } }
+}
+// 停用一条：保留原文和来源，之后不再带进对话；重新启用即恢复
+const btMemState = i => btMemDo(i, (v, at) => postJ('/api/bot/memory', { id: v.id, revision: v.revision, set_state: v.state === 'off' ? 'active' : 'off', ...at })), btMemAdopt = i => btMemDo(i, bmTake);
+async function btMemDo(i, run) {
+  const s = btMemSession(), d = s.data, v = d?.list?.[i];
+  if (!v || s.busy) return;
+  s.busy = true;
+  try { await run(v, { namespace: d.namespace, epoch: d.epoch }); if (btMemCurrent(s)) await btMemLoad(s.page, true); }
+  catch (e) { toast(e.message); }
+  finally { s.busy = false; if (btMemCurrent(s)) btMemPaint(); }
+}
+async function btMemPause(off) {
+  const s = btMemSession(), d = s.data;
+  if (!d || s.busy) return;
+  s.busy = true;
+  try { await postJ('/api/bot/memory', { paused: off, namespace: d.namespace, epoch: d.epoch }); if (btMemCurrent(s)) d.paused = off; toast(off ? L(['已停用记忆，之后的对话不再带上长期记忆', 'Memory off; new replies won\'t use long-term memory']) : L(['已重新启用记忆', 'Memory on'])); }
+  catch (e) { toast(e.message); }
+  finally { s.busy = false; if (btMemCurrent(s)) btMemPaint(); }
+}
+function btMemRender(el) {
+  const s = btMemSession();
+  if (!s.seq) queueMicrotask(() => { if (btMemCurrent(s) && !s.seq && view === 'bot' && btTab === 'mem') btMemLoad(); });
+  if (el.dataset.k !== 'mem' || !$('btMemList')) {
+    btSkHome(); el.dataset.k = 'mem'; el._h = null;
+    put(el, `<div class="mem-pane">
+      <div class="mem-top"><div id="btMemFilters" class="lk-flt"></div>
+      <input id="btMemQ" type="search" value="${esc(btMemQ)}" placeholder="${L(['搜索记忆内容…', 'Search memories…'])}" aria-label="${L(['搜索记忆', 'Search memories'])}" oninput="btMemRows(event)"><label class="mem-on" id="btMemOn"></label></div>
+      <div class="mem-add-bar"><input id="btMemNew" value="${esc(s.draft)}" placeholder="${L(['添加长期偏好或规则，例如：周报一律控制在 300 字以内…', 'Add a lasting preference or rule…'])}" aria-label="${L(['记忆内容', 'Memory content'])}" oninput="btMem.draft=this.value" onkeydown="if(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229&&!event.repeat){event.preventDefault();btMemAdd()}"><button id="btMemAddBtn" class="btn-ok" onclick="btMemAdd()">${L(['＋ 添加记忆', '+ Add memory'])}</button></div>
+      <div id="btMemBatch"></div>
+      <div id="btMemList" class="pane-scroll" role="region" aria-label="${L(['长期记忆', 'Long-term memory'])}"></div>
+      <div id="btMemFoot"></div></div>`);
+    $('btMemQ').addEventListener('compositionend',btMemRows);
+    $('btMemNew').addEventListener('compositionend',e=>{btMem.draft=e.target.value;});
+  }
+  const data = s.data, list = data?.list || [], n = btMemSel.size, total = data?.total || 0;
+  const tabs = [['all',L(['全部','All'])],['candidate',L(['待确认','To confirm'])],['auto',L(['自动沉淀','Automatic'])],['manual',L(['手动添加','Manual'])]];
+  // 记忆总开关：关掉后对话和任务都不带长期记忆，已存的保留
+  const on = data && !data.paused;
+  put($('btMemOn'), data ? `<span class="sub">${on ? L(['使用记忆', 'Memory on']) : L(['已停用记忆', 'Memory off'])}</span><span class="track${on ? ' on' : ''}" role="switch" aria-checked="${on}" tabindex="0" aria-label="${L(['使用长期记忆', 'Use long-term memory'])}" onclick="btMemPause(${on})" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();this.click()}"><span class="knob"></span></span>` : '');
+  put($('btMemFilters'), tabs.map(([k,t]) => `<button type="button" data-mem-filter="${k}" aria-pressed="${k === btMemF}" onclick="btMemFilter('${k}')">${t}${k === 'candidate' && data?.counts?.candidate ? ` <span class="num">${data.counts.candidate}</span>` : ''}</button>`).join(''));
+  $('btMemAddBtn').disabled = !data || s.busy;
+  put($('btMemBatch'), n ? `<div class="batch-bar"><div class="batch-bar-l"><b>${L([`已选 ${n} 条记忆`, `${n} selected`])}</b></div><div class="batch-bar-r"><button class="btn-no danger-t" onclick="btMemDelSel(this)">${L(['批量删除','Delete'])}</button><button class="sec-link" onclick="btMemSel.clear();btMemPaint()">${L(['取消','Cancel'])}</button></div></div>` : '');
+  const item = (v, i) => { const sel = btMemSel.has(String(v.id)); return bmRow(v, i, 'btMem', `<button type="button" class="chk-btn${sel ? ' on' : ''}" data-mem-id="${esc(v.id)}" aria-pressed="${sel}" aria-label="${L(['选择记忆','Select memory'])} ${i+1}" onclick="btMemTog(${jsq(v.id)})">${sel ? '✓' : ''}</button>`, sel); };
+  const loading = s.loading || !data;
+  $('btMemList').setAttribute('aria-busy', String(s.loading));
+  put($('btMemList'), s.error ? `<div class="mem-empty" role="alert">${esc(s.error)} <button class="sec-link" onclick="btMemLoad(btMem.page)">${L(['重试','Retry'])}</button></div>`
+    : loading ? `<div class="mem-empty">${L(['读取中…','Loading…'])}</div>`
+    : list.length && `<ul class="rl-list">${list.map(item).join('')}</ul>` || (btMemQ || btMemF !== 'all' ? dsMiss(W('没有匹配的记忆','No matching memories'),"btMemQ=$('btMemQ').value='';btMemFilter('all')") :
+      dsNone('book',W('暂无长期记忆','No long-term memories yet'),W('记下长期偏好或规则；AI 提议的经采用后生效','Save a lasting preference or rule; what AI suggests takes effect once adopted'),`<button type="button" class="btn-ok" onclick="$('btMemNew').focus()">${W('写一条偏好','Write a preference')}</button>`)));
+  const pages = Math.ceil(total / (data?.size || 30));
+  put($('btMemFoot'), loading || s.error ? '' : `<span role="status">${L([`共 ${total} 条`, total === 1 ? '1 memory' : `${total} memories`])}</span>
+    ${pages > 1 ? `<div class="mem-pages"><button class="mini" id="btMemPrev" onclick="btMemLoad(btMem.page-1)" ${s.page === 1 ? 'disabled' : ''}>${L(['上一页','Previous'])}</button><span>${s.page} / ${pages}</span><button class="mini" id="btMemNext" onclick="btMemLoad(btMem.page+1)" ${s.page === pages ? 'disabled' : ''}>${L(['下一页','Next'])}</button></div>` : ''}`);
+}
+function btTabSet(k) {
+  if(ndsToolPage()&&(k==='caps'||ndsCloseTools()===false))return;
+  if(k!=='chat'&&k!=='caps')dsRoomClose(false);
+  if(k==='caps'&&view==='bot'&&!smp&&resumeAllowed()&&teamPageScope)return ndsChatAbility();
+  if(k!=='caps')ndsCapTerm='';
+  btTab = k; renderBots();
+  if (k === 'tasks') btAutoLoad();
+  if (k === 'caps') { skLoad().then(() => renderBots()); }
+  if (k === 'mem') btMemLoad(btMemSession().page);
+}
+async function btAutoLoad() {
+  const sample = smp, generation = teamPageGeneration;
+  const [m, sb, dg] = await Promise.all([req('/api/tasks/modes'), req('/api/subs'), req('/api/digest')].map(p => p.catch(() => null)));
+  tkDigest = dg;
+  if (!m) return;
+  if (!PLATS) await loadPlatforms().catch(() => {});
+  if (sample !== smp || generation !== teamPageGeneration) return;
+  const modes = m.modes.filter(x => TK_WHEN[x.kind] && (!TK_PLAT[x.kind] || tkPlatOn(TK_PLAT[x.kind]))), subs = sb?.items || [];
+  btSched = { modes, subs, slots: m.slots, on: subs.filter(x => x.on).length + modes.filter(x => x.kind === 'digest' ? dg?.enabled : x.mode === 'auto').length };
+  if (view === 'bot') renderBots();
+}
+function btPaneRender() {
+  const el = $('btPane');
+  if (btTab === 'caps') {
+    // 能力：子页签条 + 技能左右两栏（左：分组列表带开关；右：选中那项的说明与正文，编辑在技能抽屉里）
+    if (el.dataset.k !== 'caps') { btSkHome(); el.dataset.k = 'caps'; el._h = null; }
+    const items = sk?.items || [], on = items.filter(x => x.on).length;
+    if (items.length && !items.some(x => x.id === btSkId)) btSkPick((items.find(x=>x.on&&x.id!=='builtin:profile')||items[0]).id);
+    const cur = items.find(x => x.id === btSkId), src = btSkSrc?.id === btSkId ? btSkSrc : null;
+    const bar = `<div class="bt-caps-bar"><div class="plat-pills"><button class="p-pill act" style="height:30px;font-size:12.5px">${L(['技能', 'Skills'])}${items.length ? ` (${on}/${items.length})` : ''}</button><button class="p-pill" style="height:30px;font-size:12.5px" onclick="mmOpen()">${L(['我的方法','My methods'])}</button><button class="p-pill" style="height:30px;font-size:12.5px" onclick="extOpen()">${L(['外部服务', 'External services'])}${bcExt?.items ? ` (${bcExt.items.length})` : ''}</button><button class="p-pill" style="height:30px;font-size:12.5px" onclick="ppOpen()">${L(['插件', 'Plugins'])}</button><button class="p-pill" style="height:30px;font-size:12.5px" onclick="bcEngine()">${L(['本机运行环境（Pi）', 'Pi runtime'])}</button></div>`
+      + `<div style="display:flex;align-items:center;gap:8px"><button class="ghost-pill" style="height:30px;font-size:12px" onclick="drOpen('drPolicy')">${L(['AI 权限', 'AI permissions'])}</button><button class="btn-ok" style="height:30px;padding:0 13px;font-size:12.5px" onclick="skAskBot()">${L(['让囤囤鼠装技能', 'Ask Bot to install a skill'])}</button></div></div>`;
+    const row = x => `<div class="list-nav-row${x.id === btSkId ? ' act' : ''}" role="button" tabindex="0" data-skill-id="${esc(x.id)}" onclick="btSkPick(${jsq(x.id)})" onkeydown="keyAct(event,this)" style="opacity:${x.on ? 1 : .55}"><div style="min-width:0"><div style="font-weight:700;font-size:13.5px;color:${x.id === btSkId ? 'var(--brand)' : 'var(--ink)'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap" translate="no">${esc(x.name)} <span class="mono" style="font-size:11.5px;color:var(--ink-m)">/${esc(x.cmd)}</span></div><div style="font-size:11.5px;color:var(--ink-3);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" translate="no">${x.used?.n ? L([`用过 ${x.used.n} 次`, `Used ${x.used.n}×`]) : esc(x.desc || '')}${x.edited || x.custom ? L([' · 已修改', ' · edited']) : ''}</div></div><button type="button" class="track" role="switch" aria-checked="${!!x.on}" aria-label="${esc(x.name)}" onclick="event.stopPropagation();skSet(${jsq(x.id)},${!x.on})"><span class="knob"></span></button></div>`;
+    const grp = (t, list) => list.length ? `<div class="dd-grp-lbl">${t}</div>${list.map(row).join('')}` : '';
+    const text = src?.text || '';
+    put(el, bar + (!sk ? `<div class="pane-box full"><div style="margin:auto;color:var(--ink-3)">${skErr ? esc(skErr) + ` <button class="sec-link" onclick="skLoad().then(()=>btPaneRender())">${L(['重试', 'Retry'])}</button>` : L(['读取中…', 'Loading…'])}</div></div>`
+      : `<section class="pane-split even"><div class="pane-box nds-skill-controls">
+        <input id="ndsSkillFilter" class="pj-search" type="search" aria-label="${W('搜索已安装技能','Search installed skills')}" placeholder="${W('搜索已安装技能','Search installed skills')}" oninput="ndsCapTerm=this.value;ndsCapabilityFilter(this)"><div data-nds-skills class="pane-scroll" style="padding:10px;gap:4px">${grp(L(['自带', 'Built-in']), items.filter(x => x.builtin))}${grp(L(['已安装', 'Installed']), items.filter(x => !x.builtin))}<p class="nds-no-skills" id="ndsNoSkills" hidden>${W('没有匹配的技能','No matching skills')}</p></div><div class="pane-foot"><span>${L([`${items.length} 项技能`, `${items.length} skills`])}</span><span>${L([`已启用 ${on}`, `${on} on`])}</span></div></div>`
+        + `<div class="pane-box">${cur ? `<div class="l2-panel-hd"><div style="min-width:0"><b translate="no">${esc(cur.name)}</b> <span class="mono" style="font-size:12px;color:var(--ink-3);margin-left:6px" translate="no">/${esc(cur.cmd)}</span></div><div style="display:flex;gap:8px">${cur.id!=='builtin:profile'&&cur.on&&resumeAllowed()&&teamPageScope?`<button type="button" class="btn-ok" onclick="ndsChatAbility(${jsq(cur.id)})">${W('在会话中使用','Use in chat')}</button>`:''}<button class="ghost-pill" style="height:28px" onclick="skOpen().then(()=>skSource(${jsq(cur.id)})).then(()=>skEditOpen())">${L(['编辑', 'Edit'])}</button>${cur.builtin || cur.src?.kind === 'bundled' ? '' : `<button class="btn-no" style="height:28px" onclick="skRemove(${jsq(cur.id)})">${L(['卸载', 'Uninstall'])}</button>`}</div></div>`
+          + `<div class="pane-scroll"><div style="font-size:12px;color:var(--ink-3)">${cur.builtin ? L(['自带', 'Built-in']) : L(['已安装', 'Installed'])}${cur.used?.n ? ' · ' + L([`用过 ${cur.used.n} 次`, `used ${cur.used.n}×`]) : ''} · <span class="num">${[...text].length} ${L(['字', 'chars'])}</span></div>${src ? (text ? `<div class="sk-md bt-sk-md" translate="no">${skMd(text)}</div>` : `<div style="color:var(--ink-3)">${L(['暂无内容，点击「编辑」填写', 'Nothing yet. Click Edit to write some'])}</div>`) : `<div style="color:var(--ink-3)">${L(['读取中…', 'Loading…'])}</div>`}</div>` : `<div style="margin:auto;color:var(--ink-3)">${L(['暂无技能', 'No skills'])}</div>`}</div></section>`));
+    ndsCapabilitySync();
+    return;
+  }
+  if (btTab === 'mem') return btMemRender(el);
+  if (el.dataset.k !== 'tasks') { btSkHome(); el.dataset.k = 'tasks'; el._h = null; }
+  // 左边改开关和时间，右边看跑出来的结果：做完的不写状态，只标等你的、没做完的、正在做的
+  const all = tkFold(tk?.items || []), num = s => all.filter(c => c.status === s).length;
+  if (btTkF !== 'all' && !num(btTkF)) btTkF = 'all';
+  const q = btTkQ.trim().toLowerCase(), rows = all.filter(c => (btTkF === 'all' || c.status === btTkF) && (!q || (c.title + ' ' + tkRes(c)).toLowerCase().includes(q)));
+  const st = c => { const s = { waiting: ['hot', L(['待确认', 'Needs you'])], failed: ['hot', L(['未完成', 'Failed'])], running: ['ok', L(['执行中', 'Running'])], queued: ['ok', L(['执行中', 'Running'])] }[c.status]; return s ? `<span class="f-st ${s[0]}">${s[1]}</span>` : ''; };
+  const A = btSched, DEF = { group_today: ['群的今天', 'Group today'], qa: ['群里的问答', 'Group Q&A'], shares: ['分享沉淀', 'Shared links'], kb: ['知识更新', 'Knowledge update'], digest: ['简报', 'Brief'], mail: ['邮件简报', 'Mail brief'], work: ['项目跟进', 'Project tracking'], insight: ['洞察', 'Insight'] };
+  const hd = (t, n, end = '') => `<h3 class="lk-h">${t}<span class="num">${n || ''}</span>${end}</h3>`, name = (t, s, my = '') => `<span class="lk-x"><b${my}>${t}</b><small>${s}</small></span>`;
+  if (!$('btAuto')) { el._h = null; put(el, '<div class="lk-pg"><div class="nw-two"><section id="btAuto"></section><section id="btRuns"></section></div></div>'); }
+  put($('btAuto'), !A ? `<p class="lk-none">${L(['读取中…', 'Loading…'])}</p>` : hd(L(['自动运行', 'Automatic']), A.modes.length)
+    + A.modes.map(({ kind: k, mode: v }) => { const t = esc(L(DEF[k] || [k, k])); return `<div class="lk-ln">${name(t, L(TK_WHEN[k]))}${k === 'digest' ? tkDigestCtl() : `<nt-select class="lk-sel" aria-label="${t}" onchange="tkMode(${jsq(k)},this.value)">${[['off', L(['关', 'Off'])], ['ask', L(['先询问', 'Ask first'])], ['auto', L(['自动', 'Auto'])]].map(([x, l]) => `<option value="${x}"${v === x ? ' selected' : ''}>${l}</option>`).join('')}</nt-select>`}</div>`; }).join('')
+    + hd(L(['自定义定时', 'Scheduled']), A.subs.length)
+    + (A.subs.map(x => `<div class="lk-ln">${name(esc(x.title), `${L(['每天 ', 'Daily '])}${esc((x.times || []).join(' '))}`, ' translate="no"')}<button type="button" class="lk-more lk-hv" onclick="subSet({id:${x.id},run:true})">${L(['运行', 'Run'])}</button><button type="button" class="track" role="switch" aria-checked="${!!x.on}" aria-label="${esc(x.title)}" onclick="subSet({id:${x.id},on:${!x.on}})"><span class="knob"></span></button></div>`).join('')
+      || `<p class="lk-none">${L(['暂无自定义定时', 'No scheduled tasks'])}</p>`));
+  const flt = [['waiting', L(['待确认', 'Needs you'])], ['failed', L(['未完成', 'Failed'])]].filter(([k]) => num(k));
+  putKeep($('btRuns'), hd(L(['执行记录', 'Runs']), rows.length, all.length > 8 ? `<input type="search" id="btTkIn" value="${esc(btTkQ)}" placeholder="${L(['搜索执行记录…', 'Search runs…'])}" aria-label="${L(['搜索执行记录', 'Search runs'])}" oninput="btTkQ=this.value;btPaneRender()">` : '')
+    + (flt.length ? `<div class="lk-flt">${[['all', L(['全部', 'All'])], ...flt].map(([k, t]) => `<button type="button" aria-pressed="${btTkF === k}" onclick="btTkF='${k}';btPaneRender()">${t}${k === 'all' ? '' : ` <span class="num">${num(k)}</span>`}</button>`).join('')}</div>` : '')
+    + (rows.map(c => `<div class="lk-ln"><button type="button" class="lk-x" title="${esc([c.title, tkRes(c)].join('\n'))}" onclick="tkOpen().then(()=>tkDetail(${c.id}))"><b translate="no">${esc(c.title)}${c.n > 1 ? `<span class="num"> ×${c.n}</span>` : ''}</b><small translate="no">${esc(tkRes(c))}</small></button>${st(c)}<time>${fuRel(c.ended || c.started || c.created, true)}</time></div>`).join('')
+      || (q ? `<p class="lk-none">${L(['未找到', 'Nothing found'])}</p>` : dsNone('timer', W('暂无执行记录', 'No runs yet'), W('每次执行的结果显示在此', 'Each run’s result appears here'), `<button type="button" class="btn-ok" onclick="tkNewSub()">${W('新建定时任务', 'Schedule a task')}</button>`))), 'btTkIn');
+}
+// 栏里点一条：宽窗就在这一栏里换成详情（和抽屉同一份详情、同一套按钮），‹ 回列表回到原来的位置；窄窗进原来的任务抽屉（R2-REV-03）
+async function btTkOpen(id) {
+  if (!btTkOn()) { await tkOpen(); return tkDetail(id); }
+  btTop = $('btTk').querySelector('.bt-tkb')?.scrollTop || 0; btCur = id; btTkRender();
+  $('btTk').querySelector('.bt')?.focus();
+}
+function btTkBack() {
+  const id = btCur; btCur = null; btTkRender();
+  const b = $('btTk').querySelector('.bt-tkb'); if (b) b.scrollTop = btTop;
+  $('btTk').querySelector(`.tr-row[onclick="btTkOpen(${id})"]`)?.focus();
+}
+// 空对话里的三句建议：只放问题本身；点了只把问题填进输入框，你自己发。
+// 问题由程序按你最近的事生成（首页「今天」、看板、等你回的邮件、最近存的），不调模型；没有可依据的事时用通用问法。
+// 有没有用要能验证：本机记 来源 · 展示 · 点了 · 发出 · 发前改了多少字（设置「Bot 建议」一行）；一类展示 20 次以上一次没点，排到后面
+const SG_KEY = 'botSug';
+const sg = { list: [], picked: null };
+const SG_SRC = { recent: ['刚采集', 'Just captured'], today: ['等你处理', 'To do'], board: ['看板', 'Boards'], mail: ['邮件', 'Mail'], saved: ['最近存的', 'Recent saves'], general: ['通用问法', 'General'] };
+const sgLev = (a, b) => { a = [...a]; b = [...b]; let p = b.map((_, j) => j).concat(b.length); for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[b.length]; };
+console.assert(sgLev('帮我起个回复', '帮我起回复吧') === 2 && sgLev('', 'ab') === 2, 'sgLev');
+function sgEvents() { const key=ndsSuggestKey();if (!key) return []; try { return JSON.parse(localStorage.getItem(key) || '[]').filter(x => x.t > Date.now() / 1000 - 30 * 86400); } catch { return []; } }
+function sgLog(s, e, d) {
+  const key=ndsSuggestKey();if(!key||!ndsSuggestOn())return;   // 演示里点的、发的不记进真实统计
+  const a = sgEvents();
+  a.push({ t: Math.floor(Date.now() / 1000), s, e, ...(d != null ? { d } : {}) });
+  try { localStorage.setItem(key, JSON.stringify(a.slice(-3000))); } catch { }
+}
+function sgStats() {
+  const by=Object.create(null);
+  for (const x of sgEvents()) {
+    if(!Object.hasOwn(SG_SRC,x.s)||!['show','click','send'].includes(x.e))continue;
+    const b = by[x.s] ||= { show: 0, click: 0, send: 0, d: 0 }; b[x.e]++; if (x.e === 'send') b.d += x.d || 0; }
+  return by;
+}
+function sgRow() {
+  const btn=$('ndsPromptToggle'),live=!!ndsSuggestKey(),enabled=ndsSuggestOn();
+  $('rowSug').hidden=!live;
+  btn.setAttribute('aria-checked',String(enabled));
+  btn.disabled=!live;
+  if(!live||!enabled)return put($('sugSum'),live?W('已关闭。对话不再展示建议问题。','Off. Question suggestions are hidden in chat.'):'');
+  const st = sgStats(), sum = k => Object.values(st).reduce((n, b) => n + b[k], 0), top = Object.entries(st).filter(([, b]) => b.click).sort((a, b) => b[1].click - a[1].click)[0];
+  put($('sugSum'), sum('show') ? L([`最近 30 天：展示 ${sum('show')} 句，点了 ${sum('click')} 句，发出 ${sum('send')} 句${top ? `；${L(SG_SRC[top[0]] || [top[0], top[0]])}来的点得最多` : ''}`,
+    `Last 30 days: shown ${sum('show')}, clicked ${sum('click')}, sent ${sum('send')}${top ? `; most clicked: ${L(SG_SRC[top[0]] || [top[0], top[0]])}` : ''}`]) : `<span class="sub">${L(['最近 30 天未展示建议', 'Not shown in the last 30 days'])}</span>`);
+}
+function sgBuild() {
+  const [H, F, W, M] = smp ? [] : [home, fuData, follows, mb];   // 演示里不读真实的首页、今天、关注、邮件
+  const out = [], cut = s => [...s].length > 18 ? [...s].slice(0, 18).join('') + '…' : s;
+  // 刚采到的内容排最前
+  const re = (H?.recent_entities || []).find(x => x.title);
+  if (re) out.push(['recent', L([`刚采集的「${cut(re.title)}」讲了什么？附原文出处`, `What is “${cut(re.title)}” about? Include the source link`])]);
+  const g = fuGroups(F?.items || []);
+  for (const i of g.off.slice(0, 1)) out.push(['today', L([`客户说「${cut(i.title)}」还有问题，帮我理一下是哪一步出的问题`, `The client says “${cut(i.title)}” still has issues — which step broke?`])]);
+  // 已过期的不进建议（过期事项问「还差什么」没有意义，到期处理在首页「处理 ›」）
+  const fresh = g.due.filter(i => i.due >= fuYmd(new Date()));
+  for (const i of fresh.slice(0, 1)) out.push(['today', L([`「${cut(i.title)}」${fuDue(i.due)[0]}，还差什么`, `“${cut(i.title)}”: ${fuDue(i.due)[0]} — what's left?`])]);
+  const at = (F?.at || []).flatMap(c => c.list.filter(m => !m.re).map(m => ({ ...m, name: c.name })))[0];
+  if (at) out.push(['today', L([`${at.who} 在「${cut(at.name)}」@我说的事，帮我起个回复`, `Draft a reply to ${at.who}'s @mention in “${cut(at.name)}”`])]);
+  if (g.chk.length) out.push(['board', L([`AI 判的 ${g.chk.length} 条上线，帮我对一下原话`, `Check the quotes behind ${g.chk.length} AI “shipped” calls`])]);
+  if (g.stale.length) out.push(['board', L([`在做里三周没动静的 ${g.stale.length} 条，哪些可以先放下`, `Which of the ${g.stale.length} stalled items can I drop?`])]);
+  const w = (M?.awaiting || []).length;
+  if (w) out.push(['mail', L([`那 ${w} 封等你回的邮件，帮我起个回复`, `Draft replies to the ${w} emails awaiting me`])]);
+  // 没跟进任何微信群：兜底换成采集内容类的问法，不出现与新用户无关的群聊问法
+  if (!(F?.items?.length) && !(W?.wechat?.length)) out.push(['saved', L(['本周采集的内容中，最值得看的 3 篇是什么', 'Which 3 items I captured this week are most worth reading?'])],
+    ['general', L(['把今天浏览采集的内容按主题整理要点', 'Summarize today’s captured content by topic'])], ['general', L(['最近采集的资料中有哪些值得展开的观点', 'What key points from my recent captures stand out?'])]);
+  else out.push(['saved', L(['这周存的内容里，最值得看的 3 篇是哪些', 'Which 3 things I saved this week are most worth reading?'])],
+    ['general', L(['客户在群中催促的事项中，哪些尚未交付', 'What have clients chased in chats that I haven’t delivered?'])], ['general', L(['按是否需要回复分类今日群消息', 'Sort today’s chat messages by whether I need to reply'])]);
+  const st = sgStats(), cold = s => !smp && (st[s]?.show || 0) >= 20 && !st[s]?.click;
+  return out.sort((a, b) => cold(a[0]) - cold(b[0])).slice(0, 5);
+}
+async function sgRender() {
+  if (!ndsSuggestOn()||!inCanRun(bcLlm))return ndsSuggestReset();
+  const box = document.querySelector('#bcFeed .nds-prompts'); if (!box) return;
+  const key=ndsSuggestKey(),gen=teamPageGeneration,sample=smp;
+  const seq=sg.seq=(sg.seq||0)+1;
+  if (!fuData&&!smp) await fuLoad();
+  if (sg.seq!==seq||sample!==smp||key!==ndsSuggestKey()||teamPageGeneration!==gen||!ndsSuggestOn()||view!=='bot')return;
+  const list = sgBuild().slice(0, 3);
+  if (list.map(x => x[1]).join() === sg.list.map(x => x[1]).join()) return;
+  sg.list = list; list.forEach(([src]) => sgLog(src, 'show'));
+  if (box.isConnected) put(box, sgHtml());
+}
+const sgAll = () => sg.list.length ? sg.list : ndsChatPresets('bc').map(q => ['', q]);
+const sgHtml = () => sgAll().map(([, q], i) => `<button type="button" onclick="sgPick(${i})"><span translate="no">${esc(q)}</span>${ndsIcon('arrow')}</button>`).join('');
+function sgPick(n) {
+  const [src, q] = sgAll()[n] || [], i = $('bcIn');
+  if(!q||!i||i.disabled||bcBusy||!ndsSuggestOn()||view!=='bot'||btTab!=='chat')return;
+  if(i.value.split('\n').includes(q)){i.focus();return;}
+  ndsPrompt(q);
+  if (src) { sg.picked = { src, q }; sgLog(src, 'click'); }
+}
+// 发出时（bcAsk）：点过建议就记一次发出和改了多少字；输入框清空了算放弃
+function sgSent(text) {
+  if (!sg.picked) return;
+  sgLog(sg.picked.src, 'send', sgLev(sg.picked.q, text));
+  sg.picked = null;
+}

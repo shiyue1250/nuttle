@@ -1,10 +1,10 @@
 // 英文对照检查：node server/en-audit.mjs
-// 按 ui.html 里 trLine 的规则（整行 → EN_RE 句式 → 按片段拼），找出界面上固定中文里翻不过去的。
+// 按 ui/js/lang.js 里 trLine 的规则（整行 → EN_RE 句式 → 按片段拼），找出界面上固定中文里翻不过去的。
 // L([中, 英]) 自带英文，不查；采集来的数据不在源码里，也不查。改了界面文案后跑一遍，输出应为空。
 import fs from 'fs';
 import { fileURLToPath } from 'url';
+import { page as src } from './ui-page.cjs';
 const dir = fileURLToPath(new URL('.', import.meta.url));   // 两端都能跑（Windows 上 pathname 是 /F:/…）
-const src = fs.readFileSync(dir + 'ui.html', 'utf8');
 globalThis.window = {};
 eval(fs.readFileSync(dir + 'i18n-en.js', 'utf8'));
 const EN = window.EN, EN_RE = window.EN_RE || [];
@@ -61,7 +61,7 @@ function loose(t) {
 for (const s of loose(src.slice(script + 8))) for (const x of [...s.replace(/<!--[\s\S]*?-->/g, '').split(/<[^>]*>/), ...[...s.matchAll(/(?:title|aria-label|placeholder)="([^"]*)"/g)].map(m => m[1])])
   if (x.includes('\u0001') && !/\w\(/.test(x) && !ok(x.replace(/\u0001/g, '7'))) miss.add('带变量 | ' + x.replace(/\u0001/g, '◇').replace(/\s+/g, ' ').trim());
 // 英文留空会退回中文：没有对应英文单位的，写 zu('件') 或给一个空格
-for (const f of ['ui.html', 'live-report.js']) for (const [all] of fs.readFileSync(dir + f, 'utf8').matchAll(/\b[LWT]\(\[?'[^'\n]*[一-鿿][^'\n]*', *''\]?\)/g)) miss.add('英文留空 ' + f + ' | ' + all);
+for (const [f, t] of [['界面', src], ['live-report.js', fs.readFileSync(dir + 'live-report.js', 'utf8')]]) for (const [all] of t.matchAll(/\b[LWT]\(\[?'[^'\n]*[一-鿿][^'\n]*', *''\]?\)/g)) miss.add('英文留空 ' + f + ' | ' + all);
 // 后端返回的报错（Err / err(StatusCode…) / ok_or / map_err 等里的中文）：要在 i18n-en-err.json 里有同一句，带 {…} 的占位一一对应
 const ERR = JSON.parse(fs.readFileSync(dir + 'i18n-en-err.json', 'utf8')), rs = dir + '../src-tauri/src/';
 for (const f of fs.readdirSync(rs, { recursive: true }).filter(f => f.endsWith('.rs') && !/tests?\.rs$|[\\/]tests[\\/]/.test(f))) {

@@ -104,12 +104,29 @@ fn fi(e: impl std::fmt::Display) -> Fail {
     (StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
 }
 
-/// 首页。开发时设环境变量 NUTTLE_UI_FILE 指向 server/ui.html，就从磁盘实时读，改了界面刷新即生效、不用重编；
+/// 控制台页面 = server/ui/ 下的分片按 parts.rs 的顺序首尾相接，编译时拼好内嵌
+macro_rules! ui_page {
+    ($($part:literal)*) => {
+        const PAGE: &str = concat!($(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../server/ui/", $part))),*);
+    };
+}
+include!("../../../server/ui/parts.rs");
+
+/// 从磁盘现拼。路径给 server/ui；拆分前的写法 server/ui.html 也认
+fn page_from_disk(path: &str) -> Result<String, String> {
+    let dir = std::path::Path::new(path.strip_suffix(".html").unwrap_or(path));
+    let read = |f: &str| std::fs::read_to_string(dir.join(f)).map_err(|e| format!("{}: {e}", dir.join(f).display()));
+    read("parts.rs")?.lines().filter_map(|l| l.trim().strip_prefix('"')?.split('"').next()).map(read).collect()
+}
+
+/// 首页。开发时设环境变量 NUTTLE_UI_FILE 指向 server/ui，就从磁盘现拼，改了界面刷新即生效、不用重编；读不到时页面上写出是哪个文件。
 /// 没设（正式版）用随 exe 内嵌的那份。
 /// 国内包（service.rs）：页面里的 nuttle.dev（隐私政策、群二维码、代理直连规则等）换成本包的服务器
 async fn index_html() -> Html<String> {
-    let page = std::env::var("NUTTLE_UI_FILE").ok().and_then(|p| std::fs::read_to_string(p).ok())
-        .unwrap_or_else(|| include_str!("../../../server/ui.html").to_string());
+    let page = match std::env::var("NUTTLE_UI_FILE") {
+        Ok(p) => page_from_disk(&p).unwrap_or_else(|e| e),
+        Err(_) => PAGE.to_string(),
+    };
     let host = crate::service::host();
     Html(if host == "nuttle.dev" { page } else { page.replace("nuttle.dev", host) })
 }
@@ -602,6 +619,28 @@ async fn cors(req: Request, next: Next) -> Response {
         h.insert(header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static("GET,POST,DELETE,OPTIONS"));
     }
     res
+}
+
+#[cfg(test)]
+#[test]
+fn every_ui_part_is_listed() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../server/ui");
+    assert!(page_from_disk(dir).unwrap() == PAGE);
+    assert!(page_from_disk(&format!("{dir}.html")).unwrap() == PAGE);
+    assert!(page_from_disk("no-such-dir").unwrap_err().contains("parts.rs"));
+    // 目录里有、清单里没写的文件不会生效
+    let list = std::fs::read_to_string(format!("{dir}/parts.rs")).unwrap();
+    let mut dirs = vec![std::path::PathBuf::from(dir)];
+    while let Some(d) = dirs.pop() {
+        for p in std::fs::read_dir(d).unwrap().map(|e| e.unwrap().path()) {
+            if p.is_dir() {
+                dirs.push(p);
+            } else if matches!(p.extension().and_then(|x| x.to_str()), Some("html" | "css" | "js")) {
+                let name = p.strip_prefix(dir).unwrap().to_string_lossy().replace('\\', "/");
+                assert!(list.contains(&format!("\"{name}\"")), "server/ui/{name} is not in parts.rs");
+            }
+        }
+    }
 }
 
 /// 浏览器那道闸：囤囤鼠扩展放行并回跨源头；别人的扩展、别的网站、非本机 Host 都拒；命令行（不带 Origin）照常

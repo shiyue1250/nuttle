@@ -1,8 +1,9 @@
 """文案盘点（DESIGN §16）：python server/copy-audit.py [--list]
-扫 ui.html 里给用户看的中文（HTML 文字、L([中, 英]) 的中文、toast / askPop 文案），
+扫 server/ui/ 里给用户看的中文（HTML 文字、L([中, 英]) 的中文、toast / askPop 文案），
 标出口语词与长说明（> 30 字），按所在函数 / 区块汇总。改界面文案后跑一遍，数字只能降。"""
 import os, re, sys, collections
-SRC = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ui.html'), encoding='utf-8').read()   # 两端都能跑（Windows 的路径是反斜杠）
+rd = lambda f: open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ui', f), encoding='utf-8').read()   # 两端都能跑（Windows 的路径是反斜杠）
+SRC = ''.join(map(rd, re.findall(r'^\s*"([^"]+)"', rd('parts.rs'), re.M)))
 # §16 禁用：状态「还没」、指代「这个 / 这条 / 这家」、动作「点一下 / 点开 / 去看 / 看一眼」、语气词、破折号串解释、请 / 您、感叹号
 BAD = ['还没', '这个', '这条', '这家', '这些', '一下', '试试', '就行', '多半', '顺手', '吧', '点开', '去看', '看一眼', '——', '请', '您', '！', '咱', '啦', '呢', '哦', '得去', '搞', '弄']
 LONG = 30

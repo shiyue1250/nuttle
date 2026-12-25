@@ -1,0 +1,23 @@
+/* ── 新版外观 · Bot 的定时与自动、记忆 ── */
+#btPane:has(>.lk-pg,>.mem-pane){display:flex;flex-direction:column;box-sizing:border-box;min-height:0;padding:0}#btPane[hidden]{display:none}
+:is(#btAuto,#btRuns)>.lk-h:first-child{margin-top:0}#btPane .lk-ln .num{color:var(--ink-m);font-weight:400}#btPane .lk-ln>.sub{font-size:12.5px}
+.lk-sel{flex:none;width:auto;min-width:0;height:30px;font-size:13.5px;--select-height:30px;--select-pad:8px;--select-line:transparent;--select-bg:transparent}
+#btPane .lk-ln .ghost-pill{height:30px!important;min-height:0;padding:0 11px!important;font-size:13px!important}
+.main-area>.main.at-bot:has(#btPane:not([hidden])>:is(.lk-pg,.mem-pane)){padding:0;overflow:hidden}
+.mem-pane{flex:1;min-height:0;display:flex;flex-direction:column}.mem-pane>:where(.mem-top,.mem-add-bar,#btMemBatch,#btMemFoot){flex:none;box-sizing:border-box;width:100%;max-width:1148px;margin:0 auto;padding:0 34px}
+.mem-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}.mem-pane>.mem-top{padding-top:26px}.mem-top>.lk-flt{margin:0;flex:none}.mem-top>input{flex:0 1 220px;width:auto;height:32px;box-sizing:border-box;margin-left:auto;padding:0 11px;border:1px solid var(--line-2);border-radius:8px;background:none;color:var(--ink);font-size:13.5px}.mem-top>.mem-on{margin:0;font-size:13.5px}
+.mem-pane>.mem-add-bar{display:flex;gap:10px;padding-block:14px 6px;border:0;background:none}#page-bot #btPane .mem-add-bar>input{flex:1;min-width:0;height:36px;min-height:0;padding:0 12px;border:1px solid var(--line-2);border-radius:8px;background:none;font-size:14px}#page-bot #btPane .mem-add-bar>.btn-ok{flex:none;height:36px!important}
+.mem-pane>.pane-scroll{flex:1;min-height:0;box-sizing:border-box;padding:0 max(34px,calc((100% - 1080px)/2)) 24px;overflow:auto}
+.rl-list,.mem-pane .rl-list{margin:0;padding:0;border:0;border-radius:0;background:none}.rl-list>li,.mem-pane .rl-list>li{gap:6px 18px;padding:12px 0;border:0;border-bottom:1px solid var(--line)}.rl-list>li.sel{background:none}
+.rl-t{font-size:14.5px}.rl-m,.pr-rel{color:var(--ink-m);font-size:12.5px}.rl-list .tg{padding:0;border:0;border-radius:0;background:none;color:var(--ink-m);font-size:12.5px;font-weight:600}.rl-list .tg.w{color:var(--stop)}.rl-list .tg.g{color:var(--ink-2)}
+.rl-list .rl-a .mini{height:32px;min-height:0;padding:0 12px;border:1px solid var(--line-2);border-radius:8px;background:none;box-shadow:none;color:var(--ink);font-size:13px;font-weight:500}.rl-list .rl-a .mini:hover{background:var(--fill)}.rl-list .rl-a .more>summary{width:32px;min-width:0;height:32px;min-height:0;padding:0;border:0;border-radius:8px;background:none;color:var(--ink-m)}.rl-list .rl-a .more>summary:hover{background:var(--fill);color:var(--ink)}
+.mem-pane .rl-list>li{position:relative}.mem-pane .chk-btn{position:absolute;left:-26px;top:15px;width:18px;min-width:0;height:18px;min-height:0;margin:0;border-radius:5px}.mem-pane:not(:has(.batch-bar)) .rl-list>li:not(:hover,:focus-within) .chk-btn{opacity:0}@media(hover:none){.mem-pane .chk-btn{opacity:1!important}}
+.mem-pane>#btMemFoot{display:flex;align-items:center;justify-content:space-between;min-height:48px;border-top:1px solid var(--line);color:var(--ink-m);font-size:13px}.mem-pane>#btMemFoot:empty{display:none}.mem-pages .mini{height:30px;min-height:0;padding:0 11px;border:1px solid var(--line-2);border-radius:8px;background:none;font-size:13px}
+.mem-pane .batch-bar{margin:6px 0;padding:0;border:0;border-radius:0;background:none}
+@media(max-width:1020px){.mem-pane>:where(.mem-top,.mem-add-bar,#btMemBatch,#btMemFoot){padding-inline:24px}.mem-pane>.mem-top{padding-top:16px}.mem-pane>.pane-scroll{padding-inline:24px}.mem-pane .chk-btn{left:-21px;width:16px;height:16px}}
+/* 技能两栏（只在新手演示里出现）：左列表、右正文，中间一条线 */
+#page-bot #btPane:has(>.bt-caps-bar){padding:22px 34px 30px}#page-bot #btPane .bt-caps-bar{margin:0 0 14px}
+#page-bot #btPane .pane-split:has(>.nds-skill-controls){gap:0}#page-bot #btPane .pane-split:has(>.nds-skill-controls)>.pane-box{border:0;border-radius:0;background:none;box-shadow:none}#page-bot #btPane .pane-split>.nds-skill-controls+.pane-box{border-left:1px solid var(--line)}
+#page-bot #btPane .nds-skill-controls>#ndsSkillFilter{margin:0 16px 0 0;width:calc(100% - 16px)}#page-bot #btPane .nds-skill-controls .pane-scroll{padding:0 16px 0 0}
+#page-bot #btPane .list-nav-row{padding:11px 10px;border:0;border-radius:9px;min-height:0;height:auto}#page-bot #btPane .list-nav-row:hover{background:var(--nds-hover)}#page-bot #btPane .list-nav-row.act{background:var(--fill)}#page-bot #btPane .list-nav-row.act b{color:var(--ink)}
+#page-bot #btPane .bt-sk-md{padding:6px 0 0;border-radius:0;background:none}

@@ -227,7 +227,7 @@ pub fn phone_rows(db: &Connection, id: Option<i64>, limit: i64, one: bool) -> Ve
     }).collect()
 }
 
-/// 这条回答用了哪些技能（显示名）：这一问里调过的 use_skill，加上点名的（同电脑 ui.html 的技能标签）
+/// 这条回答用了哪些技能（显示名）：这一问里调过的 use_skill，加上点名的（同电脑 server/ui 的技能标签）
 fn used_skills(db: &Connection, id: i64) -> Vec<String> {
     let rows = store::rows(db, "SELECT role, body FROM bot_chat WHERE id < ?1 AND id >= COALESCE((SELECT MAX(id) FROM bot_chat WHERE role='user' AND id < ?1), ?1) ORDER BY id", [id]).unwrap_or_default();
     let mut names: Vec<String> = Vec::new();

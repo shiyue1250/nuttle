@@ -1,7 +1,7 @@
 // 直播总结报告：一整页 HTML。界面里放进 iframe（vars = 应用当时的颜色，标题页头已经写了不再重复），分享时原样存成分享页（share=true：带标题、不带点击、浅色）。
 // 文字来自总结的结构化结果（模型按 live.rs SUMMARY_PROMPT 给；还没总结时 rep 是空的，只出数字与节奏图），数字一律按每分钟记录（/api/live/summary 的 moments）现算。
 // opt = { rep, mo, live: { title, author, secs }, goods: 商品卡（价格、讲解时段、链接累计已售）, share, vars, dark }
-// 颜色变量与 ui.html 同名：下面写的是浅色默认值（分享页用），界面里由 vars 覆盖。--c1~4 是商品分色，两套都按 #fff / #232c2b 底色验过色觉区分
+// 颜色变量与 ui/css 里的同名：下面写的是浅色默认值（分享页用），界面里由 vars 覆盖。--c1~4 是商品分色，两套都按 #fff / #232c2b 底色验过色觉区分
 const LV_REPORT_CSS = `
 :root{--bg:#fff;--panel:#fff;--panel2:#eceeea;--line:#e4e7e1;--line2:#cfd4cb;--fg:#161a18;--dim:#474d49;--mute:#626864;--accent:#1f5a43;--accent-fg:#fff;--accent-soft:#e3ece6;--tint:#fcf0d7;--tint-fg:#895915;--font:"Inter","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;--c1:#1b8a5e;--c2:#3f6fc4;--c3:#c8862f;--c4:#b8475a}
 .dark{--c1:#35a67c;--c2:#5b8ee6;--c3:#c98a35;--c4:#d0699a;color-scheme:dark}
@@ -75,7 +75,7 @@ function lvReport(opt) {
   const pic = u => u ? `<img src="${E(u)}" alt="" referrerpolicy="no-referrer"${share ? '' : ` onclick="parent.lvPic(this.getAttribute('src'))"`}>` : '';
   const card = (title, note, body) => `<section class="card"><h2>${title}${note ? `<small>${note}</small>` : ''}</h2>${body}</section>`;
   const box = (title, right, body) => `<div class="box"><div class="row hd"><h3>${title}</h3>${right}</div>${body}</div>`;
-  // 单调三次曲线（Fritsch–Carlson，同 ui.html smoothPath）：平滑但不冲出相邻两点之间
+  // 单调三次曲线（Fritsch–Carlson，同界面里的 smoothPath）：平滑但不冲出相邻两点之间
   const smooth = P => { const n = P.length, f = v => v.toFixed(1); if (n < 2) return n ? `M${f(P[0][0])},${f(P[0][1])}` : '';
     const d = P.slice(1).map((p, i) => (p[1] - P[i][1]) / (p[0] - P[i][0])), t = P.map((_, i) => i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2);
     d.forEach((s, i) => { if (!s) { t[i] = t[i + 1] = 0; return; } const a = t[i] / s, b = t[i + 1] / s, q = a * a + b * b; if (q > 9) { const k = 3 / Math.sqrt(q); t[i] = k * a * s; t[i + 1] = k * b * s; } });

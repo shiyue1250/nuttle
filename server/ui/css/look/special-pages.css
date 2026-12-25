@@ -1,0 +1,30 @@
+/* ── 新版外观 · 专门的几页：直播复盘与回放、合并转发、图文物料与发布跟踪、会中小窗 ── */
+#mediaDesk{grid-template-rows:minmax(0,1fr);gap:0}#mdvPair{gap:0}.mdv-panel{padding:26px 34px 40px;border:0;border-radius:0;background:none;box-shadow:none}
+.mdv-report{grid-template-columns:288px minmax(0,1fr)}#mdvPanel{gap:8px;padding:12px 8px 0;border-right:1px solid var(--line)}#mdvPanel>h3{display:none}#mdvPanel{grid-template-rows:auto auto minmax(0,1fr)}
+#mediaDesk #mdvPanel>:is(nt-select,input){height:34px;border-radius:8px;font-size:13.5px}#mdvSessions{margin:0}
+#mediaDesk .mdv-session{gap:2px;margin:0 0 2px;padding:9px 10px;border-radius:8px}#mediaDesk :is(.mdv-item,.mdv-session):hover,#mediaDesk .mdv-asset:hover{background:var(--nds-hover)}
+#mediaDesk :is(.mdv-item,.mdv-session,.mdv-asset button)[aria-pressed=true]{background:var(--fill);color:var(--ink)}
+#mdvReport>*{max-width:760px;margin-inline:auto}#mdvReport header h2,#mediaDesk #mdvView header h2{font-size:19px;font-weight:700;line-height:1.4}#mediaDesk h3{font-size:14.5px;font-weight:600}
+#mediaDesk .mdv-item{padding-inline:10px;border-radius:8px}#mediaDesk .mdv-item b{font-size:13px;color:var(--ink-m)}#mediaDesk .mdv-item .nds-glyph{color:var(--ink-m)}
+.mdv-note{padding:0;border-radius:0;background:none;color:var(--ink);font-size:14.5px;line-height:1.85}#mdvReport .mdv-item+.mdv-note,#mdvReport>.mdv-note{margin-top:26px}#mediaDesk .mdv-plot{padding:0}#mediaDesk .mdv-chart button{border-radius:0;width:9px;height:9px;border:0}#mediaDesk .mdv-stats .nds-link{color:var(--brand)}
+.mdv-pill{padding:0;border-radius:0;background:none;color:var(--ink-m)}
+.mdv-watch{grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr)}#mdvSidebar{border-left:1px solid var(--line);padding:18px 22px 24px}
+.mdv-switch{gap:2px;padding:0;border-radius:0;background:none}#mediaDesk .mdv-switch button{height:30px;min-height:0;padding:0 10px;border-radius:8px;font-size:13.5px}#mediaDesk .mdv-switch button[aria-pressed=true]{background:var(--fill);color:var(--ink);box-shadow:none}
+#mdvScreen{border-radius:8px}#mediaDesk #mdvOrder{height:30px;background:none;font-size:13.5px}#mdvControl .nds-icon{background:none}
+#ffThread{grid-template-rows:minmax(0,1fr) auto;width:auto;margin:0;border:0;border-radius:0;background:none;box-shadow:none}
+#ffStream{padding:22px max(34px,calc((100% - 680px)/2)) 30px;background:none}#ffStream article{max-width:none;margin:0 0 16px}#ffStream article p{padding:0;margin:2px 0 0;border:0;border-radius:0;background:none;box-shadow:none;font-size:15px;line-height:1.7}#ffStream .ff-meta b{color:var(--ink);font-size:13px}#ffStream article.ff-focus p{background:var(--fill)}
+#ffStream .ff-into{margin-top:4px;padding:10px 13px;border:0;border-radius:10px;background:var(--fill);color:var(--ink)}#ffStream .ff-into:hover{background:var(--nds-hover)}#ffStream .ff-into .nds-glyph{color:var(--ink-m)}#ffStream .ff-quote{border-color:var(--line-2);background:none;color:var(--ink-m)}
+#ffFoot{padding:11px 16px}#ffThread .ff-tag{padding:0;border-radius:0;background:none;color:var(--ink-m);font-weight:400}
+#ffHead .ff-title{gap:4px;color:var(--ink);font-size:14.5px;font-weight:600}#ffThread .ff-title svg{transform:none}
+#dlgRec #ffThread{grid-template-rows:46px minmax(0,1fr) auto}#dlgRec #ffHead{position:static;display:flex;align-items:center;justify-content:space-between;padding:0 10px 0 20px;background:var(--fill)}#dlgRec #ffStream{padding-inline:28px}
+#pubWorkspace{gap:0}.pub-frame{border:0;border-radius:0;background:none;box-shadow:none}#pubMain{padding:26px 34px 40px}#pubMain>*{max-width:680px;margin-inline:auto}#pubSide{padding:26px 34px 40px;background:var(--win)}#pubSide>*{max-width:560px;margin-inline:auto}#pubFoot{padding:11px 34px;background:none}
+#pubWorkspace h3,#pubWorkspace .pub-line label{font-size:14.5px;font-weight:600}.pub-paper{border-radius:6px;box-shadow:none}#pubWorkspace .pub-choice{gap:2px}#pubWorkspace .pub-choice button{height:32px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--ink-m);font-size:13.5px}#pubWorkspace .pub-choice button:hover{color:var(--ink)}#pubWorkspace .pub-choice button[aria-pressed=true]{background:var(--fill);color:var(--ink);font-weight:600}#pubWorkspace .pub-line h3{margin:0}
+#pubWorkspace #pubThumbs>div>button{border-radius:6px}.pub-bars i{border-radius:0}.pub-bars button[aria-pressed=true] i{background:var(--nut)}#pubWorkspace .pub-bars button:is(:hover,[aria-pressed=true]){background:var(--fill)}
+#meetingDesk:not([hidden]){grid-template-columns:minmax(0,1fr) clamp(340px,38%,420px);gap:0}#meetingDesk>:is(section,aside){border:0;border-radius:0;background:none;box-shadow:none}#meetCards{padding:22px 34px 30px}#meetCards>*{max-width:680px;margin-inline:auto}
+#meetingDesk .meet-dock{align-self:stretch;height:auto;min-height:0;border-left:1px solid var(--line)}#meetCards header b{color:var(--ink);font-size:13px}#meetCards p{font-size:15px;line-height:1.7;margin:2px 0 0}#meetCards article{padding:14px 0}
+#meetingDesk kbd,[data-bar] kbd{padding:0;border:0;background:none;color:var(--ink-m);font:inherit;font-size:12.5px}
+@media(max-width:900px){.mdv-report{grid-template-columns:220px minmax(0,1fr)}.mdv-panel,#pubMain,#pubSide{padding:20px}#pubFoot{padding-inline:20px}#ffStream,#meetCards{padding-inline:20px}}
+@media(max-width:640px){#meetingDesk:not([hidden]){grid-template-columns:minmax(0,1fr) 52%}#mdvPanel{border-right:0;border-bottom:1px solid var(--line)}#mdvSidebar{border-left:0;border-top:1px solid var(--line)}}
+#meetingDesk .meet-dock article{padding:12px 14px;border:0;border-radius:10px;background:var(--fill);box-shadow:none}#meetingDesk .meet-dock{box-shadow:none}
+/* 采集明细直接是表，不再装进纸面 */
+#pubSide .pub-table{padding:0;border:0;border-radius:0;background:none;box-shadow:none}

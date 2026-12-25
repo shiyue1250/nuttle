@@ -6,13 +6,14 @@
 //   改版后某一步点不到、画面里露出真实数据，界面都不会报错，只有真走一遍才知道；改过界面就跑一次。
 // node server/ui-audit.mjs idle [页,页]：每页先进一次，再各停 20 秒，按「次数 × 耗时」列出后台请求（默认 8 页，约 4 分钟）。
 //   一页合计超过 1.5 秒（约 0.075 核）算不达标：开着不动也在反复重取，界面上看不出来，只会让电脑一直热。
-// 界面取磁盘上的 ui.html 与 i18n-en.js（改完不用重编就能查），数据取正在运行的囤囤鼠。
+// 界面取磁盘上的 ui/ 与 i18n-en.js（改完不用重编就能查），数据取正在运行的囤囤鼠。
 // 只读：写请求全拦下，自动整理（auto=1）不触发，跑一遍不改用户数据、不花额度。
 // 按协作约定：Chrome 加 --no-proxy-server、用临时配置目录，跑完删掉。
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { page as src } from './ui-page.cjs';
 
 const prof = mkdtempSync(join(tmpdir(), 'nuttle-ui-audit-'));
 const bin = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -31,10 +32,10 @@ const pend = {};
 sock.onmessage = e => {
   const m = JSON.parse(e.data);
   if (m.method === 'Fetch.requestPaused') {   // 界面语言由本脚本定，去掉「跟上应用设置」那一句
-    const { requestId, request: q } = m.params, disk = { '/': ['ui.html', 'text/html'], '/i18n-en.js': ['i18n-en.js', 'text/javascript'], '/live-report.js': ['live-report.js', 'text/javascript'], '/i18n-en-err.json': ['i18n-en-err.json', 'application/json'] }[new URL(q.url).pathname],
+    const { requestId, request: q } = m.params, disk = { '/': ['', 'text/html'], '/i18n-en.js': ['i18n-en.js', 'text/javascript'], '/live-report.js': ['live-report.js', 'text/javascript'], '/i18n-en-err.json': ['i18n-en-err.json', 'application/json'] }[new URL(q.url).pathname],
       font = new URL(q.url).pathname.match(/^\/vendor\/\w+-latin\.woff2$/)?.[0];
     if (font) return cmd('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'font/woff2' }], body: readFileSync(new URL('.' + font, import.meta.url)).toString('base64') });
-    if (disk) return cmd('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: disk[1] + '; charset=utf-8' }], body: Buffer.from(readFileSync(new URL(disk[0], import.meta.url), 'utf8').replace('syncLang(state.ui_lang);', '')).toString('base64') });
+    if (disk) return cmd('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: disk[1] + '; charset=utf-8' }], body: Buffer.from((disk[0] ? readFileSync(new URL(disk[0], import.meta.url), 'utf8') : src).replace('syncLang(state.ui_lang);', '')).toString('base64') });
     return q.method === 'GET' ? cmd('Fetch.continueRequest', { requestId, ...(q.url.includes('auto=1') && { url: q.url.replace('auto=1', 'auto=0') }) })
       : cmd('Fetch.fulfillRequest', { requestId, responseCode: 409, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: btoa('{"error":"audit"}') });
   }
@@ -142,7 +143,6 @@ const all = {};
 const add = (page, list) => { for (const o of list || []) (all[o.k + o.el] ||= { ...o, pages: [] }).pages.push(page); };
 const ref = process.argv[2];
 // 表单里的控件（含用 form="…" 挂上去的）不能和函数同名：表单上的内联处理函数会先找到控件，点「保存」没反应（企业统一登录曾因此存不了）
-const src = readFileSync(new URL('ui.html', import.meta.url), 'utf8');
 for (const [form] of src.matchAll(/<form\b[\s\S]*?<\/form>|<[a-z-]+\b[^>]*\bform="[^"]+"[^>]*>/g))
   for (const [tag] of form.matchAll(/<(?:button|input|select|textarea|nt-select|fieldset|output)\b[^>]*>/g))
     for (const [, n] of tag.matchAll(/\b(?:id|name)="([\w$]+)"/g)) if (src.includes(`function ${n}(`)) add('源码', [{ k: '控件与函数同名', el: '#' + n }]);
