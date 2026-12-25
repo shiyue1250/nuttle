@@ -177,7 +177,7 @@ fn background(app: &store::Shared) {
         let r = tokio::task::spawn_blocking(move || objects::ensure(&oa)).await;
         if let Ok(Err(e)) = r { crate::elog!("[nuttle] 对象关联没跟上：{e}"); }
     });
-    // 使用统计：按天汇总各功能用了几次，每天最多发一次；设置「通用」可关
+    // 使用统计：按天汇总各功能用了几次，每天最多发一次
     tokio::spawn(usage::run(app.clone()));
     // 微信收藏：开关开着就在启动时读一次；没密钥、没装微信只记日志
     let wa = app.clone();
