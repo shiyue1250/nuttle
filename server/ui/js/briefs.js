@@ -538,20 +538,65 @@ async function inTickJobs() {
 }
 // 简易 Markdown：标题、列表、加粗、段落；先整体转义
 const artifactLinks = s => s.replace(/\[([^\]]+)\]\((\/api\/bot\/artifacts\?id=([0-9a-f]{32}))\)/g, (_,label,url,id)=>`<button type="button" class="olink bc-artifact-file" onclick="bcArtifactOpen('${id}')">${label.replace(/<\/?b>/g,'').replace(/^(?:下载|Download)\s*/i,'')}</button>`);
-// 行内代码、代码块、有序列表真正渲染（原来反引号原样显示、路径和命令混在正文里，「1. 2. 3.」变成圆点）
-function mdLite(s) {
+// 行内写法（传进来的已经转义过；成品页的 pieces.rs inline_html 同一套规则）：代码先摘出来，里面的星号原样；
+// 单星号 = 斜体，两边贴着字才算：「3 * 4」、通配符、网址、角标（「价格*、数量*」）不动
+const mdInl = t => {
+  const c = [];
+  return t.replace(/(`+)(.+?)\1(?!`)/g, (_, q, x) => `\x02${c.push(x.trim()) - 1}\x02`)
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*\w/=])\*([^*\s.,、，。；：）)](?:[^*]*[^*\s])?)\*(?![*\w/=])/g, '$1<i>$2</i>').replace(/~~(\S(?:.*?\S)?)~~/g, '<s>$1</s>')
+    .replace(/\x02(\d+)\x02/g, (_, i) => `<code class="md">${c[i]}</code>`);
+};
+// 列表项里的「[x] 做完了」「[ ] 还没做」：拆成 [勾选框, 后面的字]；不是就 null
+const mdTick = t => {
+  const m = t.match(/^\[([ xX])\]\s+(.*)$/), no = m?.[1] === ' ';
+  return m && [`<i${no ? '' : ' class="on"'} role="img" aria-label="${no ? L(['未完成', 'To do']) : L(['已完成', 'Done'])}"></i>`, m[2]];
+};
+// 逐行问在不在代码块里：0 外面，1 开头那行，2 里面，3 收尾那行。
+// 里面再开的带着语言名，光秃秃的记号先给它收尾（AI 常把一整段 Markdown 连同里面的代码块再包一层）
+const mdFence = () => {
+  let mark = '', deep = 0;
+  return l => {
+    const f = l.match(/^\s*(`{3,}|~{3,})([^`]*)$/);
+    if (!mark) { if (f) { mark = f[1]; deep = 0; } return f ? 1 : 0; }
+    if (!f?.[1].startsWith(mark)) return 2;
+    if (f[2].trim()) deep++; else if (deep) deep--; else { mark = ''; return 3; }
+    return 2;
+  };
+};
+// 行内代码、代码块、有序列表真正渲染（原来反引号原样显示、路径和命令混在正文里，「1. 2. 3.」变成圆点）。
+// 编号照原文写死在 value 上：夹在中间的小点也是同一个列表里的项，让浏览器自己数会数成 1、6、9
+const mdLite = s => mdLines(esc(s || '').split('\n'));
+function mdLines(lines) {
   const out = [];
-  let list = '', pre = null;
-  const inl = t => artifactLinks(t.replace(/`([^`]+)`/g, '<code class="md">$1</code>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*\w])\*([^*\s](?:[^*]*[^*\s])?)\*(?![*\w])/g, '$1<i>$2</i>'));   // 单星号 = 斜体（两边贴着字才算，「3 * 4」不动）
+  let list = '', pre = null, pad = 0, gap = false, ind = [];   // pad：代码块缩进几格；ind：各层列表从第几格开始
+  const fen = mdFence();
+  const inl = t => artifactLinks(mdInl(t));
   const close = () => { if (list) { out.push(`</${list}>`); list = ''; } };
-  for (const raw of esc(s || '').split('\n')) {
-    if (/^\s*```/.test(raw)) { if (pre) { out.push(`<pre class="md">${pre.join('\n')}</pre>`); pre = null; } else { close(); pre = []; } continue; }
-    if (pre) { pre.push(raw); continue; }
-    const li = raw.match(/^\s*(?:([-*])|(\d+)\.)\s+(.*)$/), h = raw.match(/^(#{1,4})\s+(.*)$/), kind = li ? (li[1] ? 'ul' : 'ol') : '', sub = !!li && !!list && /^(\s{2,}|\t)/.test(raw);   // 缩进的项 = 上一项的下一层：留在同一个列表里退一格
-    if (list && kind !== list && !sub) close();
-    if (h) { const n = h[1].length < 3 ? 3 : 4; out.push(`<h${n}>${inl(h[2])}</h${n}>`); }
-    else if (li) { if (!list) { out.push(kind === 'ol' ? `<ol start="${li[2]}">` : '<ul>'); list = kind; } out.push(`<li${sub ? ' class="l2"' : ''}>${inl(li[3])}</li>`); }   // 被代码块隔开的编号接着原来的数
-    else if (raw.trim()) out.push(`<p>${inl(raw)}</p>`);
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i], at = raw.replace(/\t/g, '    ').search(/[^ ]/), k = fen(raw);
+    if (k === 1) { close(); pre = []; pad = at; }
+    else if (k === 2) pre.push(raw.slice(Math.max(0, Math.min(pad, at))));
+    else if (k === 3) { out.push(`<pre class="md">${pre.join('\n')}</pre>`); pre = null; }
+    if (k) continue;
+    if (!raw.trim()) { gap = true; continue; }
+    const li = raw.match(/^\s*(?:([-*])|(\d+)\.)\s+(.*)$/), h = raw.match(/^(#{1,6})\s+(.*)$/), kind = li ? (li[1] ? 'ul' : 'ol') : '', sub = !!list && at > 1;   // 缩进的行归上一项：小点退一格，字接在它后面
+    if (list && !sub && (gap || kind !== list)) close();
+    gap = false;
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(raw)) { close(); out.push('<hr>'); }
+    else if (/^\s*&gt;/.test(raw)) {   // 引用：连着的几行合成一块，里面的列表、代码照样画
+      const q = []; for (; /^\s*&gt;/.test(lines[i] || ''); i++) q.push(lines[i].replace(/^\s*&gt; ?/, ''));
+      i--; close(); out.push(`<blockquote>${mdLines(q)}</blockquote>`);
+    }
+    else if (h) { const n = h[1].length < 3 ? 3 : 4; out.push(`<h${n}>${inl(h[2])}</h${n}>`); }
+    else if (li) {
+      if (!list) { out.push(`<${list = kind}>`); ind = [at]; }
+      while (ind.length > 1 && at < ind.at(-1)) ind.pop();
+      if (at > ind.at(-1) + 1) ind.push(at);
+      const box = mdTick(li[3]), cls = [ind.length > 1 && 'l' + Math.min(3, ind.length), box && 'ck'].filter(Boolean).join(' ');
+      out.push(`<li${li[2] ? ` value="${li[2]}"` : ''}${cls ? ` class="${cls}"` : ''}>${box ? box[0] : ''}${inl(box ? box[1] : li[3])}</li>`);
+    }
+    else if (sub) out.push(`${out.pop().slice(0, -5)}<br>${inl(raw.trim())}</li>`);
+    else out.push(`<p>${inl(raw)}</p>`);
   }
   close();
   if (pre) out.push(`<pre class="md">${pre.join('\n')}</pre>`);

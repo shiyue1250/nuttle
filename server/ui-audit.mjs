@@ -198,5 +198,16 @@ for (const lang of ['zh', 'en']) {
     for (const t of pages) { await ev(`tab('${t}')`); await sleep(500); for (const c of [BAR, FONT, SIDE, WRAP, PILL]) add(`${t}@${w} ${lang}`, await ev(c)); }
   }
 }
+// 回复、知识、技能三处正文的排版：编号照原文、套着的代码块不被拆开、记号不露在字面上（曾把 2. 显示成 6.，--- 和 [x] 原样露着）
+const MD = ['1. **甲**', '   - 乙', '     补一句', '2. 丙 `*.ts` 3 * 4', '', '---', '- [x] 丁', '- [ ] ~~戊~~', '', '> 说明：看 *这里*', '>', '> 3. 己', '', '```markdown', '## 块里的', '```json', '{}', '```', '```', '#### 庚'].join('\n');
+add('正文排版', await ev(`(() => { const b = document.createElement('div'), out = [];
+  for (const [n, f] of Object.entries({ mdLite, bcMd, skMd })) {
+    b.innerHTML = f(${JSON.stringify(MD)});
+    const got = [[...b.querySelectorAll('li[value]')].map(e => e.value).join(), b.querySelectorAll('pre').length, b.querySelector('pre')?.textContent.split('\\n').length, b.querySelectorAll('li.ck').length, b.querySelectorAll('hr,blockquote,s').length].join(' / ');
+    b.querySelectorAll('pre,code').forEach(e => e.remove());
+    const raw = b.innerText.match(/\\*\\*|---|\\[[ x]\\]|(^|\\n)>|##|~~|\x60/);
+    if (got !== '1,2,3 / 1 / 4 / 2 / 3' || raw) out.push({ k: '正文排版', el: n + ' ' + got + (raw ? ' 露出 ' + raw[0] : '') });
+  }
+  return out; })()`));
 console.log(JSON.stringify(Object.values(all), null, 1));
 await end();

@@ -23,10 +23,14 @@
 /* 正文 */
 .chat-main-col .bc-a>*{margin:0 0 12px}.chat-main-col .bc-a>:last-child{margin-bottom:0}
 .chat-main-col .bc-a :is(h1,h2,h3,h4){margin:22px 0 10px;padding:0;border:0;color:var(--ink);font-size:16px;line-height:1.45;font-weight:650}.chat-main-col .bc-a>:is(h1,h2,h3,h4):first-child{margin-top:0}
-.chat-main-col .bc-a :is(ul,ol):not(.nds-pick){padding-left:21px}.chat-main-col .bc-a :is(ul,ol):not(.nds-pick)>li{margin:4px 0;padding:0}.chat-main-col .bc-a li::marker{color:var(--ink-m)}
+.chat-main-col .bc-a :is(ul,ol):not(.nds-pick){padding-left:21px}.chat-main-col .bc-a :is(ul,ol):not(.nds-pick)>li{margin-block:4px;padding:0}.chat-main-col .bc-a li::marker{color:var(--ink-m)}
 .chat-main-col .bc-a :not(pre)>code{padding:1px 6px;border:0;border-radius:5px;background:var(--fill);color:inherit;font:13px/1.5 var(--mono)}
 .chat-main-col .bc-a pre{padding:12px 14px;border:0;border-radius:10px;background:var(--fill);font:13px/1.6 var(--mono);overflow:auto}
-.chat-main-col .bc-a blockquote{margin-left:0;padding:0 0 0 14px;border:0;border-left:2px solid var(--line-2);background:none;color:var(--ink-2)}
+/* 小点退一格、不占编号；勾选框站在小点的位置；--- 是一条细线 */
+:is(ul,ol)>li.l2{margin-left:20px}:is(ul,ol)>li.l3{margin-left:40px}:is(ul,ol)>li:is(.l2,.l3):not([value]){list-style-type:circle}ul>li[value]{list-style-type:decimal}
+li.ck{list-style:none}li.ck>i{box-sizing:border-box;display:inline-block;width:14px;height:14px;margin:0 7px 0 -21px;border:1.5px solid var(--ink-m);border-radius:4px;vertical-align:-2px}li.ck>i.on{border-color:var(--brand);background:var(--brand)}li.ck>i.on::after{content:"";display:block;width:3px;height:6px;margin:1px auto 0;border:solid var(--btn-fg);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+:is(.bc-a,.in-md,.kn-body,.sk-md) hr{height:0;margin:18px 0;border:0;border-top:1px solid var(--line)}.bc-a>hr:is(:first-child,:last-child){display:none}
+:is(.bc-a,.in-md,.kn-body) blockquote{margin:0 0 12px;padding:0 0 0 14px;border:0;border-left:2px solid var(--line-2);background:none;color:var(--ink-2)}:is(.bc-a,.in-md,.kn-body) blockquote>:last-child{margin-bottom:0}
 .chat-main-col .bc-a table{width:100%;border:0;border-collapse:collapse;background:none;font-size:14px;line-height:1.6}
 .chat-main-col .bc-a :is(td,th){padding:9px 14px 9px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;vertical-align:top}.chat-main-col .bc-a tr:last-child td{border-bottom:0}
 .chat-main-col .bc-a th{color:var(--ink-m);font-size:13px;font-weight:400}

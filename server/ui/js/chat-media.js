@@ -28,8 +28,8 @@ const bcPair = m => m.reduce((a, x) => {
   return a;
 }, []);
 // 一格里的字：加粗、行内代码、换行；「成品」那一列的 #编号点了打开
-const bcCell = (s, col = '') => esc(s).replace(/`([^`]+)`/g, '<code class="md">$1</code>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/&lt;br\s*\/?&gt;/gi, '<br>').replace(/^#(\d{1,6})$/, (x, id) => /成品|作品|piece|output/i.test(col) ? `<a onclick="pcGo(${id})">${x}</a>` : x);
-const bcRows = lines => lines.filter(l => !/^\s*\|?(\s*:?-{2,}:?\s*\|)+\s*:?-*:?\s*\|?\s*$/.test(l)).map(l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim()));
+const bcCell = (s, col = '') => mdInl(esc(s)).replace(/&lt;br\s*\/?&gt;/gi, '<br>').replace(/^#(\d{1,6})$/, (x, id) => /成品|作品|piece|output/i.test(col) ? `<a onclick="pcGo(${id})">${x}</a>` : x);
+const bcRows = lines => lines.filter(l => !/^\s*\|?(\s*:?-{2,}:?\s*\|)+\s*:?-*:?\s*\|?\s*$/.test(l)).map(l => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, '|')));
 const bcAr = new Map();   // 地址 → 宽高比：重画时先占好宽度
 function bcFace(x, label) {
   const u = bcMediaUrl(x.p), n = x.t || x.p.split(/[\\/]/).pop(), ar = bcAr.get(u);
@@ -62,13 +62,13 @@ function bcCards([head, ...body]) {
 function bcLay(s, out) {
   if (s.search(BC_PIC) < 0) return s;
   const L = s.split('\n'), R = [], T = /^\s*\|.*\|\s*$/, LI = /^\s*(?:[-*]|\d+\.)\s+/;
-  let fence = false, open = null, end = 0, brief = false;   // open：上一组卡还能不能接着放（中间只隔空行）；brief：这一段列表里带图的都是短短一句
+  const fen = mdFence();
+  let open = null, end = 0, brief = false;   // open：上一组卡还能不能接着放（中间只隔空行）；brief：这一段列表里带图的都是短短一句
   const add = items => { if (open) open.push(...items); else { out.push(open = [...items]); R.push('\x01' + (out.length - 1)); } };
   const text = l => { R.push(l); if (l.trim()) open = null; };
   for (let i = 0; i < L.length; i++) {
     const l = L[i];
-    if (/^\s*```/.test(l)) fence = !fence;
-    if (fence) { text(l); continue; }
+    if (fen(l)) { text(l); continue; }
     if (T.test(l)) {
       let j = i; while (j < L.length && T.test(L[j])) j++;
       const b = L.slice(i, j); i = j - 1;

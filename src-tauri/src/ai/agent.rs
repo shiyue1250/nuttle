@@ -1298,6 +1298,15 @@ pub async fn say(app: &Shared, session: &str, text: &str, cid: Option<&str>) -> 
     Ok(())
 }
 
+/// 这家 AI 有没有这个模型（空 = 默认，不查）。定时任务存的时候就查，不等到点了才失败
+pub fn check_model(db: &Connection, agent: &str, model: &str) -> Result<(), String> {
+    match agent {
+        _ if model.is_empty() => Ok(()),
+        "pi" => pi::pick(db, Some(model), None).map(|_| ()),
+        _ => check_pick(agent, Some(model), None).map_err(|e| e.1),
+    }
+}
+
 /// 模型 / 强度得是这家给手机列出来的（空 = 默认，不查）
 fn check_pick(agent: &str, model: Option<&str>, effort: Option<&str>) -> Result<(), Fail> {
     let (models, efforts) = opts(agent);

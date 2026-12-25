@@ -30,12 +30,14 @@ function bcTable(lines) {
   const wide = head.map((h, i) => Math.min(9, Math.max(...rows.map(r => [...(r[i] || '').replace(/\*\*|`/g, '')].reduce((n, c) => n + (c > '\u2e80' ? 1 : .6), 0)))));
   // 只写着「达标 / 通过 / 未达标…」的格子：前面一格颜色，一眼看出哪几项没过
   const st = c => c.length < 12 && (/^(达标|通过|已上线|已完成|完成|成功|是|✅.*|pass(ed)?|done|yes)$/i.test(c) ? 'run' : /^(部分.*|待定|待确认|进行中|⏰.*|partial|pending|in progress)$/i.test(c) ? 'wait' : /^(未达标|未通过|失败|否|❌.*|fail(ed)?|no)$/i.test(c) ? 'bad' : '');
-  const td = (c, i, tag) => tag === 'td' && st(c) ? `<td><span class="td-st"><i class="sq ${st(c)}"></i>${esc(c.replace(/^[✅❌⏰]\s*/, ''))}</span></td>` : `<${tag}${num[i] ? ' class="num"' : ''}${tag === 'th' ? ` style="min-width:${wide[i].toFixed(1)}em"` : ''}>${bcCell(c, tag === 'td' ? head[i] : '')}</${tag}>`;
+  const td = (c, i, tag) => tag === 'td' && st(c) ? `<td><span class="td-st"><i class="sq ${st(c)}"></i>${bcInl(c.replace(/^[✅❌⏰]\s*/, ''))}</span></td>` : `<${tag}${num[i] ? ' class="num"' : ''}${tag === 'th' ? ` style="min-width:${wide[i].toFixed(1)}em"` : ''}>${bcCell(c, tag === 'td' ? head[i] : '')}</${tag}>`;
   return `<div class="bc-tw"><table class="bc-tbl"><thead><tr>${head.map((c, i) => td(c, i, 'th')).join('')}</tr></thead><tbody>${body.map(r => `<tr>${head.map((_, i) => td(r[i] || '', i, 'td')).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 // 回答排版第六版（与手机 mobile/src/app/md.ts 同一套写法）：「## 组 · 22 条」「### 话题 · 9 条 · @你」标题右边一列与小标
 const BC_WHEN = /^(\d{1,2}:\d{2}([–-]\d{1,2}:\d{2})?|\d{1,2}-\d{1,2}( \d{1,2}:\d{2})?|今天|昨天)( 前后)?$/, BC_CNT = /^\d+ ?(条|人发言|人|个|次|项)$/;
-const bcInl = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+const bcInl = s => mdInl(esc(s));
+// 「> 张三：原话」画成谁说的；「> 说明：…」这类冒号前是个标签，按普通引用
+const BC_LB = /^(说明|注|备注|注意|提示|提醒|结论|原因|建议|示例|例|例如|重要|警告|来源|参考|总结|补充|https?|note|tip|warning|important|example)$/i;
 function bcV6Head(lv, s) {
   const [t, ...p] = s.split(/\s+·\s+/);
   const tags = [], right = [], rest = [];
@@ -44,7 +46,8 @@ function bcV6Head(lv, s) {
 }
 function bcMd(s) {
   const parts = [], cards = [];
-  let buf = [], tbl = [], at = null, fence = false;
+  let buf = [], tbl = [], at = null;
+  const fen = mdFence();
   const flushTxt = () => { if (tbl.length) parts.push(bcTable(tbl)); if (buf.length) parts.push(mdLite(buf.join('\n'))); tbl = []; buf = []; };
   // 「@你」块：程序拼的「**@你 · N · 群名**」+「- 谁 · 几点 · 原话」，缩进的「- 你 … 回：」= 你回过（整行变淡、带你回的那句）
   const flushAt = () => {
@@ -58,8 +61,8 @@ function bcMd(s) {
     let m;
     if (line[0] === '\x01') { flush(); const c = cards[+line.slice(1)]; parts.push(typeof c === 'string' ? c : bcShelf(c)); continue; }
     // 代码块里的行原样留给 mdLite（原来块里的「### 标题」「> 引用」「| 表格 |」会被当成正文，把一个代码块拆成几截，复制按钮只拿得到第一截）
-    if (/^```/.test(t)) { fence = !fence; flushAt(); if (tbl.length) { parts.push(bcTable(tbl)); tbl = []; } buf.push(line); continue; }
-    if (fence) { buf.push(line); continue; }
+    const k = fen(line);
+    if (k) { if (k === 1) { flushAt(); if (tbl.length) { parts.push(bcTable(tbl)); tbl = []; } } buf.push(line); continue; }
     if ((m = t.match(/^\*{0,2}@你 · (\d+)(?: · (.+?))?\*{0,2}$/))) { flush(); at = { n: m[1], where: m[2] || '', rows: [] }; continue; }
     if (at && /^-\s/.test(t)) {
       const x = t.replace(/^-\s+/, '');
@@ -70,8 +73,7 @@ function bcMd(s) {
     }
     flushAt();
     if ((m = t.match(/^(#{2,3})\s+(.+)$/))) { flushTxt(); parts.push(bcV6Head(m[1].length, m[2])); continue; }
-    if ((m = t.match(/^>\s*([^：:「」\s]{1,12})[：:]\s*(.+)$/))) { flushTxt(); parts.push(`<div class="v6-q"><i class="v6-av">${esc([...m[1]][0])}</i><span><b class="v6-who">${esc(m[1])}</b>${bcInl(m[2])}</span></div>`); continue; }
-    if ((m = t.match(/^>\s*(.+)$/))) { flushTxt(); parts.push(`<div class="v6-q"><span>${bcInl(m[1])}</span></div>`); continue; }
+    if ((m = t.match(/^>\s*([^：:「」*\s]{1,12})[：:]\s*(.+)$/)) && !BC_LB.test(m[1])) { flushTxt(); parts.push(`<div class="v6-q"><i class="v6-av">${esc([...m[1]][0])}</i><span><b class="v6-who">${esc(m[1])}</b>${bcInl(m[2])}</span></div>`); continue; }
     if ((m = t.match(/^—{1,2}\s*(.+)$/))) { flushTxt(); parts.push(`<div class="v6-by">${bcInl(m[1])}</div>`); continue; }
     if (/^(已查 \d+ \S+ · 截至|Checked \d+ \S+ · as of)/i.test(t)) { flushTxt(); parts.push(`<div class="v6-done">${esc(t)}</div>`); continue; }
     if (/^\s*\|.*\|\s*$/.test(line)) { if (buf.length) { parts.push(mdLite(buf.join('\n'))); buf = []; } tbl.push(line); }
@@ -88,9 +90,9 @@ function bcMd(s) {
     }
     return extLink(u.replace(/&amp;/g, '&'), t);
   // 没写成 [标题](地址) 的裸网址也能点：显示成「原文 ↗」，悬停看完整地址（正文已整体转义过，& 先还原）
-  }).replace(/(^|[\s（(：:，,]|<p>|<li>)(https?:\/\/[^\s<）)，,]+)/g, (_, pre, u) => pre + extLink(u.replace(/&amp;/g, '&'), L(['原文 ↗', 'Source ↗'])))
+  }).replace(/(^|[\s（(：:，,]|<p>|<li[^>]*>)(https?:\/\/[^\s<）)，,]+)/g, (_, pre, u) => pre + extLink(u.replace(/&amp;/g, '&'), L(['原文 ↗', 'Source ↗'])))
     // 本地文件链接 [名字](file:///… 或 盘符 / 目录路径)：只显示名字，完整路径在悬停提示里
-    .replace(/!?\[([^\]\n]*)\]\(((?:file:\/\/|[A-Za-z]:[\/]|~?\/|\.{1,2}\/)[^)\n]*|[^)\s:]+[\/][^)\s]*\.[A-Za-z0-9]{1,8})\)/g, (_, t, u) => { let p = u.replace(/^file:\/\/\/?/, ''); try { p = decodeURIComponent(p).replace(/"/g, '&quot;').replace(/</g, '&lt;'); } catch {} t = t || p.split(/[\\/]/).pop(); return bcAudio(p, t) || `<span class="bc-file" title="${p}">${t}</span>`; })
+    .replace(/!?\[([^\]\n]*)\]\(((?:file:\/\/|[A-Za-z]:[\/]|~?\/|\.{1,2}\/)[^)\n]*|[^)\s:]+\.[A-Za-z0-9]{1,8})\)/g, (_, t, u) => { let p = u.replace(/^file:\/\/\/?/, ''); try { p = decodeURIComponent(p).replace(/"/g, '&quot;').replace(/</g, '&lt;'); } catch {} t = t || p.split(/[\\/]/).pop(); return bcAudio(p, t) || `<span class="bc-file" title="${p}">${t}</span>`; })
   // 成品编号点了打开那一篇：表格「成品」一列和「成品 #385、#386」里出现过的编号，这条回复里再提到也能点（标签里的、已经是链接的不动）
   const ids = new Set([...html.matchAll(/pcGo\((\d+)\)/g)].map(m => m[1]));
   for (const m of html.matchAll(/成品\s?((?:[、,，/和与\s]*#\d{1,6}(?!\d))+)/g)) m[1].match(/\d+/g).forEach(x => ids.add(x));

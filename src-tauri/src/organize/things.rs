@@ -439,38 +439,42 @@ pub fn one(db: &Connection, id: i64) -> Result<Value, String> {
         .prepare("SELECT norm, by FROM thing_aliases WHERE thing_id=?1")
         .and_then(|mut s| s.query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
         .map_err(ie)?;
-    // 指定的出处排前面，别的按最近看到；正文只取每个平台要列出来的那几条
-    let ms: Vec<(String, String, String, i64, bool)> = db.prepare("SELECT l.platform, l.kind, l.id, octet_length(e.data), s.created IS NOT NULL
-          FROM obj_links l JOIN entities e ON e.platform=l.platform AND e.kind=l.kind AND e.id=l.id
-          LEFT JOIN thing_sources s ON s.thing_id=?1 AND s.platform=l.platform AND s.kind=l.kind AND s.id=l.id
-          WHERE l.obj='thing:' || ?1 ORDER BY s.created DESC NULLS LAST, l.ts DESC, l.platform, l.kind, l.id")
-        .and_then(|mut s| s.query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.collect())
-        .map_err(ie)?;
     let cases=cases_of(db,id,&all_cases(db));
-    // 列不下的也算进版本：键和大小（正文只算列出来的），改过一条就对不上
+    // 版本 = 页面上看得到的：名字、写法、每个平台几条、列出来的每一条；看过之后变了，合并时就对不上
     use sha2::{Digest,Sha256};
     let mut version=Sha256::new();
     version.update(serde_json::to_vec(&(id,&name,&kind,&state,maturity,&als,&cases)).map_err(ie)?);
-    let mut groups: BTreeMap<String, (usize, Vec<Value>)> = BTreeMap::new();
-    let mut body = db.prepare("SELECT data, last_seen FROM entities WHERE platform=?1 AND kind=?2 AND id=?3").map_err(ie)?;
-    for (p, k, i, size, pinned) in &ms {
-        version.update(format!("{p}\0{k}\0{i}\0{size}\0{pinned}\n"));
-        let (n, items) = groups.entry(p.to_string()).or_default();
-        *n += 1;
-        if items.len() >= PER_PLATFORM {
-            continue;
-        }
-        let Some((data, seen)) = body.query_row([p, k, i], |x| Ok((x.get::<_, String>(0)?, x.get::<_, Option<i64>>(1)?))).optional().map_err(ie)? else { continue };
-        version.update(&data);
-        let fields: Value = serde_json::from_str(&data).unwrap_or(Value::Null);
+    let mut groups: BTreeMap<String, (i64, Vec<Value>)> = BTreeMap::new();
+    // 指定的出处排前面，别的按最近看到。要列哪几条、显示哪些字段都让 SQLite 挑好：原来提到它的四千多条逐条搬进来，
+    // 列出来的再把整段正文搬来解析，大的事物开一次 0.4~0.7 秒。内容已删的关联 objects::ensure 清过，这里不再逐条核
+    let mut top = db.prepare("WITH top AS (SELECT l.platform, l.kind, l.id, s.created IS NOT NULL AS pinned, count(*) OVER (PARTITION BY l.platform) AS n,
+            row_number() OVER (PARTITION BY l.platform ORDER BY s.created DESC NULLS LAST, l.ts DESC, l.kind, l.id) AS at
+          FROM obj_links l LEFT JOIN thing_sources s ON s.thing_id=?1 AND s.platform=l.platform AND s.kind=l.kind AND s.id=l.id
+          WHERE l.obj='thing:' || ?1)
+        SELECT t.platform, t.kind, t.id, t.pinned, t.n, e.last_seen, octet_length(e.data), json_object(
+            'title', substr(e.data->>'$.title',1,200), 'content', substr(e.data->>'$.content',1,200), 'text', substr(e.data->>'$.text',1,200),
+            'nickname', e.data->>'$.nickname', 'name', e.data->>'$.name', 'author', e.data->>'$.author', 'account', e.data->>'$.account',
+            'handle', e.data->>'$.handle', 'create_time', e.data->'$.create_time', 'cover', e.data->>'$.cover', 'image', e.data->>'$.image',
+            'head', e.data->>'$.head', 'chat_id', e.data->'$.chat_id')
+          FROM top t JOIN entities e ON e.platform=t.platform AND e.kind=t.kind AND e.id=t.id WHERE t.at<=?2 ORDER BY t.platform, t.at").map_err(ie)?;
+    let mut rows = top.query(params![id, PER_PLATFORM as i64]).map_err(ie)?;
+    while let Some(r) = rows.next().map_err(ie)? {
+        let (p, k, i): (String, String, String) = (r.get(0).map_err(ie)?, r.get(1).map_err(ie)?, r.get(2).map_err(ie)?);
+        let (pinned, n, seen, size): (bool, i64, Option<i64>, i64) = (r.get(3).map_err(ie)?, r.get(4).map_err(ie)?, r.get(5).map_err(ie)?, r.get(6).map_err(ie)?);
+        let shown: String = r.get(7).map_err(ie)?;
+        version.update(format!("{p}\0{n}\0{k}\0{i}\0{pinned}\0{size}\0{shown}\n"));
+        let fields: Value = serde_json::from_str(&shown).unwrap_or(Value::Null);
         let mut it = crate::api::find_item(&json!({ "platform": p, "kind": k, "id": i, "last_seen": seen, "fields": fields }));
-        if *pinned {it["pinned"]=json!(true);}
-        items.push(it);
+        if pinned {it["pinned"]=json!(true);}
+        let g = groups.entry(p).or_default();
+        g.0 = n;
+        g.1.push(it);
     }
+    let mentions: i64 = groups.values().map(|g| g.0).sum();
     let revision=hex::encode(version.finalize());
     let mut gs: Vec<Value> = groups.into_iter().map(|(p, (n, v))| json!({ "platform": p, "count": n, "items": v })).collect();
-    gs.sort_by_key(|g| std::cmp::Reverse(g["count"].as_u64().unwrap_or(0)));
-    Ok(json!({ "id": id, "name": name, "kind": kind, "state": state, "mentions": ms.len(), "maturity": maturity, "cases": cases, "revision": revision,
+    gs.sort_by_key(|g| std::cmp::Reverse(g["count"].as_i64().unwrap_or(0)));
+    Ok(json!({ "id": id, "name": name, "kind": kind, "state": state, "mentions": mentions, "maturity": maturity, "cases": cases, "revision": revision,
                "aliases": als.iter().map(|a| json!({ "alias": a.1, "confirmed": a.2, "by": by.get(&a.0) })).collect::<Vec<_>>(), "groups": gs }))
 }
 

@@ -123,15 +123,16 @@ pub async fn create(app: &Shared, a: &Value) -> Result<Value, String> {
         let sample: Vec<String> = items.iter().take(3).map(title_of).filter(|s| !s.is_empty()).collect();
         (json!({ "type": "mcp", "server": server, "tool": tool, "args": args }), ids, json!({ "now": items.len(), "latest": sample }))
     } else if !agent.is_empty() {
-        let project = a["project_id"].as_str().unwrap_or("").to_string();
-        let p = project.clone();
-        if !store::with_reader(app, move |db| db.query_row("SELECT 1 FROM agent_projects WHERE id = ?1", [p], |_| Ok(())).is_ok()).await.map_err(ie)? {
-            return Err("没有该项目".into());
-        }
+        let (project, model) = (a["project_id"].as_str().unwrap_or("").to_string(), a["model"].as_str().unwrap_or("").to_string());
+        let (p, g, m) = (project.clone(), agent.to_string(), model.clone());
+        store::with_reader(app, move |db| match db.query_row("SELECT 1 FROM agent_projects WHERE id = ?1", [p], |_| Ok(())) {
+            Ok(()) => crate::agent::check_model(db, &g, &m),
+            Err(_) => Err("没有该项目".into()),
+        }).await.map_err(ie)??;
         if agent != "pi" && crate::agent::installed().await.get(agent).cloned().flatten().is_none() {
             return Err(format!("本机未安装 {}", crate::agent::label(agent)));
         }
-        (json!({ "type": "agent", "agent": agent, "project": project, "model": a["model"].as_str().unwrap_or("") }), vec![], json!(null))
+        (json!({ "type": "agent", "agent": agent, "project": project, "model": model }), vec![], json!(null))
     } else {
         (json!({ "type": "clock" }), vec![], json!(null))
     };
@@ -324,6 +325,7 @@ mod tests {
         assert!(create(&app, &mk(json!({ "agent": "pi", "project_id": "nope" }))).await.is_err(), "没有登记的项目不能建");
         assert!(create(&app, &mk(json!({ "brief": "字".repeat(tasks::BRIEF_MAX + 1) }))).await.is_err(), "超长要说，不悄悄截掉");
         app.db().execute("INSERT INTO agent_projects (id, name, dir, agents, mode, created) VALUES ('p1', '项目', 'X:\\不存在', '[]', 'all', 0)", []).unwrap();
+        assert!(create(&app, &mk(json!({ "agent": "pi", "project_id": "p1", "model": "没有这个模型" }))).await.is_err(), "没有的模型当场说，不等到点才失败");
         let id = create(&app, &mk(json!({ "agent": "pi", "project_id": "p1" }))).await.unwrap()["id"].as_i64().unwrap();
         create(&app, &mk(json!({ "id": id, "agent": "pi", "project_id": "p1", "title": "改名", "times": ["9:00", "18:00"] }))).await.unwrap();
         let l = list(&app.db());

@@ -48,7 +48,6 @@
 /* 视频全屏（ndsFullscreen）：全屏期间其余页面不参与样式与排版，窗口变大时不用等整页重算 */
 .nds-fs{position:fixed;inset:0;width:100%;height:100%;background:#000;object-fit:contain;z-index:2147483647}
 html.fs-on>body>:not(.fs-host){content-visibility:hidden}
-.bc-a li.l2{margin-left:20px;list-style-type:circle}
 /* 任务卡（Bot 调度）：一行 = 时间 · 类型 + 标题 + 摘要 · 右侧状态 / token / 操作；失败红、等你决定用强调色 */
 /* 用量抽屉：合计大字 + 7 天柱子按家分段 + 各家一行 + 订阅额度圆环 */
 .use-big{display:flex;align-items:baseline;gap:8px;margin:16px 0 8px}.use-big b{font-size:32px;font-weight:600;font-variant-numeric:tabular-nums}

@@ -170,16 +170,16 @@ async function skReset() {
   try { sk = await postJ('/api/bot/skills/save', { id: skSrc.id, reset: true, lang: LANG }); } catch (e) { return toast(e.message); }
   await skSource(skSrc.id); toast(L(['已恢复默认', 'Default restored']));
 }
-// 技能正文渲染：去掉开头的 name / description；标题、有序 / 无序列表（按缩进分层）、引用、代码块、行内代码、表格、加粗
+// 技能正文渲染：去掉开头的 name / description；标题、有序 / 无序列表（按缩进分层，编号照原文）、引用、分隔线、代码块、表格；行内写法和代码块的开合用 briefs.js 那一份
 function skMd(src) {
   const lines = String(src || '').replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n?/, '').split(/\r?\n/);
-  const inl = t => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '$1');
+  const inl = t => mdInl(esc(t)).replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '$1'), fen = mdFence();
   const isLi = l => /^(\s*)([-*+]|\d+[.)])\s+/.test(l || ''), isRow = l => /^\s*\|.*\|\s*$/.test(l || '');
   const out = [], stack = [];
   const close = (n = 0) => { while (stack.length > n) out.push(`</${stack.pop()}>`); };
   for (let i = 0; i < lines.length;) {
     const ln = lines[i];
-    if (/^\s*```/.test(ln)) { close(); const b = []; i++; while (i < lines.length && !/^\s*```/.test(lines[i])) b.push(lines[i++]); i++; out.push(`<pre><code>${esc(b.join('\n'))}</code></pre>`); continue; }
+    if (fen(ln)) { close(); const b = []; i++; while (i < lines.length && fen(lines[i]) === 2) b.push(lines[i++]); i++; out.push(`<pre><code>${esc(b.join('\n'))}</code></pre>`); continue; }
     if (isRow(ln) && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1] || '')) {
       close(); const cells = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim()), h = cells(ln), rows = []; i += 2;
       while (i < lines.length && isRow(lines[i])) rows.push(cells(lines[i++]));
@@ -188,19 +188,21 @@ function skMd(src) {
     const h = ln.match(/^(#{1,6})\s+(.*)$/);
     if (h) { close(); const n = Math.min(h[1].length + 2, 6); out.push(`<h${n}>${inl(h[2])}</h${n}>`); i++; continue; }
     if (/^\s*>/.test(ln)) { close(); const b = []; while (i < lines.length && /^\s*>/.test(lines[i])) b.push(lines[i++].replace(/^\s*>\s?/, '')); out.push(`<blockquote>${skMd(b.join('\n'))}</blockquote>`); continue; }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(ln)) { close(); out.push('<hr>'); i++; continue; }
     const li = ln.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
     if (li) {
       const lv = Math.floor(li[1].replace(/\t/g, '  ').length / 2) + 1, t = /\d/.test(li[2]) ? 'ol' : 'ul';
       close(Math.min(stack.length, lv));
       if (stack.length === lv && stack[lv - 1] !== t) close(lv - 1);
       while (stack.length < lv) { stack.push(stack.length === lv - 1 ? t : 'ul'); out.push(`<${stack[stack.length - 1]}>`); }
-      out.push(`<li>${inl(li[3])}`); i++; continue;
+      const box = mdTick(li[3]);
+      out.push(`<li${t === 'ol' ? ` value="${parseInt(li[2])}"` : ''}${box ? ' class="ck"' : ''}>${box ? box[0] : ''}${inl(box ? box[1] : li[3])}`); i++; continue;
     }
     if (!ln.trim()) { i++; if (!isLi(lines[i])) close(); continue; }
     if (stack.length && /^\s{2,}\S/.test(ln)) { out.push(' ' + inl(ln.trim())); i++; continue; }
     close();
     const b = [ln]; i++;
-    while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|\s*>|\s*```)/.test(lines[i]) && !isLi(lines[i]) && !isRow(lines[i])) b.push(lines[i++]);
+    while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|\s*>|\s*```|\s*~~~)/.test(lines[i]) && !isLi(lines[i]) && !isRow(lines[i])) b.push(lines[i++]);
     out.push(`<p>${b.map(inl).join('<br>')}</p>`);
   }
   close(); return out.join('');

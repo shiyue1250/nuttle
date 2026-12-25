@@ -398,16 +398,54 @@ fn esc(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
 }
 
-/// 行内：**粗体**、`代码`、[文字](链接)；nuttle: 的出处链接只留文字（公众号外链点不开）
-/// 行内代码 补：分享页和公众号排版里 `README.md` 原样露出反引号
+/// 成对的记号换成标签：两边要贴着字才算（「3 * 4」「不懂就问~~」不动）；单星号还要避开通配符、网址和角标（`*.ts`、`/*/`、「价格*、数量*」）
+fn pair_html(s: &str, mark: &str, tag: &str) -> String {
+    let in_word = |c: Option<char>| mark == "*" && c.is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '/' | '='));
+    let (mut out, mut rest) = (String::new(), s);
+    while let Some(a) = rest.find(mark) {
+        let t = &rest[a + mark.len()..];
+        let end = t.find(mark).filter(|b| {
+            *b > 0 && !t.starts_with([' ', '.', ',', '、', '，', '。', '；', '：', '）', ')']) && !t[..*b].ends_with(' ') && !in_word(rest[..a].chars().last()) && !in_word(t[b + mark.len()..].chars().next())
+        });
+        match end {
+            Some(b) => {
+                out += &format!("{}<{tag}>{}</{tag}>", &rest[..a], &t[..b]);
+                rest = &t[b + mark.len()..];
+            }
+            None => {
+                out += &rest[..a + mark.len()];
+                rest = t;
+            }
+        }
+    }
+    out + rest
+}
+
+/// 行内：`代码`、**粗体**、*斜体*、~~删除线~~、[文字](链接)；nuttle: 的出处链接只留文字（公众号外链点不开）。
+/// 代码先摘出来，里面的星号、方括号原样
 fn inline_html(s: &str) -> String {
-    let mut out = esc(s);
+    let (mut out, mut rest, mut code) = (String::new(), esc(s), Vec::<String>::new());
+    while let Some(a) = rest.find('`') {
+        let n = rest[a..].bytes().take_while(|b| *b == b'`').count();
+        let end = rest[a + n..].find(&"`".repeat(n)).filter(|b| *b > 0);
+        out += &rest[..a];
+        rest = match end {
+            Some(b) => {
+                out += &format!("\u{2}{}\u{2}", code.len());
+                code.push(rest[a + n..a + n + b].trim().to_string());
+                rest[a + 2 * n + b..].to_string()
+            }
+            None => {
+                out += &rest[a..a + n];
+                rest[a + n..].to_string()
+            }
+        };
+    }
+    out += &rest;
     while let (Some(a), Some(b)) = (out.find("**"), out.find("**").and_then(|a| out[a + 2..].find("**").map(|b| a + 2 + b))) {
         out = format!("{}<strong>{}</strong>{}", &out[..a], &out[a + 2..b], &out[b + 2..]);
     }
-    while let (Some(a), Some(b)) = (out.find('`'), out.find('`').and_then(|a| out[a + 1..].find('`').map(|b| a + 1 + b))) {
-        out = format!("{}<code style=\"background:#f2f4f3;padding:1px 4px;border-radius:3px;font-size:.92em\">{}</code>{}", &out[..a], &out[a + 1..b], &out[b + 1..]);
-    }
+    out = pair_html(&pair_html(&out, "~~", "s"), "*", "em");
     while let Some(i) = out.find("](") {
         let Some(s0) = out[..i].rfind('[') else { break };
         let Some(e) = out[i..].find(')').map(|e| i + e) else { break };
@@ -415,12 +453,48 @@ fn inline_html(s: &str) -> String {
         let rep = if (url.starts_with("https://") || url.starts_with("http://")) && !url.contains(char::is_whitespace) { format!("<a href=\"{url}\" style=\"color:#576b95\">{text}</a>") } else { text };
         out = format!("{}{rep}{}", &out[..s0], &out[e + 1..]);
     }
+    for (i, c) in code.iter().enumerate() {
+        out = out.replace(&format!("\u{2}{i}\u{2}"), &format!("<code style=\"background:#f2f4f3;padding:1px 4px;border-radius:3px;font-size:.92em\">{c}</code>"));
+    }
     out
+}
+
+/// 接在上一个列表项里面（补充说明、引用、代码块）；前面不是列表项就直接放
+fn into_item(out: &mut String, h: &str) {
+    let li = out.ends_with("</li>");
+    if li {
+        out.truncate(out.len() - 5);
+    }
+    out.push_str(h);
+    if li {
+        out.push_str("</li>");
+    }
+}
+
+/// 还没收尾的代码块或卡片（```卡片 <类型>）
+struct Fence {
+    mark: String,
+    card: Option<String>,
+    pad: usize,
+    /// 里面又套着几个没收尾的代码块
+    deep: usize,
+    body: Vec<String>,
+}
+
+/// 代码块：公众号编辑器不认换行和连着的空格，导出时换成 <br> 和不断行空格；成品页照原样，复制出来还是原文
+fn fence_html(out: &mut String, f: &Fence, edit: bool) {
+    if let Some(kind) = &f.card {
+        return out.push_str(&card_html(kind, &f.body));
+    }
+    let t = f.body.iter().map(|l| esc(&l[l.bytes().take_while(|b| *b == b' ').count().min(f.pad)..])).collect::<Vec<_>>().join("\n");
+    let t = if edit { t } else { t.replace("  ", "&nbsp; ").replace('\n', "<br>") };
+    let gap = if out.ends_with("</li>") { "8px 0" } else { "20px 16px" };
+    into_item(out, &format!("<section style=\"margin:{gap};padding:14px 16px;border-radius:8px;background:#f5f6f7;text-indent:0\"><pre style=\"margin:0;font-family:Consolas,Menlo,monospace;font-size:13px;line-height:22px;letter-spacing:0;word-spacing:0;white-space:pre-wrap;word-break:break-word;color:#1f2a25\">{t}</pre></section>"));
 }
 
 /// 公众号：Markdown → 带内联样式的 HTML（粘进公众号编辑器样式不丢）。
 /// 版式同 nuttle-article（稿）：主色 #009874、正文 16/32、小标题左竖条、强调绿色粗体；
-/// `> 句子` 是金句，`> 【注】` 灰色注释框，`> 【配图】` / `△ 图` 是配图位，```卡片 <类型> 块画成卡片
+/// `> 句子` 是金句（三行以内；更长的、带列表或代码的是引文，照正文排、左边一条线），`> 【注】` 灰色注释框，`> 【配图】` / `△ 图` 是配图位，```卡片 <类型> 块画成卡片
 pub fn to_wechat(md: &str) -> String {
     to_wechat_with(md, &|_| None)
 }
@@ -556,7 +630,9 @@ fn render(md: &str, img: &dyn Fn(&str) -> Option<String>, edit: bool) -> String 
     let p = format!("margin:20px 16px;{BODY}");
     let mut out = String::new();
     let (mut list, mut quote, mut rows, mut align) = (false, Vec::<String>::new(), Vec::<(usize, Vec<String>)>::new(), Vec::<char>::new());
-    let mut card: Option<(String, Vec<String>)> = None;
+    let mut fence: Option<Fence> = None;
+    // gap：上面隔了空行；ind：各层列表从第几格开始
+    let (mut gap, mut ind) = (false, Vec::<usize>::new());
     let slot = |t: &str| format!("<section style=\"margin:24px 16px;padding:1.6em 0;border-top:1px solid #e3e6ea;border-bottom:1px solid #e3e6ea;text-align:center\"><p style=\"margin:0;font-size:14px;line-height:1.7;color:#9aa0a8\">▢ {}</p></section>", inline_html(t.trim()));
     let flush = |out: &mut String, quote: &mut Vec<String>| {
         if quote.is_empty() {
@@ -576,34 +652,63 @@ fn render(md: &str, img: &dyn Fn(&str) -> Option<String>, edit: bool) -> String 
                 _ => ("#f5f6f7", "#55615c"),
             };
             let head = if title.trim().is_empty() { esc(kind.trim()) } else { inline_html(title.trim()) };
-            let rest: Vec<String> = quote[1..].iter().map(|x| inline_html(x)).collect();
+            let rest: Vec<String> = quote[1..].iter().filter(|x| !x.is_empty()).map(|x| inline_html(x.trim())).collect();
             let body = if rest.is_empty() { String::new() } else { format!("<p style=\"margin:4px 0 0;font-size:15px;line-height:1.8;color:#1f2a25\">{}</p>", rest.join("<br>")) };
             out.push_str(&format!("<section style=\"margin:24px 16px;padding:14px 16px;border-radius:8px;background:{bg}\"><p style=\"margin:0;font-size:16px;line-height:1.6;font-weight:700;color:{fg}\">{head}</p>{body}</section>"));
         } else if let Some(t) = first.strip_prefix("【注】") {
-            let rest: Vec<String> = std::iter::once(t.trim().to_string()).chain(quote[1..].iter().cloned()).map(|x| inline_html(&x)).collect();
+            let rest: Vec<String> = std::iter::once(t).chain(quote[1..].iter().map(|x| x.as_str())).filter(|x| !x.is_empty()).map(|x| inline_html(x.trim())).collect();
             out.push_str(&format!("<section style=\"margin:10px 16px 30px;padding:10px;border-radius:3px;background:#f8f8f8\"><p style=\"margin:0;font-size:14px;line-height:28px;letter-spacing:1px;color:#333\">{}</p></section>", rest.join("<br>")));
+        } else if quote.iter().filter(|x| !x.is_empty()).count() > 3
+            || quote.iter().any(|x| ["- ", "* ", "#", "```", "~~~", "|"].iter().any(|k| x.starts_with(k)) || x.split_once(". ").is_some_and(|(n, _)| (1..4).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit())))
+        {
+            // 表格不带行号：引文里的行号和正文对不上，不能就地改
+            out.push_str(&format!("<blockquote style=\"margin:24px 16px;padding:0;border:0;border-left:3px solid #d5dbd8\">{}</blockquote>", render(&quote.join("\n"), img, false)));
         } else {
-            let lines: Vec<String> = quote.iter().map(|x| inline_html(x)).collect();
+            let lines: Vec<String> = quote.iter().filter(|x| !x.is_empty()).map(|x| inline_html(x.trim())).collect();
             out.push_str(&format!("<blockquote style=\"margin:32px 24px;padding:1em 0;border:0;border-top:1px solid {C};border-bottom:1px solid {C};text-align:center;font-size:17px;line-height:1.8;letter-spacing:1px;color:#1a1a1a;font-weight:bold\">{}</blockquote>", lines.join("<br>")));
         }
         quote.clear();
     };
     for (ln, line) in md.lines().enumerate() {
         let l = line.trim_end();
-        if let Some((kind, body)) = card.as_mut() {
-            if l.trim() == "```" {
-                out.push_str(&card_html(kind, body));
-                card = None;
+        let t = l.trim_start_matches([' ', '\t']);
+        let at: usize = l[..l.len() - t.len()].bytes().map(|b| if b == b'\t' { 4 } else { 1 }).sum();
+        let run = t.bytes().take_while(|b| matches!(b, b'`' | b'~') && *b == t.as_bytes()[0]).count();
+        let info = if run > 2 && !t[run..].contains('`') { Some(t[run..].trim()) } else { None };
+        if let Some(f) = fence.as_mut() {
+            // 里面再开的代码块带着语言名，光秃秃的记号先给它收尾（AI 常把一整段 Markdown 连同里面的代码块再包一层）
+            let info = info.filter(|_| t.starts_with(&f.mark));
+            if info == Some("") && f.deep == 0 {
+                fence_html(&mut out, f, edit);
+                fence = None;
             } else {
-                body.push(l.to_string());
+                f.deep = if info == Some("") { f.deep - 1 } else { f.deep + info.is_some() as usize };
+                f.body.push(l.to_string());
             }
             continue;
         }
-        let li = l.strip_prefix("- ").or_else(|| l.strip_prefix("* ")).map(|x| ("•".to_string(), x)).or_else(|| {
-            let d = l.chars().take_while(|c| c.is_ascii_digit()).count();
-            (d > 0 && d < 4 && l[d..].starts_with(". ")).then(|| (format!("{}.", &l[..d]), &l[d + 2..]))
+        let li = t.strip_prefix("- ").or_else(|| t.strip_prefix("* ")).map(|x| ("•".to_string(), x)).or_else(|| {
+            let d = t.chars().take_while(|c| c.is_ascii_digit()).count();
+            (d > 0 && d < 4 && t[d..].starts_with(". ")).then(|| (format!("{}.", &t[..d]), &t[d + 2..]))
         });
-        if l.trim_start().starts_with('|') {
+        if !t.starts_with('|') {
+            table_html(&mut out, &mut rows, &mut align, edit);
+        }
+        if !t.starts_with('>') {
+            flush(&mut out, &mut quote);
+        }
+        if t.is_empty() {
+            gap = true;
+            continue;
+        }
+        // 缩进的行归上一项；空行之后又顶格写的，另起一段
+        let sub = list && at > 1;
+        if list && !sub && (gap || li.is_none()) {
+            out += "</ul>";
+            list = false;
+        }
+        gap = false;
+        if t.starts_with('|') {
             let cells: Vec<String> = l.trim().trim_matches('|').split('|').map(|c| c.trim().to_string()).collect();
             if !cells.iter().all(|c| !c.is_empty() && c.chars().all(|ch| ch == '-' || ch == ':')) {
                 rows.push((ln, cells));
@@ -612,24 +717,23 @@ fn render(md: &str, img: &dyn Fn(&str) -> Option<String>, edit: bool) -> String 
             }
             continue;
         }
-        table_html(&mut out, &mut rows, &mut align, edit);
-        if list && li.is_none() {
-            out += "</ul>";
-            list = false;
-        }
-        // 连续的引用行合成一个，中间的空行不单独成框
-        if let Some(q) = l.strip_prefix('>') {
-            if !q.trim().is_empty() {
-                quote.push(q.trim().to_string());
+        // 连续的引用行合成一个，中间的空行不单独成框；写在列表项下面的，接在那一项里
+        if let Some(q) = t.strip_prefix('>') {
+            if sub && !q.trim().is_empty() {
+                let q = q.trim();
+                let h = match (q.strip_prefix("- "), q.strip_prefix('#')) {
+                    (Some(x), _) => format!("• {}", inline_html(x)),
+                    (_, Some(x)) => format!("<strong>{}</strong>", inline_html(x.trim_start_matches('#').trim())),
+                    _ => inline_html(q),
+                };
+                into_item(&mut out, &format!("<span style=\"display:block;padding-left:12px;border-left:2px solid #d5dbd8;text-indent:0;color:#55615c\">{h}</span>"));
+            } else if !sub && !(quote.is_empty() && q.trim().is_empty()) {
+                quote.push(q.strip_prefix(' ').unwrap_or(q).to_string());
             }
             continue;
         }
-        flush(&mut out, &mut quote);
-        if let Some(kind) = l.trim_start().strip_prefix("```卡片") {
-            card = Some((kind.trim().to_string(), vec![]));
-            continue;
-        }
-        if l.trim().is_empty() {
+        if let Some(info) = info {
+            fence = Some(Fence { mark: t[..run].to_string(), card: info.strip_prefix("卡片").map(|k| k.trim().to_string()), pad: at, deep: 0, body: vec![] });
             continue;
         }
         // 分隔线（补：分享页 / 公众号排版里 --- 原样露出三个横杠）
@@ -637,7 +741,9 @@ fn render(md: &str, img: &dyn Fn(&str) -> Option<String>, edit: bool) -> String 
             out += "<hr style=\"margin:32px 16px;border:0;border-top:1px solid #e5e7eb\">";
             continue;
         }
-        if let Some(h) = l.strip_prefix("### ") {
+        if let Some(h) = ["#### ", "##### ", "###### "].iter().find_map(|k| l.strip_prefix(k)) {
+            out += &format!("<h5 style=\"margin:24px 16px 12px;font-size:16px;line-height:28px;font-weight:700;letter-spacing:1px;color:#3e3e3e\">{}</h5>", inline_html(h));
+        } else if let Some(h) = l.strip_prefix("### ") {
             out += &format!("<h4 style=\"margin:32px 16px 16px;padding:0 0 0 12px;border-left:4px solid {C};font-size:17px;line-height:28px;font-weight:700;letter-spacing:1px;color:#3e3e3e\">{}</h4>", inline_html(h));
         } else if let Some(h) = l.strip_prefix("## ") {
             out += &format!("<h3 style=\"margin:40px 16px 24px;padding:0 0 0 15px;border-left:6px solid {C};font-size:20px;line-height:30px;font-weight:700;letter-spacing:1px;color:#3e3e3e\">{}</h3>", inline_html(h));
@@ -647,8 +753,17 @@ fn render(md: &str, img: &dyn Fn(&str) -> Option<String>, edit: bool) -> String 
             if !list {
                 out += "<ul style=\"margin:20px 16px;padding:0;list-style:none\">";
                 list = true;
+                ind = vec![at];
             }
-            out += &format!("<li style=\"display:block;margin:8px 0;padding-left:1.4em;text-indent:-1.4em;{BODY}\"><span style=\"display:inline-block;width:1.4em;text-indent:0;color:{C};font-weight:700\">{m}</span>{}</li>", inline_html(x));
+            while ind.len() > 1 && at < ind[ind.len() - 1] {
+                ind.pop();
+            }
+            if at > ind[ind.len() - 1] + 1 {
+                ind.push(at);
+            }
+            let (m, x) = [("[ ] ", "□"), ("[x] ", "✓"), ("[X] ", "✓")].iter().find_map(|(k, m)| x.strip_prefix(k).map(|x| (m.to_string(), x))).unwrap_or((if ind.len() > 1 && m == "•" { "◦".into() } else { m }, x));
+            let left = if ind.len() > 1 { format!("margin-left:{:.1}em;", 1.4 * (ind.len() - 1) as f32) } else { String::new() };
+            out += &format!("<li style=\"display:block;margin:8px 0;{left}padding-left:1.4em;text-indent:-1.4em;{BODY}\"><span style=\"display:inline-block;width:1.4em;text-indent:0;color:{C};font-weight:700\">{m}</span>{}</li>", inline_html(x));
         } else if let Some((alt, src)) = l.trim().strip_prefix("![").and_then(|r| r.strip_suffix(')')).and_then(|r| r.split_once("](")) {
             out += &match img(src.trim()) {
                 Some(u) => {
@@ -665,12 +780,14 @@ fn render(md: &str, img: &dyn Fn(&str) -> Option<String>, edit: bool) -> String 
             };
         } else if let Some(t) = l.strip_prefix("△ 图").map(|r| r.trim_start_matches(|c: char| c != '：' && c != ':').trim_start_matches(['：', ':'])) {
             out += &slot(t);
+        } else if sub {
+            into_item(&mut out, &format!("<span style=\"display:block;text-indent:0\">{}</span>", inline_html(t)));
         } else {
             out += &format!("<p style=\"{p}\">{}</p>", inline_html(l));
         }
     }
-    if let Some((kind, body)) = card.take() {
-        out.push_str(&card_html(&kind, &body));
+    if let Some(f) = fence.take() {
+        fence_html(&mut out, &f, edit);
     }
     table_html(&mut out, &mut rows, &mut align, edit);
     if list {
@@ -1057,9 +1174,8 @@ fn tpl(name: &str, vals: &[(&str, String)]) -> String {
 
 /// 一行 Markdown 去掉记号只留文字
 fn plain(s: &str) -> String {
-    let s = inline_html(s).replace("<strong>", "").replace("</strong>", "");
-    let s = s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&");
-    // inline_html 给外链加了 <a>，这里只留文字
+    // inline_html 加的标签先去掉，再把转义换回来：反过来做，正文里的「< 100 元」会被当成标签吃掉
+    let s = inline_html(s);
     let mut t = String::new();
     let mut tag = false;
     for c in s.chars() {
@@ -1070,7 +1186,7 @@ fn plain(s: &str) -> String {
             _ => {}
         }
     }
-    t
+    t.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
 }
 
 /// 小红书：纯文字，去掉 Markdown 符号，小标题前加「▌」，引用用「」，出处链接只留文字
@@ -1084,7 +1200,10 @@ pub fn to_xhs(md: &str) -> String {
             }
             continue;
         }
-        let x = if let Some(h) = l.strip_prefix("### ").or_else(|| l.strip_prefix("## ")).or_else(|| l.strip_prefix("# ")) {
+        if l.starts_with("```") || l.starts_with("~~~") {
+            continue;
+        }
+        let x = if let Some(h) = l.strip_prefix('#').and_then(|h| h.trim_start_matches('#').strip_prefix(' ')) {
             format!("▌{}", plain(h))
         } else if let Some(q) = l.strip_prefix('>') {
             let q = plain(q.trim());
@@ -1300,12 +1419,21 @@ mod tests {
         assert!(h.contains("<a href=\"https://example.com/a\""));
         let c = to_wechat("把 `README.md` 和 `AGENTS.md` 写好，单个 ` 不动");
         assert!(c.contains(">README.md</code> 和 <code") && c.contains("单个 ` 不动"), "{c}");
+        // 分层列表、项里的补充 / 引用 / 代码、勾选、四级标题、斜体与删除线
+        let l = to_wechat("1. 先做\n   - 小点\n     补充一句\n   > 原话\n   ```sh\n   a  *b*\n   ```\n2. 再做\n\n- [x] 好了\n- [ ] 没好\n\n#### 小节\n*斜* ~~删~~ `*.ts` 3 * 4 谢谢~~ src/*/a 和 b/*/c");
+        for k in [">1.</span>先做", "margin-left:1.4em", ">◦</span>小点<span", "补充一句</span>", ">原话</span>", ">a&nbsp; *b*</pre>", ">2.</span>再做", ">✓</span>好了", ">□</span>没好", ">小节</h5>", "<em>斜</em> <s>删</s>", ">*.ts</code> 3 * 4 谢谢~~ src/*/a 和 b/*/c"] {
+            assert!(l.contains(k), "少了 {k}：{l}");
+        }
+        assert_eq!(l.matches("<ul").count(), 2, "空行后顶格写的另起一段：{l}");
+        let q = to_wechat("> 金句\n\n> 开头\n> - 一\n> - 二\n\n```markdown\n# 外层\n```json\n{}\n```\n尾巴\n```\n后面");
+        assert!(q.contains("text-align:center") && q.matches(">•</span>").count() == 2 && q.contains("# 外层<br>```json<br>{}<br>```<br>尾巴</pre>") && q.contains(">后面</p>"), "{q}");
         let hr = to_wechat("上一节\n\n---\n\n下一节");
         assert!(hr.contains("<hr ") && !hr.contains("---"), "{hr}");
         let bad = to_wechat("[点我](https://x.com/\" onmouseover=\"alert(1)) <script>alert(2)</script> [j](javascript:alert(3))");
         assert!(!bad.contains("\" onmouseover") && !bad.contains("<script") && !bad.contains("href=\"javascript"), "{bad}");
         let x = to_xhs(md);
         assert_eq!(to_xhs("他说\"先别买\"，别人的 'tips'"), "他说\"先别买\"，别人的 'tips'");
+        assert_eq!(to_xhs("#### 预算\n价格 < 100 元，填 <编号>\n```\nabc\n```"), "▌预算\n价格 < 100 元，填 <编号>\nabc");
         assert_eq!(x, "▌露营清单\n\n先说结论：防潮垫最重要。\n\n· 帐篷\n· 睡袋\n\n「睡袋要选零度的」\n「—— 小红书 · 阿青」\n\n原文见这里");
     }
 
