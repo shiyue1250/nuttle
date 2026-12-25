@@ -532,7 +532,7 @@ async fn serve(app: &Shared, from: &str, d: &Value) {
         reply
     } else if allowed.is_none() {
         ask(app, from, &name, r.clone()).await;
-        say("这台电脑还没允许你读它的囤囤鼠：已在那台首页的「等你拍板」里发了申请，用户点「允许」后再试")
+        say("这台电脑还没允许你读它的囤囤鼠：已在那台「此刻」的「等你拍板」里发了申请，用户点「允许」后再试")
     } else if let Some(_slot) = Slot::take(format!("{}|{from}", app.data.display())) {
         let mcp = mcp_of(app, from);
         match tokio::time::timeout(Duration::from_secs(55), crate::relay::call_once(&mcp, req["tool"].as_str().unwrap_or(""), req["args"].clone())).await {

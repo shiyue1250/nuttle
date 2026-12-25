@@ -427,7 +427,7 @@ pub(super) fn home(app: &Shared) -> R {
     let agent = json!({ "daily": agent_daily,
         "last": count(&db, "SELECT COALESCE(MAX(ts), 0) FROM mcp_calls", []).map_err(ie)? });
     Ok(j(json!({ "groups": lists["groups"], "recent_entities": lists["recent_entities"], "downloads": downloads, "insight": insight, "failed": failed,
-        "flow": { "day0": d0, "seen": lists["seen"], "agent": agent },
+        "flow": { "day0": d0, "seen": lists["seen"], "hours": lists["hours"], "agent": agent },
         // AI 的申请：放在「要你处理」最前
         "approvals": crate::platforms::pending(&db),
         // 项目会话等你答的：AI 停着等，排「待决定」最前
@@ -485,7 +485,14 @@ pub(super) fn home_lists(db: &rusqlite::Connection, day: i64) -> rusqlite::Resul
          UNION ALL SELECT 'weixin', (first_seen - ?1) / 86400, COUNT(*) FROM products WHERE first_seen >= ?1 GROUP BY 2",
         [day - 13 * 86400],
     )?;
-    Ok(json!({ "groups": groups, "recent_entities": recent_ent, "seen": seen }))
+    // 今天每个钟点记下多少（同一口径），「此刻」最上面那一排
+    let hours = rows(
+        db,
+        "SELECT platform AS key, (first_seen - ?1) / 3600 AS h, COUNT(*) AS n FROM entities WHERE first_seen >= ?1 AND kind NOT IN ('comment', 'message', 'live_comment', 'live_speech', 'live_member') GROUP BY platform, h
+         UNION ALL SELECT 'weixin', (first_seen - ?1) / 3600, COUNT(*) FROM products WHERE first_seen >= ?1 GROUP BY 2",
+        [day],
+    )?;
+    Ok(json!({ "groups": groups, "recent_entities": recent_ent, "seen": seen, "hours": hours }))
 }
 
 /// 「刚记下」通知（只给平台和标题，不再计数）：after 之后第一次进库的内容（按 rowid；重看已记过的不算）里最新的一条。
@@ -506,78 +513,6 @@ pub(super) async fn api_new(State(app): State<Shared>, Query(q): Q) -> R {
         Ok(j(json!({ "cursor": cursor, "latest": latest })))
     })
     .await
-}
-
-/// 右上角「最近记下」面板（每个平台 × 类型各 8 条，界面按应用叠成一摞）：通知收起后还能翻到最近记下了什么，新的在前。
-/// 评论不单列（翻一次评论区就是几百条；直播评论、口播同理，只列那场直播）；聊天消息按会话合成一行：最晚的一句 + seen 之后进来的条数。
-/// seen 是界面上次打开面板时的游标（同 /api/new 的 cursor），之后进来的标 new
-pub(super) async fn api_new_recent(State(app): State<Shared>, Query(q): Q) -> R {
-    tokio::task::spawn_blocking(move || new_recent(&app, &q)).await.map_err(ie)?
-}
-
-pub(super) fn new_recent(app: &Shared, q: &HashMap<String, String>) -> R {
-    let seen: i64 = q.get("seen").and_then(|s| s.parse().ok()).unwrap_or(i64::MAX);
-    let db = app.reader().map_err(ie)?;
-    let cursor = count(&db, "SELECT COALESCE(MAX(rowid), 0) FROM entities", []).map_err(ie)?;
-    // 面板每次打开都来取：按数据游标缓存（含最近一次看到），没有新记下、也没有重新看到的直接给
-    let a = app.clone();
-    let items = RECENT_ITEMS
-        .get(&seen.to_string(), &data_cursor(&db), 60, false, move || a.reader().and_then(|db| recent_items(&db, seen)).map_err(|e| e.to_string()))
-        .map_err(ie)?;
-    Ok(j(json!({ "cursor": cursor, "items": *items })))
-}
-
-pub(super) static RECENT_ITEMS: Swr = Swr::new(2);
-
-/// 「最近记下」面板的行（从 new_recent 拆出）
-pub(super) fn recent_items(db: &rusqlite::Connection, seen: i64) -> rusqlite::Result<Value> {
-    let data = |r: &Obj| r.get("data").and_then(Value::as_str).and_then(|s| serde_json::from_str::<Value>(s).ok()).unwrap_or(Value::Null);
-    let rid = |r: &Obj| r.get("rid").and_then(Value::as_i64).unwrap_or(0);
-    // 每个平台 × 类型各取最近看到的 8 条（界面按应用叠成一摞，展开看一摞里的；刷了一晚视频号也挤不掉别的平台）。
-    // 按最近一次看到排，和数据页一致（以前存过、这次又刷到的笔记数据页排在最上面，这里却没有）；第一次进库的标「新」。
-    // 窗口只排序号和时间，选中的几十条再回表取 data（连 data 一起开窗要把整表正文读一遍，真实库 727 ms → 49 ms）
-    let mut out: Vec<(i64, Value)> = rows(db, "SELECT rowid AS rid, platform, kind, id, last_seen, data FROM entities WHERE rowid IN (SELECT rid FROM (SELECT rowid AS rid, \
-         ROW_NUMBER() OVER (PARTITION BY platform, kind ORDER BY last_seen DESC, rowid DESC) AS rn FROM entities WHERE kind NOT IN ('comment','message','chat','live_comment','live_speech','live_member')) WHERE rn <= 8)", [])?
-        .iter()
-        .map(|r| {
-            let d = data(r);
-            (r["last_seen"].as_i64().unwrap_or(0), json!({ "platform": r["platform"], "kind": r["kind"], "id": r["id"], "time": r["last_seen"], "new": rid(r) > seen,
-                "title": crate::insights::cut(&crate::insights::s(&d, &["title", "content", "desc", "account"]), 80),
-                "sub": crate::insights::s(&d, &["author", "nickname", "account"]) }))
-        })
-        .collect();
-    // ponytail: 只看最近进库的 3000 条消息；一个会话一次进来更多时，「N 条新」在这里封顶
-    // 平台、会话、最大 rowid、新进来的条数、最晚的一句、它的发送时间（记下来比，不再每条把最晚那句重新解析一遍）
-    let mut chats: Vec<(String, String, i64, i64, Obj, i64)> = vec![];
-    for r in rows(db, "SELECT rowid AS rid, platform, id, first_seen, data FROM entities WHERE kind='message' ORDER BY rowid DESC LIMIT 3000", [])? {
-        let d = data(&r);
-        let (plat, chat) = (r["platform"].as_str().unwrap_or("").to_string(), crate::insights::s(&d, &["chat_id", "chat"]));
-        let t = d["create_time"].as_i64().unwrap_or(0);
-        let full = chats.len() >= 10;
-        match chats.iter_mut().find(|c| c.0 == plat && c.1 == chat) {
-            Some(c) => {
-                c.3 += (rid(&r) > seen) as i64;
-                if t > c.5 {
-                    (c.4, c.5) = (r, t);
-                }
-            }
-            None if !full => chats.push((plat, chat, rid(&r), (rid(&r) > seen) as i64, r, t)),
-            None => {}
-        }
-    }
-    for (plat, chat, top, fresh, r, _) in chats {
-        let d = data(&r);
-        let name = rows(db, "SELECT json_extract(data,'$.title') AS t FROM entities WHERE platform=?1 AND kind='chat' AND id=?2", params![plat, chat])?
-            .first()
-            .and_then(|c| c["t"].as_str().map(String::from))
-            .unwrap_or_default();
-        let nick = crate::insights::s(&d, &["nickname"]);
-        out.push((r["first_seen"].as_i64().unwrap_or(top), json!({ "platform": plat, "kind": "message", "id": r["id"], "chat": chat, "time": r["first_seen"], "new": fresh > 0, "fresh": fresh,
-            "title": crate::insights::cut(&crate::insights::s(&d, &["content", "text"]), 80), "msg_time": d["create_time"], "chat_name": name, "nick": nick,
-            "sub": if name.is_empty() { nick.clone() } else { format!("{name} · {nick}") } })));
-    }
-    out.sort_by(|a, b| b.0.cmp(&a.0));
-    Ok(json!(out.into_iter().map(|(_, v)| v).collect::<Vec<_>>()))
 }
 
 /// 打开文件（默认程序）或在文件管理器里选中它

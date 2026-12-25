@@ -156,6 +156,19 @@ pub fn list(db: &Connection) -> Result<Value, String> {
     Ok(json!({ "projects": projects, "sessions": recent }))
 }
 
+/// 一个项目的会话（项目看板的会话列）：会话清单只给最近 50 个、项目列表每个只给 8 个，忙的项目会漏。once：人只说过一句
+pub fn sessions_of(db: &Connection, project: i64) -> rusqlite::Result<Value> {
+    let ns = crate::bot_memory::namespace(db).unwrap_or_default();
+    Ok(json!(store::rows(
+        db,
+        "SELECT s.id, s.project, s.agent, s.title, s.st, s.updated, (SELECT COUNT(*) FROM agent_asks a WHERE a.session=s.id AND a.result IS NULL) asks, \
+         (SELECT COUNT(*) FROM (SELECT 1 FROM agent_events e WHERE e.session=s.id AND e.kind='me' LIMIT 2))=1 once \
+         FROM agent_sessions s JOIN agent_projects p ON p.id=s.project WHERE p.project_id=?1 \
+         AND (s.agent!='pi' OR EXISTS(SELECT 1 FROM agent_pi_sessions o WHERE o.session=s.id AND o.namespace=?2)) ORDER BY s.updated DESC LIMIT 60",
+        rusqlite::params![project, ns],
+    )?))
+}
+
 /// 一个会话的用量：Claude 读本机会话记录的 usage（输入 + 写缓存 + 输出，不含缓存读）；别家暂时算不出，0。读文件，别在库锁里调
 pub fn session_tokens(agent: &str, native: &str) -> u64 {
     if native.is_empty() || agent != "claude" {

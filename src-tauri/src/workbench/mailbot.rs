@@ -232,7 +232,7 @@ pub fn run_once(app: &Shared, origin: &str) -> Result<Value, String> {
     let (mut b, push, cfg) = {
         let db = app.db();
         if !crate::mail::enabled(&db) {
-            return Err("请先在「来源管理」中开启邮箱并添加账户".into());
+            return Err("请先在「设置 → 采集」中开启邮箱并添加账户".into());
         }
         let c = config(&db);
         let since = c["last_run"].as_i64().filter(|t| *t > 0).unwrap_or(now() - 86400).max(now() - MAX_BACK);

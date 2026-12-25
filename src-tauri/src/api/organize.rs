@@ -378,7 +378,7 @@ pub(super) async fn api_parts_scan(State(app): State<Shared>, Json(b): Json<Valu
 pub(super) async fn api_parts_speech(State(app): State<Shared>, Query(q): Q, body: axum::body::Bytes) -> R {
     let (p, k, id) = part_ref(&json!(q))?;
     let data = app.data.clone();
-    let asr = store::with_db(&app, move |db| crate::llm::asr_config(db, &data)).await.ok_or_else(|| err(StatusCode::BAD_REQUEST, "尚未配置语音转写：在「设置 → AI 与用量 → 配置模型 → 语音转写」中选本机模型并下载，或填写在线服务"))?;
+    let asr = store::with_db(&app, move |db| crate::llm::asr_config(db, &data)).await.ok_or_else(|| err(StatusCode::BAD_REQUEST, "尚未配置语音转写：在「设置 → AI → 配置模型 → 语音转写」中选本机模型并下载，或填写在线服务"))?;
     // 在线转写要登录（同生成类）；本机转写在用户电脑上跑、不花钱，不要登录
     if asr.local.is_none() {
     }

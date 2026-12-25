@@ -162,7 +162,7 @@ fn strip_result(r: &mut CallToolResult, msg: &str) {
         .collect();
 }
 
-const WECHAT_DENIED: &str = "这台囤囤鼠没让云端 AI 看微信聊天（包括由它整理出的在做）。要放开，请用户在囤囤鼠「设置 → AI 与用量 → 云端 AI 中继 → 管理」把范围改成全部。";
+const WECHAT_DENIED: &str = "这台囤囤鼠没让云端 AI 看微信聊天（包括由它整理出的在做）。要放开，请用户在囤囤鼠「设置 → AI → 云端 AI 中继 → 管理」把范围改成全部。";
 
 /// 另一台电脑来读、没允许微信聊天时的话
 const WECHAT_DENIED_DEVICE: &str = "这台电脑没让你读它的微信聊天（包括由它整理出的在做）。要放开，请用户在这台囤囤鼠「我的设备 → 谁能访问这台」把范围改成全部。";
@@ -172,7 +172,7 @@ fn denied(caller: Caller, tool: &str, k: Kind) -> String {
     match (k, caller) {
         (Kind::Local, _) => format!("{tool} 只限本机调用：结果是那台电脑上的文件路径，从这里打不开。"),
         (_, Caller::Device) => format!("这台电脑给你的权限是只读，{tool} 会改动数据，不能调用。要放开，请用户在这台囤囤鼠「我的设备 → 谁能访问这台」里改成完全信任。"),
-        _ => format!("这把密钥的权限不够调用 {tool}（会改动数据）。要放开，请用户在囤囤鼠「设置 → AI 与用量 → 云端 AI 中继」里把这把改成完全信任。"),
+        _ => format!("这把密钥的权限不够调用 {tool}（会改动数据）。要放开，请用户在囤囤鼠「设置 → AI → 云端 AI 中继」里把这把改成完全信任。"),
     }
 }
 
@@ -298,7 +298,7 @@ const DATA_MAP: &[(&str, &str)] = &[
     ("/api/mailbot", "工具 get_mail_briefs"), ("/api/mailbot/brief", "工具 get_mail_briefs"), ("/api/follows", "工具 get_follow_updates / get_watch_scope"),
     ("/api/downloads", "工具 list_downloads"), ("/api/thread", "工具 get_thread"), ("/api/products", "工具 search_products"), ("/api/products/values", "工具 search_products"),
     ("/api/recipe", "工具 get_recipe"), ("/api/raw", "工具 sample_raw / search_raw"), ("/api/things", "工具 list_things"), ("/api/things/one", "工具 get_thing"),
-    ("/api/search", "工具 search"), ("/api/find", "工具 search"), ("/api/new", "工具 query_entities"), ("/api/new/recent", "工具 query_entities"),
+    ("/api/search", "工具 search"), ("/api/find", "工具 search"), ("/api/new", "工具 query_entities"),
     ("/api/media", "工具 list_media"), ("/api/img", "工具 get_image"), ("/api/wechat-local/img", "工具 get_image"),
     ("/api/wechat-local/chats", "工具 list_followed_chats / get_object"), ("/api/wechat-local/chat", "工具 get_thread / search"), ("/api/wechat-local/today", "工具 get_object"),
     ("/api/decisions", "工具 get_decision"), ("/api/work/prep", "不开放：开工前给人核对的资料清单，内容已在 get_work_project / get_decision / get_memory 里"), ("/api/wechat-local/members", "工具 query_entities"), ("/api/wechat-chat", "工具 get_thread"), ("/api/industry/home", "工具 query_entities / stats"),
@@ -1100,6 +1100,13 @@ pub struct TeamSay {
 fn plan_session(ctx: &RequestContext<RoleServer>) -> Option<String> {
     let q = ctx.extensions.get::<axum::http::request::Parts>()?.uri.query()?.to_string();
     q.split('&').find_map(|kv| kv.strip_prefix("session=")).filter(|s| !s.is_empty()).map(String::from)
+}
+
+/// 在写它的那个会话里留一张成品卡片，点开就是这篇。emit 自己拿库锁：先放掉手上的再调
+fn piece_card(app: &Shared, ctx: &RequestContext<RoleServer>, v: &Value) {
+    if let Some(s) = plan_session(ctx) {
+        crate::agent::emit(app, &s, "piece", None, Some(json!({ "id": v["id"], "title": v["title"], "kind": v["kind"], "status": v["status"] })), None);
+    }
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -1925,6 +1932,8 @@ impl McpServer {
                     Ok(n) => r["abilities_suggested"] = json!(n),
                     Err(e) => r["abilities_error"] = json!(e.to_string()),
                 }
+                drop(db);
+                piece_card(&self.app, &ctx, &v);
                 ok(r)
             }
             Err(e) => ok(json!({ "error": e })),
@@ -2011,6 +2020,8 @@ impl McpServer {
                         Err(e) => v["abilities_error"] = json!(e.to_string()),
                     }
                 }
+                drop(db);
+                piece_card(&self.app, &ctx, &v);
                 ok(v)
             }
             Err(e) => ok(json!({ "error": e })),
@@ -2193,7 +2204,7 @@ impl McpServer {
         };
         let Some(args) = p.arguments else { return ok(json!({ "server": sid, "tool": tool, "does": def["desc"], "read_only": def["read_only"], "input_schema": def["schema"] })) };
         if def["read_only"] != true && store::with_db(&self.app, |db| crate::platforms::policy(db)["pi_native"] != "auto").await {
-            return ok(json!({ "error": "这个工具会改动对方那边的内容，而用户把「Bot 执行工具」设成了逐次询问：请把要做的事告诉用户，由用户在囤囤鼠 Bot 里做，或在「设置 → AI 与用量 → AI 权限策略」里放开" }));
+            return ok(json!({ "error": "这个工具会改动对方那边的内容，而用户把「Bot 执行工具」设成了逐次询问：请把要做的事告诉用户，由用户在囤囤鼠 Bot 里做，或在「设置 → AI → AI 权限策略」里放开" }));
         }
         match crate::mcp_client::call(&self.app.db, sid, tool, args).await {
             Ok(v) => ok(v),

@@ -1,7 +1,7 @@
 //! 视频下载组件：yt-dlp（目录版）+ QuickJS-ng（yt-dlp 解 YouTube 校验要的 JS 运行环境）。
 //! 宿主自带的基础能力，不是插件：YouTube 视频（看过的资源带 youtube.videoId）和「粘贴链接下载」都走它。
 //! 不打进安装包：第一次用到时从 GitHub 发布页下载，按发布接口给的 SHA256（digest）核对，解压到 `<数据目录>/components/`；
-//! 之后每 3 天在下载时顺带查一次新版（YouTube 常变，yt-dlp 要跟着更新）。状态与手动更新在「设置 → 组件与服务」。
+//! 之后每 3 天在下载时顺带查一次新版（YouTube 常变，yt-dlp 要跟着更新）。状态与手动更新在「设置 → 关于 → 组件」。
 //! 实测（Apple 芯片）：单文件版每次启动约 18 秒（每次自解压、系统每次重新扫描），目录版首次 17 秒、之后 0.3 秒；
 //! QuickJS-ng 1.3 MB 能解 YouTube 校验（Deno 要 40 MB）；画面、声音分开下再用 mp4merge 合成，不用 ffmpeg。
 
@@ -347,7 +347,7 @@ pub async fn preview_link(app: &Shared, url: &str) -> Result<Value, String> {
         (format!("douyin:{id}:video"), String::new(), String::new(), 0)
     } else {
         if !installed(&app.data) {
-            return Err("缺少视频下载组件，请先在组件与服务中安装".into());
+            return Err("缺少视频下载组件，请先在「设置 → 关于 → 组件」中安装".into());
         }
         let meta = info(app, url).await?;
         let (ext, bytes) = preview_format(&meta)?;

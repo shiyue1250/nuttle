@@ -357,7 +357,7 @@ pub fn refresh(app: &Shared) -> Result<(), String> {
             if crate::wechat_local::chats_on(&db) {
                 err
             } else {
-                "请先在「来源管理 → 微信」开启「聊天与群聊」".to_owned()
+                "请先在「设置 → 采集 → 微信」开启「聊天与群聊」".to_owned()
             }
         })?;
         (generation, store::setting(&db, "wechat_local_dir", ""))
@@ -797,7 +797,7 @@ mod tests {
         let _rm = crate::store::TempDir(dir.clone());
         std::fs::remove_dir_all(&dir).ok();
         let a: Shared = std::sync::Arc::new(store::open(dir).unwrap());
-        assert_eq!(refresh(&a).unwrap_err(), "请先在「来源管理 → 微信」开启「聊天与群聊」");
+        assert_eq!(refresh(&a).unwrap_err(), "请先在「设置 → 采集 → 微信」开启「聊天与群聊」");
         assert_eq!(store::setting(&a.db(), "wechat_chats_cache", ""), "");
         assert!(!a.data.join("wechat-tmp").exists());
 

@@ -784,7 +784,8 @@ pub(crate) fn emit(app: &Shared, session: &str, kind: &str, text: Option<&str>, 
         id
     };
     // 流式片段不发手机：它不显示片段，一段长回复一分钟上千条，官网一分钟只收 120 条，真正的回复和「做完了」会跟着被拒
-    if kind == "delta" {
+    // 成品卡片（piece）也不发：手机还没有这种行
+    if matches!(kind, "delta" | "piece") {
         return;
     }
     // 发往手机一段 ≤ 16,000 字，多的截断并注明（本机存全文）
@@ -998,7 +999,7 @@ fn history(db: &Connection, session: &str, before: Option<i64>, limit: i64, whol
     db.query_row("SELECT 1 FROM agent_sessions WHERE id = ?1", [session], |_| Ok(())).ok()?;
     let limit = limit.clamp(1, 4000);   // desktop loads earlier records by asking for more; the phone pages with `before`
     let mut events: Vec<Value> = db
-        .prepare("SELECT id, kind, text, tool, cid, at FROM agent_events WHERE session = ?1 AND id < ?2 AND NOT (kind = 'delta' AND (?4 OR id < COALESCE((SELECT MAX(id) FROM agent_events WHERE session = ?1 AND kind = 'text'), 0))) ORDER BY id DESC LIMIT ?3")
+        .prepare("SELECT id, kind, text, tool, cid, at FROM agent_events WHERE session = ?1 AND id < ?2 AND NOT (kind = 'delta' AND (?4 OR id < COALESCE((SELECT MAX(id) FROM agent_events WHERE session = ?1 AND kind = 'text'), 0))) AND NOT (?4 AND kind = 'piece') ORDER BY id DESC LIMIT ?3")
         .and_then(|mut s| {
             s.query_map(params![session, before.unwrap_or(i64::MAX), limit + 1, whole], |r| {
                 Ok(json!({ "id": r.get::<_, i64>(0)?, "kind": r.get::<_, String>(1)?, "text": r.get::<_, Option<String>>(2)?.map(|t| cut(&t, OUT_MAX)),
@@ -2598,8 +2599,10 @@ pub async fn view(app: &Shared) -> Value {
         .and_then(|mut s| s.query_map([], |r| Ok(json!({ "id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "dir": r.get::<_, String>(2)?, "agents": serde_json::from_str::<Value>(&r.get::<_, String>(3)?).unwrap_or(json!([])), "mode": r.get::<_, String>(4)?, "project_id": r.get::<_, Option<i64>>(5)? })))?.collect())
         .unwrap_or_default();
     let mut sessions: Vec<Value> = db
-        .prepare("SELECT s.id, s.project, s.agent, s.title, s.st, s.updated, s.last, s.native IS NOT NULL, (SELECT COUNT(*) FROM agent_asks a WHERE a.session = s.id AND a.result IS NULL), s.model, s.effort FROM agent_sessions s WHERE s.agent!='pi' OR EXISTS(SELECT 1 FROM agent_pi_sessions owner WHERE owner.session=s.id AND owner.namespace=?1) ORDER BY s.updated DESC LIMIT 50")
-        .and_then(|mut s| s.query_map([&namespace], |r| Ok(json!({ "id": r.get::<_, String>(0)?, "project": r.get::<_, String>(1)?, "agent": r.get::<_, String>(2)?, "title": r.get::<_, String>(3)?, "st": r.get::<_, String>(4)?, "updated": r.get::<_, i64>(5)?, "last": r.get::<_, String>(6)?, "resumable": r.get::<_, bool>(7)?, "asks": r.get::<_, i64>(8)?, "model": r.get::<_, Option<String>>(9)?, "effort": r.get::<_, Option<String>>(10)?, "term": crate::term::open_now(&r.get::<_, String>(0)?) })))?.collect())
+        .prepare("SELECT s.id, s.project, s.agent, s.title, s.st, s.updated, s.last, s.native IS NOT NULL, (SELECT COUNT(*) FROM agent_asks a WHERE a.session = s.id AND a.result IS NULL), s.model, s.effort, \
+            CASE WHEN s.updated BETWEEN ?2 - 7 * 86400 AND ?2 - 86400 THEN (SELECT COUNT(*) FROM (SELECT 1 FROM agent_events e WHERE e.session = s.id AND e.kind = 'me' LIMIT 2)) END \
+            FROM agent_sessions s WHERE s.agent!='pi' OR EXISTS(SELECT 1 FROM agent_pi_sessions owner WHERE owner.session=s.id AND owner.namespace=?1) ORDER BY s.updated DESC LIMIT 50")
+        .and_then(|mut s| s.query_map(params![namespace, now()], |r| Ok(json!({ "id": r.get::<_, String>(0)?, "project": r.get::<_, String>(1)?, "agent": r.get::<_, String>(2)?, "title": r.get::<_, String>(3)?, "st": r.get::<_, String>(4)?, "updated": r.get::<_, i64>(5)?, "last": r.get::<_, String>(6)?, "resumable": r.get::<_, bool>(7)?, "asks": r.get::<_, i64>(8)?, "model": r.get::<_, Option<String>>(9)?, "effort": r.get::<_, Option<String>>(10)?, "once": r.get::<_, Option<i64>>(11)?.map(|n| n == 1), "term": crate::term::open_now(&r.get::<_, String>(0)?) })))?.collect())
         .unwrap_or_default();
     let mut asks: Vec<Value> = db
         .prepare("SELECT rid, session, kind, body, created FROM agent_asks WHERE result IS NULL ORDER BY created")

@@ -95,7 +95,7 @@ pub(super) async fn hint_page() -> Response {
     ([(axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8")], r#"<!doctype html><meta charset="utf-8"><style>
 html,body{margin:0;height:100%;background:transparent;overflow:hidden}
 body{display:flex;align-items:center;justify-content:center;font:600 14px/1 "Microsoft YaHei UI","PingFang SC","Segoe UI",sans-serif}
-div{display:flex;align-items:center;gap:10px;padding:0 18px;height:38px;border-radius:19px;background:#1e372e;color:#f3f6f3;box-shadow:0 4px 14px rgba(0,0,0,.28);white-space:nowrap}
+div{display:flex;align-items:center;gap:10px;padding:0 18px;height:38px;border-radius:10px;background:#161a18;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.28);white-space:nowrap}
 i{width:9px;height:9px;border-radius:50%;background:#6db69b;animation:p 1s ease-in-out infinite}
 @keyframes p{50%{opacity:.25;transform:scale(.7)}}
 </style><div><i></i><span id="t"></span></div><script>document.getElementById('t').textContent=/^zh/i.test(navigator.language)?'囤囤鼠正在操作，请先别动鼠标和键盘':'Nuttle is working — please leave the mouse and keyboard for a moment'</script>"#).into_response()
@@ -1820,7 +1820,7 @@ pub(super) async fn api_wechat_local_voice_text(State(app): State<Shared>, Json(
         if !access.valid(&app).await { return Err(changed()); }
         return Ok(j(json!({ "text": text })));
     }
-    let asr = crate::llm::asr_config(&app.db(), &app.data).ok_or_else(|| err(StatusCode::BAD_REQUEST, "尚未设置语音转写，请前往「设置 → AI 与用量 → 配置模型 → 语音转写」选择本机模型或填写在线服务"))?;
+    let asr = crate::llm::asr_config(&app.db(), &app.data).ok_or_else(|| err(StatusCode::BAD_REQUEST, "尚未设置语音转写，请前往「设置 → AI → 配置模型 → 语音转写」选择本机模型或填写在线服务"))?;
     let wav = voice_wav(&app, id).await.map_err(|e| err(StatusCode::NOT_FOUND, &e))?;
     if !access.valid(&app).await { return Err(changed()); }
     let (text, _) = crate::llm::transcribe(&asr, &wav).await.map_err(|e| err(StatusCode::BAD_GATEWAY, &e))?;

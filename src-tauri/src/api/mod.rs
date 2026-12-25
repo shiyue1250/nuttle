@@ -142,6 +142,8 @@ pub fn router(app: Shared) -> Router {
         .route("/vendor/xterm.css", get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8"), (header::CACHE_CONTROL, "max-age=86400")], include_str!("../../../server/vendor/xterm.css")) }))
         .route("/vendor/nut.png", get(|| async { ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "max-age=86400")], include_bytes!("../../../server/vendor/nut.png").as_slice()) }))
         .route("/vendor/inter-latin.woff2", get(|| async { ([(header::CONTENT_TYPE, "font/woff2"), (header::CACHE_CONTROL, "max-age=31536000, immutable")], include_bytes!("../../../server/vendor/inter-latin.woff2").as_slice()) }))
+        // 界面 Latin 字体 Niphra Sans（SIL OFL 1.1，见 server/vendor/Niphra-OFL.txt）；缺的字符退回 Inter
+        .route("/vendor/niphra-latin.woff2", get(|| async { ([(header::CONTENT_TYPE, "font/woff2"), (header::CACHE_CONTROL, "max-age=31536000, immutable")], include_bytes!("../../../server/vendor/niphra-latin.woff2").as_slice()) }))
         .route("/health", get(health))
         // 扩展单条最大 2MB、一批最多 500 条且 JSON 转义后会变大，axum 默认 2MB 上限会让整批永远 413
         .route("/ingest", post(ingest).layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024)))
@@ -382,7 +384,6 @@ pub fn router(app: Shared) -> Router {
         .route("/api/account/logout", post(api_account_logout))
         .route("/api/account/delete", post(api_account_delete))
         .route("/api/new", get(api_new))
-        .route("/api/new/recent", get(api_new_recent))
         .route("/api/products/values", get(api_field_values))
         .route("/api/proxy/cert", post(api_proxy_cert))
         .route("/api/proxy/system", post(api_proxy_system))

@@ -193,6 +193,7 @@ pub(super) async fn api_work_project(State(app): State<Shared>, Query(q): Q) -> 
     blocking(move || {
         let db = app.reader().map_err(ie)?;
         let mut page = crate::work::project_page(&db, id).map_err(wk)?;
+        page["sessions"] = crate::projects::sessions_of(&db, id).map_err(ie)?;
         if let Some((since, until)) = span {
             page["weekly"] = crate::work::weekly_choices(&db, id, since, until).map_err(wk)?;
         }

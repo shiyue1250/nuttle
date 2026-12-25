@@ -31,7 +31,9 @@ const pend = {};
 sock.onmessage = e => {
   const m = JSON.parse(e.data);
   if (m.method === 'Fetch.requestPaused') {   // 界面语言由本脚本定，去掉「跟上应用设置」那一句
-    const { requestId, request: q } = m.params, disk = { '/': ['ui.html', 'text/html'], '/i18n-en.js': ['i18n-en.js', 'text/javascript'], '/live-report.js': ['live-report.js', 'text/javascript'], '/i18n-en-err.json': ['i18n-en-err.json', 'application/json'] }[new URL(q.url).pathname];
+    const { requestId, request: q } = m.params, disk = { '/': ['ui.html', 'text/html'], '/i18n-en.js': ['i18n-en.js', 'text/javascript'], '/live-report.js': ['live-report.js', 'text/javascript'], '/i18n-en-err.json': ['i18n-en-err.json', 'application/json'] }[new URL(q.url).pathname],
+      font = new URL(q.url).pathname.match(/^\/vendor\/\w+-latin\.woff2$/)?.[0];
+    if (font) return cmd('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'font/woff2' }], body: readFileSync(new URL('.' + font, import.meta.url)).toString('base64') });
     if (disk) return cmd('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: disk[1] + '; charset=utf-8' }], body: Buffer.from(readFileSync(new URL(disk[0], import.meta.url), 'utf8').replace('syncLang(state.ui_lang);', '')).toString('base64') });
     return q.method === 'GET' ? cmd('Fetch.continueRequest', { requestId, ...(q.url.includes('auto=1') && { url: q.url.replace('auto=1', 'auto=0') }) })
       : cmd('Fetch.fulfillRequest', { requestId, responseCode: 409, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: btoa('{"error":"audit"}') });
@@ -149,7 +151,7 @@ for (const [w, h] of [[1280, 860], [400, 760]]) {
   await cmd('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
   await cmd('Page.navigate', { url: 'http://127.0.0.1:8787/' });
   await sleep(4000);
-  for (const t of ['ov', 'bot', 'kb', 'pr', 'dl', 'mk', 'sc']) { await ev(`tab('${t}')`); await sleep(1800); add(`${t}@${w}`, await ev(AUDIT)); }
+  for (const t of ['ov', 'bot', 'kb', 'pr', 'dl', 'mk', 'sc']) { await ev(t === 'mk' ? "pfGo('weixin')" : `tab('${t}')`); await sleep(1800); add(`${t}@${w}`, await ev(AUDIT)); }
   if (ref) {
     const [platform, kind, ...rest] = ref.split('/');
     await ev("tab('pr')");
@@ -162,7 +164,7 @@ for (const [w, h] of [[1280, 860], [400, 760]]) {
 // 全应用只用 --font 与 --mono 两套字体（DESIGN §2.1）；品牌字「Nuttle」除外
 const FONT = `(() => { const f = {}, w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (w.nextNode()) { const e = w.currentNode.parentElement; if (!w.currentNode.data.trim() || !e.getClientRects().length || e.closest('.rail-name')) continue;
-    const n = getComputedStyle(e).fontFamily; if (!/^"?(Inter|Maple Mono)/.test(n)) f[n.slice(0, 30)] ??= e.id || e.className || e.tagName; }
+    const n = getComputedStyle(e).fontFamily; if (!/^"?(Niphra|Maple Mono)/.test(n)) f[n.slice(0, 30)] ??= e.id || e.className || e.tagName; }
   return Object.entries(f).map(([n, el]) => ({ k: '字体不一致', el: el + ' ' + n })); })()`;
 // 应用里不许要横向滚动才看得见的东西（鼠标滚轮滚不动）：设置页的分类曾在最小窗口里藏掉 9 个。代码块、终端除外
 const SIDE = `[...document.querySelectorAll('.app *, dialog[open] *')].filter(e => e.clientWidth > 60 && e.scrollWidth > e.clientWidth + 2 && !e.closest('pre,.xterm') && /auto|scroll/.test(getComputedStyle(e).overflowX) && e.checkVisibility()).map(e => ({ k: '要横向滚动', el: (e.id || e.className) + ' ' + e.clientWidth + '/' + e.scrollWidth }))`;
@@ -171,11 +173,18 @@ const WRAP = `(() => { const out = [], w = document.createTreeWalker(document.bo
   while (w.nextNode()) { const n = w.currentNode, t = n.data.trim(), e = n.parentElement;
     if (t.length < 2 || t.length > 18 || !/^[¥$+−-]?\\d[\\d.,:%/−-]*( ?[万亿KM])?$/.test(t) || !e.getClientRects().length || e.closest('pre,.xterm')) continue;
     r.selectNodeContents(n); const l = [...r.getClientRects()];
-    if (l.length > 1 && l.at(-1).top - l[0].top > l[0].height / 2) out.push({ k: '数字折行', el: (e.closest('[id]')?.id || '') + ' ' + e.tagName + '.' + e.className }); }
+    if (!e.closest('.wx-bubble') && l.length > 1 && l.at(-1).top - l[0].top > l[0].height / 2) out.push({ k: '数字折行', el: (e.closest('[id]')?.id || '') + ' ' + e.tagName + '.' + e.className }); }
   return out; })()`;
-// 顶栏在真实窗口里要给右上角的窗口按钮留位置：默认大小与最小窗口、中英文各走一遍，各项不许压在一起（英文项目看板的搜索框曾盖住「来源」）
-const BAR = `(() => { const l = [...document.querySelectorAll('#topStrip :is(.top-l,.top-r)>*')].filter(e => e.getClientRects().length).map(e => [e.id || e.className, e.getBoundingClientRect()]).sort((a, b) => a[1].left - b[1].left);
-  return l.flatMap(([n, r], i) => l[i + 1]?.[1].left < r.right - 1 || r.right > innerWidth - 136 ? [{ k: '顶栏重叠', el: n + ' / ' + (l[i + 1]?.[0] || '窗口按钮') }] : []); })()`;
+// 标题栏在真实窗口里要给右上角的窗口按钮留位置：默认大小与最小窗口、中英文各走一遍，各项不许压在一起（英文项目看板的搜索框曾盖住「来源」）
+const BAR = `(() => { const c = [...document.querySelectorAll('.win-bar,.main [data-bar]')].filter(e => e.checkVisibility()).flatMap(b => [...b.querySelectorAll('h1,h2,button,summary,input,nt-select,.num,small')]).filter(e => e.checkVisibility() && e.getClientRects().length && !e.closest('.more-pop') && getComputedStyle(e).opacity !== '0');
+  const l = c.filter(e => !c.some(x => x !== e && x.contains(e))).map(e => [e.id || e.textContent.trim().slice(0, 12) || e.className, e.getBoundingClientRect()]).filter(x => x[1].width).sort((a, b) => a[1].left - b[1].left);
+  return l.flatMap(([n, r], i) => l[i + 1]?.[1].left < r.right - 1 || r.right > innerWidth - 136 ? [{ k: '标题栏重叠', el: n + ' / ' + (l[i + 1]?.[0] || '窗口按钮') }] : []); })()`;
+// 不用两头全圆的胶囊，也不用带底色的小标签（DESIGN §3.2、§5）：按钮、页签、状态、计数都不套。开关、头像、图片上的字除外
+const PILL = `[...document.querySelectorAll('.main *, dialog[open] *')].filter(e => { const s = getComputedStyle(e), h = e.offsetHeight, w = e.offsetWidth;
+  if (h < 12 || h > 44 || w < h + 7 || !e.checkVisibility() || e.closest('.track,svg,canvas,.lk-cv,.lk-pv,.av,.driver-popover,.bc-a')) return false;
+  const see = c => !/, 0\\)$/.test(c), bg = see(s.backgroundColor), line = parseFloat(s.borderTopWidth) > 0 && see(s.borderTopColor);
+  return (bg || line) && (parseFloat(s.borderTopLeftRadius) >= h / 2 - 1 || bg && h <= 26 && w < 160 && e.children.length < 3 && e.textContent.trim() && !/^(BUTTON|KBD|INPUT|CODE|MARK)$/.test(e.tagName)); })
+  .map(e => ({ k: '胶囊或底色标签', el: (e.closest('[id]')?.id || '') + ' ' + e.tagName + '.' + e.className + ' ' + e.textContent.trim().slice(0, 8) }))`;
 for (const lang of ['zh', 'en']) {
   await ev(`localStorage.setItem('ui_lang', '${lang}')`);
   for (const [w, h] of [[1240, 880], [940, 620]]) {
@@ -186,7 +195,7 @@ for (const lang of ['zh', 'en']) {
     for (let i = 0; i < 40 && !pages; i++) { await sleep(250); pages = await ev("typeof PAGES === 'object' && typeof LANG === 'string' && LANG === '" + lang + "' && PAGES"); }
     if (!pages) { add(`${w} ${lang}`, [{ k: '页面没打开', el: lang }]); continue; }
     await ev("document.documentElement.classList.add('tauri')");
-    for (const t of pages) { await ev(`tab('${t}')`); await sleep(500); for (const c of [BAR, FONT, SIDE, WRAP]) add(`${t}@${w} ${lang}`, await ev(c)); }
+    for (const t of pages) { await ev(`tab('${t}')`); await sleep(500); for (const c of [BAR, FONT, SIDE, WRAP, PILL]) add(`${t}@${w} ${lang}`, await ev(c)); }
   }
 }
 console.log(JSON.stringify(Object.values(all), null, 1));

@@ -447,13 +447,13 @@ pub async fn refresh_enterprise(app: &crate::store::Shared) {
 }
 
 
-/// 跑任务 / 测试连接前取完整配置：企业下发的模型优先，否则是 Pi 里设为默认的模型（设置 → AI 与用量 → 配置模型）
+/// 跑任务 / 测试连接前取完整配置：企业下发的模型优先，否则是 Pi 里设为默认的模型（设置 → AI → 配置模型）
 pub fn config(db: &Connection) -> Result<Cfg, String> {
     if let Some(c) = enterprise_cfg(db) { return Ok(c) }
     // ponytail: 单测不起 Pi 进程，写了旧设置 llm_base_url 就直连假模型；正式编译里对话模型只有 Pi
     #[cfg(test)]
     { let b = store::setting(db, "llm_base_url", ""); if !b.is_empty() { return Ok(Cfg { model: store::setting(db, "llm_model", ""), model_fast: store::setting(db, "llm_model_fast", ""), base_url: b, key: String::new() }) } }
-    let m = crate::bot_chat::pi::host::native_model(db).ok_or("尚未配置模型。在「设置 → AI 与用量 → 配置模型」中添加")?;
+    let m = crate::bot_chat::pi::host::native_model(db).ok_or("尚未配置模型。在「设置 → AI → 配置模型」中添加")?;
     let (provider, id) = (m["provider"].as_str().unwrap_or(""), m["id"].as_str().unwrap_or(""));
     Ok(Cfg { base_url: format!("pi-native://{provider}"), model: id.into(), model_fast: id.into(), key: String::new() })
 }

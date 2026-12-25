@@ -214,7 +214,7 @@ pub fn set_convo(db: &Connection, b: &Value, model_ready: bool) -> Result<(), St
     }
     if let Some(on) = b["enabled"].as_bool() {
         if on && !model_ready {
-            return Err("尚未配置模型。在「设置 → AI 与用量 → 配置模型」中填写地址、Key 与主模型".into());
+            return Err("尚未配置模型。在「设置 → AI → 配置模型」中填写地址、Key 与主模型".into());
         }
         let since = match b["days"].as_i64() {
             None | Some(30) => t - FIRST_DAYS * 86400,
@@ -1989,11 +1989,11 @@ pub fn client_report(db: &Connection, project: i64, since: i64, until: i64, summ
         r#"<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{name} · 交付报告</title>
 <style>
-:root{{--bg:#fff;--fg:#1f2622;--dim:#4a524d;--mute:#6b736e;--line:#e4e0d6;--head:#f6f4ef}}
+:root{{--bg:#fff;--fg:#161a18;--dim:#474d49;--mute:#626864;--line:#e4e7e1}}
 *{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--fg);font:15px/1.7 "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif}}
 main{{max-width:880px;margin:0 auto;padding:48px 24px}}h1{{font-size:26px;margin:0 0 8px}}h2{{font-size:18px;margin:32px 0 8px}}
 p,li{{color:var(--dim)}}.mute{{color:var(--mute);font-size:13px}}
-table{{width:100%;border-collapse:collapse;font-size:14px}}th,td{{text-align:left;padding:8px;border-top:1px solid var(--line);vertical-align:top}}th{{background:var(--head)}}
+table{{width:100%;border-collapse:collapse;font-size:14px}}th,td{{text-align:left;padding:9px 16px 9px 0;border-top:1px solid var(--line);vertical-align:top}}th{{border-top:0;color:var(--mute);font-size:13px;font-weight:500}}
 @media print{{main{{padding:0}}}}
 </style></head><body><main>
 <h1>{name}</h1><p class="mute">交付报告 · {range}</p>

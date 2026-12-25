@@ -9,6 +9,7 @@ globalThis.window = {};
 eval(fs.readFileSync(dir + 'i18n-en.js', 'utf8'));
 const EN = window.EN, EN_RE = window.EN_RE || [];
 const CJK = /[一-鿿]/;
+const at = src.indexOf('const SHELL_EN = '), SHELL = eval('(' + src.slice(at + 17, src.indexOf('\n};', at) + 2) + ')');   // 页面骨架初次渲染时整句替换的那张表
 const KEYS = Object.keys(EN).sort((a, b) => b.length - a.length);
 const PUNCT = [['，', ', '], ['。', '. '], ['：', ': '], ['；', '; '], ['（', ' ('], ['）', ') '], ['、', ', '], ['「', '“'], ['」', '”'], ['？', '?'], ['！', '!'], ['·', '·'], ['…', '…']];
 function ok(s) {
@@ -20,15 +21,15 @@ function ok(s) {
   return !CJK.test(out);
 }
 const style = src.indexOf('</style>'), script = src.indexOf('<script>', style);
-const html = src.slice(0, script).replace(/<!--[\s\S]*?-->/g, '').replace(/<style>[\s\S]*?<\/style>/g, '');
+const html = src.slice(0, script).replace(/<!--[\s\S]*?-->/g, '').replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/g, '');   // script：演示用的 JSON 数据
 const code = src.slice(script).replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, m => m.startsWith('//') && /['"`]/.test(m) ? '' : m.startsWith('/*') ? '' : '');
 const miss = new Set();
 // 本来就显示中文的（语言切换的「中」、Bot 头像「囤」）与数组字面量里的片段（[中, 英] 自带英文）
-const IGNORE = new Set(['中', '囤']);   // 囤：Bot 头像的品牌字，中英界面都显示它
+const IGNORE = new Set(['中', '中文', '囤']);   // 囤：Bot 头像的品牌字，中英界面都显示它
 const add = (t, where) => { t = t.replace(/\s+/g, ' ').trim(); if (IGNORE.has(t) || /^'\)\]|shSvg\(/.test(t) || /', '[A-Za-z]/.test(t)) return; if (t && CJK.test(t) && !/\$\{/.test(t) && !ok(t)) miss.add(where + ' | ' + t); };
 // 静态 HTML：文字与属性（data-tip 有 data-tip-en，不查；translate=no 的块不查）
-for (const m of html.matchAll(/>([^<>]+)</g)) add(m[1], 'html');
-for (const m of html.matchAll(/\s(?:placeholder|title|aria-label)="([^"]*)"/g)) add(m[1], 'html属性');
+for (const m of html.matchAll(/>([^<>]+)</g)) if (!SHELL[m[1].trim()]) add(m[1], 'html');
+for (const m of html.matchAll(/\s(?:placeholder|title|aria-label)="([^"]*)"/g)) if (!SHELL[m[1].trim()]) add(m[1], 'html属性');
 // 代码里没包 L() 的提示：toast / askPop / ask 的固定中文，模板里的固定文字
 for (const m of code.matchAll(/(?:toast|textContent\s*=|title:|msg:|placeholder:|ok:)\s*\(?\s*'([^'\n]*[一-鿿][^'\n]*)'/g)) add(m[1].split('\\\\').join('\\'), 'js');
 for (const m of code.matchAll(/>([^<>`${}]*[一-鿿][^<>`${}]*)</g)) add(m[1], 'js模板');

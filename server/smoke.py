@@ -206,10 +206,7 @@ async def main():
         new1 = httpx.get(f"{BASE}/api/new?after={new0['cursor']}", timeout=10).json()
         assert (new1["latest"]["platform"], new1["latest"]["id"]) == ("local", "__smoke_o1"), new1
         assert httpx.get(f"{BASE}/api/new?after={new1['cursor']}", timeout=10).json()["latest"] is None, "游标之后没有新的"
-        rec = httpx.get(f"{BASE}/api/new/recent?seen={new0['cursor']}", timeout=10).json()   # 右上角「最近记下」面板
-        assert rec["items"][0]["id"] == "__smoke_o1" and rec["items"][0]["new"] is True, rec["items"][:1]
-        assert httpx.get(f"{BASE}/api/new/recent?seen={rec['cursor']}", timeout=10).json()["items"][0]["new"] is False, "看过之后不再算新"
-        print("new: 刚记下的最新一条，游标之后才算；最近记下列表按游标标新")
+        print("new: 刚记下的最新一条，游标之后才算")
 
         # --- 服务端分页（对齐基线 05 的 page/size/total）---
         # 用独立来源 __smokePage__，测完整段删掉，不碰 __smokeOrders__ 的后续断言

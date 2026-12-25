@@ -627,7 +627,7 @@ const POLICY_DEFAULT: &[(&str, &str)] = &[
     ("install", "ask"), ("uninstall", "ask"), ("part_on", "ask"), ("part_off", "auto"), ("visit", "ask"),
     ("follow_keyword", "ask"), ("follow_author", "ask"), ("wechat_read", "ask"), ("discover", "ask"), ("capture", "ask"),
     // Bot 执行工具：auto = 全部放行，不再逐次批准
-    // ——Bot 执行工具默认直接执行，设置 → AI 与用量 → AI 权限策略 可改回逐次询问
+    // ——Bot 执行工具默认直接执行，设置 → AI → AI 权限策略 可改回逐次询问
     ("pi_native", "auto"),
 ];
 

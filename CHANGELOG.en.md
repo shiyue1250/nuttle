@@ -4,7 +4,17 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 
 ## 0.5.22 · Unreleased
 - New: RedNote albums: choose Download on a creator's album to save every note's text and its original images without watermarks
-- New: Database backup: a compressed copy every week in the folder you choose, 1 to 8 copies kept, restore any time (Settings → Push & export; off by default)
+- New: Database backup: a compressed copy every week in the folder you choose, 1 to 8 copies kept, restore any time (Settings → Devices & backup; off by default)
+- Improved: A new look: chats and projects sit in the left column, each screen does one thing, in light and dark
+- Improved: Now shows only today's capture by hour, what waits for you, group chats and recent pieces
+- Improved: An AI's steps, the pieces it hands back and the terminal open beside the chat; click again to close
+- Improved: The board has Chats, Blocked, Doing and To do; empty columns take no space, and Done has its own page
+- Improved: What an AI hands back counts as done; send it back if it is wrong
+- Improved: Search goes straight to any source and any setting
+- Improved: A source opens as one column of text, with a contents menu for long articles
+- Improved: Pieces, weekly reports and drafts are one column too; sources, contents and past versions open on the right
+- New: Quote a piece in a chat: it opens the project’s latest chat and writes the piece into the input
+- Improved: The mini window is one list; opening an item returns to the full window
 - Improved: RedNote images are saved as originals without watermarks
 - Improved: Much lower background CPU use and disk activity (WeChat chats, follows, shared sources)
 - Improved: Reading WeChat on this computer now uses a pasted key
@@ -14,7 +24,7 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Improved: Forwarded chats open at the latest forwarded message
 - Improved: The automatic task mode "Notify only" is now "Ask first"
 - Improved: Lower CPU use while the window is idle
-- Improved: Settings are one directory; one click opens the exact setting
+- Improved: Settings are six groups, with sources under Capture; one click opens the exact setting
 - Improved: Layout of team Projects, company space and enterprise management
 - Improved: Experience checks show the old and new conclusion side by side; "Keep the old one" is remembered and can be undone
 - Improved: Usage lists one subscription quota per row for easy comparison
@@ -26,12 +36,13 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Improved: All menus share one style, with Delete in red at the end
 - Improved: A live session's summary is one report that follows light and dark mode and reads well on a phone
 - Improved: Layout of live recaps, WeChat chats, storyboards and workflows
+- Improved: The industry workspace has a flat layout and follows light and dark
 - Improved: Tabs, filters, switches and dialogs share one style
 - Improved: Long lists can be searched and long text can be edited on several lines
 - Improved: Errors appear in English in the English interface
 - Improved: Settings named in error messages match the current settings
 - Improved: Failed actions say why, in red
-- Improved: When an automatic task stops (mail, device sync, Feishu, folders, pushes and more), the top bar says why
+- Improved: When an automatic task stops (mail, device sync, Feishu, folders, pushes and more), the capture status in the left column says why
 - Improved: Long links in original mails are shortened to an arrow
 - Improved: New-message notices no longer cover buttons
 - Improved: Lists without matches offer to clear the filter
@@ -93,9 +104,9 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Fixed: Some WeChat chats were missing a stretch of older messages
 - Fixed: WeChat voice messages in the new format could not be played or transcribed
 - Fixed: WeChat announcements, notes, calls, locations, contact cards, transfers and Channels live shares showed no content
-- Fixed: In narrow windows, WeChat chats had no filters, search or summary, and Now had no "This visit"
+- Fixed: In narrow windows, WeChat chats had no filters, search or summary
 - Fixed: Filtering a WeChat chat without matches left the page blank
-- Fixed: The "Accepted" count beside project sessions was wrong
+- Fixed: Items without a project could not be opened
 - Fixed: The Bot could not click buttons inside cards on web pages
 - Fixed: Topic markers appeared in RedNote text
 - Fixed: Raw records could not be cleared while new ones kept arriving

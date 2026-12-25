@@ -446,11 +446,11 @@ async def main():
             await asyncio.sleep(0.6)
             bad = json.loads(await ev(ws, '''(async () => {
                 const out = [], over = n => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 && out.push(n);
-                if (fcMQ.matches) {   // 400 宽是小窗：首页与三个子页
+                if (fcMQ.matches) {   // 400 宽是小窗：首页与两个子页
                     renderFocus(); await new Promise(r => setTimeout(r, 400)); over('fc');
-                    for (const p of ['data', 'dl', 'in']) { fcOpen(p); await new Promise(r => setTimeout(r, 600)); over('fc:' + p); }
+                    for (const p of ['data', 'dl']) { fcOpen(p); await new Promise(r => setTimeout(r, 600)); over('fc:' + p); }
                     fcOpen(null);
-                } else for (const v of ['ov', 'pr', 'dl', 'in', 'kb', 'wk', 'mk', 'sc']) { tab(v); await new Promise(r => setTimeout(r, 700)); over(v); }
+                } else for (const v of ['ov', 'pr', 'dl', 'in', 'kb', 'wk', 'mk', 'sc']) { v === 'mk' ? pfGo('weixin') : tab(v); await new Promise(r => setTimeout(r, 700)); over(v); }
                 // 等打开动画（从右边 24px 滑进来）真的播完再量：只等固定 400 ms 时，机器一忙就量到半路（自检 2026-10-26 偶发「drawer 824~1304」）
                 drOpen('drPolicy'); await new Promise(r => setTimeout(r, 50));
                 await Promise.all($('drPolicy').getAnimations().map(a => a.finished.catch(() => {})));
@@ -495,13 +495,13 @@ async def main():
         log('TC-IN-47 洞察撤出导航：')
         r = json.loads(await ev(ws, '''(async () => {
             location.hash = '#in'; await new Promise(r => setTimeout(r, 900));
-            return JSON.stringify({ navIn: !!document.getElementById('navIn'), page: $('page-in').classList.contains('act'), h1: $('page-in').querySelector('h1').textContent,
-                wkAct: $('navWk').classList.contains('act'), newBtn: !!document.getElementById('inNewBtn'), picker: !!document.getElementById('cardInNew') });
+            return JSON.stringify({ navIn: !!document.getElementById('navIn'), page: $('page-in').classList.contains('act'), h1: $('inTitle').textContent,
+                pcAct: $('navPc').classList.contains('act'), newBtn: !!document.getElementById('inNewBtn'), picker: !!document.getElementById('cardInNew') });
         })()''', await_promise=True))
         log('  %s' % r)
-        assert r == {'navIn': False, 'page': True, 'h1': '简报与分析', 'wkAct': True, 'newBtn': False, 'picker': False}, r
+        assert r == {'navIn': False, 'page': True, 'h1': '简报与分析', 'pcAct': True, 'newBtn': False, 'picker': False}, r
         await ev(ws, "tab('ov'); null")
-        log('  ✓ 侧栏没有「洞察」，#in 是「简报与分析」，侧栏高亮 Bot，没有「新建分析」')
+        log('  ✓ 侧栏没有「洞察」，#in 是「简报与分析」，侧栏高亮成品，没有「新建分析」')
 
         # ---- TC-IN-48：数据页 ⋯ 有「分析这些内容…」，只在能点开看评论的来源出现（商品表没有）----
         log()
@@ -543,19 +543,19 @@ async def main():
             await ev(ws, "tab('ov'); null")
             log('  ✓ 弹出登录、不勾同意不发验证码；取消后照常拿到「登录后使用」的提示；设置里是「登录」')
 
-        # ---- TC-UI-107：「待你拍板」「提醒」已合成一张「待处理」；卡上的数 = 卡里的行数，没有事就藏起来 ----
+        # ---- TC-UI-107：此刻「等你拍板」标题上的数 = 展开后的行数，没有事就不摆 ----
         log()
-        log('TC-UI-107 待处理卡的数与行数一致：')
+        log('TC-UI-107 等你拍板的数与行数一致：')
         r = json.loads(await ev(ws, '''(async () => {
             tab('ov'); await new Promise(r => setTimeout(r, 700));
-            const n = todoHtml().n;
-            return JSON.stringify({ n, card: $('todoCnt').textContent, hidden: $('cardTodo').hidden, title: $('cardTodo').querySelector('h2').textContent,
-                rows: $('homeTodo').querySelectorAll('.td-r').length, remind: !!document.getElementById('cardRemind') });
+            nw.all = true; nwRender();
+            const n = nwNods().length, el = $('nwNodL'), out = { n, title: el.querySelector('h3 button')?.firstChild.textContent || '', num: el.querySelector('h3 .num')?.textContent || '', rows: el.querySelectorAll('.lk-ln').length };
+            nw.all = false; nwRender();
+            return JSON.stringify(out);
         })()''', await_promise=True))
         log('  %s' % r)
-        assert r['title'] == '待处理' and not r['remind'] and r['rows'] == r['n'], r
-        assert r['card'] == (str(r['n']) if r['n'] else '') and r['hidden'] == (r['n'] == 0), r
-        log('  ✓ 待处理 %d 条，卡上的数与行数一致；没有单独的「提醒」卡' % r['n'])
+        assert r['rows'] == r['n'] and (r['title'], r['num']) == (('等你拍板', str(r['n'])) if r['n'] else ('', '')), r
+        log('  ✓ 等你拍板 %d 条，标题上的数与行数一致' % r['n'])
 
         # ---- TC-UI-10：英文界面。只改测试浏览器的本地缓存，不动服务端 ui_lang（那是用户的设置）----
         log()
@@ -573,17 +573,16 @@ async def main():
             await asyncio.sleep(1)
         # 界面骨架（导航、页头、按钮、表头、侧栏状态）不该再有中文；数据格子标了 translate=no，不算
         left = []
-        for h in ['ov', 'pr', 'ep', 'dl', 'sc', 'mk', 'mk@store', 'wx', 'wk', 'kb', 'in']:   # wx：微信聊天是一页；wk：在做页；kb / in：知识的主题与简报
-            h, _, seg = h.partition('@')
-            await ev(ws, "tab('%s'); %s null" % (h, "mkTab('%s');" % seg if seg else ''))
+        for h in ['ov', 'pr', 'ep', 'dl', 'sc', 'scAcct', 'scAi', 'scCap', 'scPhone', 'devTools', 'mk', 'wx', 'wk', 'kb', 'in']:   # sc 开头与 devTools：设置的各组；mk：一个来源的详情；wx：微信聊天是一页；wk：在做页；kb / in：知识的主题与简报
+            await ev(ws, "%s; null" % ("pfGo('weixin')" if h == 'mk' else "tab('sc'); scGo('%s')" % h if h not in ('sc',) and h[:2] in ('sc', 'de') else "tab('%s')" % h))
             await asyncio.sleep(1.2)
             left += json.loads(await ev(ws, '''JSON.stringify([...document.querySelectorAll(
                 '.nav a, .subnav a, .page.act .page-hd, .page.act button:not(.tagbtn), .page.act th, .set-k, #sideAlert, .page.act .card > header h2')]
                 .filter(e => !e.closest('[translate=no]')).map(e => { const c = e.cloneNode(true); c.querySelectorAll('[translate=no]').forEach(x => x.remove()); return c.textContent.trim(); }).filter(t => /[\u3400-\u9fff]/.test(t)))'''))
-        nav = await ev(ws, "[...document.querySelectorAll('.nav:not(.side-src) a')].filter(a => a.checkVisibility()).map(a => a.firstChild.nextSibling.textContent.trim()).join(' / ')")
+        nav = await ev(ws, "[...document.querySelectorAll('.nav:not(.side-src) a')].filter(a => a.checkVisibility()).map(a => (a.childNodes[1]?.textContent || a.getAttribute('aria-label')).trim()).join(' / ')")
         log('  导航: ' + nav)
         log('  界面骨架里残留的中文: %s' % (left or '无'))
-        assert nav == 'Now / Captured / Pieces / Projects / Bot / Teams / Settings', nav   # v19（第 1 批）：此刻 / 刚记下 / 成品 / 项目 / Bot，底部团队、设置；知识、平台不在左栏；以下为改版前的沿革：   #：侧栏首页、Bot、知识、成品、数据、平台，底部团队、设置；在做进一级导航；下载、发现退出一级导航；知识；聚焦模式改叫小窗；洞察并进知识
+        assert nav == 'New chat / Search / Now / Captured / Pieces / Projects / Bot / Settings', nav   # 新版外观：左栏顶上新会话、搜索，团队有待处理才露出，设置在左下角只有图标
         assert not left, left
         await ev(ws, "localStorage.setItem('ui_lang', 'zh'); null")
         log('  ✓ 导航、页头、按钮、表头、侧栏状态都已是英文')

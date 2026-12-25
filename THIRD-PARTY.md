@@ -9,6 +9,7 @@ Nuttle is built on the work of others. This file lists what ships inside the app
 | driver.js | `server/vendor/driver.js`, `driver.css` | MIT |
 | xterm.js and the fit addon | `server/vendor/xterm*.{js,css}` | MIT (`server/vendor/xterm-LICENSE.txt`) |
 | Inter typeface | `server/vendor/inter-latin.woff2` | SIL Open Font License 1.1 (`server/vendor/Inter-OFL.txt`) |
+| Niphra Sans typeface | `server/vendor/niphra-latin.woff2` | SIL Open Font License 1.1 (`server/vendor/Niphra-OFL.txt`) |
 | SILK speech codec (decoder) | `src-tauri/vendor/silk/` | BSD-style, Skype Limited (`src-tauri/vendor/silk/LICENSE-silk-rs` and the headers of each source file) |
 | hudsucker (patched) | `src-tauri/vendor/hudsucker/` | MIT or Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`) |
 
