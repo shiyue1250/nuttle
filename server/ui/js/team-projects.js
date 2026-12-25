@@ -70,7 +70,7 @@ function tmItemRow(it, c, detail = false) {
   const no = [...(it.log || [])].reverse().find(x => x.by === c.me && x.k !== 'ai_run');
   const deny = no && !no.ok ? `<i class="tm-no">${L(['未生效：', 'Not applied: '])}${esc(no.note || '')}</i>` : '';
   const hb = it.hand_back ? `<span class="tm-hb">${L([`${who(it.hand_back.by)} 交回：`, `${who(it.hand_back.by)} handed back: `])}${esc(it.hand_back.summary || '')}${(it.hand_back.links || []).map(l => ' ' + extLink(l, L(['链接', 'link']))).join('')}${it.hand_back.doc ? ` <a class="f-go" role="button" tabindex="0" onclick="event.stopPropagation();tmDocOpen(${jsq(it.obj)},${it.id})" onkeydown="keyAct(event,this)">${L(['打开成品', 'Open deliverable'])}</a>` : ''}</span>` : '';
-  const rv = (it.reveals || []).flatMap(r => r.quotes || []).map(q => `<span class="wk-q">${W('「', '“')}${esc(q.text)}${W('」', '”')}</span>`).join('');
+  const rv = (it.reveals || []).flatMap(r => r.quotes || []).map(q => `<span class="wk-q">${W('「', '“')}${wxEmo(esc(q.text))}${W('」', '”')}</span>`).join('');
   const go = (k, extra) => `tmOp(${jsq(c.team)},${jsq(it.obj)},${it.id},'${k}'${extra ? ',' + extra : ''})`;
   const sts = (WK_STS[it.kind] || []).filter(s => s !== e.status && tmMay('status', s, it, c));
   const fin = TM_FIN.includes(e.status);

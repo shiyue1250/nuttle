@@ -146,7 +146,7 @@ function qaOpen(id) {
   put($('qaBody'), `<div class="sh-meta"><span class="qa-st ${x.status}" title="${esc(L(QA_TIP[x.status]))}">${L(QA_ST[x.status])}</span><span translate="no">${esc([x.asker + L([' 问', ' asked']), shChat(x.chat_id), thTime(x.q_ts)].join(' · '))}</span></div>
     <h2 class="kbc-t" translate="no">${esc(x.question)}</h2>
     ${x.points.length ? `<ul class="qa-pts" translate="no">${x.points.map(p => `<li>${esc(p.text || '')}${p.who?.length ? `<i>${esc(p.who.join(W('、', ', ')))}</i>` : ''}</li>`).join('')}</ul>` : `<p translate="no">${esc(x.answer)}</p>`}
-    ${after && x.status !== 'answered' ? `<div class="qa-after ${x.status}" translate="no">${L(['提问人回复：', 'Asker replied: '])}${W('「', '“')}${esc(after.text)}${W('」', '”')}</div>` : ''}
+    ${after && x.status !== 'answered' ? `<div class="qa-after ${x.status}" translate="no">${L(['提问人回复：', 'Asker replied: '])}${W('「', '“')}${wxEmo(esc(after.text))}${W('」', '”')}</div>` : ''}
     ${topic}
     <div class="kb-h">${L([`原话 ${x.msgs.length} 条`, `${x.msgs.length} messages`])}</div>
     <div class="kb-ev">${x.msgs.map(m => `<a onclick="drClose('drQa');wxGoto(${jsq(x.chat_id)},${+m.ts},${jsq((m.text || '').slice(0, 20))})" translate="no" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(m.from ? m.from + W('：', ': ') : '')}${wxEmo(esc(m.text || ''))} <i>${esc(thTime(m.ts))}</i></a>`).join('')}</div>`);

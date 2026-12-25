@@ -159,13 +159,13 @@ function ffRender(d){
     const marker=title.indexOf('[聊天记录]');
     const body=nested?marker>=0?title.slice(0,marker).trim():title===recTitle(x)?'':title:title;   // 卡片上已经有标题，不再写一遍
     const q=x.quote,idx=q?.id?ids.get(q.id):undefined;
-    const quote=q?.text?`<button type="button" class="ff-quote" translate="no" ${idx===undefined?'disabled':`onclick="ffJump(${idx})"`}>${esc([q.from,q.text].filter(Boolean).join(' · '))}</button>`:'';
+    const quote=q?.text?`<button type="button" class="ff-quote" translate="no" ${idx===undefined?'disabled':`onclick="ffJump(${idx})"`}>${wxEmo(esc([q.from,q.text].filter(Boolean).join(' · ')))}</button>`:'';
     const missing=!nested&&marker===0?`<small class="ff-missing">${W('仅保留了转发文字，原始层级缺失','Only saved text is available')}</small>`:'';
     return `<article data-index="${i}" tabindex="-1">
       <button type="button" class="ff-meta" ${!x.from||!d.room?'disabled':`onclick="ffMember(${i})"`}>
        <b translate="no">${esc(author)}</b>${esc(ffLabelTime(x.time))}${ndsIcon('person')}
        ${x.labels?.length?`<span class="ff-tag">${W('已关注','Following')} · ${esc(x.labels.join('、'))}</span>`:''}</button>
-      ${body?`<p translate="no">${esc(body)}${quote}</p>`:quote}
+      ${body?`<p translate="no">${wxEmo(esc(body))}${quote}</p>`:quote}
       ${nested?`<button type="button" class="ff-into" onclick="ffInto(${i})">
         ${ndsIcon('talks')}<span><b translate="no">${esc(recTitle(x))}</b><small>${W(nested+' 条消息',nested+' messages')} · ${esc(ffSender(x))}</small></span>${ndsIcon('next')}</button>`:''}
       ${missing}</article>`;

@@ -175,7 +175,7 @@ pub fn raw(app: &crate::store::Shared, range: &str) -> Raw {
     let t = now();
     let a = if range == "today" { crate::quota::day_start(t) } else { week_start(t) };
     let dirs = dirs(&app.db());
-    let stamps = crate::quota::activity(t).into_iter().filter(|&s| s >= a).collect();
+    let stamps = crate::quota::activity(&app.data, t).into_iter().filter(|&s| s >= a).collect();
     let (cs, designs) = commits(&dirs, a);
     Raw { a, stamps, cs, designs }
 }

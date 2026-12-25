@@ -5,6 +5,7 @@
 .lk-r.cut{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nw-go b{grid-column:2/-1;overflow:hidden;font-weight:500;text-overflow:ellipsis;white-space:nowrap}.nw-go small{display:flex;align-items:center;gap:7px;min-width:0;color:var(--ink-m);font-size:12.5px;font-weight:400;white-space:nowrap}.nw-go small:nth-of-type(1){grid-column:2}.nw-go small>svg{flex:none;width:14px;height:14px}.nw-go small>span{overflow:hidden;text-overflow:ellipsis}
 .nw-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 48px}.nw-two>section{min-width:0}.nw-two>section:empty{display:none}.nw-two:has(>section:empty)>section{grid-column:1/-1}
+#resumeDialog #resumeRows button>span{flex:1}#resumeRows button>.px{flex:none}
 @media(max-width:1040px){.nw-two{gap:0 32px}}
 @media(max-width:640px){#nwHome{padding:20px 20px 32px}.nw-go{grid-template-columns:minmax(0,1fr)}.nw-two{display:block}}
 #nwGo>.lk-h:first-child{margin-top:0}

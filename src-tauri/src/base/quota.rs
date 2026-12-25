@@ -2,7 +2,7 @@
 //! 手机会话页右上角的用量卡片要的三块——订阅额度、今天 / 近 7 天 token、约合费用。
 //! - Claude 额度：Claude Code 流式输出的 `rate_limit_event`（本机实测带 5 小时 / 7 天用到几成与重置时间）。
 //!   囤囤鼠开的会话每轮都带，记下最新一条（存设置，重启不丢）；手机点「现在读一次」才单独起一次最小的调用（Haiku，会用掉一点额度）。不在后台轮询。
-//! - Claude token：本机 `~/.claude/projects/**/*.jsonl` 每条回复的 usage，按消息编号去重；按文件记读到哪，只读新增的部分。
+//! - Claude token：本机 `~/.claude/projects/**/*.jsonl` 每条回复的 usage，按消息编号去重；按文件记读到哪，只读新增的部分（重启也接着读，见 scan）。
 //! - 约合费用：Anthropic 官方价目（platform.claude.com 价目页，读），美元；订阅不按这个扣费。
 //! - Codex 额度：app-server `account/rateLimits/read`（Windows 实测 Pro：只有周窗口 primary，`rateLimits` 与 `rateLimitsByLimitId.codex` 是同一份，按窗口去重）。
 //! - Codex token：`~/.codex/sessions/**/*.jsonl` 的 `token_count`（每轮 `last_token_usage`；input 含缓存读，要减掉；同一轮会重发，按累计总数去重）。
@@ -46,14 +46,14 @@ fn price(model: &str) -> Option<[f64; 5]> {
 }
 
 /// 一条回复的用量：时间、模型、[输入, 写缓存 5 分钟, 写缓存 1 小时, 缓存读, 输出]
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Rec {
     at: i64,
     model: String,
     n: [u64; 5],
 }
 
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 struct FileScan {
     offset: u64,
     /// Codex：这个文件最近一次 turn_context 的模型（增量读时接着用）
@@ -62,7 +62,9 @@ struct FileScan {
     recs: Vec<Rec>,
 }
 
-type Scans = Mutex<Option<HashMap<PathBuf, FileScan>>>;
+type Files = HashMap<PathBuf, FileScan>;
+/// 第一项：上次存盘时一共读到了多少字节
+type Scans = Mutex<Option<(u64, Files)>>;
 static SCANS: Scans = Mutex::new(None);
 static CODEX_SCANS: Scans = Mutex::new(None);
 
@@ -182,24 +184,44 @@ fn sum<'a>(recs: impl Iterator<Item = &'a Rec>) -> Value {
 }
 
 /// 今天、近 7 天的 token（读本机记录）；近 7 天 = 今天和前 6 个整天，和按天的柱子（daily：{d: "11-03", cost}，旧的在前）对得上
-/// 近 7 天（今天和前 6 个整天）的记录文件读到最新；返回锁住的扫描表
-fn scan<'a>(scans: &'a Scans, root: &Path, week: i64, codex: bool) -> std::sync::MutexGuard<'a, Option<HashMap<PathBuf, FileScan>>> {
+/// 近 7 天（今天和前 6 个整天）的记录文件读到最新；返回锁住的扫描表。
+/// 读过的部分在 data 里存一份（每家一个文件，只有编号和数字），重启接着读：
+/// 本机一周的记录 5.5 GB，每次启动后从头读要 42 秒，这段时间用量圆环是空的（2026-12-26 实测）
+fn scan<'a>(scans: &'a Scans, root: &Path, week: i64, codex: bool, data: &Path) -> std::sync::MutexGuard<'a, Option<(u64, Files)>> {
+    // 新读了这么多才存一次；没赶上存的，下次启动多读这一点
+    const EVERY: u64 = if cfg!(test) { 1 } else { 16 << 20 };
+    let read_to = |m: &Files| m.values().map(|s| s.offset).sum::<u64>();
+    let kept = data.join(if codex { "usage-codex.json" } else { "usage-claude.json" });
     let mut files = vec![];
     jsonl_files(root, week, &mut files);
     let mut g = scans.lock().unwrap_or_else(|e| e.into_inner());
-    let m = g.get_or_insert_with(HashMap::new);
+    let (saved, m) = g.get_or_insert_with(|| {
+        // 没有、写了一半、格式变了：都当没存过，从头读
+        let m: Files = std::fs::read(&kept).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        (read_to(&m), m)
+    });
     m.retain(|p, _| files.contains(p));
     for p in &files {
         scan_file(p, m.entry(p.clone()).or_default(), codex);
     }
+    let at = read_to(m);
+    if at.abs_diff(*saved) >= EVERY {
+        for s in m.values_mut() {
+            s.recs.retain(|r| r.at >= week);
+        }
+        match serde_json::to_vec(m).map_err(std::io::Error::from).and_then(|b| std::fs::write(&kept, b)) {
+            Ok(()) => *saved = at,
+            Err(e) => crate::elog!("[nuttle] 用量读到哪没存上，下次启动要从头读：{e}"),
+        }
+    }
     g
 }
 
-fn tokens(scans: &Scans, root: &Path, t: i64, codex: bool) -> Value {
+fn tokens(scans: &Scans, root: &Path, t: i64, codex: bool, data: &Path) -> Value {
     let today = day_start(t);
     let week = day_start(today - 6 * 86400 + 3600);
-    let g = scan(scans, root, week, codex);
-    roll(g.iter().flat_map(|m| m.values()).flat_map(|s| s.recs.iter()).filter(|r| r.at >= week).collect(), today, week)
+    let g = scan(scans, root, week, codex, data);
+    roll(g.iter().flat_map(|k| k.1.values()).flat_map(|s| s.recs.iter()).filter(|r| r.at >= week).collect(), today, week)
 }
 
 fn roll(all: Vec<&Rec>, today: i64, week: i64) -> Value {
@@ -223,23 +245,23 @@ fn roll(all: Vec<&Rec>, today: i64, week: i64) -> Value {
 }
 
 /// 首页「你」的时间屏：近 7 天 Claude Code 与 Codex 每条回复的时间（秒，升序去重），和用量同一份扫描
-pub fn activity(t: i64) -> Vec<i64> {
+pub fn activity(data: &Path, t: i64) -> Vec<i64> {
     let week = day_start(day_start(t) - 6 * 86400 + 3600);
     let mut v: Vec<i64> = [(&SCANS, claude_root(), false), (&CODEX_SCANS, codex_root(), true)]
         .into_iter()
-        .flat_map(|(s, root, codex)| scan(s, &root, week, codex).iter().flat_map(|m| m.values()).flat_map(|f| f.recs.iter().map(|r| r.at)).filter(|&a| a >= week).collect::<Vec<_>>())
+        .flat_map(|(s, root, codex)| scan(s, &root, week, codex, data).iter().flat_map(|k| k.1.values()).flat_map(|f| f.recs.iter().map(|r| r.at)).filter(|&a| a >= week).collect::<Vec<_>>())
         .collect();
     v.sort_unstable();
     v.dedup();
     v
 }
 
-pub fn claude_tokens(root: &Path, t: i64) -> Value {
-    tokens(&SCANS, root, t, false)
+pub fn claude_tokens(root: &Path, t: i64, data: &Path) -> Value {
+    tokens(&SCANS, root, t, false, data)
 }
 
-pub fn codex_tokens(root: &Path, t: i64) -> Value {
-    tokens(&CODEX_SCANS, root, t, true)
+pub fn codex_tokens(root: &Path, t: i64, data: &Path) -> Value {
+    tokens(&CODEX_SCANS, root, t, true, data)
 }
 
 /// 最小的 protobuf 读法：一层的 (字段号, 整数值, 字节段)；定长的跳过，读不动就停
@@ -529,9 +551,10 @@ async fn quotas(wait: bool) -> (Value, Value, bool) {
 /// wait = 等各家额度读完（手机只问一次）；电脑上先回记录里的用量，`pending` 表示额度随后就有
 pub async fn report(app: &Shared, probe: bool, wait: bool) -> Value {
     let noted = store::with_db(app, |db| claude_quota(db)["at"].as_i64().unwrap_or(0)).await;
+    let data = app.data.clone();
     let (probe_err, toks, (codex, agy, pending)) = tokio::join!(
         async { if probe && now() - noted >= QUOTA_TTL { probe_claude(app).await.err() } else { None } },
-        tokio::task::spawn_blocking(|| (claude_tokens(&claude_root(), now()), codex_tokens(&codex_root(), now()), agy_tokens(&agy_root(), now()))),
+        tokio::task::spawn_blocking(move || (claude_tokens(&claude_root(), now(), &data), codex_tokens(&codex_root(), now(), &data), agy_tokens(&agy_root(), now()))),
         quotas(probe || wait),
     );
     let (tokens, codex_tok, agy_tok) = toks.unwrap_or((Value::Null, Value::Null, Value::Null));
@@ -694,7 +717,7 @@ mod tests {
         let a = line("m1", &ts, "claude-opus-5-5", 1_000, 1_000_000, 10_000_000, 100_000);
         std::fs::write(d.join("p/x.jsonl"), format!("{a}\n{a}\n{{\"type\":\"user\"}}\n")).unwrap();
         std::fs::write(d.join("p/sub/y.jsonl"), format!("{}\n", line("m2", &ts, "some-new-model", 5, 0, 0, 7))).unwrap();
-        let v = claude_tokens(&d, t);
+        let v = claude_tokens(&d, t, &d);
         assert_eq!(v["today"]["out"], 100_007);
         assert_eq!(v["today"]["in"], 1_001_005);
         assert_eq!(v["today"]["read"], 10_000_000);
@@ -705,7 +728,17 @@ mod tests {
         let b = line("m3", &ts, "claude-opus-5-5", 0, 0, 0, 1);
         let mut f = std::fs::OpenOptions::new().append(true).open(d.join("p/x.jsonl")).unwrap();
         std::io::Write::write_all(&mut f, format!("{b}\n").as_bytes()).unwrap();
-        assert_eq!(claude_tokens(&d, t)["today"]["out"], 100_008);
+        assert_eq!(claude_tokens(&d, t, &d)["today"]["out"], 100_008);
+        // 重启（新的扫描表）：读过的不再读一遍——把已读的那条换成等长的空白，数还在；新写的照样读到
+        let (p, old) = (d.join("p/x.jsonl"), std::fs::read(d.join("p/x.jsonl")).unwrap());
+        let blank = old.iter().map(|&c| if c == b'\n' { c } else { b' ' }).collect::<Vec<_>>();
+        std::fs::write(&p, [blank, format!("{}\n", line("m4", &ts, "claude-opus-5-5", 0, 0, 0, 1)).into_bytes()].concat()).unwrap();
+        let again: Scans = Mutex::new(None);
+        assert_eq!(tokens(&again, &d, t, false, &d)["today"]["out"], 100_009);
+        // 存的那份坏了：从头读，不崩
+        std::fs::write(d.join("usage-claude.json"), "{").unwrap();
+        let broken: Scans = Mutex::new(None);
+        assert_eq!(tokens(&broken, &d, t, false, &d)["today"]["out"], 8, "空白的那几条读不出来，剩 m2 的 7 和 m4 的 1");
     }
 
     /// 近 7 天 = 今天和前 6 天，按天的柱子 7 根、加起来等于近 7 天；agents 列表只列这台有的
@@ -719,7 +752,7 @@ mod tests {
         let rows = [line("a", &at(t - 60), "claude-opus-5-5", 0, 0, 0, 1_000_000), line("b", &at(day_start(t) - 3 * 86400 + 7200), "claude-opus-5-5", 0, 0, 0, 500_000), line("c", &at(t - 30 * 86400), "claude-opus-5-5", 0, 0, 0, 9)];
         std::fs::write(d.join("p/x.jsonl"), rows.join("\n") + "\n").unwrap();
         let fresh: Scans = Mutex::new(None);
-        let v = tokens(&fresh, &d, t, false);
+        let v = tokens(&fresh, &d, t, false, &d);
         let daily = v["daily"].as_array().unwrap();
         assert_eq!(daily.len(), 7);
         assert_eq!(daily[6]["cost"], 20.0, "今天：100 万输出 × $20");
@@ -789,7 +822,7 @@ mod tests {
             "total_token_usage": { "total_tokens": total },
             "last_token_usage": { "input_tokens": 1_100_000, "cached_input_tokens": 1_000_000, "output_tokens": 10_000 } } } });
         std::fs::write(d.join("2026/11/08/rollout-x.jsonl"), format!("{ctx}\n{}\n{}\n{}\n", tc(5), tc(5), tc(9))).unwrap();
-        let v = codex_tokens(&d, t);
+        let v = codex_tokens(&d, t, &d);
         assert_eq!(v["today"]["in"], 200_000);
         assert_eq!(v["today"]["read"], 2_000_000);
         assert_eq!(v["today"]["out"], 20_000);

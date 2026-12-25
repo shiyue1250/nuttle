@@ -107,8 +107,10 @@ function pubCleanSource(source,refs){
   let text=(source.body||'').replace(/!\[[^\]]*]\([^)]*\)/g,'').trim();
   const phrases=pubPrivatePhrases(refs);
   for(const label of phrases)text=text.replaceAll(label,'');
-  return text.replace(/(?:\n[ \t]*){3,}/g,'\n\n').trim();
+  // 平台上贴的是纯文字：标题、链接、加粗的记号去掉；「内部依据」那种标题留着记号，下面 pubPrivacy 要认它
+  return text.split('\n').map(l=>PUB_INNER.test(l)?l:tkPlain(l)).join('\n').replace(/(?:\n[ \t]*){3,}/g,'\n\n').trim();
 }
+const PUB_INNER=/^\s*#+\s*(?:内部依据|internal (?:notes|evidence))/i;
 function pubPrivatePhrases(refs){
   const terms=(refs||[]).flatMap(x=>[x?.quote,x?.label]).filter(x=>typeof x==='string').map(x=>x.trim()).filter(x=>Array.from(x).length>1);
   return [...new Set(terms)].sort((a,b)=>b.length-a.length);

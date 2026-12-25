@@ -74,7 +74,7 @@ async function resumeRead(sid) {
   const rows = [{page:'bot', section:'chat', title:L(['个人 Bot','Personal Bot']), key:CHAT.bc.dk()}];
   for (const s of ag.sessions) {
     const c = ag.projects.find(c => c.id === s.project), p = projects.projects.find(p => p.id === c?.project_id);
-    if (c && p) rows.push({page:'as', sid:s.id, pid:p.id, updated:+s.updated||0, title:p.name + ' · ' + s.title, key:resumeKey('asDraft:' + s.id)});
+    if (c && p) rows.push({page:'as', sid:s.id, pid:p.id, updated:+s.updated||0, agent:s.agent, name:s.title || L(['新会话','New chat']), pn:p.name, title:p.name + ' · ' + s.title, key:resumeKey('asDraft:' + s.id)});
   }
   for (const row of rows) {
     row.scope = scope; row.generation = generation;
@@ -94,16 +94,15 @@ function resumeList() {
   $('resumeRows').replaceChildren(...rows.map(r => {
     const b = document.createElement('button');
     const status = chatPendingRows(r.key).length ? L(['待核对','Check delivery']) : r.draft ? L(['继续写','Draft']) : '';
-    const hint=r.page==='bot'?W('个人对话','Personal conversation'):W('项目会话','Project chat');
     const at=r.position?.at||r.updated;
-    b.innerHTML=`<span><em>${esc(hint)}${at?' · '+esc(new Date(at<1e11?at*1000:at).toLocaleString(L(['zh-CN','en-US']),{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})):''}</em><strong translate="no">${esc(r.title)}</strong></span><small>${status} ${ndsIcon('next')}</small>`;
+    b.innerHTML=`${r.page==='bot'?nutMark(20):agMark(r.agent,20)}<span><strong translate="no">${esc(r.name||r.title)}</strong><em translate="no">${esc([r.pn,at&&fmtAgo(at<1e11?at:at/1000)].filter(Boolean).join(' · '))}</em></span><small>${status} ${ndsIcon('next')}</small>`;
     b.onclick = () => resumeGo({...r.position,...r});
     if(!r.key)return b;
     const row=document.createElement('div');
     row.className='nds-resume-row';row.append(b);
     const note=chatDraft(r.key);
     if(r.draft&&typeof note==='string'&&note.trim()){
-      const label=document.createElement('em');label.translate=false;label.textContent=note.trim().slice(0,90);b.firstElementChild.append(label);
+      const label=document.createElement('em');label.translate=false;label.textContent=note.trim().slice(0,90);b.querySelector('strong').parentElement.append(label);
     }
     return row;
   }));
