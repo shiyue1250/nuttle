@@ -17,16 +17,19 @@
       <button type="button" class="cap-pill" id="capTrack" popovertarget="railPop" onclick="railKind='status'" onpointerdown="railKind='status'" title="采集与来源状态"><i></i><span>记录中</span></button>
       <button type="button" class="nds-icon" id="railFold" onclick="railFold()"><i data-nds-icon="shelf"></i></button></div>
     <nav class="nav">
-      <a id="navNew" role="button" tabindex="0" onkeydown="keyAct(event,this)" onclick="sideNew()"><i></i>新会话</a>
       <a id="navFind" role="button" tabindex="0" onkeydown="keyAct(event,this)" onclick="kpOpen()"><i></i>搜索<kbd class="kp-k">Ctrl K</kbd></a>
       <a id="navOv" role="button" tabindex="0" onkeydown="keyAct(event,this)" onclick="nw.sub='';tab('ov')"><i></i>此刻<b id="nOv"></b></a>
       <a id="navPr" role="button" tabindex="0" onkeydown="keyAct(event,this)" onclick="tab('pr')"><i></i>刚记下</a>
       <a id="navPc" role="button" tabindex="0" onkeydown="keyAct(event,this)" onclick="tab('pc')"><i></i>成品</a>
       <a id="navWk" role="button" tabindex="0" onkeydown="keyAct(event,this)" onclick="tab('bot')"><i></i>Bot<b id="nWk" title="有新产出的 Bot"></b></a>
-      <a id="navPj" role="button" tabindex="0" onkeydown="keyAct(event,this)" onclick="tab('pj')"><i></i>项目</a>
       <!-- 知识在「成品」一侧、下载是「刚记下」的页签：不在左栏露出，元素留给脚本（行业改名、演示、计数） -->
       <a id="navKb" onclick="kbPg = kbPg || {};tab('kb')" role="button" tabindex="0" onkeydown="keyAct(event,this)"><i></i>知识</a>
       <a id="navDl" onclick="tab('dl')" hidden role="button" tabindex="0" onkeydown="keyAct(event,this)"><i></i><span translate="no">下载</span><b id="nDl"></b></a>
+    </nav>
+    <nav class="nav nav-2">
+      <a id="navNew" role="button" tabindex="0" onkeydown="keyAct(event,this)" onclick="sideNew()"><i></i>新会话</a>
+      <div class="side-ses" id="sideWait"></div>
+      <a id="navPj" class="nav-h" role="button" tabindex="0" onkeydown="keyAct(event,this)" onclick="tab('pj')"><i></i><em>项目</em><small>全部 ›</small></a>
     </nav>
     <div class="side-ses" id="sideSes" role="navigation"></div>
     <div class="side-foot">

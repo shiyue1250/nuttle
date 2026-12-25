@@ -25,8 +25,10 @@
   .ses>.crew-new{width:8px;min-width:8px;height:8px;padding:0;border-radius:0;background:var(--nut)}
   .ses>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.ses>.nds-glyph{flex:none;width:16px;height:16px;color:var(--ink-m)}
   .ses>small{display:flex;flex:none;align-items:center;gap:6px;font-size:12.5px;font-weight:400;color:var(--ink-m)}
-  #sesPop:not(:popover-open){display:none}.ses-r{position:relative}.ses-r>.nds-icon{position:absolute;top:50%;right:4px;width:26px;height:26px;margin-top:-13px;opacity:0}.ses-r:is(:hover,:focus-within)>.nds-icon,.ses-r>.nds-icon[aria-expanded=true]{opacity:1}
+  .ses-r{position:relative}.ses-r>.nds-icon{position:absolute;top:50%;right:4px;width:26px;height:26px;margin-top:-13px;opacity:0}.ses-r:is(:hover,:focus-within)>.nds-icon,.ses-r>.nds-icon[aria-expanded=true]{opacity:1}
   .ses-r:is(:hover,:focus-within)>.ses{padding-right:34px;background:var(--nds-hover)}.ses-r:is(:hover,:focus-within)>.ses>small{display:none}
+  .side .nav-2{margin-top:8px;padding-top:8px;border-top:1px solid var(--line-2)}#sideWait{flex:none;max-height:36vh;padding-bottom:0}#sideWait:empty{display:none}
+  .side .nav a.nav-h{height:30px;margin-top:6px;color:var(--ink-m);font-size:12.5px}.nav-h>em{font-style:normal;font-weight:600}.side .nav a.nav-h>i{display:none}.nav-h>small{margin-left:auto;color:var(--ink-m);font-size:12.5px;font-weight:400}.nav-h:hover>small,.side .nav a.nav-h.act{color:var(--ink)}
   .sp-h{position:relative}
   .sp-t{display:flex;align-items:center;gap:10px;box-sizing:border-box;width:100%;height:34px;min-height:0;margin:0;padding:0 10px;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--ink);font-size:14px;font-weight:600;text-align:left}
   .sp-t:hover,.sp-h:hover>.sp-t,.sp.cur:not(.open)>.sp-h>.sp-t{background:var(--nds-hover)}
@@ -43,14 +45,15 @@
   .side .live-rec>i{width:8px;height:8px;margin:0 0 0 1px;border-radius:0;background:var(--stop)}.side .live-rec.idle>i{background:var(--line-2);box-shadow:none}
   .side .live-rec>span{grid-column:2;max-width:100%}.side .live-rec .live-rec-who{color:var(--ink-m);font-size:12.5px}
   .side .live-rec>button{grid-column:3;height:26px;padding:0 9px;border:0;border-radius:7px;background:var(--nds-hover);color:var(--ink);font-size:12.5px;font-weight:600}
-  .side-foot{display:flex;flex-direction:column;flex:none;padding-top:6px;border-top:1px solid var(--line)}
+  .side-foot{display:flex;flex-direction:column;flex:none;padding-top:6px;border-top:1px solid var(--line-2)}
   #ndsSpace{min-width:0;height:34px;display:flex;align-items:center;gap:10px;padding:0 10px;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--ink-2);font-size:14px;font-weight:400}
   #ndsSpace:hover{background:var(--nds-hover)}#ndsSpace span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   /* 收成 56：只留图标和等你的会话 */
   .side-mini .side{align-items:center;padding:0 10px 10px}
   .side-mini .side>.brand{height:auto;flex-direction:column;gap:6px;padding:12px 0 6px}
-  .side-mini .side .cap-pill{width:36px;padding:0;justify-content:center}.side-mini .side .cap-pill span,.side-mini .side .nav a>:is(span,kbd),.side-mini #ndsSpace span,.side-mini .ses>:is(span,small),.side-mini .side .live-rec>:is(span,button){display:none}
+  .side-mini .side .cap-pill{width:36px;padding:0;justify-content:center}.side-mini .side .cap-pill span,.side-mini .side .nav a>:is(span,kbd,em,small),.side-mini #ndsSpace span,.side-mini .ses>:is(span,small),.side-mini .side .live-rec>:is(span,button){display:none}
   .side-mini #railFold{margin:0}.side-mini .side .nav a,.side-mini #ndsSpace{width:36px;height:36px;gap:0;padding:0;justify-content:center;font-size:0}
+  .side-mini .side .nav a.nav-h{height:36px;margin:0;color:var(--ink-2)}.side-mini .side .nav a.nav-h>i{display:flex}.side-mini #sideWait{margin:6px 0 0;padding:0 8px}
   .side-mini .side .nav a>b{position:absolute;top:5px;right:5px;margin:0}.side-mini .side .nav a>b:not(.dot){display:none}
   .side-mini .side-ses{width:52px;margin:6px 0 0;padding:0 8px 16px}.side-mini :is(.ses-g,.sp){display:none}
   .side-mini .ses-r>.nds-icon{display:none}.side-mini .ses{width:36px;height:36px;margin-bottom:4px;padding:0;justify-content:center;background:var(--surface);box-shadow:inset 0 0 0 1px var(--nut)}

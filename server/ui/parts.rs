@@ -121,6 +121,7 @@ ui_page! {
     "js/bot.js"                                 // Bot 页的数据
     "js/usage.js"                               // 用量
     "js/bot-tasks.js"                           // 任务的状态与来源
+    "js/report.js"                              // 定时任务的报告
     "js/project-notes.js"                       // 项目笔记
     "js/bot-panes.js"                           // 任务、定时与自动
     "js/bot-chat.js"                            // Bot 对话

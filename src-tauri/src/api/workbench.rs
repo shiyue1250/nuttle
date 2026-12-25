@@ -311,6 +311,10 @@ pub(super) async fn api_work_output_html(State(app): State<Shared>, Query(q): Q)
 pub(super) async fn api_tasks(State(app): State<Shared>, Query(q): Q) -> R {
     let before = q.get("before").and_then(|s| s.parse().ok());
     let limit = q.get("limit").and_then(|s| s.parse().ok()).unwrap_or(50i64).clamp(1, 200);
+    // target：一个定时任务的历次报告（报告弹窗前后翻）
+    if let Some(t) = q.get("target").filter(|t| crate::tasks::is_report(t)).cloned() {
+        return blocking(move || crate::tasks::reports(&*app.reader().map_err(ie)?, &t, limit).map(j).map_err(ie)).await;
+    }
     // offset：任务抽屉按页翻；不带 offset 照旧按 before 往前取（手机、时间线）
     if let Some(off) = q.get("offset").and_then(|s| s.parse::<i64>().ok()) {
         return blocking(move || crate::tasks::page(&*app.reader().map_err(ie)?, off.max(0), limit).map(j).map_err(ie)).await;

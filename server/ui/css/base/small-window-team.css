@@ -88,14 +88,6 @@ kbd{font:600 var(--fs-xs)/1 var(--mono);color:var(--dim);background:var(--panel2
 .fc-hd>button.mini,.fc-hd .more>summary{padding-inline:8px}
 .fc-hd .more-pop{min-width:200px}
 .fc-st{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:nowrap}
-/* AI 状态点：紫点 + 一句话；有等你拍板的事时是按钮，点了到「要你处理」 */
-.fc-ai{flex:0 1 auto;min-width:0;display:inline-flex;align-items:center;gap:5px;font-size:var(--fs-xs);color:var(--ai-ink);white-space:nowrap;padding:2px 8px;border-radius:var(--r-pill);border:none;background:transparent;box-shadow:none}
-.fc-ai i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--ai)}
-.fc-ai b{flex:none;font-variant-numeric:tabular-nums}
-.fc-ai>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-/* 暂停 / 恢复：图标按钮，给 AI 状态点让出位置 */
-.fc-ai.on{background:var(--ai-soft);font-weight:600;cursor:pointer}
-
 /* 刚囤到：卡片一律同高，同一平台的几篇左右滑（触控板横扫 / 下方 ‹ ›） */
 /* 「刚囤到」吃掉剩下的高度，不在底下留空白 */
 #fcBody{flex:1;display:flex;flex-direction:column;gap:var(--sp-2)}

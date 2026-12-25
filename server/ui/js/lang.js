@@ -57,7 +57,7 @@ function errTr(s) {
 const TR_ATTRS = ['title', 'placeholder', 'aria-label'];
 // 仅页面初次渲染时整句匹配，避免把用户的文件名、原话或项目名当成按钮文案。
 const SHELL_EN = {
-  "来源": "Sources", "示例": "Example", "自动播放": "Autoplay", "打开目录": "Open folder", "清空已结束": "Clear finished",
+  "来源": "Sources", "存为成品": "Save as piece", "继续问": "Ask about it", "示例": "Example", "自动播放": "Autoplay", "打开目录": "Open folder", "清空已结束": "Clear finished",
   "已发现接口": "Detected endpoints", "站点": "Site", "路径": "Path", "搜索标题、作者…": "Search titles or authors\u2026",
   "在该来源中搜索": "Search this source", "批量拆镜头": "Split into shots", "加入项目": "Add to project",
   "移除引用": "Remove references", "批量导出": "Export selected",

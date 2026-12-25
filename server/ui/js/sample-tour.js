@@ -108,8 +108,8 @@ const GP = {
              { el: gpOne('#pjCvB button[onclick*="add_topic"]'), wait: 450, until: () => smp.st.topics.length >= 2 && !document.querySelector('#pjCvB button[onclick*="add_topic"]') },
              { el: gpOne('#dlgPjCv .dr-x'), wait: 300, until: () => !gpOpen('dlgPjCv') }],
       done: () => smp.st.topics.length >= 2 && !gpOpen('dlgPjCv') },
-    { spot: gpOne('[data-tour=wk-as]'), t: L(['打开 AI 会话', 'Open an AI session']), d: L(['已关联目录、群聊与知识。进入项目会话梳理需求。', 'With the folder, chat and topics in place, ask the assistant to review the requirements.']),
-      acts: [{ el: gpOne('[data-tour=wk-as]'), wait: 300 }], done: () => view === 'as' && ses.pid === SMP_PID && !!document.querySelector('#asMdl') },
+    { spot: gpOne('#navNew'), t: L(['打开 AI 会话', 'Open an AI session']), d: L(['已关联目录、群聊与知识。进入项目会话梳理需求。', 'With the folder, chat and topics in place, ask the assistant to review the requirements.']),
+      acts: [{ el: gpOne('#navNew'), wait: 300 }], done: () => view === 'as' && ses.pid === SMP_PID && !!document.querySelector('#asMdl') },
     { read: 1, dwell: 2800, spot: gpOne('.nw-ai'), t: L(['可选多类执行引擎', 'Choose a local engine']), d: L(['此处展示示例引擎。实际可用的引擎取决于本机配置。', 'These are sample engines. Your local setup determines which engines are available.']), leave: () => gpType('asTx', smp.turns[0].content) },
     { spot: () => smp.st.busy || smp.st.turn >= 1 ? $('asFeed') : document.querySelector('#asMain .bc-in'), keep: () => smp.st.turn === 0 && gpType('asTx', smp.turns[0].content), t: L(['发出首条指令', 'Send the first request']), d: L(['先让 AI 梳理需求、风险和计划，确认后再改文件', 'Ask for the requirements, risks and a plan. File changes will wait for your approval.']),
       acts: [{ pre: () => gpType('asTx', smp.turns[0].content), el: gpSendBtn }], done: () => smp.st.turn >= 1 && !smp.st.busy },
@@ -221,7 +221,7 @@ const GP = {
       acts: [{ el: gpOne('#thTabs button[data-t="sum"]'), until: () => !!document.querySelector('#thTabs button[data-t="sum"].act') && !!document.querySelector('#thList .lv-sum') }],
       done: () => !!document.querySelector('#thTabs button[data-t="sum"].act') && !!document.querySelector('#thList .lv-sum') },
     { dwell: 2800, spot: gpOne('#thList .lv-sum'), t: L(['前往知识页看沉淀结果', 'Find the saved knowledge']), d: L(['直播和文章已归入对应主题。点击「下一步」前往知识页。', 'The stream and article are grouped by topic. Choose Next to close the details and open Knowledge.']),
-      acts: [{ el: gpOne('#dlgThread .dhd > .pf-back'), wait: 260, until: () => !gpOpen('dlgThread') }, { el: () => $('navPc'), wait: 350, until: () => view === 'pc' && !!$('pcGBody') }, { el: gpOne('#pcView .seg-pill button:nth-child(2)'), wait: 350 }],
+      acts: [{ el: gpOne('#dlgThread .dhd > .dr-x'), wait: 260, until: () => !gpOpen('dlgThread') }, { el: () => $('navPc'), wait: 350, until: () => view === 'pc' && !!$('pcGBody') }, { el: gpOne('#pcView .seg-pill button:nth-child(2)'), wait: 350 }],
       done: () => view === 'kb' && kn.v === 'home' && !!document.querySelector('#knView .pane-box') },
     { read: 1, dwell: 3000, spot: gpOne('#knView .pane-box'), t: L(['知识页：项目经验', 'Review what you know']), d: L(['「项目经验」记录做过的事，「主题」归纳直播、文章和群聊要点', 'Project experience is saved separately from Topics, where streams, articles and chats are grouped by subject']) },
     { dwell: 1600, spot: gpKnSeg(0), t: L(['进入主题查看提炼方案', 'Explore a topic']), d: L(['在「主题」中打开「冷泡茶饮私域复购打法」查看在用方案', 'Under Topics, choose “冷泡茶饮私域复购打法” to see how the team encourages repeat orders']),
@@ -271,9 +271,9 @@ const GP = {
     { dwell: 1800, spot: gpBcSteps, scrollTo: gpBcSteps, t: L(['核对检索记录', 'Check the search history']), d: L(['点击回答下方的步骤，核对 Bot 读取的来源', 'Open the steps under the answer to see which sources Bot actually read']),
       acts: [{ el: gpBcSteps, wait: 400 }], done: () => btSide?.k === 'steps', leave: () => btSideSet(null) },
     { dwell: 1800, spot: gpP1FirstCite, scrollTo: gpP1FirstCite, t: L(['点击链接核对原文', 'Verify a source']), d: L(['回复中的链接直达本机采集原文，点击即可核验关键数据出处', 'Links in the answer open the original local records. Follow one to check the figures.']),
-      acts: [{ el: gpP1FirstCite, until: () => gpOpen('dlgThread') && !!document.querySelector('#thList .th-art') }], done: () => gpOpen('dlgThread') && !!document.querySelector('#thList .th-art') },
-    { autoScroll: 1, spot: () => $('thList'), scrollTo: () => $('thList'), t: L(['核验全文与留言后关闭', 'Check the article and comments']), d: L(['详情页完整保留长文与读者留言，切换核验后关闭弹窗回到对话', 'Switch between the full article and reader comments. Close the details to return to the chat.']),
-      acts: [{ el: gpOne('#thTabs button[data-t="cm"]'), wait: 1500, until: () => !!document.querySelector('#thList .cm') }, { el: gpOne('#dlgThread .dhd > .pf-back'), wait: 300 }], done: () => !gpOpen('dlgThread') },
+      acts: [{ el: gpP1FirstCite, until: () => gpOpen('dlgThread') && !!document.querySelector('#thArt .th-art') }], done: () => gpOpen('dlgThread') && !!document.querySelector('#thArt .th-art') },
+    { autoScroll: 1, spot: () => $('thMain'), scrollTo: () => $('thMain'), t: L(['核验全文与留言后关闭', 'Check the article and comments']), d: L(['左侧是长文全文，右侧是读者留言，核验后关闭弹窗回到对话', 'The full article is on the left and reader comments are on the right. Close the details to return to the chat.']),
+      acts: [{ el: gpOne('#dlgThread .dhd > .dr-x'), wait: 1500 }], done: () => !gpOpen('dlgThread') },
     { dwell: 1800, spot: gpOne('#btTabs [data-bt-tab="caps"]'), t: L(['查看可用能力与技能', 'Review available skills and tools']), d: L(['打开「能力」查看已安装的技能、外部服务与插件', 'Open Abilities to see installed skills, external services and plugins']),
       acts: [{ el: gpOne('#btTabs [data-bt-tab="caps"]') }], done: () => btTab === 'caps' && !!gpP1SkillRow() },
     { dwell: 1800, spot: gpP1SkillRow, t: L(['查看技能详情', 'Inspect a skill']), d: L(['选择定价测算技能，查看用法与调用次数', 'Select the pricing skill to see how to use it and how often it ran']),
@@ -555,7 +555,7 @@ const smpShowModal = HTMLDialogElement.prototype.showModal;
 HTMLDialogElement.prototype.showModal = function () {
   if (!smp) smpShowModal.call(this);
   else { this.show(); this.style.zIndex = 1000 + document.querySelectorAll('dialog[open]').length; }
-  for (const b of this.querySelectorAll('.dbd,.th,#thLeft,#thList')) b.scrollTop = 0;
+  for (const b of this.querySelectorAll('.dbd,.th,#thMain,#thLeft,#thList')) b.scrollTop = 0;
 };
 // 帮助按钮的菜单：进行中的引导在最上面；本页导览；黄金路径
 function gpHide(restore = false) {

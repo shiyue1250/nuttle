@@ -1,9 +1,7 @@
   <div class="focus" id="focus">
-    <div class="fc-hd"><img id="fcMark" alt="" aria-hidden="true"><div class="fc-st" id="fcSt"></div>
+    <div class="fc-hd" data-tauri-drag-region><img id="fcMark" alt="" aria-hidden="true" data-tauri-drag-region><div class="fc-st" id="fcSt"></div><span class="grow" data-tauri-drag-region></span>
       <details class="more fc-menu"><summary aria-label="更多操作">⋯</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">
-        <div id="fcIndMenu"></div><button class="ghost" id="fcTopBtn" onclick="focusTop()">置顶</button></div></details>
-      <button class="ghost mini" onclick="focusMode(false)">完整窗口</button></div>
-    <div id="ndsMeetTabs"><button type="button" id="ndsMeetMode" aria-pressed="true"></button><button type="button" id="ndsMeetNews" aria-pressed="false"></button></div>
+        <button class="ghost" id="fcWideB" aria-keyshortcuts="F8" onclick="ndsMiniExpand(false)"><span>回到大窗</span> <kbd>F8</kbd></button><div id="fcIndMenu"></div><button class="ghost" id="fcTopBtn" onclick="focusTop()">置顶</button></div></details></div>
     <section id="ndsMeet"></section>
     <div id="fcBody"></div>
   </div>
@@ -23,11 +21,10 @@
 </dialog>
 
 <dialog id="dlgThread" aria-labelledby="thTitle">
-  <div class="dhd"><button type="button" class="nds-icon pf-back" aria-label="返回" title="返回" onclick="dlgThread.close()"><i data-nds-icon="back"></i></button><b id="thSub"></b><span id="thTitle" hidden>详情</span>
-    <span id="thRef"></span><span id="thGo" class="th-go"></span><span id="thStar"></span><button type="button" class="ghost-pill th-ask" onclick="thAskBot()">发给 Bot</button><span id="thMore"></span></div>
+  <div class="dhd"><button type="button" class="nds-icon pf-back" aria-label="返回" title="返回" onclick="dlgThread.close()"><i data-nds-icon="back"></i></button><b id="thSub"></b><span id="thToc"></span><span class="grow"></span><span id="thTitle" hidden>详情</span>
+    <span id="thRef"></span><span id="thGo" class="th-go"></span><span id="thStar"></span><button type="button" class="ghost-pill th-ask" onclick="thAskBot()">发给 Bot</button><span id="thMore"></span><button type="button" class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="dlgThread.close()">✕</button></div>
   <div class="th">
-    <div class="th-l" id="thLeft"></div>
-    <aside class="th-side" id="thSide"></aside>
+    <div class="th-m" id="thMain"><div class="th-l" id="thLeft"></div><div id="thArt"></div><aside class="th-side" id="thSide"></aside></div>
     <video id="thLiveVid" controls preload="metadata" playsinline hidden></video>
     <div class="th-r">
       <div class="th-cap"><span class="seg" id="thTabs" hidden></span><b id="thCount"></b><span class="sub" id="thNote"></span><button class="mini" id="thLiveBtn" hidden onclick="liveRecBtn()"></button><label class="pf-sw" id="thLiveVidSw" hidden title="约 500 MB/小时"><span class="track" role="switch" tabindex="0" onclick="liveVideoSet(!liveVideoOn)" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();this.click()}"><span class="knob"></span></span><span id="thLiveVidLabel">录画面</span></label><span class="grow"></span><span id="thLiveFiles" hidden></span>
@@ -493,6 +490,11 @@
 <dialog id="drTask" class="drawer" aria-label="任务">
   <div class="dhd" id="tkHd"><b style="flex:1">任务</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drTask')">✕</button></div>
   <div class="dbd dr-b" id="tkBody"></div>
+</dialog>
+<dialog id="drRep" class="drawer" aria-labelledby="rpT">
+  <div class="dhd"><b id="rpT" translate="no"></b><time id="rpAt" class="num"></time><span class="grow"></span><span class="fu-nav" id="rpNav"></span><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drRep')">✕</button></div>
+  <div class="dbd" id="rpBody"></div>
+  <div class="dft" id="rpFt"><button type="button" onclick="rpCopy(this)">复制</button><button type="button" onclick="rpKeep(this)">存为成品</button><button type="button" class="pri" onclick="rpAsk()">继续问</button></div>
 </dialog>
 <dialog id="drExt" class="drawer" aria-label="外部服务">
   <div class="dhd"><button class="back-btn" id="extBack" onclick="drBack('drExt', () => extForm(false))" hidden>‹ 外部服务</button><b style="flex:1" id="extTitle">外部服务</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drExt')">✕</button></div>

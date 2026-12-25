@@ -501,17 +501,6 @@
 .bt-sys b{color:var(--fg)}
 .bt-sys .f-go{min-width:0;font-size:12px;margin-left:4px}
 .bt-sys>summary{cursor:pointer;list-style:none;min-height:24px}.bt-sys>summary::-webkit-details-marker{display:none}.bt-sys>summary::before{content:none}
-/* 盯着的来源（订阅）每次交回收成一行：点开在原位看全文，不占对话 */
-.bt-auto{align-self:stretch;margin-left:40px;border-radius:var(--r-sm);background:var(--panel2);font-size:var(--fs-xs)}
-.bt-auto>summary{display:flex;gap:8px;align-items:center;padding:8px 12px;cursor:pointer;list-style:none}
-.bt-auto>summary::-webkit-details-marker{display:none}.bt-auto>summary::before{content:none}
-.bt-auto>summary b{flex:0 1 auto;min-width:0;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--fg)}
-.bt-auto>summary span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--dim)}
-.bt-auto.bad{background:color-mix(in srgb,var(--warn) 12%,transparent)}
-.bt-auto.bad>summary span{color:var(--warn)}
-.bt-auto>summary .f-go{flex:none;min-width:0;overflow:visible}   /* 不跟着摘要的 flex:1 分走半行 */
-.bt-auto[open]>summary .f-go{visibility:hidden}
-.bt-auto>.bc-a{margin:0 12px 12px;background:none;padding:0}
 .bt-sys>div{text-align:left;margin-top:6px;background:var(--panel2);border-radius:10px;padding:4px 12px}
 .bt-sys>div a{display:flex;gap:12px;padding:6px 0;border-top:1px solid var(--line);color:var(--fg);cursor:pointer}
 .bt-sys>div a:first-child{border-top:0}

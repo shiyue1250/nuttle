@@ -23,26 +23,9 @@ function nwRecent() {
   if (d) out.push({ at: d.updated || d.created, t: d.title, h: () => lkTile(`openIn(${d.id})`, d.title, lkSheet(d.headline || d.title), `${L(['分析', 'Analysis'])}<span>${fmtAgo(d.updated || d.created)}</span>`) });
   return out.sort((a, b) => b.at - a.at).filter((x, i, l) => l.findIndex(y => y.t === x.t) === i).slice(0, 5);
 }
-// 今天记下多少、哪几个小时在记：一格 = 一份（多了按比例），点某个小时看那时记下的
-function nwDayH() {
-  const now = new Date().getHours(), by = Array.from({ length: 24 }, () => []);
-  for (const r of home?.flow?.hours || []) by[r.h]?.push(r);
-  const sum = by.map(l => l.reduce((n, r) => n + r.n, 0)), unit = Math.max(1, Math.ceil(Math.max(...sum) / 36));
-  const all = (home?.flow?.seen || []).reduce((n, r) => n + (r.d === 13 ? r.n : 0), 0);
-  const bar = (n, h) => { const c = n ? Math.max(1, Math.round(n / unit)) : 0;
-    return `<button type="button" class="nw-hr${h === now ? ' on' : ''}" ${n ? `onclick="prHour(${h})"` : 'disabled'} title="${h}:00　${esc(by[h].sort((a, b) => b.n - a.n).map(r => `${appOf(r.key).name} ${r.n}`).join(' · ')) || W('没有新内容', 'Nothing new')}"><span>${c % 3 ? `<i style="--c:${c % 3}"></i>` : ''}${c > 2 ? `<i style="--r:${Math.floor(c / 3)}"></i>` : ''}</span><em class="num">${h % 3 ? '' : h}</em></button>`; };
-  return `<button type="button" class="nw-tot" onclick="tab('pr')"><b class="num">${all.toLocaleString()}</b><span>${W('今天记下', 'Captured today')}</span></button><div class="nw-hrs">${sum.map(bar).join('')}</div>`;
-}
 function nwGreet() {
   const h = new Date().getHours(), hi = h < 5 ? L(['夜深了', 'Late night']) : h < 11 ? L(['早上好', 'Good morning']) : h < 13 ? L(['中午好', 'Good afternoon']) : h < 18 ? L(['下午好', 'Good afternoon']) : L(['晚上好', 'Good evening']);
   return hi;
-}
-// 点一个小时：刚记下只列那一小时的
-function prHour(h) {
-  const d = new Date(); d.setHours(h, 0, 0, 0); const t = Math.floor(d / 1000), field = '_first_seen';
-  prWant = '*'; prPj = ''; prFav = false; prSort = null; pagePr = 1; $('prKw').value = $('prTime').value = '';
-  prFilters = [{ field, op: 'gte', value: t, text: `${h}:00 – ${h + 1}:00` }, { field, op: 'lte', value: t + 3599, text: '' }];
-  tab('pr');
 }
 // 等你拍板、群聊：此刻和小窗共用
 const nwHd = (t, go = '') => `<h3 class="lk-h">${t}${go}</h3>`, nwLink = (t, go) => `<button type="button" class="lk-more" onclick="${go}">${t} ›</button>`;
@@ -57,8 +40,9 @@ function nwWxH() {
 }
 // 接着做：上次看着的三个会话。左栏的会话收在项目里，回来不用先想是哪个项目；没在这台电脑上看过的按最近动过排
 const nwAt = s => { try { return JSON.parse(localStorage[resumeKey('asDraft:' + s.id) + ':position'] || 'null')?.at || 0; } catch { return 0; } };
-function nwGoH() {
-  const l = !resumeAllowed() ? [] : pjSesAllList().map(s => ({ ...s, at: nwAt(s) })).filter(s => !s.once || s.at).sort((a, b) => b.at - a.at || b.updated - a.updated).slice(0, 3);
+function nwGoH(mini) {   // 小窗里等你的、在跑的排前面
+  const busy = s => !mini ? 0 : s.asks > 0 || s.st === 'waiting' ? 2 : +(s.st === 'running');
+  const l = !resumeAllowed() ? [] : pjSesAllList().map(s => ({ ...s, at: nwAt(s) })).filter(s => !s.once || s.at || busy(s)).sort((a, b) => busy(b) - busy(a) || b.at - a.at || b.updated - a.updated).slice(0, 3);
   const st = s => s.asks > 0 || s.st === 'waiting' ? `<i class="sq wait"></i>${L(['等你', 'Needs you'])}` : s.st === 'running' ? `<i class="sq run"></i>${L(['在跑', 'Running'])}` : String(chatDraft(resumeKey('asDraft:' + s.id))).trim() ? L(['草稿', 'Draft']) : esc(fmtAgo(s.updated));
   return !l.length ? '' : nwHd(L(['接着做', 'Resume']), nwLink(L(['全部', 'All']), 'resumeShow()')) + `<div class="nw-go">${l.map(s => { const t = esc(s.title || L(['新会话', 'New chat']));
     return `<button type="button" onclick="asOpen(${s._pid},${jsq(s.id)})" title="${t}">${agMark(s.agent, 20)}<b translate="no">${t}</b><small>${ndsIcon('folder')}<span translate="no">${esc(s._pn)}</span></small><small>${st(s)}</small></button>`; }).join('')}</div>`;
@@ -77,7 +61,6 @@ function nwRender() {
     $('scS').textContent = '';
     return fuData ? tdRender() : put($('scR'), '');
   }
-  put($('nwDay'), nwDayH());
   put($('nwNodL'), nwNodH());
   put($('nwWx'), nwWxH());
   const o = nwRecent();

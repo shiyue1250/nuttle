@@ -1,4 +1,4 @@
-// ── 首页「此刻」：今天记下的数与时段、等你拍板、群聊、刚整理好（DESIGN「新版外观」）──
+// ── 首页「此刻」：接着做、等你拍板、群聊、刚整理好（DESIGN「新版外观」）──
 const nw = { sub: '', back: '', all: false, pieces: null, piecesAt: 0, pieceError: false };
 // 二级页：today = 等你处理（原首页「今天」的三个页签），me = 关于我
 function nwSubGo(k, tabK) { nw.back = view === 'ov' ? '' : view; nw.sub = k; if (tabK) tdTab = tabK; $('scWrap').scrollTop = 0; if (view !== 'ov') return tab('ov'); nwTop(); nwRender(); fcWide(); }

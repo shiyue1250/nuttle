@@ -112,8 +112,8 @@ code,pre,.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .live-rec[hidden]{display:none}
 .live-rec i{width:8px;height:8px;border-radius:50%;background:var(--danger);flex:none}
 /* 正在进行的点：实心加一圈浅色，不闪不动。会亮上几小时的状态做成动画，窗口空着也一直占 0.2~0.35 个核 */
-.live-rec i,.lv-on .dot,.stt.busy::before,.run-dot,.fc-ai.on i,.side .cap-pill i{box-shadow:0 0 0 3px color-mix(in srgb,var(--dot,currentColor) 26%,transparent)}
-.live-rec i,.lv-on .dot{--dot:var(--danger)}.fc-ai.on i{--dot:var(--ai)}.run-dot{--dot:var(--accent)}.run-dot.warn{--dot:currentColor}.side .cap-pill i{--dot:var(--mint)}
+.live-rec i,.lv-on .dot,.stt.busy::before,.run-dot,.side .cap-pill i{box-shadow:0 0 0 3px color-mix(in srgb,var(--dot,currentColor) 26%,transparent)}
+.live-rec i,.lv-on .dot{--dot:var(--danger)}.run-dot{--dot:var(--accent)}.run-dot.warn{--dot:currentColor}.side .cap-pill i{--dot:var(--mint)}
 .live-rec span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .live-rec button{flex:none;padding:2px 8px;border:0;border-radius:5px;background:color-mix(in srgb,var(--fg) 8%,transparent);box-shadow:none;color:var(--fg);font-size:var(--fs-xs);line-height:1.4}
 .live-rec button:hover{background:color-mix(in srgb,var(--fg) 14%,transparent)}
@@ -211,7 +211,7 @@ details[open]:not(.more,.flt,.fl-add,.ind-sw)::details-content{block-size:auto;t
 /* 带 hidden 属性就不显示：元素自己写了 display:flex 等会盖掉浏览器默认的 hidden；以前一处处补（13 条，删掉），这里一次兜住 */
 [hidden]{display:none!important}
 /* 会跳的数字（计数、徽标、进度、时间）一律等宽（方案 6.6）；说明段落 pretty、标题 balance */
-.cnt,.nav a b,.seg button b,.stt,.mt,.dl .ft,.kb-t b em,.in-flt .sub b,.fl-new,.fc-ai b,time{font-variant-numeric:tabular-nums}
+.cnt,.nav a b,.seg button b,.stt,.mt,.dl .ft,.kb-t b em,.in-flt .sub b,.fl-new,time{font-variant-numeric:tabular-nums}
 p,.sub,.mk-desc,.fd-d,.kb-cd,.kb-need,.empty{text-wrap:pretty}
 h1,h2,h3,.hf-t,.in-sum h2{text-wrap:balance}
 .seg a b{margin-left:5px;font-size:var(--fs-xs);font-weight:500;color:var(--mute);font-variant-numeric:tabular-nums}
@@ -724,10 +724,11 @@ button:disabled{opacity:.45;cursor:not-allowed;box-shadow:none;transform:none}
 .td-r.static{cursor:default}.td-r.static:hover{background:none}.td-r.static:active{filter:none}
 /* 点击反馈统一：悬停只换底色，不再浮起阴影；
    控件（按钮）按下轻缩 0.97；整行、卡片按下压暗一档、不缩（宽行一缩像在抖，原来逐个写 transform:none 打补丁） */
-:is(.kb-t,.fc-ai,.in-opt,.ref,.wx-hit,.ib-li,.gt-s):active:not(:disabled){transform:none}
-:is(.kb-t,.kb-it[onclick],.kb-r,.ml-row.pick,.fc-row,.tp,.kp-i,.wx-chat,.wk-it,.td-r,.sh-r,.qa-r,.pc-it,.gt-t,.fl-item,.ext-row,.side-alert,.fc-ai,.in-opt,.ref,.wx-hit,.card.pf-entry,.ib-li,.gt-s,.gt-fold,.live-rec,.ml-row[role=button]):active:not(:has(details[open])){filter:brightness(.96);transition:filter var(--t-press) var(--ease)}
+:is(.kb-t,.in-opt,.ref,.wx-hit,.ib-li,.gt-s):active:not(:disabled){transform:none}
+:is(.kb-t,.kb-it[onclick],.kb-r,.ml-row.pick,.fc-row,.tp,.kp-i,.wx-chat,.wk-it,.td-r,.sh-r,.qa-r,.pc-it,.gt-t,.fl-item,.ext-row,.side-alert,.in-opt,.ref,.wx-hit,.card.pf-entry,.ib-li,.gt-s,.gt-fold,.live-rec,.ml-row[role=button]):active:not(:has(details[open])){filter:brightness(.96);transition:filter var(--t-press) var(--ease)}
 /* 行里的 ⋯ 菜单开着时不加按下反馈：filter 会让行变成 fixed 菜单的定位基准，一按菜单就跳走、松手落在行上 */
 /* 下拉菜单、贴着按钮的弹层同一个出场：从触发的那个角淡入放大，往上翻的从下往上（placeMenu 设 transform-origin 与 --pop-y） */
+[popover].more-pop:not(:popover-open){display:none!important}
 .more-pop,.fl-menu,.flt-pop,#grpPop{animation:pop-in var(--t-mid) var(--ease)}
 input,textarea{font:inherit;font-size:var(--fs-sm);background:var(--panel2);color:var(--fg);
   border:1px solid transparent;border-radius:11px;padding:8px 12px;transition:background-color var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease);min-width:0}

@@ -73,7 +73,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Value> {
 }
 
 /// 列表里的摘要：跳过标题、图片视频、分隔线，去掉 Markdown 记号再截短（先截再去会剩下半个链接）
-fn excerpt(body: &str) -> String {
+fn excerpt(body: &str, max: usize) -> String {
     let mut out = String::new();
     for l in body.lines() {
         let l = l.trim_start_matches(['>', ' ']).trim();
@@ -86,11 +86,11 @@ fn excerpt(body: &str) -> String {
             out += if out.is_empty() { "" } else if c.0 == 0 { " " } else { " · " };
             out += c.1;
         }
-        if out.chars().count() > 80 {
+        if out.chars().count() > max {
             break;
         }
     }
-    cut(&out, 80)
+    cut(&out, max)
 }
 
 /// 列表（不带正文，只带开头一段）：新改的在前
@@ -111,7 +111,9 @@ pub fn list(db: &Connection) -> Result<Value, String> {
         .into_iter()
         .map(|mut v| {
             let b = v["body"].as_str().unwrap_or("").to_string();
-            v["excerpt"] = json!(excerpt(&b));
+            // 没有封面图的拿正文开头当封面，要够铺满一页
+            let bare = !v["media"].as_array().into_iter().flatten().any(|m| matches!(m["role"].as_str(), Some("cover" | "image")) && m["file"].is_string());
+            v["excerpt"] = json!(excerpt(&b, if bare { 240 } else { 80 }));
             v["chars"] = json!(b.chars().count());
             // 仅返回来源平台，引用里的作者、记录编号和原话仍留在详情。
             let mut platforms = std::collections::BTreeSet::new();
@@ -1237,11 +1239,11 @@ mod tests {
 
     #[test]
     fn excerpt_is_plain_text() {
-        assert_eq!(super::excerpt("# 标题\n\n> [!结论] 该自建站\n> 做一个**能下单**的店"), "该自建站 做一个能下单的店");
-        assert_eq!(super::excerpt("![新一集](a.mp4)\n![封面](b.jpg)\n**建议简介**\nShe said."), "建议简介 She said.");
-        assert_eq!(super::excerpt("---\n在 [工作台](https://a.b/c?d=1) 选 [未完"), "在 工作台 选 [未完");
-        assert_eq!(super::excerpt("| | 开着 | 真正用了 |\n|---|---|---|\n| 昨天 | 2 台 | 2 台 |"), "开着 · 真正用了 昨天 · 2 台 · 2 台");
-        assert!(super::excerpt(&format!("[站点]({}) {}", "x".repeat(200), "字".repeat(200))).starts_with("站点 字"));
+        assert_eq!(super::excerpt("# 标题\n\n> [!结论] 该自建站\n> 做一个**能下单**的店", 80), "该自建站 做一个能下单的店");
+        assert_eq!(super::excerpt("![新一集](a.mp4)\n![封面](b.jpg)\n**建议简介**\nShe said.", 80), "建议简介 She said.");
+        assert_eq!(super::excerpt("---\n在 [工作台](https://a.b/c?d=1) 选 [未完", 80), "在 工作台 选 [未完");
+        assert_eq!(super::excerpt("| | 开着 | 真正用了 |\n|---|---|---|\n| 昨天 | 2 台 | 2 台 |", 80), "开着 · 真正用了 昨天 · 2 台 · 2 台");
+        assert!(super::excerpt(&format!("[站点]({}) {}", "x".repeat(200), "字".repeat(200)), 80).starts_with("站点 字"));
     }
 
     #[test]

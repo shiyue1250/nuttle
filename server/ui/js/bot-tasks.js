@@ -9,6 +9,8 @@ const tkPlain = s => String(s || '').replace(/!?\[([^\]]*)\]\([^)]*\)?/g, '$1').
 const tkRes = c => c.status === 'waiting' ? tkPlain(c.question) || L(['等你决定', 'Waiting for you']) : ['done', 'failed'].includes(c.status) ? tkPlain(c.summary) || '—' : '—';
 // 同一天同样结果的例行任务并成一行（规则同 tasks::page 的 FOLD）：留最近一次，n = 次数。Bot 页任务栏用；抽屉由后端并
 const tkFold = list => { const m = new Map(); for (const c of list) { const k = ['done', 'failed'].includes(c.status) && c.origin !== 'chat' ? [c.status, c.kind, c.target, c.title, c.summary, new Date(c.created * 1000).toDateString()].join('\x1f') : 'id' + c.id; const g = m.get(k); if (g) g.n++; else m.set(k, { ...c, n: 1 }); } return [...m.values()]; };
+// 定时任务做好的一次 = 一份报告
+const tkRep = c => c?.status === 'done' && c.origin === 'chat' && String(c.target || '').startsWith('sub:');
 let tkPg = 1, tkPer = 12, tkTotal = 0, tkCur = null;
 async function tkOpen() {
   tkCur = null; tkPg = 1;

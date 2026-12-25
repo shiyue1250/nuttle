@@ -118,19 +118,10 @@
  :root[data-nds].tauri .winbar{background:var(--surface);height:40px}
  #focus .fc-hd{height:48px;flex:none;gap:8px;padding:2px var(--mini-space) 8px;color:var(--ink);background:var(--surface)}
  #focus .fc-hd img{width:25px;height:25px;border-radius:7px}
- #focus .fc-hd>.mini{background:none;color:var(--brand);border:none;border-radius:7px;padding:6px;display:flex;align-items:center;gap:5px;font-size:var(--nds-small);font-weight:600;min-width:0}
- #focus .fc-hd>.mini:hover{background:var(--nds-hover)}
- #focus .fc-hd>.mini kbd{font-size:11px;color:var(--ink-m);font-family:var(--mono);font-weight:500;background:var(--surface-2);border:1px solid var(--line);padding:1px 4px;border-radius:5px}
  #focus .fc-hd .more>summary{border:1px solid var(--line);background:var(--surface);height:30px;border-radius:8px;color:var(--ink-m);padding-inline:8px}
- #focus .fc-hd>.mini svg,#focus .nds-meet-line svg{width:16px;height:16px;flex:none}
  #focus .fc-hd .fc-st{gap:5px}
  #focus .fc-hd .fc-st>button{min-height:26px}
  #fcIndMenu{display:contents}
- #focus .fc-ai:not(.on){display:none}
- #ndsMeetTabs{display:flex;gap:6px;background:var(--surface-2);border:1px solid var(--line);padding:3px;border-radius:12px;margin:2px var(--mini-space) 0;flex:none}
- #ndsMeetTabs button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:34px;padding:6px 7px;font-size:var(--nds-ui);font-weight:600;background:transparent;color:var(--ink-m);border:none;border-radius:8px}
- #ndsMeetTabs button[aria-pressed="true"]{background:var(--surface);box-shadow:var(--shadow-card);color:var(--brand)}
- #ndsMeetTabs button svg,.nds-meet-search svg{width:17px;height:17px}
  #focus #fcBody:not([hidden]){flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:var(--mini-space)}
  #focus #fcBody>*{flex-shrink:0}
 
@@ -179,7 +170,7 @@
  #ndsMeet #ndsMeetRetry{font-size:var(--nds-small);padding-inline:2px}
  #ndsMeetAsk{display:flex;align-items:center;justify-content:center;gap:7px;font-size:var(--nds-ui);font-weight:600;line-height:1;min-height:38px;border-radius:9px;background:var(--brand);color:var(--btn-fg);padding:0 14px;margin-left:auto}
 @media(max-width:640px){
- :root.ent-space #focus :is(#ndsMeetNews,#fcBody,.fc-hd>#fcSt,.fc-hd>.fc-menu){display:none!important}
+ :root.ent-space #focus :is(#fcBody,.fc-hd>#fcSt,.fc-hd>.fc-menu){display:none!important}
 }
 @media(max-width:640px) and (max-height:610px){
  #focus .fc-hd{height:40px}

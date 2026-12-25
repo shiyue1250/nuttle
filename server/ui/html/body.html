@@ -5,7 +5,7 @@
 <div class="winbar" data-tauri-drag-region></div>
 <div class="winbtns" aria-label="窗口">
   <button onclick="win('minimize')" title="最小化"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg></button>
-  <button onclick="win('toggle_maximize')" title="最大化 / 还原"><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9"/></svg></button>
+  <button id="winMax" onclick="fcMQ.matches?ndsMiniExpand(false):win('toggle_maximize')" title="最大化 / 还原"><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9"/></svg></button>
   <button class="x" onclick="win('close')" title="关闭"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"/></svg></button>
 </div>
 <details class="ind-sw" id="indSw" hidden><summary id="indSwT"></summary><div class="fl-menu" id="indMenu"></div></details>

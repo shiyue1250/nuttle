@@ -427,7 +427,7 @@ pub(super) fn home(app: &Shared) -> R {
     let agent = json!({ "daily": agent_daily,
         "last": count(&db, "SELECT COALESCE(MAX(ts), 0) FROM mcp_calls", []).map_err(ie)? });
     Ok(j(json!({ "groups": lists["groups"], "recent_entities": lists["recent_entities"], "downloads": downloads, "insight": insight, "failed": failed,
-        "flow": { "day0": d0, "seen": lists["seen"], "hours": lists["hours"], "agent": agent },
+        "flow": { "day0": d0, "seen": lists["seen"], "agent": agent },
         // AI 的申请：放在「要你处理」最前
         "approvals": crate::platforms::pending(&db),
         // 项目会话等你答的：AI 停着等，排「待决定」最前
@@ -485,14 +485,7 @@ pub(super) fn home_lists(db: &rusqlite::Connection, day: i64) -> rusqlite::Resul
          UNION ALL SELECT 'weixin', (first_seen - ?1) / 86400, COUNT(*) FROM products WHERE first_seen >= ?1 GROUP BY 2",
         [day - 13 * 86400],
     )?;
-    // 今天每个钟点记下多少（同一口径），「此刻」最上面那一排
-    let hours = rows(
-        db,
-        "SELECT platform AS key, (first_seen - ?1) / 3600 AS h, COUNT(*) AS n FROM entities WHERE first_seen >= ?1 AND kind NOT IN ('comment', 'message', 'live_comment', 'live_speech', 'live_member') GROUP BY platform, h
-         UNION ALL SELECT 'weixin', (first_seen - ?1) / 3600, COUNT(*) FROM products WHERE first_seen >= ?1 GROUP BY 2",
-        [day],
-    )?;
-    Ok(json!({ "groups": groups, "recent_entities": recent_ent, "seen": seen, "hours": hours }))
+    Ok(json!({ "groups": groups, "recent_entities": recent_ent, "seen": seen }))
 }
 
 /// 「刚记下」通知（只给平台和标题，不再计数）：after 之后第一次进库的内容（按 rowid；重看已记过的不算）里最新的一条。

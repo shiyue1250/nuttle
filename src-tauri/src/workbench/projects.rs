@@ -134,8 +134,10 @@ pub fn list(db: &Connection) -> Result<Value, String> {
             p["sessions"] = json!({ "n": mine.len(), "live": live.len(), "wait": wait, "last": live.first().or(mine.first().map(|s| s).as_ref()).map(|s| s["title"].clone()) });
             p["due_today"] = json!(due);
             p["overdue"] = json!(overdue);
-            // 项目页第一步：受阻写出是哪条；没需求的项目按已有稿件给入口
-            p["blocks"] = json!(store::rows(db, "SELECT title FROM work_items WHERE project_id=?1 AND dismissed=0 AND kind='block' AND status='open' ORDER BY updated DESC LIMIT 2", [id]).unwrap_or_default().iter().map(|r| r["title"].clone()).collect::<Vec<_>>());
+            // 项目页的卡片写出受阻、在做的是哪条
+            let titles = |w: &str| store::rows(db, &format!("SELECT title FROM work_items WHERE project_id=?1 AND dismissed=0 AND {w} ORDER BY updated DESC LIMIT 2"), [id]).unwrap_or_default().iter().map(|r| r["title"].clone()).collect::<Vec<_>>();
+            p["blocks"] = json!(titles("kind='block' AND status='open'"));
+            p["now"] = json!(titles("kind='need' AND status='doing'"));
             let ks = crate::work::CONTENT.iter().map(|k| format!("'{k}'")).collect::<Vec<_>>().join(",");
             p["pieces"] = json!(db.query_row(&format!("SELECT COUNT(*) FROM work_outputs WHERE project_id=?1 AND kind IN ({ks})"), [id], |r| r.get::<_, i64>(0)).unwrap_or(0));
             p["recent"] = json!(mine.iter().take(8).map(|s| { let mut v = Value::Object((*s).clone()); v["agent_name"] = json!(crate::agent::label(s["agent"].as_str().unwrap_or(""))); v }).collect::<Vec<_>>());

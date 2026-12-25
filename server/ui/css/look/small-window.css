@@ -1,13 +1,17 @@
 /* ── 新版外观 · 小窗（窗口窄于 640px）── */
 @media(max-width:640px){
 :root[data-nds] #focus{--mini-space:16px;background:var(--surface)}html:not(.tauri) .fc-hd{padding-right:var(--mini-space)}
-#focus .fc-hd{height:46px;gap:4px;padding:0 10px 0 var(--mini-space);background:none}#focus .fc-hd img{width:24px;height:24px;margin-right:6px;border-radius:6px}
-#focus .fc-hd .fc-st{gap:2px}#focus .fc-hd .fc-st>button{display:inline-flex;align-items:center;gap:7px;height:30px;min-height:0;padding:0 8px;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--ink-2);font-size:13.5px;font-weight:400}#focus .fc-hd .fc-st>button:hover{background:var(--fill);color:var(--ink)}
-#focus .cap-pill i{width:8px;height:8px;border-radius:0;background:var(--brand);box-shadow:none}#focus .cap-pill.off i{background:var(--line-2)}#focus .fc-hd .fc-st>.fc-ai{gap:5px}.fc-ai>b{color:var(--ink);font-weight:600}
+#focus .fc-hd{height:44px;gap:4px;padding:0 10px 0 var(--mini-space);background:none}#focus .fc-hd img{width:24px;height:24px;margin-right:6px;border-radius:6px}
+/* Windows：标题和窗口按钮在同一行 */
+.tauri:not(.mac) .winbtns button{height:44px}:root[data-nds].tauri:not(.mac) #focus{position:relative;z-index:50;padding-top:0}.tauri:not(.mac) #focus .fc-hd{padding-right:142px}
+#focus .fc-hd .fc-st{flex:none;gap:2px}#focus .fc-hd .fc-st>button{display:inline-flex;align-items:center;gap:7px;height:30px;min-height:0;padding:0 8px;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--ink-2);font-size:13.5px;font-weight:400}#focus .fc-hd .fc-st>button:hover{background:var(--fill);color:var(--ink)}
+#focus .cap-pill i{width:8px;height:8px;border-radius:0;background:var(--brand);box-shadow:none}#focus .cap-pill.off i{background:var(--line-2)}
 #focus .fc-hd .more>summary{width:32px;height:30px;padding:0;border:0;border-radius:8px;background:none}#focus .fc-hd .more:is(:hover,[open])>summary{background:var(--fill)}
-#focus .fc-hd>.mini{height:30px;min-height:0;padding:0 8px;border-radius:8px;color:var(--ink-2);font-size:13.5px;font-weight:400}#focus .fc-hd>.mini:hover{background:var(--fill)}#focus .fc-hd>.mini kbd{padding:0;border:0;background:none;color:var(--ink-m);font-size:12px}
-#ndsMeetTabs{gap:2px;margin:0;padding:0 var(--mini-space) 8px 8px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none}#ndsMeetTabs button,#ndsMeetTabs button[aria-pressed=true]{flex:none;height:30px;min-height:0;padding:0 11px;border-radius:8px;background:none;box-shadow:none;color:var(--ink-m);font-size:14px;font-weight:400}#ndsMeetTabs button:hover{color:var(--ink)}#ndsMeetTabs button[aria-pressed=true]{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink);font-weight:600}
-#focus #fcBody:not([hidden]){display:block;padding:18px var(--mini-space) 28px}#fcBody>.lk-h:first-child{margin-top:0}#fcBody .lk-ln{min-height:50px}
+#fcWideB{display:flex;align-items:center}#fcWideB>kbd{margin-left:auto;padding:0;border:0;background:none;color:var(--ink-m);font-size:12px}
+/* 一页：平时是动态；在找原话时换成结果，底下是引用到的会话，引用了才有草稿 */
+#focus.sub #ndsMeet,#focus.finding #fcBody:not([hidden]),#focus:not(.finding) #ndsMeetHits,#focus:not(.finding,.noting) #ndsMeet footer,#focus:not(.noting) #ndsMeet footer>:not(:first-child),#focus.noting:not(.finding) :is(#ndsMeet footer>:not(:last-child),#ndsMeetAsk){display:none}
+#focus:not(.finding) #ndsMeet{flex:none}#focus:not(.finding) .nds-meet-scroll{overflow:visible;padding-bottom:0}
+#focus #fcBody:not([hidden]){display:block;padding:4px var(--mini-space) 28px}#fcBody>.lk-h:first-child{margin-top:8px}#fcBody .lk-ln{min-height:50px}
 .fc-cv{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:6px;background:var(--fill);object-fit:cover}.fc-cv>*{width:20px;height:20px}
 .lk-ln.fc-dl{display:flex;gap:14px}.fc-dl>svg{flex:none;width:26px;height:26px}
 #focus #fcBody .fc-sub{gap:6px;margin:-6px 0 12px -8px}.fc-sub>b{font-size:15px;font-weight:600}
@@ -17,9 +21,11 @@
 #focus #fcBody .card{border:0;border-radius:0;background:none;overflow:visible}#focus #fcBody .card>header{padding:0;margin:30px 0 8px;background:none}#focus #fcBody .card>header h2{font-size:14.5px}#focus #fcBody .card>.body{padding:0}
 #focus #fcBody .card .cnt{padding:0;background:none;color:var(--ink-m);font-family:inherit;font-size:14px;font-weight:400}.fc-ib .ib-li{min-height:50px;margin:0;padding:6px 0;border:0;border-bottom:1px solid var(--line);border-radius:0}
 .fc-kpi{gap:0}.fc-kpi>div{justify-items:start;text-align:left}.fc-kpi b{font-family:inherit;font-size:22px;font-weight:700}.fc-kpi span{font-size:12.5px;color:var(--ink-m)}
-#focus #ndsMeet .nds-meet-search{padding:14px 0 10px}#focus #ndsMeetQuery{height:36px;border-radius:8px;background:none;font-size:14px}
+#focus #ndsMeet .nds-meet-search{padding:6px 0 10px}#focus #ndsMeetQuery{height:36px;border-radius:8px;background:none;font-size:14px}
 #focus #ndsMeetHits article{padding:2px 0 12px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none}#focus #ndsMeet .nds-meet-line b{color:var(--ink);font-size:13.5px}#focus #ndsMeetText{margin:8px 0 6px;font-size:15px}
 #focus #ndsMeetCite{min-height:0;height:32px;border-radius:8px;background:none;color:var(--ink);font-size:13px;font-weight:500}#focus #ndsMeetCite:hover:not(:disabled){background:var(--fill)}
 #focus #ndsMeetHits .nds-meet-another{min-height:42px;padding:6px 0;color:var(--ink-2);font-size:14px}#focus #ndsMeet .nds-meet-another:hover{background:none;color:var(--ink)}#focus #ndsMeet .nds-meet-another i{color:var(--ink-m)}
 #focus #ndsMeet footer{gap:8px;padding:10px var(--mini-space) 14px}#focus #ndsMeetDraft{border-radius:10px;font-size:15px}#focus #ndsMeetAsk{min-height:0;height:36px;border-radius:8px;font-size:14px}
 }
+/* ⋯ 菜单：当前的工作台打勾 */
+#focus .fc-menu .more-pop button{display:flex;align-items:center;font-weight:400}#focus #fcIndMenu .act{font-weight:600}#focus #fcIndMenu .act::after{content:"✓";margin-left:auto;color:var(--brand)}

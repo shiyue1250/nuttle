@@ -1,11 +1,11 @@
-// ── 左栏的项目树：等你的会话在最前；下面一行一个项目，点开才列它的看板、小组和会话，一次只开一个 ──
+// ── 左栏的会话：等你的在「新会话」下面；再往下一行一个项目，点开才列它的看板、小组和会话，一次只开一个 ──
 const SIDE_PJ = 10, SIDE_MAX = 8;   // 左栏最多几个项目、打开的项目里最多几条会话；其余在项目页、看板里
 const SIDE_ALL = 200;   // 会话清单一次最多给这么多（agent.rs 的 view）
 let sesAt = 0, sidePid = +localStorage.sidePj || 0, sideCur = 0, sideOrd = [];   // 打开着的项目；正在看的页面属于哪个项目；上一次画出来的次序
 // 跟着 3 秒那一轮走，6 秒取一次；会话页、项目页自己在取的时候（agSet）不重复取。
-// 树要会话和项目两份清单，手里没有项目清单（刚打开、刚进出示例）时一起取，先到的先画；小窗没有左栏，只取这一次
+// 树要会话和项目两份清单，手里没有项目清单（刚打开、刚进出示例）时一起取，先到的先画；小窗的「接着做」用的是同一份
 function sideTick() {
-  if (document.hidden || fcMQ.matches && pj || Date.now() - sesAt < (pj && agData ? 6000 : 2500)) return;
+  if (document.hidden || Date.now() - sesAt < (pj && agData ? 6000 : 2500)) return;
   sesAt = Date.now();
   const generation = teamPageGeneration, sample = smp, live = () => generation === teamPageGeneration && sample === smp;
   if (!pj) req('/api/projects').then(x => { if (live()) { pj ||= x; sideRender(); } }).catch(() => {});
@@ -26,18 +26,18 @@ function sideRender(shown) {
   const ord = [], hold = (l, id) => $('sideSes').matches(':hover') ? l.sort((a, b) => sideOrd.indexOf(id(a)) - sideOrd.indexOf(id(b))) : l;
   const wait = pjSesAllList().filter(waits), rows = pjRows().filter(r => r.pid);
   const list = hold(rows.filter((r, i) => i < SIDE_PJ && r.s.length && r.p.status !== 'done' || r.pid === cur), r => r.pid);
-  const html = (wait.length ? `<div class="ses-g"><i class="sq wait"></i>${L(['等你', 'Needs you'])}</div>${wait.map(chat).join('')}` : '')
-    + list.map(({ p, pid, s }) => {
+  const need = wait.length ? `<div class="ses-g"><i class="sq wait"></i>${L(['等你', 'Needs you'])}</div>${wait.map(chat).join('')}` : '';
+  const html = list.map(({ p, pid, s }) => {
       const all = s.filter(x => !waits(x) && (!x.once || runs(x) || x.id === here || now - x.updated < 86400)), some = hold(all.filter((x, i) => i < SIDE_MAX || x.id === here), x => x.id), n = all.filter(runs).length, on = sidePid === pid, c = (agData?.crews || []).find(x => x.project === pid), nm = esc(p.name);
       ord.push(pid, ...some.map(x => x.id));
       return `<div class="sp${on ? ' open' : ''}${cur === pid ? ' cur' : ''}" data-p="${pid}"><div class="sp-h"><button type="button" class="sp-t" aria-expanded="${on}" onclick="sidePick(${pid})" title="${nm}">${ndsIcon('folder')}${ndsIcon('folderOpen')}<span translate="no">${nm}</span>${n ? `<small title="${L([`${n} 个在跑`, `${n} running`])}"><i class="sq run"></i>${n}</small>` : ''}</button><button type="button" class="nds-icon" onclick="asOpen(${pid},null)" title="${L(['新会话', 'New chat'])}" aria-label="${L(['新会话', 'New chat'])}">${ndsIcon('add')}</button></div><div class="sp-l"><div>${
-        row(board === pid, `wkGo(${pid})`, ndsIcon('board'), L(['看板', 'Board']))}${c?.n > 1 ? row(crewAt === pid, `crewOpen(${pid})`, ndsIcon('users'), L(['小组', 'Group']), crewFresh(c) ? crewDot() : '') : ''}${some.map(x => chat({ ...x, _pid: pid })).join('')}${all.length > some.length ? row(false, `wkGo(${pid})`, ndsIcon('list'), L(['全部会话', 'All chats'])) : ''}</div></div></div>`;
+        row(board === pid && bdMode[pid] !== 'ses', `bdMode[${pid}]='';wkGo(${pid})`, ndsIcon('board'), L(['看板', 'Board']))}${c?.n > 1 ? row(crewAt === pid, `crewOpen(${pid})`, ndsIcon('users'), L(['小组', 'Group']), crewFresh(c) ? crewDot() : '') : ''}${some.map(x => chat({ ...x, _pid: pid })).join('')}${all.length > some.length ? row(board === pid && bdMode[pid] === 'ses', `bdMode[${pid}]='ses';wkGo(${pid})`, ndsIcon('list'), L(['全部会话', 'All chats'])) : ''}</div></div></div>`;
     }).join('');
   sideOrd = ord;
-  shown ? putMark($('sideSes'), html) : put($('sideSes'), html);
-  if (view === 'ov' && !nw.sub) put($('nwGo'), nwGoH());   // 首页「接着做」用的是同一份
+  put($('sideWait'), need); shown ? putMark($('sideSes'), html) : put($('sideSes'), html);
+  if (fcMQ.matches) renderFocus(); else if (view === 'ov' && !nw.sub) put($('nwGo'), nwGoH());   // 首页、小窗的「接着做」用的是同一份
   // 会话、看板在树里已经标出来了，「项目」就不再亮
-  if (view === 'as' || view === 'wk') { const on = !$('sideSes').querySelector('.act,.sp.cur'); $('navPj').classList.toggle('act', on); on ? $('navPj').setAttribute('aria-current', 'page') : $('navPj').removeAttribute('aria-current'); }
+  if (view === 'as' || view === 'wk') { const on = !document.querySelector('#sideSes :is(.act,.sp.cur),#sideWait .act'); $('navPj').classList.toggle('act', on); on ? $('navPj').setAttribute('aria-current', 'page') : $('navPj').removeAttribute('aria-current'); }
 }
 // 点项目：展开它、收起别的；再点一下收起。只换样式不重画，展开收起才有过程
 function sidePick(p) {
@@ -64,7 +64,7 @@ function sideNew() {
 const sideNarrow = matchMedia('(max-width:1039px)');
 function sideTips() {   // 收起后只剩图标，指到写名字
   const mini = document.documentElement.classList.contains('side-mini');
-  for (const a of document.querySelectorAll('.side .nav a')) a.title = mini ? [...a.childNodes].map(n => n.nodeType === 3 || n.localName === 'span' ? n.textContent.trim() : '').join('') : '';
+  for (const a of document.querySelectorAll('.side .nav a')) a.title = mini ? [...a.childNodes].map(n => n.nodeType === 3 || /^(span|em)$/.test(n.localName) ? n.textContent.trim() : '').join('') : '';
 }
 function sideFit(over = false) {
   const c = document.documentElement.classList;

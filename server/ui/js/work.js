@@ -1,7 +1,7 @@
 // ── 在做：会话右侧面板（会话三选一、事项、挂着的在做、成员）+ 在做页 + 交付物抽屉 ──
 const WK_P = 'wechat-local';
 const WK_KIND = { need: ['需求', 'Request'], todo: ['待办', 'To-do'], block: ['卡点', 'Blocked'], decision: ['决定', 'Decision'] };
-const WK_ST = { raised: ['提出', 'Raised'], doing: ['在做', 'In progress'], delivered: ['已交付', 'Delivered'], accepted: ['已验收', 'Accepted'], dropped: ['已取消', 'Dropped'],
+const WK_ST = { raised: ['要做', 'To do'], doing: ['在做', 'Doing'], delivered: ['已交付', 'Delivered'], accepted: ['已验收', 'Accepted'], dropped: ['已取消', 'Dropped'],
   open: ['待做', 'Open'], done: ['已完成', 'Done'], resolved: ['已解决', 'Resolved'], noted: ['记录', 'Noted'] };
 const WK_STS = { need: ['raised', 'doing', 'delivered', 'accepted', 'dropped'], todo: ['open', 'done', 'dropped'], block: ['open', 'resolved'], decision: ['noted'] };
 const wkFin = s => ['accepted', 'done', 'resolved', 'dropped', 'noted'].includes(s);

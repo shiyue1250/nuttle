@@ -262,7 +262,7 @@ function pcRender0() {
   const right = !c ? `<div class="empty">${L(['选一篇，或新建', 'Pick one, or create a new piece'])}</div>`
     : c.work ? pcWorkView(c, opt)
     : pc.mode === 'edit' ? pcEditView(c) : pcReadView(c, opt);
-  put(el, `<div class="pc-read-wrap${right.includes('side-pane') ? ' with-pane' : ''}">${right}</div>`);
+  put(el, `<div class="pc-read-wrap${right.includes('side-pane') ? ' with-pane' : ''}" onclick="paneOut(event,this,()=>pcRailHid()||pcRailT())">${right}</div>`);
   pcPreview();
   pcCount();
 }

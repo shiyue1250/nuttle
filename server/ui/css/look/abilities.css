@@ -10,7 +10,7 @@
 #abilityPanel[data-workspace-page] #abilityContent{gap:8px;padding:16px 34px 0}
 #abilityPanel #ndsLibraryFilters{gap:2px;margin:0 -10px}#abilityPanel #ndsLibraryFilters>button:not(.nds-link){min-height:0;height:32px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--ink-m);font-size:13.5px;font-weight:400}
 #abilityPanel #ndsLibraryFilters>button[aria-pressed=true]{background:var(--fill);color:var(--ink);font-weight:600}#abilityPanel #ndsLibraryFilters>button small{color:var(--ink-m);font-size:12.5px;font-weight:400;opacity:1}
-#abilityPanel #ndsLibraryFilters #ndsLibraryCategory{--select-line:transparent;margin-left:auto;font-size:13.5px}#abilityPanel #ndsLibraryFilters #abilityQ{width:min(26%,220px);height:32px;border-radius:8px;font-size:13.5px}
+#abilityPanel #ndsLibraryFilters #ndsLibraryCategory{--select-line:transparent;margin-left:auto;font-size:13.5px}#abilityPanel #ndsLibraryFilters #abilityQ{flex:1 1 110px;width:auto;max-width:220px;height:32px;border-radius:8px;font-size:13.5px}
 #abilityPanel #ndsLibraryFilters>.nds-link{min-height:0;height:32px;margin-left:8px;color:var(--ink-2);font-size:13.5px}#abilityPanel #ndsLibraryFilters .nds-last-use{display:none}
 #abilityPanel #abilityContent .nds-skillspace:not(.nds-reading-skill) #abilityList{display:block;padding:0 0 26px;border:0;border-radius:0;background:none}
 #abilityPanel #abilityContent .nds-skillspace:not(.nds-reading-skill) .ability-item{display:block;min-height:0;margin:0;padding:10px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none}#abilityPanel #abilityContent .nds-skillspace:not(.nds-reading-skill) .ability-item:hover b{color:var(--brand)}

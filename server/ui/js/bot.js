@@ -20,6 +20,7 @@ const TK_GO = { group_today: "tab('wx')", qa: "tab('wx')", shares: "tab('wx')", 
   parts: "tab('pc')", gen: "tab('pc')", todo: "tab('ov')", mail: "tkMail()" };
 function tkResultGo(c, leave) {
   if (c.kind === 'work') return `tkWorkResult(${jsq(String(c.target || ''))},${c.id},${!!leave})`;
+  if (tkRep(c)) return `${leave}rpOpen(${c.id})`;
   return TK_GO[c.kind] ? leave + TK_GO[c.kind] : '';
 }
 let tkResultSeq = 0;

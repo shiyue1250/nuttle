@@ -84,12 +84,17 @@ function prWhen(r, col, t) {
   return kept ? { s: fmtAgo(kept), tip: own && W('发布 ', 'Posted ') + own } : { s: own, tip: '' };
 }
 const PR_ICON = { mail: 'mail', video: 'tri', live: 'circlePlay', message: 'chat', chat: 'chat' }, prGlyph = k => ndsIcon(PR_ICON[k] || 'doc');
-function prItem(r, ro, lbl, dl, hl) {
+// 一条记录在列表和卡片里用的是同一套：标题、正文开头、谁、封面、时间
+function prFace(r, ro) {
   const v = c => c && r[c] != null && r[c] !== '' ? r[c] : null, msg = r.__kind === 'message', when = prWhen(r, ro.time, v(ro.time));
   // 没有标题的（纯图笔记等）用正文开头当标题，不露内部编号；群里的一句话，这句话就是标题
-  const teaser = prTeaser(prBodyText(r, ro)), title = String((msg ? teaser : v(ro.title)) || r.chat_name || teaser || r.__id);
+  const teaser = prTeaser(prBodyText(r, ro)), own = !msg && v(ro.title), title = String(own || (msg && teaser) || r.chat_name || teaser || r.__id);
   const by = auOf(r.__platform, r)?.name || String(v(ro.author) ?? ''), who = msg ? [by, r.chat_name].filter(Boolean).join(' · ') : by || appOf(r.__platform, r.__kind).name;
-  const can = prKey(r), sel = can && prSel.has(can), fav = isFav(r.__tags), cov = v(ro.cover) || (typeof r.cover === 'string' && r.cover);
+  const can = prKey(r);
+  return { v, msg, when, teaser, own, title, who, can, sel: can && prSel.has(can), fav: isFav(r.__tags), cov: v(ro.cover) || (typeof r.cover === 'string' && r.cover) };
+}
+function prItem(r, ro, lbl, dl, hl) {
+  const { msg, when, title, who, can, sel, fav, cov } = prFace(r, ro);
   return `<div class="pr-it lk-it data-row${sel ? ' sel' : ''}${hl}" data-p="${esc(r.__platform)}" data-k="${esc(r.__kind)}" data-i="${esc(r.__id)}" tabindex="0" onkeydown="if(event.target===this&&event.key==='Enter')this.click()">`
     + `<button type="button" class="chk-btn${sel ? ' on' : ''}" aria-label="${esc(L(['选中', 'Select']))}" aria-pressed="${!!sel}" ${can ? '' : 'disabled'} onclick="event.stopPropagation();prPick(${jsq(prKey(r))},!this.classList.contains('on'));render()">${sel ? '✓' : ''}</button>`
     + `<div class="data-row-main"><div class="data-row-t${msg ? ' nds-record-teaser' : ''}" translate="no" title="${esc(title.slice(0, 300))}">${wxEmo(esc(title.slice(0, 200)))}</div><div class="data-row-sub" translate="no" title="${esc(appOf(r.__platform, r.__kind).name + ' · ' + kindName(r.__kind))}">${prGlyph(r.__kind)}<span>${esc(who)}</span><time title="${esc(when.tip)}">${esc(when.s)}</time>${r.__registered === true ? `<i title="${W('已登记', 'Linked')}">✓</i>` : ''}${fav ? '<i>★</i>' : ''}</div></div>`
@@ -130,16 +135,15 @@ async function pcGroupProject() {
 }
 
 function prCard(r, ro, lbl, dl, hl) {
-  const v = c => c && r[c] != null && r[c] !== '' ? r[c] : null, t = v(ro.time), cov = v(ro.cover), a = appOf(r.__platform, r.__kind);
-  const title = String(v(ro.title) ?? (prTeaser(v(ro.text)) || r.__id));
-  const when = prWhen(r, ro.time, t);
+  const { v, when, teaser, own, title, who, can, sel, fav, cov } = prFace(r, ro);
   const num = x => Number.isFinite(+x) ? Number(x).toLocaleString() : String(x);
   const stat = ro.nums.filter(c => v(c) != null && typeof v(c) !== 'object' && lbl[c]).slice(0, 2).map(c => `${esc(lbl[c])} ${esc(num(v(c)))}`).join(' · ');
-  const can = prKey(r), sel = can && prSel.has(can), fav = isFav(r.__tags), who = v(ro.author);
+  // 没封面的：封面位置放正文开头；这一条没有自己的标题时，下面写是谁的，不把同一句写两遍
+  const page = !cov && teaser && (!own || teaser !== title), name = page && !own ? who : title;
   return `<article class="lk-oc pr-it${sel ? ' sel' : ''}${hl}" data-p="${esc(r.__platform)}" data-k="${esc(r.__kind)}" data-i="${esc(r.__id)}" tabindex="0" onkeydown="if(event.target===this&&event.key==='Enter')this.click()"><span class="lk-cv">`
-    + (cov ? `<img src="${esc(cimg(cov))}" referrerpolicy="no-referrer" loading="lazy" alt="" onerror="this.remove()">` : lkSheet(prTeaser(v(ro.text)) || title))
+    + (cov ? `<img src="${esc(cimg(cov))}" referrerpolicy="no-referrer" loading="lazy" alt="" onerror="this.remove()">` : page ? lkSheet(teaser.slice(0, 240)) : `<span class="lk-nocv">${prGlyph(r.__kind)}</span>`)
     + `<button type="button" class="chk-btn${sel ? ' on' : ''}" aria-label="${esc(L(['选中', 'Select']))}" ${can ? '' : 'disabled'} onclick="event.stopPropagation();prPick(${jsq(prKey(r))},!this.classList.contains('on'));render()">${sel ? '✓' : ''}</button></span>`
-    + `<b translate="no">${esc(title)}</b><small translate="no"><i>${stat || esc(String(who ?? a.name))}</i><span title="${esc(when.tip)}">${esc(when.s)}</span><button type="button" class="star-btn${fav ? ' on' : ''}" aria-label="${esc(L(['收藏', 'Star']))}" onclick="event.stopPropagation();toggleTag(${jsq(r.__platform)},${jsq(r.__kind)},${jsq(r.__id)},'收藏',${fav ? 1 : 0})">${fav ? '★' : '☆'}</button></small></article>`;
+    + `<b translate="no" title="${esc(title.slice(0, 300))}">${wxEmo(esc(name.slice(0, 200)))}</b><small translate="no"><i>${stat || esc(name === who ? appOf(r.__platform, r.__kind).name : who)}</i><span title="${esc(when.tip)}">${esc(when.s)}</span><button type="button" class="star-btn${fav ? ' on' : ''}" aria-label="${esc(L(['收藏', 'Star']))}" onclick="event.stopPropagation();toggleTag(${jsq(r.__platform)},${jsq(r.__kind)},${jsq(r.__id)},'收藏',${fav ? 1 : 0})">${fav ? '★' : '☆'}</button></small></article>`;
 }
 let epVisible=[],epPage=[],epProof=null,epBusy=false;
 function epTab(t) {
@@ -330,25 +334,28 @@ function render() {
     // 卡给了列名就用卡的，否则显示字段名
     const lbl = colLabels && (colLabels[LANG === 'en' ? 'en' : 'zh'] || colLabels.zh) || {};
     // 这一页整列都空的列不显示（「下载」「正文」「发布时间」一整列「—」只是噪音）；正在按它排序或筛选的照留
-    const cols = columns.filter(c => prSort?.field === c || prFilters.some(f => f.field === c) || rs.some(r => r[c] != null && r[c] !== ''));
+    let cols = columns.filter(c => prSort?.field === c || prFilters.some(f => f.field === c) || rs.some(r => r[c] != null && r[c] !== ''));
     const isRes = kind === 'resource', dl = prDownloadable && rs.some(r => r.__rid), allSrc = $('src').value === '*';
-    // 可下载时：勾选列与下载列放在最左，列多时也不会被挤出视野
     const th = c => {
       const sorted = prSort && prSort.field === c, filtered = prFilters.some(f => f.field === c);
       return `<th data-field="${esc(c)}" style="white-space:nowrap"><span class="thl" translate="no" onclick="prSortBy(${jsq(c)})">${esc(lbl[c] || c)}${sorted ? `<span class="ar">${prSort.desc ? '↓' : '↑'}</span>` : ''}</span>`
         + (colTypes[c] === 'image' ? '' : `<button class="th-f${filtered ? ' on' : ''}" onclick="prFilterOpen(event,${jsq(c)})" title="筛选">${ndsIcon('down')}</button>`) + '</th>';
     };
     const selectable = !isRes || dl;
-    put($('prHead'), '<tr>' + (selectable ? `<th style="width:1%"><input type="checkbox" aria-label="${L(['选中本页','Select page'])}" ${rs.length && rs.every(r => prSel.has(prKey(r))) ? 'checked':''} onclick="prPickPage(this.checked)"></th>` : '') + (dl ? `<th style="width:1%">${L(['下载','Download'])}</th>` : '')
-      + (isRes ? '' : '<th style="width:1%" title="收藏">☆</th>') + (allSrc ? `<th style="white-space:nowrap">${L(['来源', 'Source'])}</th>` : '') + cols.map(th).join('') + '</tr>');
+    // 标题那一列占满剩下的宽，其余各列只占内容的宽；收藏了的在标题前标 ★（收藏在点开的内容里），悬停那一行给原网页的入口
+    const name = prRoles()?.title, lead = cols.includes(name) ? name : cols.find(c => !['image', 'int', 'duration_s', 'unix_s', 'kind'].includes(colTypes[c]));
+    // 先是认得出这一条的几列（封面、标题、作者、时间、各项数字），其余字段排在后面，默认宽度下不用横着滚
+    const by = prRoles()?.author, rank = c => colTypes[c] === 'image' ? 0 : c === lead ? 1 : c === by ? 2 : colTypes[c] === 'unix_s' ? 3 : colTypes[c] === 'int' ? 4 : 5;
+    if (!isRes) cols = cols.sort((a, b) => rank(a) - rank(b));
+    put($('prHead'), '<tr>' + (selectable ? `<th style="width:1%"><input type="checkbox" aria-label="${L(['选中本页','Select page'])}" ${rs.length && rs.every(r => prSel.has(prKey(r))) ? 'checked':''} onclick="prPickPage(this.checked)"></th>` : '')
+      + (allSrc ? `<th style="white-space:nowrap">${L(['来源', 'Source'])}</th>` : '') + cols.map(th).join('') + '</tr>');
     const pgR = pager(rs, 'pr');
     const hl = r => prFocus && (prFocus.rid ? r.__rid === prFocus.rid : r.__id === prFocus.id && (!prFocus.platform || r.__platform===prFocus.platform&&r.__kind===prFocus.kind)) ? ' hl' : '';
     put($('prBody'), pgR.length ? pgR.map(r => (prThread
         ? `<tr class="clickrow${hl(r)}" data-p="${esc(r.__platform)}" data-k="${esc(r.__kind)}" data-i="${esc(r.__id)}">`
         : `<tr class="${hl(r)}">`)
       + (selectable ? `<td><input type="checkbox" aria-label="${L(['选中','Select'])}" ${prKey(r) ? '' : 'disabled'} ${prSel.has(prKey(r)) ? 'checked' : ''} onclick="prPick(${jsq(prKey(r))},this.checked)"></td>` : '')
-      + (dl ? `<td style="white-space:nowrap">${r.__rid ? dlCell({ id:r.__rid,download:r.__download }) : ''}</td>` : '')
-      + (isRes ? '' : `<td class="pr-acts" style="white-space:nowrap">${favBtn(r.__platform, r.__kind, r.__id, r.__tags)}${r.url ? extLink(r.url, '↗', 'olink', L(['打开原文', 'Open original'])) : ''}</td>`) + (allSrc ? `<td style="white-space:nowrap">${esc(appOf(r.__platform, r.__kind).name)} · ${esc(kindName(r.__kind))}</td>` : '') + cols.map(c => {
+      + (allSrc ? `<td style="white-space:nowrap">${esc(appOf(r.__platform, r.__kind).name)} · ${esc(kindName(r.__kind))}</td>` : '') + cols.map(c => {
       let v = r[c];
       const t = colTypes[c];
       if (v != null && v !== '') {
@@ -357,14 +364,17 @@ function render() {
           onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'pr-noimg',title:L(['封面链接已过期','Cover link expired'])}))"></td>`;
         if (t === 'unix_s') v = thTime(v);
         // 能转成数才格式化；平台给的约数（「1.2万」）原样显示，不当 NaN、不改成精确数（R76-01，同详情 thNum）
-        if (t === 'duration_s' && Number.isFinite(+v)) v = Math.floor(v / 60) + ':' + String(Math.floor(v % 60)).padStart(2, '0');
+        if (t === 'duration_s' && Number.isFinite(+v)) v = !+v ? '' : Math.floor(v / 60) + ':' + String(Math.floor(v % 60)).padStart(2, '0');
         if (t === 'int' && Number.isFinite(+v)) v = Number(v).toLocaleString();
         if (t === 'kind') v = kindName(v);
+        if (v === true || v === false) v = v ? L(['是', 'Yes']) : L(['否', 'No']);
       }
       if (v && typeof v === 'object') v = JSON.stringify(v);
+      if (c === lead) return `<td class="lead" translate="no"><div>${isFav(r.__tags) ? `<i title="${L(['已收藏', 'Starred'])}">★</i>` : ''}<span title="${esc(v || '')}">${esc(v || '—')}</span>${itUrl(r.__platform, r.__id, r) ? extLink(itUrl(r.__platform, r.__id, r), '↗', 'olink', L(['打开原网页', 'Open original page'])) : ''}${dl && r.__rid ? dlCell({ id: r.__rid, download: r.__download }) : ''}</div></td>`;
+      if (t === 'unix_s') return `<td class="ell" title="${esc(v || '')}">${esc(String(v || '—').replace(new Date().getFullYear() + '/', ''))}</td>`;
       return `<td class="${t === 'int' || t === 'duration_s' ? 'r ' : ''}ell" translate="no">${esc(v == null || v === '' ? '—' : v)}</td>`;   // 空值与 0 分开：空写「—」，0 照写
     }).join('') + '</tr>').join('')
-      : `<tr><td colspan="${cols.length + 4}" class="empty">${prEmpty()}</td></tr>`);
+      : `<tr><td colspan="${cols.length + 2}" class="empty">${prEmpty()}</td></tr>`);
     // Chat sources can provide the message directly without a separate discussion thread.
     const messages=kind==='record'&&pgR.length&&pgR.every(r=>r.__kind==='message'&&prKey(r));
     const ro = !isRes && (prThread||messages) && prRoles(), asList = !!ro && prView !== 'table';

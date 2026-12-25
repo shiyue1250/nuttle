@@ -100,7 +100,7 @@ function pcRail(c) {
   const imgs = (c.media || []).filter(x => x.role !== 'video'), sh = pcShLine(c);
   const part = (id, name, n, body) => `<section id="${id}"${n ? '' : ' hidden'}><h3 class="lk-h">${L(name)}<span class="num">${n || ''}</span></h3>${body}</section>`;
   const row = (tag, when, by, n, v) => `<button type="button" class="lk-ln"${pc.ver === v ? ' aria-current="true" disabled' : ` onclick="pcVer(${v})"`}><span class="lk-x"><b>${tag}</b><small>${[when, esc(by)].filter(Boolean).join(' · ')}</small></span><span class="lk-r">${n}</span></button>`;
-  return `<aside class="side-pane pc-pane"><header><b>${W('来源与版本', 'Sources and versions')}</b><span class="grow"></span><button class="nds-icon" title="${W('关闭', 'Close')}" aria-label="${W('关闭', 'Close')}" onclick="pcRailT()">${ndsIcon('close')}</button></header><div class="as-pb">${sh ? `<div class="pc-side">${sh}</div>` : ''}`
+  return `<aside class="side-pane pc-pane">${paneHd(W('来源与版本', 'Sources and versions'), '', '', 'pcRailT()')}<div class="as-pb">${sh ? `<div class="pc-side">${sh}</div>` : ''}`
     + part('pcCmF', ['评论', 'Comments'], pc.cm?.length, `<div class="ob-cm" id="pcCm">${pcCmHtml()}</div>`)
     + `<section><h3 class="lk-h">${W('来源', 'Sources')}<span class="num">${c.refs.length || ''}</span></h3>${pc.ver ? `<p class="lk-none">${W('历史版本需核对当时的正文与出处', 'Check the text and citations of this saved version')}</p>`
       : c.refs.map((r, i) => `<button type="button" class="lk-ln pc-cite" onclick="pcRef(${jsq(r.ref)})"><span class="lk-x"><b translate="no">${esc(r.label || r.ref || '#' + (i + 1))}</b>${r.quote ? `<q translate="no">${wxEmo(esc(r.quote))}</q>` : pcRefFrom(r.ref)}</span></button>`).join('') || `<p class="lk-none">${W('未附引用记录', 'No sources attached')}</p>`}</section>`

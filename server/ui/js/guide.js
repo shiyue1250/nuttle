@@ -86,7 +86,6 @@ function renderGuide() {
 // 2) 页面导览：右下角「?」随时重放当前页；新用户首次打开总览自动播放一次
 const TOURS = {
   ov: [['#ndsStartPage .nds-intro-actions', L(['从一条消息开始', 'Start with a message']), L(['接入第一个来源，或用虚构消息体验整理笔记','Connect a source or try making a note with a sample message'])],
-       ['#nwDay .nw-hrs', L(['今天记下', 'Captured today']), L(['点某个小时，看那时记下的内容', 'Select an hour to see what was captured then.'])],
        ['#nwNodL', L(['等你拍板', 'Decisions']), L(['AI 的申请、待核对的判断、到期事项与待回邮件', 'Review AI requests, suggestions, items due and emails awaiting a reply.'])],
        ['#nwWx', L(['群聊', 'Chats']), L(['关注对象的更新，点一行看原文', 'Select an update to see the original message.'])],
        ['#capTrack', L(['采集状态', 'Capture status']), L(['打开状态菜单，暂停或恢复采集', 'Open the status menu to pause or resume capture'])]],

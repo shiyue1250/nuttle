@@ -237,10 +237,6 @@ video.pc-ph-m{object-fit:contain;background:#111}
 .demo-home[hidden]{display:none}
 /* 切到行业工作台：首页只留行业卡，个人版的记下 / 整理、关注、待处理不出 */
 .demo-home:not([hidden]) ~ .home{display:none}
-/* 数据表每行的 ☆ 与 ↗：收藏了的 ★ 常驻，其余只在悬停那一行时出现 */
-.pr-acts .fav:not(.on),.pr-acts .olink{opacity:0;transition:opacity var(--t-fast)}
-tr:hover>.pr-acts .fav,tr:hover>.pr-acts .olink,.pr-acts :focus-visible{opacity:1}
-@media (hover:none){.pr-acts .fav,.pr-acts .olink{opacity:1}}   /* 触屏没有悬停：常显 */
 /* 数据页内容视图：一行一条——封面 + 完整标题（不截断）+ 两行摘要 + 一行元信息；右边下载 / 收藏 / 原文 */
 .pr-kw{width:220px;max-width:100%}
 /* 数据页页头一行（CLARITY-R2）：只在内容页出现；搜索占剩下的宽 */
@@ -272,7 +268,7 @@ body:is(.at-pr,#page-pr.act) #subData .pr-hd{display:flex}
 /* 囤囤鼠 Bot 对话：面板固定高度，时间线（原有产出 + 对话）在中间滚、新的在下，输入框贴底 */
 .bc-feed{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:12px;padding:8px 2px 12px}
 /* 屏幕外的长消息先不排版（切页、改窗口宽时整段重排 93~134 → 15~30 ms）。末尾 20 条照常排，停在底部才准；鼠标或焦点在里面的不圈住，免得裁掉它弹出来的东西 */
-.bc-feed>:is(.nds-answer,.bt-auto,.bc-t){contain-intrinsic-height:auto 120px}   /* 一直记着真实高度：只在跳过绘制时才写，鼠标离开长消息的那一帧会按 120 排，画面跳走几千像素 */
+.bc-feed>:is(.nds-answer,.bc-t){contain-intrinsic-height:auto 120px}   /* 一直记着真实高度：只在跳过绘制时才写，鼠标离开长消息的那一帧会按 120 排，画面跳走几千像素 */
 .bc-feed>:is(.nds-answer,.bc-t:not(.as-tl)):nth-last-child(n+21):not(:hover,:focus-within){content-visibility:auto;overflow-clip-margin:12px}
 .bc-feed.all>*{content-visibility:visible!important}
 .bc-from{align-self:flex-end;display:flex;align-items:center;gap:3px;margin-top:-9px;font-size:11px;color:var(--dim)}

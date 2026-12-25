@@ -45,8 +45,8 @@ const fcD = { plat: '', kw: '', page: 1, list: [], more: false };
 let fcDl = [];
 const FC_TITLE = { data: ['刚记下', 'Captured'], dl: ['下载', 'Downloads'] };
 function fcOpen(p) {
-  if(fcMQ.matches&&$('ndsMeetTabs'))ndsMiniPanel(true);
-  fcPage = p;
+  if (fcMQ.matches) ndsMiniPanel(true);
+  fcPage = p; $('focus').classList.toggle('sub', !!p);
   $('fcBody')._h = null;
   if (!p) return renderFocus();
   const tabs = fcTabs();
@@ -112,12 +112,6 @@ function fcTabName(t) {
   const [p, kind] = t.split('|'), ss = sideSources.filter(s => s.kind === 'record' && s.platform === p && s.entity === kind);
   return ss.length === 1 ? srcLabel(ss[0]) : appOf(p, kind).name;
 }
-// 顶上的件数：点开就是「等你拍板」
-function fcAiGo() {
-  if (fcPage) fcOpen(null);
-  ndsMiniPanel(true);
-  $('fcBody').scrollTo({ top: 0, behavior: 'smooth' });
-}
 let fcIndBusy = false;
 // 小窗的行业卡：一行数（同首页口径与时段）+ 主卡前 5 + 第一张侧卡（评论需求）前 3；行点了打开详情，「全部」回完整窗口
 function fcInd(h) {
@@ -141,12 +135,11 @@ function renderFocus() {
   if (!fcMQ.matches || !state || !home) return;
   if (!$('fcMark').src) $('fcMark').src = document.querySelector('.brand .mark').src;
   if (state.win_top !== undefined && fcTop !== state.win_top) { fcTop = state.win_top; fcTopUI(); } // 启动时恢复的置顶
-  const pb = problem(state), last = state.recent?.[0]?.ts, nods = nwNods().length;
-  // 顶栏只放三样（方案 6.7）：采集状态（点一下暂停 / 恢复；出问题时写问题）、等你拍板的件数（可点）、完整窗口；其余在「⋯」里
+  const pb = problem(state), last = state.recent?.[0]?.ts;
+  // 顶栏和窗口按钮同一行：采集状态（点一下暂停 / 恢复；出问题时写问题）、回到大窗；其余在「⋯」里
   const lastT = last ? ' · ' + L(['最近一条 ', 'last ']) + new Date(last * 1000).toLocaleTimeString(LANG === 'en' ? 'en' : 'zh-CN', { hour12: false }) : '';
   put($('fcSt'), (pb ? `<span class="stt bad" title="${esc(pb[3])}">${esc(pb[2])}</span>`
-    : `<button type="button" class="cap-pill${state.paused ? ' off' : ''}" onclick="toggleCapture()" title="${esc((state.paused ? L(['已暂停采集，点击恢复', 'Capture is paused — click to resume']) : L(['正在采集，点击暂停', 'Capturing — click to pause'])) + lastT)}"><i></i><span>${state.paused ? L(['已暂停', 'Paused']) : L(['记录中', 'Recording'])}</span></button>`)
-    + (nods ? `<button type="button" class="fc-ai" onclick="fcAiGo()"><b class="num">${nods}</b> ${L(['件等你拍板', 'need you'])}</button>` : ''));
+    : `<button type="button" class="cap-pill${state.paused ? ' off' : ''}" onclick="toggleCapture()" title="${esc((state.paused ? L(['已暂停采集，点击恢复', 'Capture is paused — click to resume']) : L(['正在采集，点击暂停', 'Capturing — click to pause'])) + lastT)}"><i></i><span>${state.paused ? L(['已暂停', 'Paused']) : L(['记录中', 'Recording'])}</span></button>`));
   // 切换工作台、下载、置顶都在「⋯」（演示里不显示工作台）
   put($('fcIndMenu'), (ind && !ind.demo && ind.list?.length ? [{ id: '', name: L(['默认工作台', 'Default']) }].concat(ind.list).map(x => `<button class="ghost${x.id === (ind.current || '') ? ' act' : ''}" onclick="indSet(${jsq(x.id)})">${esc(x.id ? txt(x.name) : x.name)}</button>`).join('') : '')
     + `<button class="ghost" onclick="fcOpen('dl')">${L(FC_TITLE.dl)}</button>`);
@@ -158,7 +151,7 @@ function renderFocus() {
   const dls = (home.downloads || []).filter(d => ['queued', 'downloading', 'processing'].includes(d.state));
   // 刚记下：最近六份（聊天在「群聊」里）
   const es = (home.recent_entities || []).filter(e => e.kind !== 'chat' && (e.title || e.cover)).slice(0, 6);
-  put($('fcBody'), nwNodH()
+  put($('fcBody'), nwGoH(true) + nwNodH()
     + (dls.length ? nwHd(L(['下载中', 'Downloading'])) + dls.map(d => { const pct = d.total ? Math.floor(100 * d.bytes / d.total) : 0;
       return `<div class="lk-ln fc-dl">${fcRing(pct)}<span class="lk-x"><b translate="no">${esc(d.title || '')}</b></span><span class="lk-r num">${pct}%</span></div>`; }).join('') : '')
     + nwWxH()

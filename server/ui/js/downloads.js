@@ -123,7 +123,7 @@ function dlRow(d){
   return `<article class="dl-row" data-did="${id}" data-q="${esc([title,platName(d.plugin||''),name,al?.owner].join(' ').toLowerCase())}">
     <span class="dl-cv" aria-hidden="true">${ndsIcon(al?'folder':/\.(mp4|mov|m4v|webm|mkv)$/i.test(name)?'play':'download')}${d.cover?`<img src="${esc(cimg(d.cover))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">`:''}</span>
     <div class="dl-info"><b translate="no">${esc(title)}</b>
-      <span title="${esc(d.path||'')}">${label?`<span class="nds-state${bad?' bad':working||queued?' busy':''}">${esc(label)}</span>`:''}${esc(meta)}</span>
+      <span title="${esc(d.path||'')}">${label?`<span class="nds-state${bad?' bad':working||queued?' busy':''}">${esc(label)}</span>${meta?' · ':''}`:''}${esc(meta)}</span>
       ${gone||err?`<span class="dl-error">${esc(gone?W('原文件已不存在，可重新下载','The original file is missing. Download it again.'):err)}</span>`:''}</div>
     <div class="dl-ops">${primary}${options}</div></article>`;
 }

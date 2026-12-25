@@ -94,8 +94,8 @@ function asRender() {
     : busy ? L(['追加一句', 'Add a note']) : s && p?.name ? L([`继续聊聊「${p.name}」…`, `Continue “${p.name}”…`]) : a === 'pi' ? L(['问囤囤鼠', 'Ask Nuttle']) : L(['问 ', 'Ask ']) + agName(a);
   // 要你拿主意的、正在做的待办，和输入框放在同一处：问题卡下面直接写自己的答复
   feedPut($('asMain'), body((ses.crew ? '' : ask ? asAskHtml(ask, asks.length) : planBar(asFeed.plan, true))
-    + chatIn({ k: 'as', tx: 'asTx', file: 'asFile', ph: esc(ph), att: asAttHtml(), slim: !!ask, fresh: !s && !ses.crew, tools: ses.crew ? '' : asScopeChip() + asMdl(s),
-      busy: !ses.crew && busy, send: 'asSend()', stop: `agStop(${jsq(s?.id)})`, note: ses.crew && !crew.to.size ? L(['记下', 'Note']) : '' }) + (ses.crew || ask ? '' : asUse(a, s))), 'asTx', crewHere() || '');
+    + chatIn({ k: 'as', tx: 'asTx', file: 'asFile', ph: esc(ph), att: asAttHtml(), slim: !!ask, fresh: !s && !ses.crew, tools: ses.crew ? '' : asScopeChip() + asMdl(s) + asUse(a, s),
+      busy: !ses.crew && busy, send: 'asSend()', stop: `agStop(${jsq(s?.id)})`, note: ses.crew && !crew.to.size ? L(['记下', 'Note']) : '' })), 'asTx', crewHere() || '');
   const dk = CHAT.as.dk();   // 换了会话：输入框换成那个会话没发出去的字
   if (asRender.dk !== dk) { asRender.dk = dk; $('asTx').value = ses.sending === dk ? localStorage[dk] || '' : chatDraft(dk); } else if ($('asTx').value !== keep) $('asTx').value = keep;
   if (focus && view === 'as') $('asTx').focus();
@@ -111,7 +111,12 @@ function asNewHtml(p, conns, c) {
     + (c.agents.length > 1 ? `<div class="nw-ai" role="radiogroup" aria-label="AI">${c.agents.map(x => `<button type="button" role="radio" aria-checked="${x === ses.agent}" onclick="asAgent(${jsq(x)})" title="${esc(agName(x))}" translate="no">${agMark(x, 18)}<span>${esc(agShort(x))}</span></button>`).join('')}</div>` : '') + '</div>';
 }
 // 对话旁边那一栏：一轮的步骤、一份成品、小组成员。窗口够宽时占右边，窄时盖在对话上；再点一次、点 ×、按 Esc 都是收起
-function asPaneGo(p) { const o = ses.pane; ses.pane = p && o && o.k === p.k && o.id === p.id ? null : p; asPane(); }
+function asPaneGo(p) {
+  const o = ses.pane, f = $('asFeed'), el = document.activeElement?.closest('#asFeed [data-pane]'), y = el?.getBoundingClientRect().top, end = !!f && f.scrollHeight - f.scrollTop - f.clientHeight < 60;
+  ses.pane = p && o && o.k === p.k && o.id === p.id ? null : p; asPane();
+  // 对话变窄会多折几行：原来在最底下的仍停在最底下，不然点的那一行留在原处
+  if (f) f.scrollTop = end ? f.scrollHeight : f.scrollTop + (el ? el.getBoundingClientRect().top - y : 0);
+}
 function asPane() {
   const el = $('asPane'), p = ses.mode === 'chat' ? ses.pane : null, g = crew.groups[crew.g];
   const v = !p ? null : p.k === 'steps' ? asSteps(p.id) : p.k === 'pc' ? asPiece(p.id)
@@ -158,7 +163,7 @@ function asPiece(id) {
   return { t: d.c?.title || L(['成品', 'Output']), act: `<button type="button" class="bt" onclick="pcGo(${id})">${L(['整页打开', 'Open full page'])}</button>`,
     h: d.c ? pcKitView(d.c) + `<div class="pc-pv" translate="no">${d.x.text}</div>` : `<p class="sub">${d.err ? esc(d.err) : L(['读取中…', 'Loading…'])}</p>` };
 }
-// 输入框里只有一个模型按钮：模型、思考强度、权限都在这一处；用量在输入框下面那一行，不放两份。没选过显示电脑上的默认；已有会话改了下一句生效，新会话随第一句带上
+// 输入框里只有一个模型按钮：模型、思考强度、权限都在这一处；用量在它右边。没选过显示电脑上的默认；已有会话改了下一句生效，新会话随第一句带上
 function asMdl(s) {
   const a = s?.agent || ses.agent, o = ses.ag.agents?.find(x => x.id === a) || {}, conns = asConns(), c = conns.find(x => x.id === (s?.project || ses.conn)) || conns[0];
   const all = o.models || [], cm = (s ? s.model : ses.model) ?? o.defModel, m = all.find(x => x.id === cm), ce = (s ? s.effort : ses.effort) ?? (a === 'pi' ? m?.defaultEffort : null) ?? o.defEffort;
@@ -301,12 +306,13 @@ function asQuotaWs(agent, s) {
   const o = ses.ag?.agents?.find(a => a.id === agent), cm = (s ? s.model : ses.model) ?? o?.defModel, mn = (o?.models || []).find(x => x.id === cm)?.name || cm || '';
   return aiQuota(agent, agent === 'antigravity' && /claude|gpt/i.test(mn));   // Antigravity 里选了 Claude / GPT 模型就看那一组
 }
-// 输入框下面一行小字，用量只写在这里：额度到八成变色并写出什么时候重置；走自己配的模型的（Pi）写这个会话的上下文和今天用了多少
+// 用量在输入框里、模型右边：圆环里是百分比，旁边两行是哪个窗口、什么时候重置（用户 2026-12-11 定，12-26 重申）；和设置 → 组件同一种画法
+const inRing = (pct, a, b, run, tip) => `<${run ? `button type="button" onclick="${run}"` : 'span'} class="in-q" title="${esc(tip || [a, b].filter(Boolean).join(' · '))}" translate="no">${aiRing(Math.min(100, pct), 30, 1)}<span><b>${esc(a)}</b>${b ? `<small>${esc(b)}</small>` : ''}</span></${run ? 'button' : 'span'}>`;
+// 走自己配的模型的（Pi、Bot）没有额度：环是上下文用了多少
+const inCtx = (ctx, max, today, run) => inRing(max ? ctx / max * 100 : 0, L(['上下文', 'Context']), bcWan(ctx) + (max ? ' / ' + bcWan(max) : ''), run, `${L(['上下文', 'Context'])} ${bcWan(ctx)}${max ? ' / ' + bcWan(max) : ''} · ${L(['今日', 'Today'])} ${bcWan(today)}${run ? ' · ' + L(['修改自动压缩的上限', 'Change when to compact']) : ''}`);
 function asUse(agent, s) {
-  const q = asQuotaWs(agent, s).map(w => { const at = w.resets ? `${aiReset(w.resets)} ${L(['重置', 'reset'])}` : '', hot = w.pct >= 80;
-    return `<span${hot ? ' class="hot"' : ''} title="${at}">${esc(ndsWindowLabel(w.label))} ${Math.round(w.pct)}%${hot && at ? ' · ' + at : ''}</span>`; });
-  if (s && ses.hist?.ctx) q.push(`<span>${L(['上下文', 'Context'])} ${bcWan(ses.hist.ctx)}</span><span>${L(['今日', 'Today'])} ${bcWan(ses.hist.today)}</span>`);
-  return q.length ? `<div class="in-use" translate="no">${q.join('')}</div>` : '';
+  return asQuotaWs(agent, s).map(w => inRing(w.pct, ndsWindowLabel(w.label), w.resets ? `${aiReset(w.resets)} ${L(['重置', 'reset'])}` : '')).join('')
+    + (s && ses.hist?.ctx ? inCtx(ses.hist.ctx, ses.hist.compact_at, ses.hist.today) : '');
 }
 // 资料范围（NDS 30 talk）：每个会话记一份要带上的资料（nuttle: 引用或网址），勾选的随下一条消息一起发；按会话保存，下次接着用
 const asScopeKey = () => CHAT.as.dk() + ':scope';

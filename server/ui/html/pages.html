@@ -1,10 +1,9 @@
     <section class="page" id="page-ov">
       <div class="demo-home" id="demoHome" hidden></div>
-      <!-- 首页「此刻」：今天记下的数与时段、等你拍板、群聊、刚整理好（nwRender）；二级页 #nwSub：等你处理、关于我、邮件简报 -->
+      <!-- 首页「此刻」：接着做、等你拍板、群聊、刚整理好（nwRender）；二级页 #nwSub：等你处理、关于我、邮件简报 -->
       <div id="nwHome">
         <section id="ndsStartPage" hidden></section>
         <div class="sub-hd" data-bar><div class="sub-hd-l"><h2 class="sub-title" id="nwGreetT"></h2><time class="num" id="ndsDate"></time></div></div>
-        <section class="nw-day" id="nwDay"></section>
         <section id="nwGo"></section>
         <div class="nw-two"><section id="nwNodL"></section><section id="nwWx"></section></div>
         <section id="nwOut"></section>
@@ -112,7 +111,7 @@
     </section>
 
     <!-- Bot：左边一行一个 Bot，右边是选中那个的产出流 -->
-    <section class="page" id="page-bot">
+    <section class="page" id="page-bot" onclick="paneOut(event,this,()=>btSide&&btSideSet(null))">
       <div class="sub-hd bot-sub-hd" data-bar><div class="sub-hd-l"><h2 class="sub-title">囤囤鼠 Bot</h2><div class="seg-pill" id="btTabs" role="tablist"></div></div><div class="sub-hd-r" id="btR"></div></div>
       <div class="chat-layout" id="btChat">
         <div class="chat-main-col"><div class="bt-box" id="botPane"></div></div>
@@ -131,7 +130,7 @@
     </section>
     <!-- 项目会话：标题栏（项目 / 标题 … 小组 ⋯）、对话、输入框；步骤、成品、成员在旁边那一栏打开 -->
     <section class="page" id="page-as">
-      <div class="chat-layout" id="asLay">
+      <div class="chat-layout" id="asLay" onclick="paneOut(event,this,()=>ses.pane&&asPaneGo())">
         <div class="chat-main-col">
           <div class="sub-hd chat-hd" id="ndsAsTitle" data-bar>
             <div class="sub-hd-l"><button type="button" id="asBack" onclick="asBack()"></button><span class="bar-sl" aria-hidden="true">/</span><h2 class="sub-title" id="asTitle" translate="no">AI 会话</h2></div>

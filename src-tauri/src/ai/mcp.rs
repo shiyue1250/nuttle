@@ -2211,7 +2211,13 @@ impl McpServer {
             return ok(json!({ "error": "这个工具会改动对方那边的内容，而用户把「Bot 执行工具」设成了逐次询问：请把要做的事告诉用户，由用户在囤囤鼠 Bot 里做，或在「设置 → AI → AI 权限策略」里放开" }));
         }
         match crate::mcp_client::call(&self.app.db, sid, tool, args).await {
-            Ok(v) => ok(v),
+            // 有的服务同一份内容给两遍（结构化一份、文字里再一份 JSON）：只回一份，省一半篇幅
+            Ok(mut v) => {
+                if !v["data"].is_null() && v["text"].as_str().and_then(|s| serde_json::from_str::<Value>(s).ok()).is_some_and(|t| t == v["data"]) {
+                    v.as_object_mut().map(|o| o.remove("text"));
+                }
+                ok(v)
+            }
             Err(e) => ok(json!({ "error": e })),
         }
     }

@@ -472,8 +472,9 @@ function ndsSelectRecord(idx,move=false,retry=false) {
     const version=revision(data);
     const file=/^\/api\/downloads\/file\?id=(\d+)$/.exec(data.resource?.file_url||'');
     const it0=data.item||{},num=n=>Number.isFinite(+n)?(+n).toLocaleString():String(n);
-    p.querySelector('[data-stats]').textContent=[['like_count','赞','likes'],['comment_count','评论','comments'],['collect_count','收藏','saves'],['play_count','播放','plays'],['view_count','阅读','views'],['share_count','转发','shares']]
-      .filter(x=>+it0[x[0]]>0).slice(0,3).map(x=>W(`${x[1]} ${num(it0[x[0]])}`,`${num(it0[x[0]])} ${x[2]}`)).join('　');
+    const talks=(data.children||[]).filter(g=>g.items?.length&&!/^live_|^message$/.test(g.kind));
+    put(p.querySelector('[data-stats]'),[['like_count','赞','likes'],['comment_count','评论','comments'],['collect_count','收藏','saves'],['play_count','播放','plays'],['view_count','阅读','views'],['share_count','转发','shares']]
+      .filter(x=>+it0[x[0]]>0).slice(0,3).map(x=>{const t=W(`${x[1]} ${num(it0[x[0]])}`,`${num(it0[x[0]])} ${x[2]}`);return x[0]==='comment_count'&&talks.length?`<button type="button" class="nds-link" onclick="$('ndsTalk').scrollIntoView({block:'start',behavior:'smooth'})">${esc(t)}</button>`:`<span>${esc(t)}</span>`;}).join(''));
     const details=data.reader;
     if(details){
       const context=JSON.stringify([details.revision,details.context]);
@@ -503,7 +504,7 @@ function ndsSelectRecord(idx,move=false,retry=false) {
     else if(resumeAllowed()&&file)ndsOption(gap,ndsIcon('tri')+W('播放','Play'),()=>{if(current())mdvPlayer(+file[1]);}).className='ghost-pill';
     gap.hidden=!gap.innerHTML;
     // 讨论：每类先放 20 条，整棵在「查看原文与讨论」
-    put($('ndsTalk'),(data.children||[]).filter(g=>g.items?.length&&!/^live_|^message$/.test(g.kind)).map(g=>{const l=g.items.filter(c=>value(c.content));return !l.length?'':`<h3 class="lk-h">${esc(kindName(g.kind))}<span class="num">${(g.captured??l.length).toLocaleString()}</span>${l.length>20?`<button type="button" class="lk-more" data-all>${W('全部','All')} ›</button>`:''}</h3>`
+    put($('ndsTalk'),!talks.length&&!message&&+it0.comment_count>0?`<h3 class="lk-h">${W('评论','Comments')}<span class="num">${num(it0.comment_count)}</span></h3>${talkGap(value(it.url))}`:talks.map(g=>{const l=g.items.filter(c=>value(c.content));return !l.length?'':`<h3 class="lk-h">${esc(kindName(g.kind))}<span class="num">${(g.captured??l.length).toLocaleString()}</span>${l.length>20?`<button type="button" class="lk-more" data-all>${W('全部','All')} ›</button>`:''}</h3>`
       +l.slice(0,20).map(c=>`<div class="lk-cm"><small><b translate="no">${esc(value(c.nickname)||value(c.author)||W('匿名','Anonymous'))}</b>${+c.like_count>0?`<span class="num">${W(`${num(c.like_count)} 赞`,`${num(c.like_count)} likes`)}</span>`:''}</small><span translate="no">${wxEmo(esc(value(c.content)))}</span></div>`).join('');}).join(''));
     $('ndsTalk').querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>open.click());
     copy.disabled=!text;

@@ -180,7 +180,7 @@ function renderInRes() {
   const one = list => list.map(card).join('');
   const body = !shown.length ? (es.length ? dsMiss(W('没有匹配的结论', 'No matching findings'), "inF={ lv: '', plat: '' };renderInRes()") : dsNone('layers', W('暂无结论', 'No findings')))
     : (split ? one(shown.slice(0, split)) : '') + (split < shown.length ? (split ? `<h3 class="in-sec">${L(['已标记有误', 'Marked wrong'])}</h3>` : '') + one(shown.slice(split)) : '');
-  const tot = es.length || 1, pc = k => Math.round(n(k) / tot * 100), SIG = [['high', 'var(--brand)'], ['mid', 'var(--acorn-mid)'], ['low', 'var(--mint)']];
+  const tot = es.length || 1, pc = k => Math.round(n(k) / tot * 100), SIG = [['high', 'var(--brand)'], ['mid', 'var(--acorn-mid)'], ['low', 'var(--ink-m)']];
   const tags = Object.entries(es.reduce((m, e) => (e.tag && (m[e.tag] = (m[e.tag] || 0) + inCnt(e)), m), {})).sort((x, y) => y[1] - x[1]).slice(0, 8), tmax = Math.max(1, ...tags.map(t => t[1]));
   const quotes = es.reduce((m, e) => m + e.evidence.length, 0);
   put($('inRes'), `<section class="pane-split ins-split"><div class="pane-box"><div class="l2-panel-hd"><b>${L(['洞察结论', 'Findings'])}</b><span style="font-size:12px;color:var(--ink-3);display:flex;align-items:center;gap:8px">${L([`${j.contents} 条内容 · ${j.comments} 条评论`, `${j.contents} posts · ${j.comments} comments`])} · ${new Date(inSelJ.updated * 1000).toLocaleDateString(LANG === 'en' ? 'en' : 'zh-CN')}${act ? `<a class="sec-link" style="font-size:12px" onclick="inF={ lv: '', plat: '' };renderInRes()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['清除筛选', 'Clear filter'])}</a>` : ''}${wkMore(delB)}</span></div>`
@@ -266,7 +266,7 @@ function briefArchive(){
 // 定期简报｜汇总与分析：没有本人工作区时只有后一页，不摆页签
 function briefSeg(k){
   put($('inTabs'),smp?'':pcTabs('in'));
-  put($('inSeg'),resumeAllowed()&&teamPageScope?`<div class="seg-pill">${[['desk',W('定期简报','Scheduled briefs'),'briefEnter()'],['arch',W('汇总与分析','Digests & analyses'),'briefArchive()']].map(([v,t,go])=>
+  put($('inSeg'),resumeAllowed()&&teamPageScope?`<div class="seg-pill">${[['desk',W('定期简报','Scheduled'),'briefEnter()'],['arch',W('汇总与分析','Analyses'),'briefArchive()']].map(([v,t,go])=>
     `<button type="button" aria-pressed="${v===k}" onclick="${go}">${t}</button>`).join('')}</div>`:'');
 }
 // 成品｜经验｜简报｜发布跟踪 共用一条栏，少用的几页收在 ⋯ 里

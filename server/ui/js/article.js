@@ -108,7 +108,7 @@ function bcPic(el) {
 // 正文里指向本文的链接（如开头「目录」那几行）也改成在这里跳：地址里的 #share-… 在飞书数据里对不上任何块
 // （实测像是从别的文档复制来的旧锚点），按文字对——去掉标点后全文相同，否则开头的章节号相同（「第三章」）且只有一个
 function docNav(id) {
-  const list = $('thList'), hs = [...list.querySelectorAll('.th-doc :is(h3,h4,h5)')];
+  const list = $('thArt'), hs = [...list.querySelectorAll('.th-doc :is(h3,h4,h5)')];
   // 图是懒加载的、加载前高度为 0：跳过去之后上面的图陆续加载会把那一节往下推（实测停在前一节），1.5 秒内每加载完一张就重新对齐
   let aim = null, aimT = 0;
   const go = h => { aim = h; clearTimeout(aimT); aimT = setTimeout(() => aim = null, 1500); list.classList.add('tx-full'); h.scrollIntoView({ block: 'start' }); };
@@ -119,7 +119,7 @@ function docNav(id) {
     const h = by(norm)[0] || (lead(t).length > 1 && by(lead).length === 1 ? by(lead)[0] : null);
     if (h) a.onclick = e => { e.preventDefault(); e.stopPropagation(); go(h); };
   });
-  const old = document.querySelector('#dlgThread .th-toc');
+  const old = $('thToc').firstElementChild;
   if (old?._first === hs[0]) return;
   old?.remove();
   if (hs.length < 3) return;
@@ -130,11 +130,11 @@ function docNav(id) {
   nav.onclick = e => { const b = e.target.closest('[data-i]'); if (b) { nav.open = false; go(hs[+b.dataset.i]); } };
   nav.ontoggle = () => {
     if (!nav.open) return;
-    const top = list.closest('.th').getBoundingClientRect().top + 72, at = Math.max(0, hs.findLastIndex(h => h.getBoundingClientRect().top <= top));
+    const top = $('thMain').parentNode.getBoundingClientRect().top + 24, at = Math.max(0, hs.findLastIndex(h => h.getBoundingClientRect().top <= top));
     nav.querySelectorAll('[data-i]').forEach((b, i) => i === at ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'));
     nav.querySelector('[aria-current]').scrollIntoView({ block: 'nearest' });
   };
-  $('thCount').before(nav);
+  $('thToc').append(nav);
 }
 // 公众号文章抬头：号名可点，署名和时间照旧
 const thByline = it => { const a = auOf('weixin-mp', it); return [a ? auLink('weixin-mp', 'article', a) : it.account && esc(it.account), it.author && esc(it.author), it.create_time && esc(thTime(it.create_time))].filter(Boolean).join(' · '); };

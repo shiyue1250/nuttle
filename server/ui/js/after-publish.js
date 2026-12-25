@@ -193,7 +193,7 @@ function pcSavedMark() {
 // 成品：一排筛选 + 一墙封面。按标题和编号找在 Ctrl K；多选收在 ⋯ 里
 const pcG = { kind: '', st: '', pj: '', pick: false, sel: new Set() };
 const pcPjName = id => (pj?.projects || fuData?.projects || []).find(p => p.id === id)?.name || '';
-// 一份成品一块：封面（没有封面放正文开头），标题两行，待发或类型 + 时间。此刻与成品页同一块
+// 一份成品一块：封面（没有封面就是正文第一页），一行类型 · 时间、待发在右边，标题最多两行。此刻与成品页同一块
 const lkSheet = s => `<span class="lk-sheet"><span translate="no">${esc(s)}</span></span>`;
 const lkTile = (go, t, face, sub, o = '') => `<button type="button" class="lk-oc" ${o} onclick="${go}" title="${esc(t)}"><span class="lk-cv">${face}</span><b translate="no">${esc(t)}</b><small>${sub}</small></button>`;
 const pcText = x => { const s = tkPlain(x.excerpt); return x.title && s.startsWith(x.title) ? s.slice(x.title.length).replace(/^[\s·：:—-]+/, '') : s; };
@@ -201,7 +201,7 @@ const pcReady = x => x.status === 'ready' && !PC_DOC.has(x.kind);
 function pcTile(x, go, o = '') {
   const m = Array.isArray(x.media) ? x.media : [], i = m.find(i => i.role === 'cover' && i.file) || m.find(i => i.role === 'image' && i.file), t = x.title || W('未命名', 'Untitled');
   const face = i ? `<img loading="lazy" alt="" src="/api/pieces/media?id=${x.id}&amp;file=${esc(encodeURIComponent(i.file))}">` : x.kind === 'video' ? `<span class="lk-nocv">${ndsIcon('tri')}</span>` : lkSheet(pcText(x) || t);
-  return lkTile(go, t, face, pcReady(x) ? `<i class="sq wait"></i>${L(PC_ST.ready)}` : `${L(PC_KIND[x.kind] || PC_KIND.other)}<span>${fmtAgo(x.updated)}</span>`, o);
+  return lkTile(go, t, face, `${L(PC_KIND[x.kind] || PC_KIND.other)}<span>${fmtAgo(x.updated)}</span>${pcReady(x) ? `<em><i class="sq wait"></i>${L(PC_ST.ready)}</em>` : ''}`, o);
 }
 function pcFilterStatus(value){
   Object.assign(pcG,{kind:'',st:value,pj:''});

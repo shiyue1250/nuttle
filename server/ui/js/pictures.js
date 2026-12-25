@@ -1,4 +1,4 @@
-let thTab = 'art', thTabFor = null, thPic = 0;
+let thTab = '', thTabFor = null, thPic = 0;
 // 图片地址：网址字符串，或对象（小红书：url_default / url_pre / url / info_list）
 const picUrl = p => typeof p === 'string' ? p : p && (p.url_default || p.url_pre || p.url || p.info_list?.[0]?.url) || '';
 // 左栏的图：文章取正文插图（blocks），笔记 / 帖子取 images（小红书图文笔记的轮播图），都没有就只有封面

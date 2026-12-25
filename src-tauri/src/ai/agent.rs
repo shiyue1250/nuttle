@@ -1021,7 +1021,7 @@ fn history(db: &Connection, session: &str, before: Option<i64>, limit: i64, whol
     // 输入区那行数字（同 Bot）：这个会话的上下文长度、项目会话今天用了多少 token（攒着没写的由调用方先 flush_usage）
     let ctx: i64 = db.query_row("SELECT through_id FROM bot_contexts WHERE key = ?1", [format!("ctx:{session}")], |r| r.get(0)).unwrap_or(0);
     let today: i64 = db.query_row("SELECT COALESCE(SUM(input + cached + output), 0) FROM llm_usage WHERE day = ?1 AND tag = '项目Pi会话'", [chrono::Local::now().format("%Y-%m-%d").to_string()], |r| r.get(0)).unwrap_or(0);
-    Some(json!({ "session": session, "events": events, "more": more, "ctx": ctx, "today": today }))
+    Some(json!({ "session": session, "events": events, "more": more, "ctx": ctx, "compact_at": crate::bot_chat::compact_at(db), "today": today }))
 }
 
 // ── 手机发来的（phone_app 解开后交给这里）：回 Err((code, msg)) 由手机模块发 error ──

@@ -100,7 +100,7 @@ function lvFilesShow(id, replay = false) {
   const live = !!v?.recording, first = live ? parts[parts.length - 1] : parts[0], src = first ? `/api/live/video?id=${encodeURIComponent(id)}&n=${first.n}${lvFiles.replay ? '&replay=1' : ''}` : '';
   const slot = $('thLeft').querySelector('.th-media');
   if (v && !v.audio) { const au = $('thLiveAu'); au.pause(); au.removeAttribute('src'); au.hidden = true; }
-  if (!first || !slot) { slot?.classList.remove('has-vid'); if (!vd.hidden) { vd.pause(); vd.hidden = true; vd.removeAttribute('src'); document.querySelector('.th').append(vd); } return; }
+  if (!first || !slot) { slot?.classList.remove('has-vid'); if (!vd.hidden) { vd.pause(); vd.hidden = true; vd.removeAttribute('src'); $('thMain').after(vd); } return; }
   if (vd.parentNode !== slot) { slot.append(vd); slot.classList.add('has-vid'); slot.style.setProperty('--ar', vd.videoWidth ? `${vd.videoWidth}/${vd.videoHeight}` : '9/16'); }
   // 换了一场才换回第一段；同一场已经在放（可能是点时间换到的别的段）不动——在录时出了新的一段，换到新的那段
   // 出了新的一段才自动换过去（你点了旧的一段在看，不会被拉回来）
@@ -121,10 +121,12 @@ function lvPart(n, auto) {
   if (!auto) { $('thLiveAu').pause(); lvFilesShow(lvFiles.id, !!lvFiles.replay); }
 }
 // 口播 / 评论都往下加：切到这个页签、或者本来就在底部时，画完滚到底；往上翻着看旧的不拉回去
+// 在录的跟到最新，已经结束的从头看
+const lvOn = () => !!liveRecNow?.recording && liveRecNow.id === th?.id;
 let lvSeen = '';
 function lvPut(html) {
   const box = $('thList'), key = th.id + thTab;
-  const stick = lvSeen !== key || box.scrollHeight - box.scrollTop - box.clientHeight < 150;
+  const first = lvSeen !== key, stick = lvOn() && (first || box.scrollHeight - box.scrollTop - box.clientHeight < 150);
   lvSeen = key;
   put(box, html);
   // 刚打开详情时弹窗可能还没显示出来，滚动设不上：显示出来后再补一次
@@ -320,4 +322,4 @@ function thTabSet(t) {
     const id = th.id, t0 = Math.floor(Date.now() / 1000);
     fetch(thApi({ platform: th.platform, kind: 'live', id })).then(x => x.json()).then(x => { if (!x.error && th?.id === id && thTab === t) { lvSince[id + k] = t0; th = lvKeep(x); renderThread(); } });
   }
-  renderThread(); const box = $('thList'); box.scrollTop = isLiveThread(th) && ['sp', 'cm', 'mb'].includes(t) ? box.scrollHeight : 0; fadeIn(box); }
+  renderThread(); const box = $('thList'); box.scrollTop = lvOn() && ['sp', 'cm', 'mb'].includes(t) ? box.scrollHeight : 0; fadeIn(box); }

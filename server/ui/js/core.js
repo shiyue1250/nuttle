@@ -113,7 +113,6 @@ document.querySelectorAll('kbd.kp-k').forEach(k => k.textContent = MODK);
 document.querySelectorAll('kbd.modk').forEach(k => k.textContent = MODK.replace(/\s?K$/, ''));
 const win = cmd => window.__TAURI_INTERNALS__?.invoke('plugin:window|' + cmd, { label: 'main' })
   .catch(e => toast('窗口操作失败：' + e));
-if (window.__TAURI_INTERNALS__ && !/Mac/.test(navigator.platform)) document.getElementById('dlgThread')?.append(document.querySelector('.winbtns').cloneNode(true));
 // 弹窗的遮罩盖住了顶部拖动区：弹窗标题栏也能拖动窗口，否则窗口有一截在屏幕外时关不掉弹窗、也挪不回来
 if (window.__TAURI_INTERNALS__) document.querySelectorAll('dialog .dhd').forEach(h =>
   [h, ...h.children].filter(c => !c.matches('button,input,nt-select,a,.seg')).forEach(c => c.setAttribute('data-tauri-drag-region', '')));

@@ -1,6 +1,8 @@
-// 项目看板（2026-12-25 重做）：会话在最前，接着受阻、在做、要做；空的一栏不摆，完成另放一页。
+// 项目看板：看板（受阻、在做、要做，空的一栏不摆）｜会话｜完成 三页。会话不和事项挤在一屏，左栏也列着最近几条。
 // 卡片能在栏之间拖，也能拖到标题栏的「完成」；没摆出来的那一栏，拖起来时在底部给一个落点
 const bdPg = {}, bdMode = {}, bdEl = () => $('wkBd');
+// 换页；第一次进来时有没做完的事项看看板，没有就看会话（bdRender）
+const bdGo = (pid, k) => { bdMode[pid] = k; bdRender(bdEl(), pid); sideRender(); };
 let bdOnce = 0, bdWho = '';   // 正展开「只说过一句的」的项目；只看谁的（从团队成员点进来）
 const bdRk = i => i.rank ?? 1e15;
 function bdCols(items) {
@@ -37,10 +39,10 @@ function bdCard(i, pid, own, client) {
   return `<article class="lk-tk" data-id="${i.id}" data-need="${block ? '' : 1}" tabindex="0" title="${esc(i.title)}" onclick="fuCard(${i.id})" onkeydown="bdKey(event,this,${i.id})"${block ? '' : ' draggable="true"'}>
     <b translate="no">${esc(i.title)}</b><footer translate="no">${meta}<i></i>${!block && !team && !i.ai?.live ? tool('bot', L(['派给 AI', 'Give to AI']), `aiGive(this,{pid:${pid},item:${i.id},title:${jsq(i.title)}})`) : ''}${block ? '' : tool('check', L(['完成', 'Done']), `fuSet(${i.id},{status:'delivered'})`)}${bdAiBtn(i, own)}</footer></article>`;
 }
-// 标题栏右边：进行中｜完成，和 ⋯
-function bdBar(pid, pg, done, items) {
+// 标题栏右边：看板｜会话｜完成，和 ⋯
+function bdBar(pid, pg, done, items, chats) {
   const team = pid === TM_BD, p = (pj?.projects || []).find(x => x.id === pid), b = (js, t, n) => `<button class="ghost" onclick="${js}">${t}${n ? `<small class="num">${n}</small>` : ''}</button>`;
-  const seg = `<div class="seg-pill">${[['', L(['进行中', 'Open'])], ['done', L(['完成', 'Done'])]].map(([k, t]) => `<button type="button" aria-pressed="${(bdMode[pid] || '') === k}"${k ? ' data-k="live"' : ''} onclick="bdMode[${pid}]='${k}';bdRender(bdEl(),${pid})">${t}${k && done ? `<span class="num">${done}</span>` : ''}</button>`).join('')}</div>`;
+  const seg = !bdEl() ? '' : `<div class="seg-pill">${[['', L(['看板', 'Board'])], ['ses', L(['会话', 'Chats']), chats], ['done', L(['完成', 'Done']), done]].map(([k, t, n]) => `<button type="button" aria-pressed="${(bdMode[pid] || '') === k}"${k === 'done' ? ' data-k="live"' : ''} onclick="bdGo(${pid},'${k}')">${t}${n ? `<span class="num">${n}</span>` : ''}</button>`).join('')}</div>`;
   if (team) return seg;
   const open = items.filter(i => !FU_DONE.includes(i.status) && !i.dismissed), outs = (pg.outputs || []).length + (pg.pieces || []).length;
   const lists = [['bd-mine', L(['我的待办', 'My to-dos']), open.filter(i => i.kind === 'todo' && wkMe(i.owner))], ['bd-wait', L(['等待他人的', 'Waiting on others']), open.filter(i => i.kind === 'todo' && !wkMe(i.owner))], ['bd-dec', L(['已定事项', 'Decided']), items.filter(i => i.kind === 'decision' && !i.dismissed)]].filter(x => x[2].length);
@@ -54,7 +56,9 @@ function bdBar(pid, pg, done, items) {
 function bdSesHtml(p, team) {
   const all = pjSesOf(p), live = s => s.asks > 0 || ['waiting', 'running'].includes(s.st), few = all.filter(s => s.once && !live(s)), show = bdOnce === p?.id ? all : all.filter(s => !few.includes(s));
   if (!team && !smp && !(p?.dirs || []).length && !all.length) return `<button type="button" class="lk-add" onclick="pjAttach(${p?.id})">${ndsIcon('folder')}${L(['选择工作目录', 'Pick a working folder'])}</button>`;
-  return (show.map(s => `<button type="button" class="lk-se" title="${esc(s.title)}" onclick="asOpen(${p.id},${jsq(s.id)})">${agMark(s.agent)}<span translate="no">${esc(s.title || L(['新会话', 'New chat']))}</span>${pjSesSt(s)}</button>`).join('') || (few.length ? '' : `<p class="lk-none">${L(['暂无会话', 'No chats yet'])}</p>`))
+  const crew = !team && (agData?.crews || []).some(x => x.project === p?.id);
+  return `<div class="lk-sh"><button type="button" class="lk-add" data-tour="wk-as" onclick="${team ? 'tmBdAi()' : p?.dirs?.length || smp ? `asOpen(${p.id},null)` : `pjAttach(${p.id})`}">${ndsIcon('add')}${L(['新会话', 'New chat'])}</button>${crew ? nwLink(L(['小组', 'Group']), `crewOpen(${p.id})`) : ''}</div>`
+    + show.map(s => `<div class="lk-ln">${agMark(s.agent)}<button type="button" class="lk-x" title="${esc(s.title)}" onclick="asOpen(${p.id},${jsq(s.id)})"><b translate="no">${esc(s.title || L(['新会话', 'New chat']))}</b>${asDoing(s) ? `<small translate="no">${esc(asDoing(s))}</small>` : ''}</button>${pjSesSt(s)}<button type="button" class="nds-icon lk-hv" title="${L(['更多操作', 'More'])}" aria-label="${L(['更多操作', 'More'])}" aria-haspopup="menu" onclick="sesMenu(this,${jsq(s.id)})">${ndsIcon('more')}</button></div>`).join('')
     + (few.length ? `<button type="button" class="lk-rest" onclick="bdOnce=${bdOnce === p.id ? 0 : p.id};bdRender(bdEl(),${team ? TM_BD : p.id})">${bdOnce === p.id ? L(['收起', 'Show less']) : L([`只说过一句的 ${few.length} 个`, `${few.length} with one message`])}</button>` : '');
 }
 function bdRender(el, pid) {
@@ -62,28 +66,31 @@ function bdRender(el, pid) {
   const mine = i => !bdWho || i.owner === bdWho, all = bdCols(items), client = fuClient(items.filter(i => i.kind === 'need'));
   const c = { todo: all.todo.filter(mine), doing: all.doing.filter(mine), stale: all.stale.filter(mine), live: all.live.filter(mine), chk: all.chk };
   const block = items.filter(i => i.kind === 'block' && !FU_DONE.includes(i.status) && !i.dismissed && mine(i)), card = i => bdCard(i, pid, own, client);
+  const chats = pjSesOf(p).filter(s => !s.once).length;
   if (bdMode[pid] === 'rp') bdMode[pid] = '';
-  const done = bdMode[pid] === 'done';
-  put($('wkBdR'), bdBar(pid, pg, all.live.length, items));
-  const top = (bdWho ? `<button type="button" class="lk-rest" onclick="bdWho='';bdRender(bdEl(),${pid})">${L(['只看 ', 'Only '])}<b translate="no">${esc(bdWho === '我' ? L(['我', 'me']) : bdWho)}</b> ×</button>` : '')
+  if (bdMode[pid] == null) { bdMode[pid] = !chats || block.length + c.doing.length + c.stale.length + c.todo.length + c.chk.length ? '' : 'ses'; sideRender(); }
+  const at = bdMode[pid], done = at === 'done';
+  put($('wkBdR'), bdBar(pid, pg, all.live.length, items, chats));
+  const top = at ? '' : (bdWho ? `<button type="button" class="lk-rest" onclick="bdWho='';bdRender(bdEl(),${pid})">${L(['只看 ', 'Only '])}<b translate="no">${esc(bdWho === '我' ? L(['我', 'me']) : bdWho)}</b> ×</button>` : '')
     + (c.chk.length ? `<button type="button" class="lk-more bd-chk" onclick="fuCheck(bdCols(bdPg[${pid}].items).chk)">${L([`${c.chk.length} 条 AI 判断待核对`, `${c.chk.length} AI calls to check`])}</button>` : '');
   // 栏没变就只换变了的那一栏：滚到哪儿还在哪儿
-  const add = team ? 'tmBdAdd(this)' : `fuReg(this,${pid},'raised')`, crewN = !team && (agData?.crews || []).find(x => x.project === pid);
-  const cols = done ? [] : [['ses', L(['会话', 'Chats']), pjSesOf(p).filter(s => !s.once).length || '', bdSesHtml(p, team)],
-    ['block', L(['受阻', 'Blocked']), block.length, block.map(card).join('')],
+  const add = team ? 'tmBdAdd(this)' : `fuReg(this,${pid},'raised')`;
+  const cols = at ? [] : [['block', L(['受阻', 'Blocked']), block.length, block.map(card).join('')],
     ['doing', L(['在做', 'Doing']), c.doing.length + c.stale.length, c.doing.map(card).join('') + (c.stale.length ? `<button type="button" class="lk-rest" onclick="bdMore(${pid})">${L([`三周没有进展的 ${c.stale.length} 项`, `${c.stale.length} with no news for 3 weeks`])}</button>` : '')],
-    ['todo', L(['要做', 'To do']), c.todo.length, c.todo.map(card).join('')]].filter(x => x[0] === 'ses' || x[2]);
-  const sig = [pid, done, ...cols.map(x => x[0])].join();
+    ['todo', L(['要做', 'To do']), c.todo.length, c.todo.map(card).join('')]].filter(x => x[2]);
+  const sig = [pid, at, ...cols.map(x => x[0])].join();
   if (el.dataset.sig !== sig || !el.firstChild) {
     el.dataset.sig = sig; el.dataset.pid = pid;
     const sq = { block: 'bad', doing: 'run', todo: '' }, ic = (icon, t, js, more = '') => `<button type="button" class="nds-icon" title="${t}" aria-label="${t}" onclick="${js}"${more}>${ndsIcon(icon)}</button>`;
     put(el, '');
-    put(el, `<div class="lk-bt"></div>` + (done ? `<div class="lk-pg" data-k="live"><div class="lk-dn"></div></div>` : `<div class="lk-kb" style="--n:${cols.length}">${cols.map(([k, t]) => `<section class="lk-kc" data-k="${k}"><header>${k === 'ses' ? '' : `<i class="sq ${sq[k]}"></i>`}<b>${t}</b><span class="num"></span><i></i>${k === 'ses'
-      ? (crewN ? nwLink(L(['小组', 'Group']), `crewOpen(${pid})`) : '') + ic('add', L(['新会话', 'New chat']), team ? 'tmBdAi()' : p?.dirs?.length || smp ? `asOpen(${pid},null)` : `pjAttach(${pid})`, ' data-tour="wk-as"') : k === 'todo' ? ic('add', L(['登记事项', 'Add item']), add) : ''}</header><div></div></section>`).join('')}</div>
+    put(el, `<div class="lk-bt"></div>` + (done ? `<div class="lk-pg" data-k="live"><div class="lk-dn"></div></div>` : at === 'ses' ? '<div class="lk-pg"><div class="lk-sl"></div></div>'
+      : !cols.length ? `<div class="lk-pg">${dsNone('board', L(['暂无进行中的事项', 'Nothing in progress']), '', `<button type="button" class="btn-ok" onclick="${add}">${L(['登记事项', 'Add item'])}</button>`)}</div>`
+      : `<div class="lk-kb" style="--n:${cols.length}">${cols.map(([k, t]) => `<section class="lk-kc" data-k="${k}"><header><i class="sq ${sq[k]}"></i><b>${t}</b><span class="num"></span><i></i>${k === 'todo' ? ic('add', L(['登记事项', 'Add item']), add) : ''}</header><div></div></section>`).join('')}</div>
       <div class="lk-drop">${[['todo', L(['要做', 'To do'])], ['doing', L(['在做', 'Doing'])], ['live', L(['完成', 'Done'])]].filter(x => !cols.some(y => y[0] === x[0])).map(([k, t]) => `<div data-k="${k}">${t}</div>`).join('')}</div>`));
   }
   const bar = el.querySelector('.lk-bt'); put(bar, top); bar.hidden = !top;
   for (const [k, , n, html] of cols) { const s = el.querySelector(`.lk-kc[data-k="${k}"]`); s.querySelector('.num').textContent = n; put(s.lastElementChild, html); }
+  if (at === 'ses') put(el.querySelector('.lk-sl'), bdSesHtml(p, team));
   // 做完的一页：不对就退回，点开看经过
   if (done) put(el.querySelector('.lk-dn'), c.live.map(i => `<div class="lk-ln" data-id="${i.id}"><button type="button" class="lk-x" title="${esc(i.title)}" onclick="fuCard(${i.id})"><b translate="no">${esc(i.title)}</b></button><button type="button" class="lk-more lk-hv" onclick="fuSet(${i.id},{status:'doing'})">${L(['退回', 'Send back'])}</button>${bdAiBtn(i, own)}<time>${esc(fuRel(fuOn(i)))}</time></div>`).join('') || `<p class="lk-none">${L(['暂无完成的事项', 'Nothing finished yet'])}</p>`);
   bdDrag(el, pid, items);

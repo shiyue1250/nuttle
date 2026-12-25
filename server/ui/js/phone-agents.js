@@ -51,7 +51,7 @@ const agMore = items => `<details class="more"><summary aria-label="${L(['更多
 const agSet = r => {
   agData = r; sesAt = Date.now(); sideRender();
   // 停在项目页、看板时，那里的会话状态也跟着变（正在拖卡片时不动它）
-  if (view === 'pj' && pj) pjRender(); else if (view === 'wk' && bdPg[wkCur] && !bdMode[wkCur] && !bdEl()?.classList.contains('drag')) bdRender(bdEl(), wkCur);
+  if (view === 'pj' && pj) pjRender(); else if (view === 'wk' && bdPg[wkCur] && !['done', 'rp'].includes(bdMode[wkCur]) && !bdEl()?.classList.contains('drag')) bdRender(bdEl(), wkCur);
   return r;
 };
 async function agLoad() { return agSet(await req('/api/agent').catch(() => null)); }

@@ -58,10 +58,10 @@ function thCiteMark(c, r) {
   setTimeout(() => {   // 评论列表在这之后才画
     const at = $('thCiteAt');
     if (!at || !c.quote || document.querySelector('#dlgThread mark.th-cited')) return;
-    const h = thCiteFind([$('thList'), $('thLeft')], c.quote), m = h?.m;   // 先评论后正文；整句命中优先于任何部分一致
+    const h = thCiteFind([$('thList'), $('thLeft'), $('thArt')], c.quote), m = h?.m;   // 先评论后正文；整句命中优先于任何部分一致
     if (m) {
       document.querySelectorAll('#thList .cm.focus').forEach(e => e.classList.remove('focus'));
-      const where = m.closest('#thList') ? L(['右侧评论', 'the comments']) : L(['下方正文', 'the text below']);
+      const where = m.closest('#thList') ? L(['评论', 'the comments']) : L(['正文', 'the text']);
       at.textContent = h.full ? L([`已在${where}中标出`, `Highlighted in ${where}`])
         : L([`${where}里只有开头一致，后文与原话不同；只标出一致的部分，以上方原话为准`, `Only the beginning matches in ${where}; the rest differs. Rely on the quote above`]);
       if (!c.done) { c.done = 1; setTimeout(() => m.scrollIntoView({ block: 'center' }), 80); }   // 晚于 openThread 滚到焦点评论
@@ -134,8 +134,8 @@ async function openThread(q, pre, current = () => true, unavailable) {
   th = r; thSort = 'hot';
   if (cite) thCite = { ...cite, key: `${r.platform}/${r.kind}/${r.id}` };
   renderThread();
-  if (!dlgThread.open) dlgThread.showModal(); else if (other) dlgThread.querySelector('.th').scrollTop = 0;
-  if (r.focus && !q.keepScroll) setTimeout(() => document.getElementById('cm-' + r.focus)?.scrollIntoView({ block: 'center' }), 60);
+  if (!dlgThread.open) dlgThread.showModal(); else if (other) for (const b of [$('thMain'), $('thList'), $('thMain').parentNode]) b.scrollTop = 0;
+  if (r.focus && !q.keepScroll) setTimeout(() => { const e = document.getElementById('cm-' + r.focus); if (e) longSeek(e.querySelector('.txt') || e); }, 60);   // 滚到它自己那句：连着几十条回复的整块比列表还高
 }
 // 格式器只建一次：带参数的 toLocaleString 每次都新建一个，一千条评论光写时间就要 0.15 秒
 const thFmt = new Intl.DateTimeFormat(LANG === 'en' ? 'en' : 'zh-CN', { hour12: false, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
@@ -285,7 +285,8 @@ function thImgGone(img) {
 }
 function renderThread() {
   if (!(isLiveThread(th))) { $('thLiveBtn').hidden = $('thLiveVidSw').hidden = $('thLiveFiles').hidden = true; const vd = LV_VID; if (!vd.hidden) { vd.pause(); vd.hidden = true; vd.removeAttribute('src'); } const au = $('thLiveAu'); if (!au.hidden) { au.pause(); au.hidden = true; au.removeAttribute('src'); } }
-  document.querySelector('.th').classList.toggle('th-wc', th.platform === 'wechat-chat');
+  const thBox = $('thMain').parentNode;
+  thBox.classList.toggle('th-wc', th.platform === 'wechat-chat');
   const r = th, it = r.item || {}, d = r.display || {}, types = d.types || {};
   const lbl = d.labels && (d.labels[LANG === 'en' ? 'en' : 'zh'] || d.labels.zh) || {};
   // 没有标题（小红书不少笔记只有正文）就用正文作标题，下面不再重复列正文
@@ -296,7 +297,7 @@ function renderThread() {
   // 另一台的原文：文件地址是那台的（接口已去掉，这里再兜一层，XDEV01），一律不当本机文件放
   const res = r.device && r.resource ? { ...r.resource, file_url: '' } : r.resource;
   const isLive = isLiveThread(r);
-  if (thTabFor !== r.id) { thTab = 'art'; thPic = 0; thTabFor = r.id; }
+  if (thTabFor !== r.id) { thTab = ''; thPic = 0; thTabFor = r.id; }
   // 左侧图片轮播：文章的正文插图（旧数据只有封面）、多图笔记 / 帖子的每张图（不只文章）；下载过的视频照旧直接播
   const vidFile = res && res.file_url && !/image/.test(res.kind || '');
   // 正文里已经有图的文章不再单独放一组轮播
@@ -325,10 +326,10 @@ function renderThread() {
   const cite = thCite?.key === `${r.platform}/${r.kind}/${r.id}` ? thCite : null;
   const au = r.device ? null : auOf(r.platform, it), who = au ? auLink(r.platform, r.kind, au) : esc(it.author || it.account || it.source || ''), by2 = au ? it.account && it.author !== it.account && it.author : it.author && it.account !== it.author && it.account;
   const facts = cols.filter(c => it[c] != null && it[c] !== '' && ['int', 'duration_s', 'unix_s'].includes(types[c]) && (types[c] === 'int' || +it[c])).sort((a, b) => (types[a] === 'int') - (types[b] === 'int'));
-  put($('thLeft'), `${cite ? thCiteHtml(cite) : ''}<div class="th-title${it.title ? '' : ' plain'}" translate="no">${wxEmo(esc(head))}</div>
+  put($('thLeft'), `${cite ? thCiteHtml(cite) : ''}<div class="th-title${it.title && it.title.length < 100 && !/\n/.test(it.title.trim()) ? '' : ' plain'}" translate="no">${wxEmo(esc(head))}</div>
     <div class="lk-mt th-meta" translate="no">${who ? `<b>${who}</b>` : ''}${by2 ? `<span>${esc(by2)}</span>` : ''}${!r.device && thAuthor(r)?.on ? `<span>${L(['已关注', 'Following'])}</span>` : ''}${facts
       .map(c => `<span${types[c] === 'unix_s' ? ` title="${esc(thTime(it[c]))}"` : ''}>${types[c] === 'int' ? `${esc(lbl[c] || c)} <b>${esc(Number.isFinite(+it[c]) ? new Intl.NumberFormat(LANG === 'en' ? 'en' : 'zh-CN', { notation: 'compact', maximumFractionDigits: 1 }).format(+it[c]) : String(it[c]))}</b>` : esc(types[c] === 'unix_s' ? (times > 1 ? `${lbl[c] || c} ` : '') + fmtAgo(+it[c]) : thValue(it[c], types[c]))}</span>`).join('')}</div>${!inText && (pics.length || res || (cover && it[cover]) || isLive) ? `<div class="th-media${pics.length ? ' th-car' : ''}${isVid ? ' th-mv' : ''}${vs ? ' sized' : ''}" style="${ar}">${media}</div>` : ''}
-    ${thText(r)}${['post', 'note', 'article', 'link'].includes(r.kind) && r.platform !== 'x' && !it.blocks && !prBodyText(it) ? textGap(!r.device && thUrl(r)) : ''}${thAtts(r)}${thFields(r)}
+    ${thText(r)}${['post', 'note', 'article', 'link'].includes(r.kind) && r.platform !== 'x' && !it.blocks && !prBodyText(it) ? textGap(!r.device && thUrl(r)) : r.platform === 'scys' && (it.content || '').length > 300 ? textGap(!r.device && thUrl(r), W('以上为正文开头', 'The post continues on the page')) : ''}${thAtts(r)}${thFields(r)}
     ${thVer.key === `${r.platform}/${r.kind}/${r.id}` ? thVer.html : ''}${r.platform === 'wechat-chat' && r.kind === 'chat' ? wcLeft(r) : ''}`);
   put($('thSide'), `<!--${esc(`${r.platform}/${r.kind}/${r.id}`)}-->${thAlso(r)}<div class="th-kb" id="thKb"></div><div class="th-parts" id="thParts" hidden></div>`);
   put($('thStar'), thStar(r));
@@ -343,61 +344,43 @@ function renderThread() {
   $('thTitle').textContent = $('thTitle').title = (typeof head === 'string' && head.trim()) || it.author || it.source || L(['详情', 'Detail']);
   $('thSub').textContent = $('thSub').title = [d.name ? ((LANG === 'en' && d.name_en) || d.name).replace(/\s*[（(][^）)]*[）)]$/, '') : '', r.device ? L(['原文在另一台电脑上（只读）', 'On another computer (read-only)']) : ''].filter(Boolean).join(' · ');
   const ch = (r.children || [])[0];
-  const thBox = $('thLeft').parentNode;
-  thBox.classList.remove('th-solo', 'th-bare');
   // 直播一律用直播版式（左画面 / 右口播）：原来按「左栏有没有录像」切，回放处理完只留音频就跳回通用版式
-  thBox.classList.toggle('th-live', isLiveThread(r));
+  thBox.classList.toggle('th-live', isLive);
+  // 左边内容，右边评论，各滚各的；没有评论可看的只有一栏。导入的微信聊天记录本身就是正文，接在下面
+  const talk = ch && (ch.items.length || ch.orphans.length), chat = r.platform === 'wechat-chat';
+  dlgThread.classList.toggle('two', isLive || !!talk && !chat);
+  thBox.classList.toggle('th-solo', !isLive && !talk);
   // 文案按平台说（视频号 / X …）
   const pc = CATALOG.find(c => c.id === r.platform || (c.packs || []).includes(r.platform));
   thPlat = pc ? L(pc.name) : r.platform;
   if (/^[ -~]+$/.test(thPlat)) thPlat = ` ${thPlat} `;   // 中文里夹拉丁名两边留空格（「在 X 里」）
   document.querySelectorAll('#thSort button').forEach(b => b.classList.toggle('act', b.dataset.s === thSort));
-  // 文章：右侧分「文章 / 留言」两个页签，默认文章（换一条内容时回到文章）
-  // X 文章（长文）：帖子卡带了全文（content）也按文章看
-  const art = (r.kind === 'article' && (it.blocks || it.content)) || (r.platform === 'x' && it.content);
-  $('thTabs').hidden = !art;
-  thBox.classList.toggle('th-read', !!(art && thTab === 'art'));   // 正文在下半部分：拆解等排在正文后面
-  $('thSort').hidden = !!(art && thTab === 'art');
-  if (art) {
-    put($('thTabs'), `<button data-t="art" onclick="thTabSet('art')">${L(['文章', 'Article'])}</button><button data-t="cm" onclick="thTabSet('cm')">${L(r.platform === 'x' ? ['回复', 'Replies'] : ['留言', 'Comments'])} ${ch ? thNum(ch.total != null ? ch.total : ch.captured) : ''}</button>`);
-    document.querySelectorAll('#thTabs button').forEach(b => b.classList.toggle('act', b.dataset.t === thTab));
-    if (thTab === 'art') { $('thCount').textContent = ''; $('thNote').textContent = ''; put($('thList'), r.platform === 'x' ? thXArticle(it) : thArticle(it)); longBlocks($('thList')); return; }
-  }
-  if (r.kind !== 'doc') document.querySelector('#dlgThread .th-toc')?.remove();
-  // 飞书文档：右侧是全文；长文档后几段由页面陆续加载，还没收齐时说一声
-  if (r.kind === 'doc' && it.text) {
-    thBox.classList.add('th-read');
-    $('thSort').hidden = true; $('thCount').textContent = '';
-    $('thNote').textContent = it.complete === false ? L(['后续段落未收齐，保持文档打开即可', 'Later parts missing — keep the doc open']) : '';
-    put($('thList'), thDoc(it.text)); longBlocks($('thList'));
-    docNav(r.id);
-    return;
-  }
-  if (isLiveThread(r)) return thLive(r);
-  if (!ch) { thBox.classList.add('th-solo', 'th-bare'); $('thCount').textContent = ''; $('thNote').textContent = ''; put($('thList'), ''); return; }
-  $('thCount').textContent = art ? '' : `${(LANG === 'en' && ch.name_en) || ch.name || '评论'} ${ch.total != null ? thNum(ch.total) : ch.captured || ''}`;
-  if (r.platform === 'wechat-chat') {
-    $('thSort').hidden = true;
-    $('thNote').textContent = '';
-    put($('thList'), `<div class="wc">${wcBubbles(ch.items, r.focus)}</div>`);
-    return;
-  }
-  $('thNote').textContent = L([`已采 ${ch.captured} 条 · 楼中楼 ${ch.replies_captured} 条`, `${ch.captured} captured · ${ch.replies_captured} replies`]);
+  // 文章、X 长文（帖子卡带了全文）、飞书文档：正文接在标题下面，读到底是归类和拆解
+  const long = r.kind === 'doc' && it.text ? thDoc(it.text) + (it.complete === false ? `<p class="nds-gap">${L(['后续段落未收齐，保持文档打开即可', 'Later parts missing — keep the doc open'])}</p>` : '')
+    : r.platform === 'x' && it.content ? thXArticle(it) : r.kind === 'article' && (it.html || it.blocks || it.content) ? thArticle(it) : '';
+  put($('thArt'), long); if (long) longBlocks($('thArt'));
+  if (r.kind === 'doc' && long) docNav(r.id); else $('thToc').replaceChildren();
+  if (isLive) { thBox.classList.remove('th-bare'); return thLive(r); }
+  $('thTabs').hidden = true; $('thSort').hidden = !talk || chat;
+  // 栏名不重复平台（弹窗标题已经写了）；平台报的总数比记下的多时，写明记下了几条
+  const kept = ch ? ch.captured + (ch.replies_captured || 0) : 0, total = ch ? ch.total ?? kept : +it.comment_count || 0;
+  const nm = String(ch && ((LANG === 'en' && ch.name_en) || ch.name) || L(['评论', 'Comments'])), pn = [platName(r.platform), thPlat.trim(), ...(LANG === 'en' ? [] : ['视频号', '公众号'])].find(x => nm.startsWith(x)) || '';
+  thBox.classList.toggle('th-bare', !talk && (['comment', 'message'].includes(r.kind) || (ch ? ch.total === 0 : !total)));
+  $('thCount').textContent = `${/comments$/i.test(nm) ? 'Comments' : nm.slice(pn.length).trim() || nm} ${total ? thNum(total) : ''}`;
   // 微信主窗口分屏打开的公众号文章：只有「听全文」的标题与正文（没有 blocks），配图、留言、阅读数要独立窗口打开才采得到
-  const split = r.platform === 'weixin-mp' && r.kind === 'article' && (r.item || {}).blocks == null;
-  if (split) $('thNote').textContent = '分屏打开采不到配图与留言，点文章右上角「独立窗口显示」';
-  if (!art && !ch.items.length && !ch.orphans.length) {
-    thBox.classList.add('th-solo');
-    $('thNote').textContent = split ? '分屏打开采不到留言，点「独立窗口显示」后下滑' : ch.total === 0 ? L(['暂无评论', 'No comments yet']) : L([`未采集，在${thPlat}打开详情并下滑`, `Not captured — open it in ${thPlat} and scroll`]);
-    return put($('thList'), '');
-  }
+  const split = r.platform === 'weixin-mp' && r.kind === 'article' && it.blocks == null;
+  $('thNote').textContent = !ch ? '' : split ? L(['分屏打开采不到配图与留言，点文章右上角「独立窗口显示」后下滑', 'Split view has no images or comments. Open the article in its own window and scroll down.'])
+    : !talk ? L([`未采集，在${thPlat}打开详情并下滑`, `Not captured — open it in ${thPlat} and scroll`]) : !chat && kept < +total ? L([`已采 ${thNum(kept)}`, `${thNum(kept)} captured`]) : '';
+  $('thNote').title = talk && !chat ? L([`评论 ${ch.captured} 条 · 楼中楼 ${ch.replies_captured} 条`, `${ch.captured} comments · ${ch.replies_captured} replies`]) : '';
+  if (!talk) return put($('thList'), ch ? '' : talkGap(!r.device && thUrl(r)));
+  if (chat) return put($('thList'), `<div class="wc">${wcBubbles(ch.items, r.focus)}</div>`);
   const items = [...ch.items].sort(thSort === 'new' ? (a, b) => (+b.create_time || 0) - (+a.create_time || 0) : (a, b) => (+b.like_count || 0) - (+a.like_count || 0));
-  put($('thList'), items.length || ch.orphans.length ? items.map(c => thComment(c, r.focus)).join('')
-      + (ch.orphans.length ? `<div class="th-more" style="margin-top:12px">另有 ${ch.orphans.length} 条回复的原评论尚未采集</div>` + ch.orphans.map(c => thComment(c, r.focus)).join('') : '')
-    : `<div class="empty">${split ? '分屏打开采不到留言，点「独立窗口显示」后下滑' : L([`尚未采集。在${esc(thPlat)}中打开该内容详情，向下浏览几页`, `Not captured yet. Open this post in ${esc(thPlat)} and scroll down a few pages`])}</div>`);
+  put($('thList'), items.map(c => thComment(c, r.focus)).join('')
+    + (ch.orphans.length ? `<div class="th-more" style="margin-top:12px">${L([`另有 ${ch.orphans.length} 条回复的原评论尚未采集`, `${ch.orphans.length} more replies whose comment is not captured yet`])}</div>` + ch.orphans.map(c => thComment(c, r.focus)).join('') : ''));
 }
 // 只在列表里刷到过的内容没有正文：写明没记到，给原网页的入口
-const textGap = url => `<p class="nds-gap">${W('正文未记录', 'Text not captured')}${url ? `<button type="button" class="nds-link" onclick="openUrl(${jsq(url)})">${W('打开原网页', 'Open original page')}${ndsIcon('arrow')}</button>` : ''}</p>`;
+const textGap = (url, what) => `<p class="nds-gap">${what || W('正文未记录', 'Text not captured')}${url ? `<button type="button" class="nds-link" onclick="openUrl(${jsq(url)})">${W('打开原网页', 'Open original page')}${ndsIcon('arrow')}</button>` : ''}</p>`;
+const talkGap = url => textGap(url, W('评论未记录', 'Comments not captured'));
 // 自己接的接口没有版式卡：没有正文、也没有子内容时把记下的字段列出来，不然只剩一个标题
 function thFields(r) {
   const it = r.item || {};
@@ -462,20 +445,21 @@ async function refreshThread() {
   }
 }
 // 原文链接：主体自己有就用；没有（小红书笔记接口不带访问令牌）就借评论带出来的笔记链接
-const thUrl = r => (r.item || {}).url || (r.children || []).flatMap(ch => [...ch.items, ...ch.orphans]).map(c => c.url).find(Boolean) || '';
+// 生财的阅读记录里没有网址，按服务自己给的格式（detailUrl）拼
+const itUrl = (platform, id, it) => it?.url || (platform === 'scys' && it?.type && id ? `https://scys.com/articleDetail/${encodeURIComponent(it.type)}/${encodeURIComponent(id)}` : '');
+const thUrl = r => itUrl(r.platform, r.id, r.item) || (r.children || []).flatMap(ch => [...ch.items, ...ch.orphans]).map(c => c.url).find(Boolean) || '';
 function thComment(c, focus) {
   const subs = c.replies || [];
-  const likeR = th && th.platform === 'weixin-mp';   // 公众号的留言把点赞放在右侧
   // 评论配图的写法各平台不同：images（网址数组）、image（单个网址）、pictures（小红书，对象数组）
   const imgs = [c.images, c.pictures, c.image ? [c.image] : null].find(a => Array.isArray(a) && a.length)?.map(picUrl).filter(Boolean) || [];
   const more = (+c.reply_count || 0) - subs.length;
   return `<div class="cm${c.id === focus ? ' focus' : ''}" id="cm-${esc(c.id)}">
     ${c.head ? `<img class="av" src="${esc(cimg(c.head))}" referrerpolicy="no-referrer" loading="lazy" alt="">` : '<span class="av"></span>'}
-    <div><div class="who${likeR ? ' lr' : ''}" translate="no"><b>${esc(c.nickname || '')}</b>${c.reply_to_nickname ? `${L(['回复', 'replying to'])} <b>${esc(c.reply_to_nickname)}</b>` : ''}${esc([c.ip_location, thTime(c.create_time)].filter(Boolean).join(' · '))}${likeR ? `<span class="cm-like">👍 ${thNum(c.like_count)}</span>` : ''}</div>
+    <div><div class="who" translate="no"><b>${esc(c.nickname || '')}</b>${c.reply_to_nickname ? `${L(['回复', 'replying to'])} <b>${esc(c.reply_to_nickname)}</b>` : ''}${esc([c.ip_location, thTime(c.create_time)].filter(Boolean).join(' · '))}</div>
       <div class="txt" translate="no">${wxEmo(esc(c.content || ''))}</div>
       ${imgs.map((u, i) => `<img class="cm-img" src="${esc(cimg(u))}" referrerpolicy="no-referrer" loading="lazy" alt="" onclick="picOpen(${esc(JSON.stringify(imgs.map(cimg)))}, ${i})">`).join('')}
       ${c.gif ? `<video class="cm-img" src="${esc(c.gif)}" autoplay loop muted playsinline></video>` : ''}
-      <div class="meta">${likeR ? '' : `<span>👍 ${thNum(c.like_count)}</span>`}${+c.reply_count > 0 ? `<span>${L([`${+c.reply_count} 条回复`, `${+c.reply_count} replies`])}</span>` : ''}
+      <div class="meta"><span>👍 ${thNum(c.like_count)}</span>${+c.reply_count > 0 ? `<span>${L([`${+c.reply_count} 条回复`, `${+c.reply_count} replies`])}</span>` : ''}
         ${c.__kind ? favBtn(th.platform, c.__kind, c.id, c.__tags) : ''}${c.url && c.url !== thUrl(th) ? extLink(c.url, L(['原文 ↗', 'Original ↗'])) : ''}${c.__kind ? refChip(th.platform, c.__kind, c.id, '', 1) : ''}</div>
       ${subs.length || more > 0 ? `<div class="subs">${subs.map(x => thComment(x, focus)).join('')}
         ${more > 0 ? `<div class="th-more">${L([`另有 ${more} 条回复未采集`, `${more} more replies not captured`])}</div>` : ''}</div>` : ''}</div></div>`;

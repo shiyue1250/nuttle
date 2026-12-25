@@ -80,7 +80,9 @@ function bcMd(s) {
     else { if (tbl.length) { parts.push(bcTable(tbl)); tbl = []; } buf.push(line); }
   }
   flush();
-  const html = parts.join('').replace(/\[([^\]]+)\]\(((?:nuttle(?:@[0-9a-f]+)?:|https?:\/\/)[^)\s]+)\)/g, (_, t, u) => {
+  // 代码照原样：命令里的网址要能整段复制，不换成「原文 ↗」
+  const code = [];
+  const html = parts.join('').replace(/<(pre|code)\b[\s\S]*?<\/\1>/g, x => `\x03${code.push(x) - 1}\x03`).replace(/\[([^\]]+)\]\(((?:nuttle(?:@[0-9a-f]+)?:|https?:\/\/)[^)\s]+)\)/g, (_, t, u) => {
     if (u.startsWith('nuttle')) {
       // nuttle@<设备>:… 是另一台电脑上的（AI 经设备互访查回来的），点了去那台读
       const dv = u.match(/^nuttle@([0-9a-f]+):/)?.[1], [p, k, ...id] = u.slice(u.indexOf(':') + 1).split('/');
@@ -93,6 +95,7 @@ function bcMd(s) {
   }).replace(/(^|[\s（(：:，,]|<p>|<li[^>]*>)(https?:\/\/[^\s<）)，,]+)/g, (_, pre, u) => pre + extLink(u.replace(/&amp;/g, '&'), L(['原文 ↗', 'Source ↗'])))
     // 本地文件链接 [名字](file:///… 或 盘符 / 目录路径)：只显示名字，完整路径在悬停提示里
     .replace(/!?\[([^\]\n]*)\]\(((?:file:\/\/|[A-Za-z]:[\/]|~?\/|\.{1,2}\/)[^)\n]*|[^)\s:]+\.[A-Za-z0-9]{1,8})\)/g, (_, t, u) => { let p = u.replace(/^file:\/\/\/?/, ''); try { p = decodeURIComponent(p).replace(/"/g, '&quot;').replace(/</g, '&lt;'); } catch {} t = t || p.split(/[\\/]/).pop(); return bcAudio(p, t) || `<span class="bc-file" title="${p}">${t}</span>`; })
+    .replace(/\x03(\d+)\x03/g, (_, i) => code[i])
   // 成品编号点了打开那一篇：表格「成品」一列和「成品 #385、#386」里出现过的编号，这条回复里再提到也能点（标签里的、已经是链接的不动）
   const ids = new Set([...html.matchAll(/pcGo\((\d+)\)/g)].map(m => m[1]));
   for (const m of html.matchAll(/成品\s?((?:[、,，/和与\s]*#\d{1,6}(?!\d))+)/g)) m[1].match(/\d+/g).forEach(x => ids.add(x));
@@ -101,17 +104,15 @@ function bcMd(s) {
 // 回复里指到本机的音频直接能放（图片和视频在 chat-media.js）；只认带盘符或 / 开头的完整路径，读不到就退回文件名
 const bcAudio = (p, t) => /^([A-Za-z]:[\\/]|\/)/.test(p) && BC_MEDIA.audio.test(p) ? `<audio class="bc-media" src="${bcMediaUrl(p.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&amp;/g, '&'))}" title="${p}" data-t="${t}" controls preload="none" onerror="bcMediaErr(this)"></audio>` : '';
 function bcMediaErr(el) { const s = document.createElement('span'); s.className = 'bc-file'; s.title = el.title; s.textContent = el.dataset.t; el.replaceWith(s); }
-// 盯着的来源（订阅，任务 target = sub:编号）每次交回一条（bot_chat::reply_text 的写法）：收成一行，点开原位看全文。
-// 做好了：第一行结论 + 末行「标题 · 类型 #编号」；没做成：「**「标题」没做成**（任务 #编号）：原因」——原因里的技术报错不上这一行
-function btAuto(text) {
-  const ok = text.match(/\n\n([^\n]+) · [^\n]+ #(\d+)$/), bad = !ok && text.match(/^\*\*「(.+?)」(?:没做成|未完成)\*\*（任务 #(\d+)）：([\s\S]*)$/);
-  const m = ok || bad, c = m && (tk?.items || []).find(t => t.id === +m[2]);
-  if (!c || !String(c.target || '').startsWith('sub:')) return '';
-  const why = bad ? bad[3].replace(/[:：]?\s*error sending request[\s\S]*/i, '').replace(/(返回错误)[:：][\s\S]*/, '$1').replace(/\(?\s*https?:\/\/\S+\)?/g, '').trim() || L(['请求失败', 'request failed']) : '';
-  const line = bad ? L([`未完成：${why}`, `Not finished: ${why}`]) : text.split('\n').find(l => l.trim()) || '';
-  return `<details class="bt-auto${bad ? ' bad' : ''}"><summary><b translate="no">${esc(c.title)}</b><span translate="no">${esc(line.replace(/\*\*/g, ''))}</span>`
-    + (bad ? `<a class="f-go" onclick="event.preventDefault();tkOpen().then(()=>tkDetail(${c.id}))" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['查看 ›', 'View ›'])}</a>` : `<span class="f-go">${L(['查看 ›', 'View ›'])}</span>`)
-    + `</summary><div class="bc-a" translate="no">${bcMd(text)}</div></details>`;
+// 定时任务（target = sub:编号）每次交回一条（bot_chat::reply_text 的写法）：
+// 做好了：末行「标题 · 定时任务 #编号」，收成一张卡，点开是报告（report.js）；没做成：「**「标题」未完成**（任务 #编号）：原因」一行，原因里的技术报错不上这一行
+function btAuto(text, at) {
+  const ok = text.match(/\n\n([^\n]+) · ([^\n]+) #(\d+)$/), bad = !ok && text.match(/^\*\*「(.+?)」(?:没做成|未完成)\*\*（任务 #(\d+)）：([\s\S]*)$/);
+  const id = ok ? +ok[3] : bad ? +bad[2] : 0, c = id && (tk?.items || []).find(t => t.id === id);
+  if (ok && (ok[2] === '定时任务' || String(c?.target || '').startsWith('sub:'))) return rpCard(id, ok[1], text, at);
+  if (!bad || !String(c?.target || '').startsWith('sub:')) return '';
+  const why = bad[3].replace(/[:：]?\s*error sending request[\s\S]*/i, '').replace(/(返回错误)[:：][\s\S]*/, '$1').replace(/\(?\s*https?:\/\/\S+\)?/g, '').trim() || L(['请求失败', 'request failed']);
+  return `<button type="button" class="rp-card bad" onclick="tkOpen().then(()=>tkDetail(${id}))"><span class="rp-h">${ndsIcon('alert')}<b translate="no">${esc(bad[1])}</b><span class="rp-w" translate="no">${esc(L([`未完成：${why}`, `Not finished: ${why}`]))}</span><time class="num">${new Date(at * 1000).toTimeString().slice(0, 5)}</time></span></button>`;
 }
 // 对话：你说的右边绿色气泡，囤囤鼠左边浅灰气泡带「囤」头像；会改数据的就地批准卡也在气泡里；
 // 自动做的事每天一行居中小灰字（点开才列），邮件简报、分析各一行；未配置模型也可编辑提问，连接后单独发送
@@ -179,7 +180,7 @@ function bcHtml() {
       used.push(...calls.filter(c => c.name !== 'load_tools' && !SK_TOOLS.includes(c.name)).map(c => ({ name: c.name, args: c.arguments || '' })));
       if (x.m.msg.content) {
         const o = foot(x.at, String(x.m.id));
-        out.push(btAuto(x.m.msg.content) || bm(`<div class="bc-a" translate="no">${bcMd(x.m.msg.content)}</div>${planBar(x.m.msg.plan)}${asPcs((x.m.msg.pieces || []).map(p => ({ ...p, new: true })), p => `pcGo(${+p.id})`)}`, x.m.id, o));
+        out.push(btAuto(x.m.msg.content, x.at) || bm(`<div class="bc-a" translate="no">${bcMd(x.m.msg.content)}</div>${planBar(x.m.msg.plan)}${asPcs((x.m.msg.pieces || []).map(p => ({ ...p, new: true })), p => `pcGo(${+p.id})`)}`, x.m.id, o));
         prevBot = true;
       }
     } else if (x.m.role === 'tool' && !x.m.pending) continue;
@@ -202,7 +203,7 @@ function bcHtml() {
     : `<div class="bc-ex">${sgg.map(q => `<button class="mini" onclick="bcAsk(${esc(JSON.stringify(q))})">${esc(q)}</button>`).join('')}</div>`);
   return `<div class="bc-feed" id="bcFeed" onscroll="bcDownFit()">${(bc?.items || []).length >= bcLimit || (!bcOlder && (bc?.items || []).some(m => m.id <= (bc.since || 0))) ? `<button type="button" class="mini bc-earlier" onclick="bcEarlier()">${L(['更早的对话', 'Earlier messages'])}</button>` : ''}${out.join('') || (bcBusy ? '' : ndsWelcome(ready))}
       ${bcBusy ? bm(`<div class="bc-a" id="bcLive" translate="no">${bcMd(bcRun()?.stream_text || '')}</div>`, null, { foot: `<span id="bcSteps">${bcStepsHtml()}</span>` }) : ''}</div>
-    <div class="as-foot"><div id="bcPlan">${planBar(bcRun()?.plan, true)}</div><div class="bc-ap" id="bcAp">${bcApHtml()}</div>${bcPrefHtml()}${chatIn({ k: 'bc', tx: 'bcIn', file: 'bcFile', clipOff: bcBusy, fresh: !out.length, ph: bcBusy ? L(['追加一句', 'Add a note']) : L(['问囤囤鼠', 'Ask Nuttle']), att: bcAttHtml(), tools: ready ? bcModelMenu() : `<button type="button" class="bc-tl" onclick="llmOpen()">${L(['连接模型','Connect model'])}</button>`, busy: bcBusy, send: 'bcAsk()', stop: 'bcStop()', draft: bcBusy ? localStorage[CHAT.bc.dk()] : chatDraft(CHAT.bc.dk()) })}${bcUse()}</div>`;
+    <div class="as-foot"><div id="bcPlan">${planBar(bcRun()?.plan, true)}</div><div class="bc-ap" id="bcAp">${bcApHtml()}</div>${bcPrefHtml()}${chatIn({ k: 'bc', tx: 'bcIn', file: 'bcFile', clipOff: bcBusy, fresh: !out.length, ph: bcBusy ? L(['追加一句', 'Add a note']) : L(['问囤囤鼠', 'Ask Nuttle']), att: bcAttHtml(), tools: ready ? bcModelMenu() + bcUse() : `<button type="button" class="bc-tl" onclick="llmOpen()">${L(['连接模型','Connect model'])}</button>`, busy: bcBusy, send: 'bcAsk()', stop: 'bcStop()', draft: bcBusy ? localStorage[CHAT.bc.dk()] : chatDraft(CHAT.bc.dk()) })}</div>`;
 }
 // Bot model and reasoning share one compact picker. Configuration remains in Settings.
 let bcModelBusy=false;

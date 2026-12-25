@@ -10,12 +10,14 @@ function ndsMiniReset(){
   $('ndsMeetRetry').hidden=true;
   ndsMiniStatus(W('读取会话…','Loading conversations…'));
 }
+// 小窗只有一页：平时是动态，在上面的框里打了字才换成找到的原话，底下是要引用到的会话；引用了才露出草稿（会话读不到时露出原因）
+const ndsFinding=()=>!!meetingBoard||$('focus').classList.contains('finding');
 function ndsMiniPanel(brief){
-  $('ndsMeet').hidden=brief;$('fcBody').hidden=!brief;
-  $('ndsMeetMode').setAttribute('aria-pressed',String(!brief));
-  $('ndsMeetNews').setAttribute('aria-pressed',String(brief));
+  $('focus').classList.toggle('finding',!brief);
+  ndsMiniFoot();
   if(brief)renderFocus();
 }
+const ndsMiniFoot=()=>$('focus').classList.toggle('noting',!!meetingBoard||!$('ndsMeetRetry').hidden||ndsFinding()&&!!$('ndsMeetDraft').value);
 function ndsMiniSetup(){
   const el=$('ndsMeet');
   el.innerHTML=`<section class="nds-meet-scroll">
@@ -23,7 +25,7 @@ function ndsMiniSetup(){
     <div id="ndsMeetHits"></div>
   </section>
   <footer>
-    <div class="nds-meet-line"><label for="ndsMeetTo">${W('草稿','Draft')}</label><nt-select id="ndsMeetTo" disabled></nt-select></div>
+    <div class="nds-meet-line"><label for="ndsMeetTo">${W('会话','Chat')}</label><nt-select id="ndsMeetTo" disabled></nt-select></div>
     <textarea id="ndsMeetDraft" disabled spellcheck="true" aria-label="${W('小窗草稿','Mini window draft')}" placeholder="${W('记下要追问的问题…','Note a follow-up question…')}"></textarea>
     <div class="nds-meet-line">
       <small id="ndsMeetNote" role="status"></small>
@@ -31,18 +33,12 @@ function ndsMiniSetup(){
       <button type="button" id="ndsMeetAsk" class="btn-ok" disabled>${W('继续追问','Continue')} ${ndsIcon('arrow')}</button>
     </div>
   </footer>`;
-  const expand=$('focus').querySelector('.fc-hd>button');
-  expand.innerHTML=ndsIcon('expand')+'<span>'+W('回到大窗','Expand')+'</span> <kbd>F8</kbd>';
-  expand.setAttribute('aria-keyshortcuts','F8');
-  expand.onclick=()=>ndsMiniExpand(false);
-  $('ndsMeetMode').textContent=W('会中查证','Find a quote');
-  $('ndsMeetNews').textContent=W('动态','Activity');
-  $('ndsMeetMode').onclick=()=>ndsMiniPanel(false);
-  $('ndsMeetNews').onclick=()=>ndsMiniPanel(true);
+  $('fcWideB').firstElementChild.textContent=W('回到大窗','Expand');
+  const max=()=>{const b=$('winMax');b.dataset.t||=b.title;b.title=fcMQ.matches?W('回到大窗 (F8)','Expand (F8)'):b.dataset.t;};max();
   $('ndsMeetTo').onchange=()=>ndsMiniSwitch(+$('ndsMeetTo').value);
-  $('ndsMeetQuery').oninput=e=>{if(!e.isComposing&&!ndsTyping())ndsMiniSearch();};
-  $('ndsMeetQuery').addEventListener('compositionend',()=>ndsMiniSearch());
-  $('ndsMeetQuery').onkeydown=e=>{if(!e.isComposing&&!ndsTyping()&&e.keyCode!==229&&e.key==='Enter'){e.preventDefault();ndsMiniSearch(true);}};
+  $('ndsMeetQuery').oninput=e=>{if(e.isComposing||ndsTyping())return;const on=!!meetingBoard||!!$('ndsMeetQuery').value.trim();if(!meetingBoard)ndsMiniPanel(!on);if(on)ndsMiniSearch();};
+  $('ndsMeetQuery').addEventListener('compositionend',()=>{if(ndsFinding())ndsMiniSearch();});
+  $('ndsMeetQuery').onkeydown=e=>{if(!e.isComposing&&!ndsTyping()&&e.keyCode!==229&&e.key==='Enter'){e.preventDefault();if(ndsFinding())ndsMiniSearch(true);}};
   const box=$('ndsMeetDraft');
   box.addEventListener('compositionstart',()=>{if(ndsMeeting)ndsMeeting.composing=true;});
   box.addEventListener('compositionend',()=>{if(ndsMeeting){ndsMeeting.composing=false;ndsMiniSave();}});
@@ -59,6 +55,7 @@ function ndsMiniSetup(){
     else if(resumeAllowed())focusMode(true);
   },true);
   fcMQ.addEventListener('change',()=>{
+    max();
     if(meetingBoard){
       if(fcMQ.matches)meetingBoard.slot.after($('ndsMeet'));
       else $('meetingDesk').querySelector('aside').append($('ndsMeet'));
@@ -73,13 +70,13 @@ async function ndsMiniStart(reload=false){
   const prior=ndsMeeting?.row?.key;
   ndsMiniReset();
   if(!fcMQ.matches&&!meetingBoard)return;
-  ndsMiniPanel(false);
+  if(!meetingBoard)ndsMiniPanel(true);
   const m=ndsMeeting={gen:teamPageGeneration,scope:teamPageScope?.namespace,history:new Map(),ticket:0};
   const failed=err=>{
     if(m!==ndsMeeting||!fcMQ.matches&&!meetingBoard)return;
-    ndsMiniStatus(err);$('ndsMeetRetry').hidden=false;
+    ndsMiniStatus(err);$('ndsMeetRetry').hidden=false;ndsMiniFoot();
   };
-  if(!resumeAllowed())return failed(W('会中查证需在个人空间使用','Use your personal space to check sources'));
+  if(!resumeAllowed())return failed(W('小窗需在个人空间使用','The mini window works in your personal space'));
   try{
     if(!m.scope){
       await teamScopeReady();
@@ -106,7 +103,7 @@ function ndsMiniRemember(){
 function ndsMiniConflict(message){
   $('ndsMeetRetry').hidden=false;
   $('ndsMeetAsk').disabled=true;
-  ndsMiniStatus(message);
+  ndsMiniStatus(message);ndsMiniFoot();
 }
 function ndsMiniSave(){
   const m=ndsMeeting;if(!ndsMiniLive(m)||!m.row||m.composing||m.expanding)return false;
@@ -124,7 +121,7 @@ function ndsMiniSave(){
     }
     ndsMiniRemember();
     $('ndsMeetRetry').hidden=true;$('ndsMeetAsk').disabled=false;
-    ndsMiniStatus();ndsMiniButton();return true;
+    ndsMiniStatus();ndsMiniButton();ndsMiniFoot();return true;
   }catch(e){
     ndsMiniConflict(W('未保存，需先复制文字。','Not saved. Copy your text first.')+' '+e.message);
     return false;
@@ -149,10 +146,12 @@ function ndsMiniSwitch(index){
     ndsMiniStatus();
   }catch(e){ndsMiniConflict(e.message);}
   const q=$('ndsMeetQuery');
-  q.value=pos?.query||'';q.disabled=false;
-  q.placeholder=row.pid?W('查找该项目中的原话','Search this project'):W('查找已记下的原话','Search saved sources');
-  q.setAttribute('aria-label',q.placeholder);
-  m.pid=row.pid;
+  q.disabled=false;
+  if(!meetingBoard){   // 小窗里找的是全部记下的；换草稿放在哪个会话，不动已经找到的
+    q.placeholder=W('查找记下的内容','Search saved items');q.setAttribute('aria-label',q.placeholder);
+    ndsMiniFoot();ndsMiniButton();return;
+  }
+  q.value=pos?.query||'';m.pid=row.pid;
   meetScope(m,row);
   if(!box.disabled)box.focus({preventScroll:true});
   ndsMiniSearch(true,pos?.selected);
@@ -161,7 +160,7 @@ async function ndsMiniExpand(ask){
   const m=ndsMeeting;
   if(fcSwapping||m?.expanding||m?.composing||ndsTyping())return;
   const dock=!!meetingBoard&&!fcMQ.matches;
-  if(!ndsMiniLive(m)||!m.row||$('ndsMeet').hidden||$('ndsMeetDraft').disabled)return dock?meetClose():focusMode(false);
+  if(!ndsMiniLive(m)||!m.row||!ndsFinding()||$('ndsMeetDraft').disabled)return dock?meetClose():focusMode(false);
   if(!ndsMiniSave())return;
   if(!dock&&!ask&&!m.edited&&view!=='as'&&view!=='bot')return focusMode(false);
   const row=m.row,pos=m.history.get(row.key);

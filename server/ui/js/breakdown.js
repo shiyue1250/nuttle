@@ -245,7 +245,7 @@ async function tpDel(i) {
   if (r.error) return toast(r.error);
   tpLoad(th, true);
 }
-// 在详情里找到原话那一句高亮并滚过去；文章在「留言」页签时先切回「文章」
+// 在详情里找到原话那一句高亮并滚过去：拆自评论的先找评论，其余先找正文
 function tpGo(i) {
   const at = tpData.items[i]?.at || {};
   // 镜头：视频跳到这一镜开头
@@ -256,10 +256,9 @@ function tpGo(i) {
   }
   const q = (tpData.items[i]?.quote || '').replace(/\s+/g, '');
   if (!q) return;
-  if (th.kind === 'article' && thTab !== 'art') { thTabSet('art'); return setTimeout(() => tpGo(i), 60); }
   // 整个详情的文字连起来找（原话跨加粗 / 链接也找得到）；找整句，找不到再退到前 12 字；
   // 同一句出现多次时取位置最接近「第几段 / 总段数」的那一处
-  for (const box of [$('thList'), $('thLeft')]) {
+  for (const box of at.comment ? [$('thList'), $('thLeft'), $('thArt')] : [$('thArt'), $('thLeft'), $('thList')]) {
     const nodes = [], w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
     let flat = '';
     for (let n; (n = w.nextNode());) for (let k = 0; k < n.textContent.length; k++) if (!/\s/.test(n.textContent[k])) { nodes.push([n, k]); flat += n.textContent[k]; }

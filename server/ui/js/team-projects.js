@@ -407,7 +407,7 @@ async function tmTodoAsk(i, anchor) {
 }
 // 在做左列：我参与的团队项目按团队名分段（不含我自己共享出去的），点开同一套项目页、只读
 let wkTm = null;
-const wkTmGo = (team, obj) => { bdWho = ''; wkTm = team + '/' + obj; wkCur = -2; tab('wk'); };
+const wkTmGo = (team, obj) => { bdWho = ''; wkTm = team + '/' + obj; wkCur = -2; delete bdMode[TM_BD]; tab('wk'); };
 // 打开一个团队项目：我共享出去的回我本机那份，别人的进同一个看板
 function tmOpenProject(team, obj) {
   const src = Object.keys(tm?.shares || {}).find(k => k.startsWith('project:') && tm.shares[k].team === team && tm.shares[k].obj === obj && tm.shares[k].mode !== 'enterprise');

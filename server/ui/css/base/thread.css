@@ -92,8 +92,6 @@ html:is(.at-dlg,dialog[open]){overflow:hidden}
 .cm .av{width:32px;height:32px;border-radius:50%;background:var(--panel2);object-fit:cover}
 .cm .who{font-size:var(--fs-xs);color:var(--dim)}
 .cm .who b{color:var(--fg);font-weight:600;margin-right:6px}
-.cm .who.lr{display:flex;align-items:baseline;gap:0}
-.cm .cm-like{margin-left:auto;padding-left:12px;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
 .cm .txt{margin:3px 0 4px;white-space:pre-wrap;word-break:break-word;line-height:1.6}
 .cm .meta{font-size:var(--fs-xs);color:var(--mute);display:flex;gap:14px;align-items:center}
 .cm .subs{margin-top:6px;border-left:2px solid var(--line);padding-left:12px}

@@ -7,7 +7,7 @@ const tdPn = i => esc((fuData?.projects || []).find(p => p.id === i.project_id)?
 function tdItem(i, g) {
   const open = `fuCard(${i.id})`;
   if (g === 'off') { const e = fuPend(i); return fuRow({ t: esc(i.title) + (e?.quote ? `<small>${W('「', '“')}${wxEmo(esc(e.quote))}${W('」', '”')}</small>` : ''), st: L([`客户 ${fuMd(e.msg_ts)} 说`, `client ${fuMd(e.msg_ts)}`]), cls: 'warn', open }); }
-  if (g === 'mine') { const d = Math.floor((Date.now() / 1000 - i.created) / 86400); return fuRow({ t: esc(i.title), sm: tdPn(i), st: d ? L([`承诺后 ${d} 天`, `promised ${d}d ago`]) : L(['今天承诺', 'promised today']), cls: d >= 7 ? 'hot' : '', open }); }
+  if (g === 'mine') { const d = Math.floor((Date.now() / 1000 - i.created) / 86400); return fuRow({ t: esc(i.title), sm: tdPn(i), st: d ? L([`承诺后 ${d} 天`, `promised ${d}d ago`]) : L(['今天承诺', 'promised today']), cls: '', open }); }
   const [st, cls] = fuDue(i.due), late = cls === 'hot' && i.due < fuYmd(new Date());
   return fuRow({ t: esc(i.title), sm: tdPn(i), st: late ? L([`截止 ${i.due.slice(5)} · 已过 ${fuLateDays(i.due)} 天`, `due ${i.due.slice(5)} · ${fuLateDays(i.due)}d overdue`]) : st, cls, open });
 }

@@ -49,7 +49,7 @@ function fuItemRow(i, g) {
   const open = `fuCard(${i.id})`;
   if (g === 'off') { const e = fuPend(i); return fuRow({ t: esc(i.title) + (e?.quote ? `<small>${W('「', '“')}${wxEmo(esc(e.quote))}${W('」', '”')}</small>` : ''), st: L([`客户 ${fuMd(e.msg_ts)} 说`, `client ${fuMd(e.msg_ts)}`]), cls: 'warn', act: L(['查看 ›', 'View ›']), go: open, open }); }
   // 天数从记下这条（答应的那天）起算（原来只写「19 天」看不出起点）
-  if (g === 'mine') { const d = Math.floor((Date.now() / 1000 - i.created) / 86400); return fuRow({ t: esc(i.title), st: d ? L([`承诺后 ${d} 天`, `promised ${d}d ago`]) : L(['今天承诺', 'promised today']), cls: d >= 7 ? 'hot' : '', act: L(['标记完成 ›', 'Mark done ›']), go: `fuSet(${i.id},{status:'done'})`, open }); }
+  if (g === 'mine') { const d = Math.floor((Date.now() / 1000 - i.created) / 86400); return fuRow({ t: esc(i.title), st: d ? L([`承诺后 ${d} 天`, `promised ${d}d ago`]) : L(['今天承诺', 'promised today']), cls: '', act: L(['标记完成 ›', 'Mark done ›']), go: `fuSet(${i.id},{status:'done'})`, open }); }
   const [st, cls] = fuDue(i.due), late = st && cls === 'hot' && i.due < fuYmd(new Date());
   // 已过期的先写原截止日；「处理」给 完成 / 改日期 / 取消 三条出路（原来只能改日子，没意义的事项结束不了）
   const lateSt = late && L([`截止 ${i.due.slice(5)} · 已过 ${fuLateDays(i.due)} 天`, `due ${i.due.slice(5)} · ${fuLateDays(i.due)}d overdue`]);
