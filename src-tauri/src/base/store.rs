@@ -1078,12 +1078,14 @@ pub fn slow(db: &Connection) -> Vec<Value> {
     all.iter().map(|(sql, (n, sum, max))| json!({ "sql": sql, "n": n, "sum_ms": sum, "max_ms": max, "plan": plan(sql).unwrap_or_default() })).collect()
 }
 
-/// 打开库以后才建的索引都走这里（规范 R12）：和统计在一个事务里做。只建不补统计，SQLite 会当它最省，
-/// 别的查询也改走它（2026-12-26 数据页首屏 40 → 600 毫秒，重启才好）；放在一个事务里，早就开着的只读连接重读表结构时一起看到。
-/// 打开库时建的不用管：open 建完有一句 PRAGMA optimize 统一补
-pub fn add_index(db: &Connection, name: &str, on: &str) -> rusqlite::Result<()> {
+/// 打开库以后才建的索引都走这里（规范 R12），两样都不会带偏别的查询：
+/// only 是一个永远成立的条件，要走它的查询自己写上，别的查询看不见这条索引；不写条件时，开头几列一样的两条索引 SQLite 分不出哪条省
+///（2026-12-26：X 帖子按点赞排改走了只该给标题用的那条，慢一半）。
+/// 统计和索引在一个事务里：只建不补，SQLite 会当它最省（同一天，数据页首屏 40 → 600 毫秒），早就开着的只读连接也一起看到。
+/// 打开库时建的不用补统计：open 建完有一句 PRAGMA optimize 统一做
+pub fn add_index(db: &Connection, name: &str, on: &str, only: &str) -> rusqlite::Result<()> {
     let tx = db.unchecked_transaction()?;
-    tx.execute_batch(&format!("CREATE INDEX IF NOT EXISTS {name} ON {on}; ANALYZE {name};"))?;
+    tx.execute_batch(&format!("CREATE INDEX IF NOT EXISTS {name} ON {on} WHERE {only}; ANALYZE {name};"))?;
     tx.commit()
 }
 
@@ -1355,6 +1357,8 @@ pub fn open(data: PathBuf) -> Result<App, Box<dyn std::error::Error>> {
         "CREATE INDEX IF NOT EXISTS idx_ent_last ON entities(last_seen)",
         // (平台, 类型) 就是 idx_ent_time 的前两列，重复的一条
         "DROP INDEX IF EXISTS idx_ent_kind",
+        // 换成了带条件的 idx_ent_col（见 col_index）
+        "DROP INDEX IF EXISTS idx_ent_sort",
     ] {
         db.execute(sql, [])?;
     }
@@ -2484,19 +2488,27 @@ pub fn source_cond(source: &str) -> &'static str {
 }
 
 /// 表格按发布时间、标题、作者排和筛用的索引：不走它要把每条的正文读一遍（全部来源 2.5 万条 0.25 秒），走它 0.03 秒；17.6 万条占 18 MB
-const SORT_ON: &str = "entities(source, data->>'$.create_time', data->>'$.title', data->>'$.author')";
-/// 建上面这条索引。要读全部内容，所以窗口出来以后在后台建，建好之前照旧慢一点。先用只读连接过一遍（冷盘要几秒，不占锁），真建时只占锁 1 秒多
+fn col_index(db: &Connection) -> rusqlite::Result<()> {
+    add_index(db, "idx_ent_col", "entities(source, data->>'$.create_time', data->>'$.title', data->>'$.author')", "source<>''")
+}
+
+/// 用到上面那三个字段的语句才写上它的条件（按来源取的，来源本来就不空），别的语句不走它
+fn cols(sql: String) -> String {
+    if sql.contains("(data->>'$.") { sql.replacen(" AND source ", " AND source<>'' AND source ", 1) } else { sql }
+}
+
+/// 没有就建。要读全部内容，所以窗口出来以后在后台建，建好之前照旧慢一点。先用只读连接过一遍（冷盘要几秒，不占锁），真建时只占锁 1 秒多
 pub fn sort_index(app: &App) {
     let ready = app.reader().and_then(|db| {
-        let has: i64 = db.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'idx_ent_sort'", [], |r| r.get(0))?;
+        let has: i64 = db.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'idx_ent_col'", [], |r| r.get(0))?;
         if has == 0 { db.query_row("SELECT MAX(LENGTH(data)) FROM entities", [], |_| Ok(()))? }
         Ok(has > 0)
     });
-    let made = ready.and_then(|ready| if ready { Ok(()) } else { add_index(&app.db(), "idx_ent_sort", SORT_ON) });
+    let made = ready.and_then(|ready| if ready { Ok(()) } else { col_index(&app.db()) });
     if let Err(e) = made { crate::elog!("[nuttle] 表格排序的索引没建成，下次启动再建：{e}") }
 }
 
-/// 一条里的某个字段。idx_ent_sort 里有的三个写成 ->>，一个字都不能差，不然用不上索引；
+/// 一条里的某个字段。idx_ent_col 里有的三个写成 ->>，一个字都不能差，不然用不上索引；
 /// json_extract 不行：它的返回值带类型标记，SQLite 不肯拿索引里存的代替，照样去读正文
 fn field_expr(f: &str) -> String {
     if matches!(f, "create_time" | "title" | "author") { format!("(data->>'$.{f}')") } else { format!("json_extract(data, '$.{}')", f.replace('\'', "''")) }
@@ -2553,7 +2565,7 @@ pub fn entity_field_values(db: &Connection, source: &str, field: &str, filters: 
     // 每条只取一次这个字段：原来一条里取 4 次，825 篇公众号文章（正文 40 KB 一篇）要 0.6 秒，现在 0.12 秒
     rows(
         db,
-        &format!("WITH v AS MATERIALIZED (SELECT {} AS value FROM entities e{where_sql}) SELECT value, COUNT(*) AS n FROM v WHERE {has} GROUP BY value ORDER BY n DESC LIMIT 50", field_expr(field)),
+        &cols(format!("WITH v AS MATERIALIZED (SELECT {} AS value FROM entities e{where_sql}) SELECT value, COUNT(*) AS n FROM v WHERE {has} GROUP BY value ORDER BY n DESC LIMIT 50", field_expr(field))),
         rusqlite::params_from_iter(args),
     )
 }
@@ -2561,7 +2573,7 @@ pub fn entity_field_values(db: &Connection, source: &str, field: &str, filters: 
 pub fn count_entities_by(db: &Connection, platform: &str, kind: &str, source: &str, keyword: &str, tag: &str, filters: &[Filt]) -> rusqlite::Result<i64> {
     let (where_sql, args) = entity_filter(platform, kind, source, keyword, tag, filters);
     db.query_row(
-        &format!("SELECT COUNT(*) FROM entities e{where_sql}"),
+        &cols(format!("SELECT COUNT(*) FROM entities e{where_sql}")),
         rusqlite::params_from_iter(args),
         |r| r.get(0),
     )
@@ -2586,7 +2598,7 @@ pub fn query_entities_by(
 }
 
 fn ids_of(db: &Connection, rest: &str, args: Vec<Sql>) -> rusqlite::Result<Vec<i64>> {
-    db.prepare(&format!("SELECT e.rowid FROM entities e{rest}"))?.query_map(rusqlite::params_from_iter(args), |r| r.get(0))?.collect()
+    db.prepare(&cols(format!("SELECT e.rowid FROM entities e{rest}")))?.query_map(rusqlite::params_from_iter(args), |r| r.get(0))?.collect()
 }
 
 fn entity_order(order_by: &str, desc: bool) -> String {
@@ -3487,13 +3499,14 @@ mod tests {
         let ids = entity_ids(&db, "s", "露营", "", &[], "", true).unwrap();
         let shown: Vec<String> = entity_at(&db, &ids[..3]).unwrap().iter().map(|r| r["id"].as_str().unwrap().into()).collect();
         assert_eq!((ids.len(), shown), (31, vec!["31".to_string(), "30".into(), "29".into()]), "最近看到的在前，翻页按同一次序");
-        add_index(&db, "idx_ent_sort", SORT_ON).unwrap();
-        assert_eq!(count(&db, "SELECT COUNT(*) FROM sqlite_stat1 WHERE idx = 'idx_ent_sort'", []).unwrap(), 1, "索引和统计一起建");
+        db.execute_batch("PRAGMA analysis_limit=400; PRAGMA optimize=0x10002;").unwrap(); // 和下次启动时一样，先补齐统计
+        col_index(&db).unwrap();
+        assert_eq!(count(&db, "SELECT COUNT(*) FROM sqlite_stat1 WHERE idx = 'idx_ent_col'", []).unwrap(), 1, "索引和统计一起建");
         let page = |by: &str, desc: bool| query_entities_by(&db, "", "", "s", "", "", &[], by, desc, 2, 1).unwrap().iter().map(|r| r["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
         assert_eq!((page("create_time", true), page("create_time", false)), (vec!["3".to_string(), "4".into()], vec!["31".to_string(), "30".into()]), "按发布时间排，第 2、3 条");
-        for f in ["create_time", "title", "author"] {
-            let plan: String = db.query_row(&format!("EXPLAIN QUERY PLAN SELECT e.rowid FROM entities e WHERE source = 's'{}", entity_order(f, true)), [], |r| r.get(3)).unwrap();
-            assert!(plan.contains("COVERING INDEX idx_ent_sort"), "按 {f} 排不读正文：{plan}");
+        for (f, own) in [("create_time", true), ("title", true), ("author", true), ("", false), ("like_count", false)] {
+            let plan: String = db.query_row(&cols(format!("EXPLAIN QUERY PLAN SELECT e.rowid FROM entities e WHERE 1=1 AND source = 's'{}", entity_order(f, true))), [], |r| r.get(3)).unwrap();
+            assert_eq!((plan.contains("COVERING INDEX idx_ent_col"), plan.contains("idx_ent_col")), (own, own), "按「{f}」排：{plan}");
         }
         let hits: Vec<String> = crate::api::find_rows(&db, "露营").unwrap().iter().map(|r| r["id"].as_str().unwrap().into()).collect();
         assert_eq!((hits.len(), hits[0].as_str(), hits[15].as_str(), hits[16].as_str()), (26, "31", "1", "2"), "内容在前，按最近看到；消息最多 10 条，按发送时间");
