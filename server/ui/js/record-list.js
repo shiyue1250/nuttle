@@ -347,8 +347,9 @@ function ndsSelectRecord(idx,move=false,retry=false) {
   const time=ro.time&&(colTypes[ro.time]==='unix_s'||ro.time==='create_time'&&+r[ro.time]>1e9&&+r[ro.time]<1e11)&&Number.isFinite(+r[ro.time])?thTime(r[ro.time]):value(r[ro.time]);
   const live=q0.kind==='live',item=(a,t)=>`<button type="button" class="ghost" ${a}>${t}</button>`;
   p.innerHTML=`<article tabindex="0" class="lk-rd">
-      <div id="ndsRecordGap" hidden></div>${message?'':`<h1 translate="no">${wxEmo(esc(name))}</h1>`}
+      ${message?'':`<h1 translate="no">${wxEmo(esc(name))}</h1>`}
       <div class="lk-mt">${prGlyph(r.__kind)}<b translate="no">${r.author_id||r.biz?auLink(r.__platform,r.__kind,auOf(r.__platform,r)||{id:'',name:who}):esc(who)}</b><time>${esc(time)}</time><span data-stats></span></div>
+      <div id="ndsRecordGap" hidden></div>
       <div id="ndsPassage" translate="no"></div><p id="ndsRelated" hidden></p>
       <button class="lk-rest" type="button" data-near aria-expanded="false" aria-controls="ndsNearby" hidden></button><section id="ndsNearby" hidden></section>
       <section id="ndsRecordFollow" hidden></section><div id="ndsTalk"></div></article>

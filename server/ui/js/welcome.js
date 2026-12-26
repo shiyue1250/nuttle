@@ -88,5 +88,4 @@ function ndsGuideProgress(n,total){
   welcome.textContent=W('查看开始页','Open welcome page');
   $('ndsGuideBar').value=n;$('ndsGuideBar').max=total;
   $('ndsGuideBar').setAttribute('aria-label',W('上手进度','Getting started progress'));
-  $('ndsGuideSummary').textContent=W('连接来源后，在「刚记下」选择原话，或先查看示例','Connect a source, then choose an original in Captured, or explore a sample first');
 }

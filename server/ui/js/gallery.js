@@ -69,8 +69,9 @@ async function pcEdit(id) {
 async function pcMode(m) {
   if (!await pcFlush(true)) return;
   if (m === 'edit' && pc.ver && pc.cur) {
-    const r = await req(`/api/pieces/export?id=${pc.cur.id}&fmt=md&version=${pc.ver}`).catch(() => null);
-    if (r) { pc.cur.body = r.text; toast(L([`在 v${pc.ver} 上编辑，保存后成为最新版本`, `Editing v${pc.ver}; saving makes it the latest`])); }
+    const r = await req(`/api/pieces/export?id=${pc.cur.id}&fmt=md&version=${pc.ver}`).catch(e => void toast(e.message));
+    if (!r) return;   // 没读到旧版本就不进编辑，免得改到的是最新版
+    pc.cur.body = r.text; toast(L([`在 v${pc.ver} 上编辑，保存后成为最新版本`, `Editing v${pc.ver}; saving makes it the latest`]));
   }
   pc.mode = m; pc.ver = null;
   pcRender();

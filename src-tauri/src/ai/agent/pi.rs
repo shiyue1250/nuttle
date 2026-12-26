@@ -69,7 +69,7 @@ async fn drive(app:Shared,session:String,live:Arc<Live>){
         };let Some((cid,text))=next else{return};
         let stamp=match sdk::files::stamp(&app){Ok(s) if s.namespace==live.namespace=>s,_=>break};
         let chosen={let db=app.db();let(m,e)=picked(&db,&session);check_owner(&db,&session).and_then(|_|pick(&db,m.as_deref(),e.as_deref()))};
-        let result=match chosen{Ok((cfg,effort))=>{emit(&app,&session,"got",None,None,cid.as_deref());item_note(&app,&session,"ai_start");sdk::project::run(&app,&session,stamp.clone(),live.cancel.clone(),cfg,effort,&text).await},Err(e)=>Err(e)};
+        let result=match chosen{Ok((cfg,effort))=>{emit(&app,&session,"got",None,None,cid.as_deref());sdk::project::run(&app,&session,stamp.clone(),live.cancel.clone(),cfg,effort,&text).await},Err(e)=>Err(e)};
         let _lease=crate::enterprise::namespace::read_lease().await;
         if live.cancel.load(Ordering::Acquire)||!current(&app,&session,&live)||stamp.check(&app.db()).is_err(){break}
         match result{Ok(extra)=>{if !extra.is_empty(){emit(&app,&session,"text",Some(&extra),None,None)}emit(&app,&session,"done",None,None,None);},Err(e)=>{emit(&app,&session,"error",Some(&e),None,None);set_st(&app,&session,"error");clear_queue(&app,&session,&live);break}}

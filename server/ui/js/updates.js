@@ -26,8 +26,9 @@ async function compLoad() {
 }
 function compRender() {
   const r = comp, retry = ` · <a class="olink" role="button" tabindex="0" onclick="compLoad()" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a>`;
+  $('cpQjs').closest('.ai-row').hidden = !r;
   if (!r) {
-    $('compState').innerHTML = compErr ? `${L(['读取失败：', 'Failed to load: '])}${esc(compErr)}${retry}` : L(['读取中…', 'Loading…']);
+    $('compState').innerHTML = compErr ? errTiny(compErr, 'compLoad()') : L(['读取中…', 'Loading…']);
     $('btnComp').hidden = true; return;
   }
   $('btnComp').hidden = false;
@@ -106,11 +107,11 @@ async function updCheck(manual) {
 // 版本说明：弹窗。编译时嵌入的 CHANGELOG.md（不联网，离线也能看）各版本新的在上；有新版本时最上面先列它的（更新服务给的说明）
 let verLog = null;
 const updNotes = u => (LANG === 'en' && u.notes_en) || u.notes || '';   // 更新服务给的说明，有英文版就用英文版
-function verOpen() { verNotesLoad(); if (!dlgVer.open) dlgVer.showModal(); }
+function verOpen() { if (!verLog) put($('verNotesBody'), tmLoadingState()); verNotesLoad(); if (!dlgVer.open) dlgVer.showModal(); }
 async function verNotesLoad() {
   if (!verLog) {
     try { verLog = await req('/api/changelog'); }
-    catch (e) { return put($('verNotesBody'), `<p class="sub">${esc(L(['无法读取版本说明：', "Couldn't load release notes: "]) + e.message)}</p>`); }
+    catch (e) { return put($('verNotesBody'), errBar(L(['无法读取版本说明', 'Couldn’t load release notes']), e.message, 'verNotesLoad()')); }
   }
   const one = (v, meta, items) => `<div class="ver-v"><b translate="no">${esc(v)}</b><span class="sub">${esc(meta)}</span></div>
     <ul class="ver-n" translate="no">${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
@@ -118,7 +119,7 @@ async function verNotesLoad() {
   const next = updInfo?.available ? updNotes(updInfo).split('\n').map(x => x.trim().replace(/^[·•-]\s*/, '')).filter(x => x && !/更新内容[:：]$/.test(x)) : [];
   const vs = (LANG === 'en' && verLog.versions_en) || verLog.versions || [];
   put($('verNotesBody'), (next.length ? one(updInfo.version, L(['新版本', 'New version']), next) : '')
-    + (vs.map(v => one(v.version, [v.version === verLog.current ? L(['当前版本', 'Current']) : '', v.date].filter(Boolean).join(' · '), v.items)).join('')
+    + (vs.map(v => one(v.version, [v.version === verLog.current ? L(['当前版本', 'Current']) : '', fmtYmd(v.date)].filter(Boolean).join(' · '), v.items)).join('')
       || `<p class="sub">${esc(L(['暂无版本说明', 'No release notes yet']))}</p>`));
 }
 async function updInstall() {

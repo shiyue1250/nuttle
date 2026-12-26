@@ -61,7 +61,7 @@ const auOf = (p, r) => p === 'weixin-mp' ? (r.biz ? { id: String(r.biz), name: S
   : r.author_id != null && r.author_id !== '' ? { id: String(r.author_id), name: String(r.author || r.author_id) } : null;
 const auLink = (p, k, a) => `<a class="pr-acc" role="button" tabindex="0" title="${esc(L([`看「${a.name}」囤下的全部内容`, `Everything kept from ${a.name}`]))}" onclick="event.stopPropagation();prAuthor(${jsq(p)},${jsq(k)},${jsq(a.id)},${jsq(a.name)})" onkeydown="keyAct(event,this)">${esc(a.name)}</a>`;
 async function prAuthor(p, k, id, name) {
-  if (!prSrcs.length) prSrcs = (await req('/api/products?source=&page=1&size=1').catch(() => null))?.sources || [];
+  if (!prSrcs.length) try { prSrcs = (await req('/api/products?source=&page=1&size=1')).sources || []; } catch (e) { return toast(e.message); }
   const s = prSrcs.find(x => x.platform === p && x.entity === k) || prSrcs.find(x => x.platform === p);
   if (!s) return toast(L(['数据中暂无该平台的内容', 'Nothing from this platform yet']));
   if (dlgThread.open) dlgThread.close();
@@ -293,8 +293,8 @@ function epRows(kw){
       <td><div class="acts"><button type="button" class="ghost-pill" aria-expanded="${!!detail}" onclick="epCheck(this)">${detail?W('收起','Less'):W('核对','Check')}</button>${more}</div></td>
     </tr>${detail}`;
   }).join(''):empty);
-  $('epFootN').textContent=!rows.length&&$('kw').hasAttribute('aria-busy')?'\u00a0':W(rows.length+' 条接口 · 启用 '+active+' / '+available.length,rows.length+' interfaces · '+active+' / '+available.length+' enabled');
-  $('epSeg').querySelector('[data-t="ep"]').textContent=W('已发现接口 ('+endpoints.length+')','Interfaces ('+endpoints.length+')');
+  $('epFootN').textContent=!rows.length&&$('kw').hasAttribute('aria-busy')?'\u00a0':(rows.length===endpoints.length?'':W(rows.length+' 条 · ',rows.length+' shown · '))+W('启用 '+active+' / '+available.length,active+' / '+available.length+' enabled');
+  $('epSeg').querySelector('[data-t="ep"]').textContent=W('已发现接口 '+endpoints.length,'Endpoints '+endpoints.length);
 }
 function clearRaw(host,path,through){
   const e=epPage.find(e=>e.host===host&&e.path===path&&e.through===through);
@@ -310,7 +310,7 @@ function render() {
     epRows(kw);
   } else if (view === 'pr' && !prOk && !smp) {
     $('prViewSeg').hidden = $('prTable').hidden = true; $('prList').hidden = false;
-    put($('prList'), prStale ? '' : tmLoadingState(['读取中…', 'Loading…']));
+    put($('prList'), prStale ? '' : tmLoadingState());
   } else if (view === 'pr' && kind === 'product') {
     ndsRecords([],null,'table');
     $('prViewSeg').hidden = $('prList').hidden = true; $('prTable').hidden = false;   // 商品是字段表，不套内容视图
@@ -434,7 +434,7 @@ function renderPrOv(r) {
   $('prOv').hidden = r.kind !== 'record' || !r.days || !cur;
   if ($('prOv').hidden) return;
   const day = prFilters.find(f => f.field === '_first_seen')?.value;
-  const dl = i => { const d = new Date((r.days.day0 + i * 86400) * 1000); return `${d.getMonth() + 1}/${d.getDate()}`; };
+  const dl = i => fmtDay(r.days.day0 + i * 86400);
   const max = Math.max(1, ...r.days.n), sum = r.days.n.reduce((a, n) => a + n, 0);
   put($('prOv'), `<div class="pr-days"><span class="lb" title="${esc(L(['近 14 天新囤的条数，点柱子只看那一天', 'Kept in the last 14 days — click a bar for that day']))}">${L([`14 天 ${sum.toLocaleString()}`, `14d ${sum.toLocaleString()}`])}</span>
       <div class="pr-bars">${r.days.n.map((n, i) => { const t = r.days.day0 + i * 86400;

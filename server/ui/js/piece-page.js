@@ -72,7 +72,7 @@ function pcSec(s) {
 function pcSide(c, url, open) {
   return `${url && c.url ? `<span>${L(['发布地址', 'Published at'])}${W('：', ': ')}<a class="olink" onclick="openUrl(${jsq(c.url)})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(c.url)}</a></span>` : ''}${pcShLine(c)}
     ${c.refs.length ? `<details${open ? ' open' : ''}><summary>${L([`引用 ${c.refs.length} 处`, `${c.refs.length} sources`])}</summary>${c.refs.map(r => `<div translate="no"><a class="olink" onclick="pcRef(${jsq(r.ref)})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(r.label || r.ref)}</a>${r.quote ? ` · ${W('「', '“')}${wxEmo(esc(r.quote))}${W('」', '”')}` : ''}</div>`).join('')}</details>` : `<span>${L(['未附引用记录', 'No sources attached'])}</span>`}
-    ${c.versions.length ? `<details${open ? ' open' : ''}><summary>${L([`历史版本 ${c.versions.length}`, `${c.versions.length} versions`])}</summary>${c.versions.map(v => `<div>v${v.version} · ${fmtAgo(v.created)} · ${esc(v.by === 'human' ? L(['你', 'you']) : v.by.replace('agent:', ''))} · ${v.chars} ${L(['字', 'chars'])} <a class="pc-open" onclick="pcMode('view').then(() => pcVer(${v.version}))" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['打开', 'Open'])}</a></div>`).join('')}</details>` : ''}`;
+    ${c.versions.length ? `<details${open ? ' open' : ''}><summary>${L([`历史版本 ${c.versions.length}`, `${c.versions.length} versions`])}</summary>${c.versions.map(v => `<div>v${v.version} · ${fmtAgo(v.created)} · ${esc(aiBy(v.by))} · ${v.chars} ${L(['字', 'chars'])} <a class="pc-open" onclick="pcMode('view').then(() => pcVer(${v.version}))" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['打开', 'Open'])}</a></div>`).join('')}</details>` : ''}`;
 }
 // 编辑态：标题、正文两个框 + 保存状态 + 「完成编辑」（存不上会问放弃还是留下，见 pcFlush）；小红书带字数上限
 function pcEditView(c) {
@@ -106,8 +106,8 @@ function pcRail(c) {
       : c.refs.map((r, i) => `<button type="button" class="lk-ln pc-cite" onclick="pcRef(${jsq(r.ref)})"><span class="lk-x"><b translate="no">${esc(r.label || r.ref || '#' + (i + 1))}</b>${r.quote ? `<q translate="no">${wxEmo(esc(r.quote))}</q>` : pcRefFrom(r.ref)}</span></button>`).join('') || `<p class="lk-none">${W('未附引用记录', 'No sources attached')}</p>`}</section>`
     + part('pcTocF', ['目录', 'Outline'], 0, '<div id="pcToc" class="pc-toc"></div>')
     + (c.kind === 'xhs' ? part('pcPicsF', ['配图', 'Images'], imgs.length, pcPics(c)) : part('pcPicsF', ['配图', 'Images'], 0, '<div class="pc-pics-g" id="pcPics"></div>'))   // 文章类只列正在看的这一版正文里用到的图，跟着版本走
-    + part('pcVersF', ['历史版本', 'Versions'], c.versions.length + 1, row(L(['最新', 'Latest']), c.updated ? fmtAgo(c.updated) : '', '', (c.chars || c.body?.length || 0) + L(['字', ' ch']), null)
-      + c.versions.map(v => row(W(`第 ${v.version} 版`, `Version ${v.version}`), fmtAgo(v.created), v.by === 'human' ? L(['你', 'you']) : v.by.replace('agent:', ''), v.chars + L(['字', ' ch']), v.version)).join(''))
+    + part('pcVersF', ['历史版本', 'Versions'], c.versions.length + 1, row(L(['最新', 'Latest']), c.updated ? fmtAgo(c.updated) : '', '', (c.chars || c.body?.length || 0) + L([' 字', ' ch']), null)
+      + c.versions.map(v => row(W(`第 ${v.version} 版`, `Version ${v.version}`), fmtAgo(v.created), aiBy(v.by), v.chars + L([' 字', ' ch']), v.version)).join(''))
     + '</div></aside>';
 }
 // 一段里来了内容才露出来
@@ -163,7 +163,7 @@ const pcVal = v => v == null || v === '' || !Number.isFinite(+v) ? null : +v;   
 function pcSpark(st, k) {
   const t0 = Date.parse(st[0]?.day), span = Date.parse(st[st.length - 1]?.day) - t0;
   if (!(span > 0)) return '';
-  const pts = st.map(s => [(Date.parse(s.day) - t0) / span, pcVal(s.data[k]), s.day]), known = pts.filter(p => p[1] != null);
+  const pts = st.map(s => [(Date.parse(s.day) - t0) / span, pcVal(s.data[k]), fmtYmd(s.day)]), known = pts.filter(p => p[1] != null);
   if (known.length < 2) return '';
   const mx = Math.max(...known.map(p => p[1])), mn = Math.min(...known.map(p => p[1])), xy = ([x, v]) => [(x * 120).toFixed(1), (28 - (v - mn) / ((mx - mn) || 1) * 24).toFixed(1)];
   const segs = [];
@@ -182,10 +182,10 @@ function pcAfterView(c) {
   const card = (h, body) => `<section class="pc-cd"><h4>${h}</h4>${body}</section>`;
   const tiles = `<div class="pc-mt">${cols.map(([k, l]) => `<div><b>${n(last?.data[k])}</b><small>${L(l)}</small>${pcSpark(st, k)}</div>`).join('')}</div>`;
   const table = `<div class="pc-cd pc-days"><h4>${st.length ? L([`每日记录 · ${st.length} 次`, `Daily records · ${st.length}`]) : L(['每日记录', 'Daily records'])}</h4>${st.length ? `<table class="pc-tb"><thead><tr><th>${L(['记录日期', 'Recorded'])}</th>${tcols.map(([, l]) => `<th>${L(l)}</th>`).join('')}</tr></thead>
-      <tbody>${[...st].reverse().map(s => `<tr><td>${esc(s.day)}</td>${tcols.map(([k]) => `<td>${n(s.data[k])}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+      <tbody>${[...st].reverse().map(s => `<tr><td>${fmtYmd(s.day)}</td>${tcols.map(([k]) => `<td>${n(s.data[k])}</td>`).join('')}</tr>`).join('')}</tbody></table>`
     : `<p class="sub">${t.ref ? L(['已关联，等第一次记录', 'Linked — waiting for the first record']) : L(['暂无记录', 'No records yet'])}</p>`}</div>`;
   // 关联：已关联 / 你解绑了 / 地址已填但本机还没读到原文 / 地址也没有——各说各的下一步，不让人再填已经填了的地址
-  const link = card(L(['关联', 'Link']), t.how === 'candidate' ? pcCand(t) : t.ref ? `<p>${how ? L(how) : L(['已关联', 'Linked'])}</p><a class="olink" onclick="pcRef(${jsq(t.ref)})" title="${esc(t.title || t.ref)}" role="button" tabindex="0" onkeydown="keyAct(event,this)">${c.kind === 'xhs' ? L(['看原笔记 ›', 'Open the post ›']) : L(['看原文 ›', 'Open the original ›'])}</a>`
+  const link = card(L(['关联', 'Link']), t.how === 'candidate' ? pcCand(t) : t.ref ? `<p>${how ? L(how) : L(['已关联', 'Linked'])}</p><a class="olink" translate="no" onclick="pcRef(${jsq(t.ref)})" title="${esc(t.title || t.ref)}" role="button" tabindex="0" onkeydown="keyAct(event,this)">${c.kind === 'xhs' ? L(['看原笔记 ›', 'Open the post ›']) : L(['看原文 ›', 'Open the original ›'])}</a>`
     : t.how === 'none' ? `<p class="sub">${L(['已解绑，不再自动认', 'Unlinked; no longer auto-matched'])}</p>`
     : c.url && /scys\.com\/articleDetail\//.test(c.url) ? `<p class="sub">${L(['经生财有术 MCP 取数中（每小时一次）', 'Fetching via the Shengcai Youshu MCP (hourly)'])}</p>`
     : c.url ? `<p class="sub">${c.kind === 'xhs' ? L(['发布地址已填，本机尚未读到原文，需用上方「打开笔记」在电脑上打开一次', 'Link saved, but the post hasn’t been seen on this computer yet: open it once with “Open post” above']) : L(['发布地址已填，本机尚未读到原文，需用上方「打开发布地址」在电脑上打开一次', 'Link saved, but the post hasn’t been seen on this computer yet: open it once with “Open link” above'])}</p>`
@@ -195,7 +195,7 @@ function pcAfterView(c) {
     : `<p class="sub">${esc(r.why || L(['暂无复盘建议', 'No review yet']))}</p>${days ? `<small class="sub">${L([`已记录 ${days} 天`, `${days} days recorded`])}</small>` : ''}`);
   const bench = card(L(['对标', 'Benchmark']), b ? `<a class="olink" onclick="pcRef(${jsq(b.ref)})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['看对标作品 ›', 'Open the benchmark ›'])}</a><div class="pc-kv">${cols.map(([k, l]) => `<span>${L(l)}</span><b>${n(b.data?.[k])}</b>`).join('')}</div>`
     : `<p class="sub">${L(['未关联对标作品', 'No benchmark linked'])}</p>`);
-  return `<div class="pc-af"><div class="pc-st">${last ? L([`数据记录日期 ${last.day}（不是实时值）`, `Recorded ${last.day} (not live)`]) : L(['暂无发布后的数据', 'No data after posting yet'])}<span class="grow"></span>${smp ? '' : pubButton(W('全部发布记录','All publications'),`pubOpen('performance',null,'piece:${c.id}')`,'nds-link','list')}</div>${tiles}${link}${pcObserve(c, cols, st, t)}${review}${bench}${table}</div>`;
+  return `<div class="pc-af"><div class="pc-st">${last ? L([`截至 ${fmtYmd(last.day)}`, `As of ${fmtYmd(last.day)}`]) : L(['暂无发布后的数据', 'No data after posting yet'])}<span class="grow"></span>${smp ? '' : pubButton(W('全部发布记录','All publications'),`pubOpen('performance',null,'piece:${c.id}')`,'nds-link','list')}</div>${tiles}${link}${pcObserve(c, cols, st, t)}${review}${bench}${table}</div>`;
 }
 // 观察计划（NDS 28 observe / result）：一个指标、一个目标、看几天，窗口从发布当天起。
 // 每天分三种：有记录（含实测为 0）/ 已过但没记录 = 缺测 / 还没到。窗口结束才下结论：达标 / 未达标 / 数据不全；没确认关联不推算
@@ -217,7 +217,7 @@ function pcObserve(c, cols, st, t) {
   const advice = verdict[0] === '已达标' ? L(['达到目标：复盘这一版带来效果的入口和写法，可以用于下一篇', 'Target met: review what drove it and reuse it next time'])
     : verdict[0] === '未达标' ? L(['未达到目标：先查入口和引导，交付的技术验收照样有效', 'Target missed: check the entry point and call to action first; the delivery acceptance still stands.'])
     : verdict[0] === '数据不全' ? L(['有几天没有记录，结论先不下', 'Some days have no record, so no verdict yet']) : L(['观察期尚未结束', 'The observation window is still open']);
-  const at = c.published_at || c.updated, fmt = x => new Date(x * 1000).toLocaleString(L(['zh-CN', 'en-US']), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const at = c.published_at || c.updated, fmt = fmtAt;
   const end = new Date(start); end.setDate(end.getDate() + o.days); end.setHours(0, 0, 0, 0);
   return card(`<div class="ob-hd"><span class="sub">${esc(name)} · ${L([`${o.days} 天`, `${o.days} days`])}</span><span class="tg ${verdict[2]}">${L(verdict)}</span></div>
     <div class="ob-big"><b>${lastV == null ? '—' : indNum(lastV)}</b><span>${L(['目标', 'Target'])} ${indNum(o.target)}</span></div>

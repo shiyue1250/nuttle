@@ -28,22 +28,22 @@ function inReadReset(keepChoice = false) {
   put($('inRes'), ''); put($('inJsw'), '');
   $('inRes').removeAttribute('aria-busy');
 }
-function inReadFailed(list) {
+function inReadFailed(list, why) {
   inSelJ = inLlm = inOrd = null;
   if (list) {
     ins = null; ++inSelectSeq; inPoll = null;
     put($('inJsw'), '');
   }
   $('inRes').removeAttribute('aria-busy');
-  const message = list ? L(['无法读取简报列表', 'Could not load the list of briefs']) : L(['无法读取这份简报', 'Could not load this brief']);
-  put($('inRes'), `<div class="card"><div class="empty" role="status">${message}<div class="acts"><button type="button" class="mini" data-in-retry onclick="${list ? 'loadInsights()' : 'inLoadSel(true)'}">${L(['重试', 'Retry'])}</button></div></div></div>`);
+  put($('inRes'), `<div data-in-retry>${dsErr(why || (list ? L(['无法读取简报列表', 'Could not load the list of briefs']) : L(['无法读取这份简报', 'Could not load this brief'])), list ? 'loadInsights()' : 'inLoadSel(true)')}</div>`);
 }
 async function loadInsights() {
   const seq = ++inListSeq, generation = teamPageGeneration;
   inPoll = null;
-  const next = await req('/api/insights').catch(() => null);
+  let why = '';
+  const next = await req('/api/insights').catch(e => { why = e.message; });
   if (seq !== inListSeq || generation !== teamPageGeneration) return;
-  if (!Array.isArray(next?.jobs) || next.jobs.some(j => !Number.isSafeInteger(j?.id) || typeof j.title !== 'string')) return inReadFailed(true);
+  if (!Array.isArray(next?.jobs) || next.jobs.some(j => !Number.isSafeInteger(j?.id) || typeof j.title !== 'string')) return inReadFailed(true, why);
   ins = next;
   renderInJobs();
 }
@@ -92,9 +92,11 @@ const inColsNow = () => Math.max(1, Math.floor((($('inRes').clientWidth || inner
 addEventListener('resize', () => { if (view === 'in' && inSelJ && inColsNow() !== inCols) renderInRes(); });
 // 筛选弹层点外面收起
 document.addEventListener('click', e => { if (inFltOpen && !e.target.closest('.flt')) { inFltOpen = false; document.querySelector('.flt')?.removeAttribute('open'); } });
+// 「需求发现 · 小红书 · 日期」这类是自动起的名字，英文界面跟着翻；自己起的照原样
+const inTitle = j => /^(需求发现|痛点归类|评论总结|常见问题|定期整理|每[日周月]整理)/.test(j.title) ? tr(j.title) : j.title;
 function renderInJobs() {
   if (!ins.jobs.some(j => j.id === inSel)) inSel = (ins.jobs.find(j => j.status === 'done') || ins.jobs[0])?.id ?? null;
-  put($('inJsw'), ins.jobs.length ? `<nt-select class="compact" aria-label="${L(['往期简报', 'Past briefs'])}" onchange="inSwitch(+this.value)">${ins.jobs.map(j => `<option value="${j.id}"${j.id === inSel ? ' selected' : ''}>#${j.id} ${esc(j.title)}${j.status !== 'done' ? L(['（待处理）', ' (pending)']) : /[（(]\d+[)）]$/.test(j.title) ? '' : W(`（${j.items}）`, ` (${j.items})`)}</option>`).join('')}</nt-select>` : '');
+  put($('inJsw'), ins.jobs.length ? `<nt-select class="compact" aria-label="${L(['往期简报', 'Past briefs'])}" onchange="inSwitch(+this.value)">${ins.jobs.map(j => `<option value="${j.id}"${j.id === inSel ? ' selected' : ''}>#${j.id} ${esc(inTitle(j))}${j.status !== 'done' ? L(['（待处理）', ' (pending)']) : /[（(]\d+[)）]$/.test(j.title) ? '' : W(`（${j.items}）`, ` (${j.items})`)}</option>`).join('')}</nt-select>` : '');
   inJswFade();
   inLoadSel();
 }
@@ -119,10 +121,11 @@ async function inLoadSel(force) {
     if (inSelJ?.id !== j.id) {
       inReadWait();
     }
-    const [got, llm] = await Promise.all([req('/api/insights/job?id=' + j.id).catch(() => null), req('/api/llm').catch(() => null)]);
+    let why = '';
+    const [got, llm] = await Promise.all([req('/api/insights/job?id=' + j.id).catch(e => { why = e.message; }), req('/api/llm').catch(() => null)]);
     if (seq !== inSelectSeq || generation !== teamPageGeneration || list !== ins || j.id !== inSel) return;
     body.removeAttribute('aria-busy');
-    if (got?.id !== j.id || (j.status === 'done' && !Array.isArray(got.entries))) return inReadFailed(false);
+    if (got?.id !== j.id || (j.status === 'done' && !Array.isArray(got.entries))) return inReadFailed(false, why);
     inSelJ = got; inLlm = llm;
   }
   renderInRes();
@@ -145,7 +148,7 @@ function renderInRes() {
   if (j.status !== 'done') {
     const d = inSelJ?.id === j.id ? { ...inSelJ, ...j } : null;
     return put($('inRes'), `<div class="card"><div class="body in-wait">
-      <div class="tt" translate="no">#${j.id} ${esc(j.title)}</div><div class="mt">${inStt(j)}${scope}</div>
+      <div class="tt" translate="no">#${j.id} ${esc(inTitle(j))}</div><div class="mt">${inStt(j)}${scope}</div>
       ${d ? inProg(d) || (d.run && !d.run.error ? '' : inChoose(d, inLlm)) : ''}
       <div class="acts"><span class="grow"></span>${del}</div></div></div>`);
   }
@@ -183,12 +186,12 @@ function renderInRes() {
   const tot = es.length || 1, pc = k => Math.round(n(k) / tot * 100), SIG = [['high', 'var(--brand)'], ['mid', 'var(--acorn-mid)'], ['low', 'var(--ink-m)']];
   const tags = Object.entries(es.reduce((m, e) => (e.tag && (m[e.tag] = (m[e.tag] || 0) + inCnt(e)), m), {})).sort((x, y) => y[1] - x[1]).slice(0, 8), tmax = Math.max(1, ...tags.map(t => t[1]));
   const quotes = es.reduce((m, e) => m + e.evidence.length, 0);
-  put($('inRes'), `<section class="pane-split ins-split"><div class="pane-box"><div class="l2-panel-hd"><b>${L(['洞察结论', 'Findings'])}</b><span style="font-size:12px;color:var(--ink-3);display:flex;align-items:center;gap:8px">${L([`${j.contents} 条内容 · ${j.comments} 条评论`, `${j.contents} posts · ${j.comments} comments`])} · ${new Date(inSelJ.updated * 1000).toLocaleDateString(LANG === 'en' ? 'en' : 'zh-CN')}${act ? `<a class="sec-link" style="font-size:12px" onclick="inF={ lv: '', plat: '' };renderInRes()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['清除筛选', 'Clear filter'])}</a>` : ''}${wkMore(delB)}</span></div>`
+  put($('inRes'), `<section class="pane-split ins-split"><div class="pane-box"><div class="l2-panel-hd"><b>${L(['分析结论', 'Findings'])}</b><span style="font-size:12px;color:var(--ink-3);display:flex;align-items:center;gap:8px">${L([`${j.contents} 条内容 · ${j.comments} 条评论`, `${j.contents} posts · ${j.comments} comments`])} · ${fmtDay(inSelJ.updated)}${act ? `<a class="sec-link" style="font-size:12px" onclick="inF={ lv: '', plat: '' };renderInRes()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['清除筛选', 'Clear filter'])}</a>` : ''}${wkMore(delB)}</span></div>`
     + `<div class="pane-scroll in-list">${body}${inSelJ.report ? `<details class="in-full in-full-p" id="inFullP"><summary>${L(['完整报告', 'Full report'])}</summary><div class="in-md" translate="no">${mdLite(inSelJ.report)}</div></details>` : ''}${inBy(inSelJ, inLlm, inSelJ.run && !inSelJ.run.error)}</div>`
     + `<div class="pane-foot"><span>${L([`${es.length} 条结论 · ✓ ${quotes} 条原话`, `${es.length} findings · ${quotes} quotes`])}${act ? ' · ' + L([`显示 ${shown.length} 条`, `showing ${shown.length}`]) : ''}</span>${wrong ? `<span>${L([`已标记有误 ${wrong}`, `${wrong} marked wrong`])}</span>` : ''}</div></div>`
     + `<div class="pane-col-scroll"><article class="v-card forest-card" style="cursor:default"><div class="vc-pad" style="padding:18px 20px;gap:10px"><div class="vc-top"><span class="vc-tag">${L(['核心发现', 'Key finding'])}</span><span style="font-size:12px;color:var(--cream)">${L([`${n('high')} 条强信号`, `${n('high')} strong`])}</span></div><div style="font-size:15.5px;font-weight:700;color:var(--on-forest);line-height:1.55" translate="no">${inMark(head)}</div></div></article>`
     + `<div class="l2-panel"><div class="l2-panel-hd"><b>${L(['信号分布', 'Signals'])}</b><span class="num" style="font-size:12px;color:var(--ink-3)">${L([`共 ${es.length} 条`, `${es.length} total`])}</span></div><div class="l2-panel-bd"><div class="sig-stack">${SIG.map(([k, c]) => n(k) ? `<span style="width:${pc(k)}%;background:${c}"></span>` : '').join('')}</div><div class="sig-legend">${SIG.map(([k, c]) => `<div class="sig-leg-row${inF.lv === k ? ' act' : ''}" role="button" tabindex="0" title="${L(['只看这一档', 'Show only this level'])}" onclick="inF.lv=inF.lv==='${k}'?'':'${k}';renderInRes()" onkeydown="keyAct(event,this)"><span class="sig-leg-l"><i class="sig-dot" style="background:${c}"></i>${L(LEVEL[k])}</span><b class="num">${L([`${n(k)} 条 · ${pc(k)}%`, `${n(k)} · ${pc(k)}%`])}</b></div>`).join('')}</div></div></div>`
-    + (tags.length ? `<div class="l2-panel" style="flex:1"><div class="l2-panel-hd"><b>${L(['高频主题', 'Top topics'])}</b><span style="font-size:12px;color:var(--ink-3)">${L(['提及次数', 'Mentions'])}</span></div><div class="l2-panel-bd" style="gap:10px">${tags.map(([t, c]) => `<div><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px"><span translate="no">${esc(t)}</span><b class="num">${c}</b></div><div style="height:6px;background:var(--fill);overflow:hidden"><i style="display:block;height:100%;width:${Math.round(c / tmax * 100)}%;background:var(--brand-bright);border-radius:99px"></i></div></div>`).join('')}</div></div>` : '')
+    + (tags.length ? `<div class="l2-panel" style="flex:1 0 auto"><div class="l2-panel-hd"><b>${L(['高频主题', 'Top topics'])}</b><span style="font-size:12px;color:var(--ink-3)">${L(['提及次数', 'Mentions'])}</span></div><div class="l2-panel-bd" style="gap:10px">${tags.map(([t, c]) => `<div><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px"><span translate="no">${esc(t)}</span><b class="num">${c}</b></div><div style="height:6px;background:var(--fill);overflow:hidden"><i style="display:block;height:100%;width:${Math.round(c / tmax * 100)}%;background:var(--brand-bright);border-radius:99px"></i></div></div>`).join('')}</div></div>` : '')
     + (plats.length > 1 ? `<div class="l2-panel"><div class="l2-panel-hd"><b>${L(['平台', 'Platforms'])}</b></div><div class="l2-panel-bd" style="flex-direction:row;flex-wrap:wrap;gap:6px">${[['', L(['全部', 'All'])], ...plats.map(p => [p, esc(p)])].map(([v, t]) => `<button class="p-pill sm${inF.plat === v ? ' act' : ''}" translate="no" onclick="inF.plat=${jsq(v)};renderInRes()">${t}</button>`).join('')}</div></div>` : '')
     + `</div></section>`);
 }
@@ -203,13 +206,13 @@ function renderBrief(del) {
   const cols = inCols = inColsNow();
   const lay = list => `<div class="in-cards" style="--cols:${cols}">${Array.from({ length: cols }, (_, c) => `<div class="in-col">${list.filter((_, i) => i % cols === c).map(card).join('')}</div>`).join('')}</div>`;
   const one = list => list.map(card).join(''), gmax = Math.max(1, ...groups.map(g => g[1].length));
-  put($('inRes'), `<section class="pane-split ins-split"><div class="pane-box"><div class="l2-panel-hd"><b>${L([`简报条目 (${es.length})`, `Brief items (${es.length})`])}</b><span style="font-size:12px;color:var(--ink-3);display:flex;align-items:center;gap:8px">${new Date(inSelJ.updated * 1000).toLocaleDateString(LANG === 'en' ? 'en' : 'zh-CN')}${del}</span></div>`
+  put($('inRes'), `<section class="pane-split ins-split"><div class="pane-box"><div class="l2-panel-hd"><b>${L([`简报条目 (${es.length})`, `Brief items (${es.length})`])}</b><span style="font-size:12px;color:var(--ink-3);display:flex;align-items:center;gap:8px">${fmtDay(inSelJ.updated)}${del}</span></div>`
     + `<div class="pane-scroll in-list">${groups.map(([g, list]) => { const sx = list[0].src || {}, of = sx.of > list.length ? sx.of : 0;
       // 一个主题只列前几条（后端按印证排）：写「5 / 15」，后面去主题看全部
       return `<h3 class="in-sec bf-g" translate="no">${esc(g)}<span>${list.length}${of ? ' / ' + of : ''}</span>${of ? `<a class="olink" href="#" onclick="event.preventDefault();wkKbGo(${sx.topic})">${L(['查看全部', 'See all'])}</a>` : ''}</h3>${one([...list.filter(e => !no(e)), ...list.filter(no)])}`; }).join('')}${inBy(inSelJ, inLlm, false)}</div>`
     + `<div class="pane-foot"><span>${L([`共 ${es.length} 条 · ${groups.length} 组`, `${es.length} items · ${groups.length} groups`])}</span>${wrong ? `<span>${L([`已标记有误 ${wrong}`, `${wrong} marked wrong`])}</span>` : ''}</div></div>`
     + `<div class="pane-col-scroll"><article class="v-card forest-card" style="cursor:default"><div class="vc-pad" style="padding:18px 20px;gap:10px"><div class="vc-top"><span class="vc-tag">${L(['本期要点', 'This issue'])}</span></div><div style="font-size:15.5px;font-weight:700;color:var(--on-forest);line-height:1.55" translate="no">${inMark(inSelJ.headline || inSelJ.title)}</div></div></article>`
-    + `<div class="l2-panel" style="flex:1"><div class="l2-panel-hd"><b>${L(['各组条数', 'By group'])}</b></div><div class="l2-panel-bd" style="gap:10px">${groups.map(([g, list]) => `<div><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px"><span translate="no">${esc(g)}</span><b class="num">${list.length}</b></div><div style="height:6px;background:var(--fill);overflow:hidden"><i style="display:block;height:100%;width:${Math.round(list.length / gmax * 100)}%;background:var(--brand-bright);border-radius:99px"></i></div></div>`).join('')}</div></div></div></section>`);
+    + `<div class="l2-panel" style="flex:1 0 auto"><div class="l2-panel-hd"><b>${L(['各组条数', 'By group'])}</b></div><div class="l2-panel-bd" style="gap:10px">${groups.map(([g, list]) => `<div><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px"><span translate="no">${esc(g)}</span><b class="num">${list.length}</b></div><div style="height:6px;background:var(--fill);overflow:hidden"><i style="display:block;height:100%;width:${Math.round(list.length / gmax * 100)}%;background:var(--brand-bright);border-radius:99px"></i></div></div>`).join('')}</div></div></div></section>`);
 }
 // 简报条目「归入主题」「交给在做」：贴边弹层里选一个；做过的写「已记进 / 已交给」
 async function briefAct(rank, to, el) {
@@ -292,8 +295,7 @@ function ndsInsightGo(k){
 function briefTime(sec,zone='local',short=false){
   if(!sec)return '—';
   const tz={cn:'Asia/Shanghai',jp:'Asia/Tokyo','utc-5':'Etc/GMT+5'}[zone];
-  return new Date(sec*1000).toLocaleString(LANG==='en'?'en-GB':'zh-CN',
-    {timeZone:tz,...(short?{}:{month:'short',day:'numeric'}),hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  return new Date(sec*1000).toLocaleString('sv',{timeZone:tz}).slice(short?11:5,16);   // sv 写成 2026-12-22 16:02:00
 }
 function briefOptions(list,value){
   return list.map(([key,name])=>`<option value="${esc(String(key))}" ${String(key)===String(value)?'selected':''}>${esc(name)}</option>`).join('');
@@ -324,8 +326,7 @@ async function briefEnter(){
     briefDraw(b);
     await Promise.all([briefPreview(b),briefRecall(b,b.returnRun||data.runs[0]?.id,false)]);
   }catch(e){
-    if(briefLive(b))el.innerHTML=`<div class="nds-empty" role="alert">${esc(e.message)}
-      <button class="ghost-pill" onclick="briefEnter()">${W('重试','Retry')}</button></div>`;
+    if(briefLive(b))el.innerHTML=dsErr(e.message,'briefEnter()');
   }
 }
 function briefDraw(b){
@@ -416,7 +417,7 @@ function briefRows(b){
   const rows=preview?.items||[];
   $('briefRows').innerHTML=b.previewError?`<p class="brief-problem" role="alert">${esc(tr(b.previewError))} <button type="button" class="nds-link" onclick="briefEnter()">${W('重新读取','Reload')}</button></p>`:!m?`<p role="status">${esc(note)}</p>`:rows.map((item,i)=>
     `<button type="button" class="brief-quote" onclick="briefOpenQuote('preview',${i})">
-      <span translate="no">${esc(item.author||briefName(b,spec.sources[item.group]))}　${esc(item.text||W('媒体消息','Media'))}</span>
+      <span translate="no">${esc(item.author||briefName(b,spec.sources[item.group]))}　${wxEmo(esc(item.text||W('媒体消息','Media')))}</span>
       <small>${esc(briefTime(item.time,spec.zone))}</small>${ndsIcon('next')}</button>`).join('');
   const next=data.plan==='on'?data.next:preview?.next;
   $('briefNext').innerHTML=data.plan==='paused'?W('暂停中，历史简报仍可查看','Paused. Previous runs are still available.'):
@@ -457,7 +458,7 @@ function briefRuns(b){
   const result=b.result;
   let body='';
   if(b.readError)body=`<p class="brief-problem" role="alert">${esc(b.readError)}</p>`;
-  else if(!result)body=`<p>${W('读取中…','Loading…')}</p>`;
+  else if(!result)body=tmLoadingState();
   else{
     const {items,spec}=result;
     body=`<p>${esc(spec.sources.map(k=>briefName(b,k)).join(W('、',', ')))} · ${spec.period==='today'?W('当天','Today'):W('最近两天','Last two days')}</p>`;
@@ -626,7 +627,7 @@ async function inCopyPrompt(btn) {
 const inMark = t => esc(String(t || '').replace(/(^|\n)\s*[-*•]\s+/g, '$1').trim()).replace(/\*\*(.+?)\*\*/g, '<mark>$1</mark>').replace(/\n+/g, '<br>');
 const LEVEL = { high: ['强信号', 'Strong'], mid: ['值得关注', 'Watch'], low: ['零星', 'Weak'] };
 // 一句原话：点开回到原文（洞察弹窗与首页结论卡共用）
-const inQuote = q => `<a tabindex="0" title="${esc(q.quote || '')}" onclick="openThread({platform:${jsq(q.platform)},kind:${jsq(q.kind)},id:${jsq(q.id)}})"><q>${q.stance === 'against' ? `<b class="in-anti">${L(['反方', 'Against'])}</b>` : ''}${esc(q.quote || q.id)}</q><span class="p">${appIco(appOf(q.platform, q.kind), 'xs')} ${esc(appOf(q.platform, q.kind).name)} ›</span></a>`;
+const inQuote = q => `<a tabindex="0" title="${esc(q.quote || '')}" onclick="openThread({platform:${jsq(q.platform)},kind:${jsq(q.kind)},id:${jsq(q.id)}})"><q>${q.stance === 'against' ? `<b class="in-anti">${L(['反方', 'Against'])}</b>` : ''}${wxEmo(esc(q.quote || q.id))}</q><span class="p">${appIco(appOf(q.platform, q.kind), 'xs')} ${esc(appOf(q.platform, q.kind).name)} ›</span></a>`;
 // 定时分析：盯着这次的范围，每周只分析新进来的内容，结论进简报；简报、勾选的几条内容不能定时
 const inWatchRow = j => j.scenario === 'brief' || j.scope?.items?.length ? '' : `<label class="pf-sw" style="margin-top:var(--sp-3)">
   <span class="track${j.watching ? ' on' : ''}" role="switch" aria-checked="${!!j.watching}" tabindex="0" onclick="inWatch(${j.id},this)" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();this.click()}"><span class="knob"></span></span>
@@ -690,10 +691,9 @@ function inDone(j, llm, running) {
 }
 // 结果底部一行（从 inDone 拆出，洞察页与小窗弹窗共用）：谁处理的 · 多久前 · 重新处理（去掉「推送采纳的 N 条」）
 function inBy(j, llm, running) {
-  const who = (j.executor || '').replace(/^agent:/, '').replace(/^builtin:/, '');
   // 简报由程序拼成：没有「重新处理」；处理方写「囤囤鼠」
-  if (j.scenario === 'brief') return `<div class="in-by sub"><span translate="no">${esc(who === 'program' ? L(['囤囤鼠', 'Nuttle']) : who)}</span> · ${fmtAgo(j.updated)}</div>`;
-  return `<div class="in-by sub"><span translate="no">${esc(who)}</span> · ${fmtAgo(j.updated)}${inCanRun(llm) && !running ? ` · <a class="olink" href="#" onclick="event.preventDefault();inUseModel(true,${j.id})">${L(['重新处理', 'Re-run'])}</a>` : ''}</div>`;
+  if (j.scenario === 'brief') return `<div class="in-by sub"><span translate="no">${esc(aiBy(j.executor))}</span> · ${fmtAgo(j.updated)}</div>`;
+  return `<div class="in-by sub"><span translate="no">${esc(aiBy(j.executor))}</span> · ${fmtAgo(j.updated)}${inCanRun(llm) && !running ? ` · <a class="olink" href="#" onclick="event.preventDefault();inUseModel(true,${j.id})">${L(['重新处理', 'Re-run'])}</a>` : ''}</div>`;
 }
 // 这条不对（只留这一种判断，存成 reject），可补一句；v = null 是撤销。洞察页、小窗弹窗和首页结论卡共用
 async function verdictSet(job_id, title, v) {
@@ -749,7 +749,7 @@ async function openIn(id, quiet) {
   const llm = await llmP, running = j.run && !j.run.error;
   if (!live()) return;
   inCur = id; inJob = j;
-  $('inDialogTitle').textContent = `#${j.id} ${j.title}`;
+  $('inDialogTitle').textContent = `#${j.id} ${inTitle(j)}`;
   put($('inStt'), inStt(j));
   put($('inBody'), `<div class="in-prog" id="inProg">${inProg(j)}</div>` + (j.status === 'done' ? inDone(j, llm, running)
     : running || j.progress ? '' : inChoose(j, llm)));

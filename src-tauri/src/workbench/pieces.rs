@@ -581,7 +581,7 @@ fn cell_num(s: &str) -> Option<bool> {
     Some(t.chars().any(|c| c.is_ascii_digit()) && t.chars().all(|c| c.is_ascii_digit() || matches!(c, ',' | '.' | ' ' | '/')))
 }
 
-/// 表格：数字列右对齐（分隔行写了 :-- / --: / :-: 的照写的来）；行首格以「! 」开头整行高亮；列多时横向滚动
+/// 表格：数字列右对齐（分隔行写了 :-- / --: / :-: 的照写的来）；一行里有一格以「! 」开头就整行高亮；列多时横向滚动
 fn table_html(out: &mut String, rows: &mut Vec<(usize, Vec<String>)>, align: &mut Vec<char>, edit: bool) {
     const C: &str = "#009874";
     if rows.is_empty() {
@@ -605,11 +605,11 @@ fn table_html(out: &mut String, rows: &mut Vec<(usize, Vec<String>)>, align: &mu
     out.push_str(&format!("<section{} style=\"margin:20px 16px;overflow-x:auto\"><table style=\"width:100%;margin:0;border-collapse:collapse;font-size:14px;line-height:24px;letter-spacing:0.5px;color:#1a1a1a\">", if edit { " data-tb" } else { "" }));
     for (i, (ln, r)) in rows.iter().enumerate() {
         out.push_str(&if edit { format!("<tr data-l=\"{ln}\">") } else { "<tr>".to_string() });
-        let hi = i > 0 && r.first().is_some_and(|c| c.starts_with("! "));
+        let hi = i > 0 && r.iter().any(|c| c.starts_with("! "));
         for (j, c) in r.iter().enumerate() {
             let ta = al[j];
             let nw = if len[j] <= 12 && j == 0 || len[j] <= 8 && j > 0 && ta != "right" { "white-space:nowrap;" } else if j == 0 { "min-width:140px;" } else { "" };
-            let c = if hi && j == 0 { &c[2..] } else { c.as_str() };
+            let c = c.strip_prefix("! ").filter(|_| hi).unwrap_or(c);
             if i == 0 {
                 out.push_str(&format!("<th style=\"{nw}padding:8px 10px;background:{C};color:#fff;font-weight:700;text-align:{ta};border:0\">{}</th>", cell_html(c)));
             } else {
@@ -799,6 +799,17 @@ fn render(md: &str, img: &dyn Fn(&str) -> Option<String>, edit: bool) -> String 
     out.replace("<strong>", &format!("<strong style=\"color:{C};font-weight:700\">"))
 }
 
+/// 卡片里「名：值」一行。冒号全角半角都行；半角后面没空格的，前面得是卡片自己的几个名字才拆，网址和「12:30」不拆
+fn card_kv(l: &str) -> Option<(&str, &str)> {
+    let own = |k: &str| matches!(k, "标题" | "单位" | "列" | "出处" | "原话" | "从" | "到" | "说明") || ["数 ", "左 ", "右 "].iter().any(|p| k.starts_with(p));
+    let digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+    l.match_indices([':', '：'])
+        .find(|&(i, c)| c == "：" || !(digit(l[..i].chars().last()) && digit(l[i + 1..].chars().next())))
+        .map(|(i, c)| (l[..i].trim(), l[i + c.len()..].trim()))
+        .filter(|(k, _)| own(k))
+        .or_else(|| l.split_once('：').or_else(|| l.split_once(": ")).map(|(k, v)| (k.trim(), v.trim())))
+}
+
 /// ```卡片 <类型> 块（样式同 nuttle-article 的卡片模板）：引用、数字、三个数、对照、清单；认不出的类型原样放进灰框
 fn card_html(kind: &str, lines: &[String]) -> String {
     if matches!(kind, "走势" | "柱状" | "占比") {
@@ -820,13 +831,12 @@ fn card_html(kind: &str, lines: &[String]) -> String {
         } else if let Some(i) = l.strip_prefix("- ").filter(|_| !groups.is_empty()) {
             groups.last_mut().unwrap().1.push(i.to_string());
             last = Last::Item;
-        } else if let Some((k, v)) = l.split_once('：').or_else(|| l.split_once(": ")) {
-            let k = k.trim();
+        } else if let Some((k, v)) = card_kv(l) {
             if let Some(h) = k.strip_prefix("左 ").or_else(|| k.strip_prefix("右 ")).or_else(|| k.strip_prefix("数 ")) {
-                cols.push((h.trim().to_string(), v.trim().to_string()));
+                cols.push((h.trim().to_string(), v.to_string()));
                 last = Last::Col;
             } else {
-                kv.push((k.to_string(), v.trim().to_string()));
+                kv.push((k.to_string(), v.to_string()));
                 last = Last::Kv;
             }
         } else {
@@ -951,7 +961,7 @@ fn chart_html(kind: &str, lines: &[String]) -> Option<String> {
     let mut rows: Vec<(String, Vec<f64>)> = vec![];
     let split = |s: &str| s.split(['|', '｜']).map(|x| x.trim().to_string()).collect::<Vec<_>>();
     for l in lines.iter().map(|l| l.trim()).filter(|l| !l.is_empty()) {
-        match l.split_once('：').or_else(|| l.split_once(": ")).map(|(k, v)| (k.trim(), v.trim())) {
+        match card_kv(l) {
             Some(("标题", v)) => title = v.to_string(),
             Some(("单位", v)) => unit = v.to_string(),
             Some(("出处", v)) => src = v.to_string(),
@@ -1404,6 +1414,13 @@ mod tests {
         let pie = to_wechat("```卡片 占比\n列：版本 | 台\na | 5\nb | 4\nc | 3\nd | 2\ne | 1\n```");
         assert!(pie.contains("其他") && pie.matches("<path").count() == 4 && pie.contains(">15<"), "{pie}");
         assert!(!to_wechat("```卡片 走势\n标题：空\n```").contains("nt-chart"), "没有数据退回普通卡片");
+        // 半角冒号不带空格的也认：标题、单位、列名、出处都在，不会当成一行数据
+        let half = to_wechat("```卡片 占比\n标题:来源，对比：两类\n单位:%\n列:来源 | 占比\na | 80\nb | 20\n出处:某文\n```");
+        assert!(half.contains("来源，对比：两类") && half.contains("80%") && half.contains("某文") && half.contains("2 行数据"), "{half}");
+        let nums = to_wechat("```卡片 数字卡\n数 46/46:测试通过\n数 12:30：开始\n数 3：见 https://a.b/c\n```");
+        assert!(nums.contains("46/46") && nums.contains("测试通过") && nums.contains("12:30") && nums.contains("开始") && nums.contains("https://a.b/c"), "{nums}");
+        let mark = to_wechat("| # | 问题 |\n|---|---|\n| 1 | ! 打不开 |\n| 2 | 正常 |");
+        assert!(!mark.contains("! 打不开") && mark.matches("#fff7ea").count() == 2, "{mark}");
         assert_eq!((chart_axis(3.0, false), chart_axis(5.0, false), chart_axis(117.0, false), chart_axis(0.0, false)), ((3.0, 3), (5.0, 5), (125.0, 5), (1.0, 1)));
         let (m, g) = chart_axis(0.6, true);
         assert!((m - 0.6).abs() < 1e-9 && g == 3, "{m} {g}");

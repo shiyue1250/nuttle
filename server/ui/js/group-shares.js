@@ -9,17 +9,16 @@ let sh = null, shCat = '', shSeq = 0;
 const shChat = id => follows?.items.find(i => i.source === 'wechat' && i.id === id)?.name || id;
 // 模型没写标题时先用说明，再用卡片标题、域名（只有一个链接、什么都看不出的，如实只写域名）
 // 没整理过的用原话里链接之外的那句，都没有才写网址
-const shTitle = x => x.title || x.card || x.note || [...(x.msgs?.[0]?.text || '').replace(/https?:\/\/\S+/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, 60).join('') || x.host || x.key.replace(/^file:/, '');
-const shDay = ts => { const d = new Date(ts * 1000); return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const shTitle = x => x.title || x.card || x.note || [...(x.msgs?.[0]?.text || '').replace(/https?:\/\/\S+/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, 60).join('') || (x.url || '').replace(/^https?:\/\/(www\.)?|\/*([?#].*)?$/g, '') || x.host || x.key.replace(/^file:/, '');
 // 先给存着的；auto=1 且已登录、模型确认过时后台整理新分享，一批一批出来，整理中每 4 秒再取一次（同群问答）
 let shT = 0;
 async function shLoad(auto) {
   const my = ++shSeq;
   clearTimeout(shT);
-  if (!sh) put($('kbSharesView'), `<div class="sh-sum">${L(['读取中…', 'Loading…'])}</div>`);
+  if (!sh) put($('kbSharesView'), tmLoadingState());
   const r = await fetch(`/api/shares?auto=${auto ? 1 : 0}`).then(x => x.json()).catch(() => null);
   if (my !== shSeq) return;
-  if (!r || r.error && !r.items) return put($('kbSharesView'), `<div class="sh-sum">✗ ${esc(r?.error || L(['读取失败', 'Failed']))}</div>`);
+  if (!r || r.error && !r.items) return put($('kbSharesView'), dsErr(oneLang(r?.error), 'shLoad(0)'));
   sh = r;
   shRender();
   if (r.running && view === 'kb' && kbView === 'shares') shT = setTimeout(() => shLoad(0), 4000);
@@ -37,7 +36,7 @@ function shRow(x) {
   const where = x.chats > 1 || who.includes(shChat(ms[0]?.chat_id)) ? '' : shChat(ms[0]?.chat_id);
   const meta = [who.slice(0, 2).join(W('、', ', ')) + (who.length > 2 ? L([` 等 ${who.length} 人`, ` +${who.length - 2}`]) : ''), where, x.source ? (x.host.includes('weixin') ? zu('公众号 ') + x.source : x.source) : x.host || (x.key.startsWith('file:') ? L(['文件', 'File']) : '')].filter(Boolean).join(' · ');
   return `<div class="sh-r" role="button" tabindex="0" onclick="shOpen(${jsq(x.key)})" onkeydown="keyAct(event,this)"><i class="sh-ic c-${x.category}" aria-hidden="true">${c[2]}</i>
-    <b translate="no">${esc(shTitle(x))}${x.chats > 1 ? `<span class="sh-two">${L([`${x.chats} 个群`, `${x.chats} groups`])}</span>` : ''}</b><time>${shDay(x.last_ts)}</time><span class="m" translate="no">${esc(meta)}</span></div>`;
+    <b translate="no">${esc(shTitle(x))}${x.chats > 1 ? `<span class="sh-two">${L([`${x.chats} 个群`, `${x.chats} groups`])}</span>` : ''}</b><time>${fmtDay(x.last_ts)}</time><span class="m" translate="no">${esc(meta)}</span></div>`;
 }
 function shRender() {
   const d = sh, items = d.items.filter(x => !shCat || x.category === shCat), fp = new Set(gtFollowedNames());
@@ -99,9 +98,9 @@ const QA_TIP = { solved: ['提问者确认已解决', 'The asker confirmed it wo
 let qa = null, qaSt = '', qaT;
 async function qaLoad(auto) {
   clearTimeout(qaT);
-  if (!qa) put($('kbQaView'), `<div class="sh-sum">${L(['读取中…', 'Loading…'])}</div>`);
+  if (!qa) put($('kbQaView'), tmLoadingState());
   const r = await fetch(`/api/qa?auto=${auto ? 1 : 0}`).then(x => x.json()).catch(() => null);
-  if (!r || r.error && !r.items) return put($('kbQaView'), `<div class="sh-sum">✗ ${esc(r?.error || L(['读取失败', 'Failed']))}</div>`);
+  if (!r || r.error && !r.items) return put($('kbQaView'), dsErr(oneLang(r?.error), 'qaLoad(0)'));
   qa = r;
   qaRender();
   if (r.running && view === 'kb' && kbView === 'qa') qaT = setTimeout(() => qaLoad(0), 4000);
@@ -115,7 +114,7 @@ async function qaRun() {
 }
 const qaWho = x => [x.asker + L([' 问', ' asked']), x.answerers.slice(0, 2).join(W('、', ', ')) + (x.answerers.length > 2 ? L([` 等 ${x.answerers.length} 人`, ` +${x.answerers.length - 2}`]) : '') + L([' 答', ' answered']), shChat(x.chat_id)].join(' · ');
 function qaRow(x) {
-  return `<div class="qa-r" role="button" tabindex="0" onclick="qaOpen(${x.id})" onkeydown="keyAct(event,this)"><b translate="no"><span class="qa-st ${x.status}" title="${esc(L(QA_TIP[x.status]))}">${L(QA_ST[x.status])}</span>${esc(x.question)}</b><time>${shDay(x.q_ts)}</time>
+  return `<div class="qa-r" role="button" tabindex="0" onclick="qaOpen(${x.id})" onkeydown="keyAct(event,this)"><b translate="no"><span class="qa-st ${x.status}" title="${esc(L(QA_TIP[x.status]))}">${L(QA_ST[x.status])}</span>${esc(x.question)}</b><time>${fmtDay(x.q_ts)}</time>
     <span class="a" translate="no">${esc(x.answer)}</span><span class="m" translate="no">${esc(qaWho(x))}</span></div>`;
 }
 function qaRender() {

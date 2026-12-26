@@ -25,15 +25,19 @@ function meetBoardOpen(room=null){
   panel.innerHTML=`<header class="sub-hd" data-bar>${deskBar('','<button type="button" id="meetProject"></button>'+`<button type="button" id="meetForward">${W('合并转发','Forwarded chats')}</button><button type="button" aria-keyshortcuts="F8" onclick="ndsMiniExpand(true)">${W('回到大窗','Expand')} <kbd>F8</kbd></button>`)}</header>
   <section class="meet-notes" tabindex="0" id="meetCards"></section>
   <aside class="meet-dock" aria-label="${W('会中小窗','Mini window')}"></aside>`;
-  panel.querySelector('h2').id='meetHeading';
+  panel.querySelector('h2').id='meetHeading';$('meetHeading').translate=false;
+  $('meetHeading').textContent=room?.title||pj?.projects?.find(p=>p.id===origin.pid)?.name||W('会中小窗','Mini window');
+  $('meetProject').textContent=W('查看项目列表','View projects');
   $('meetForward').onclick=()=>ffEnter(room);
   $('meetProject').onclick=()=>d.pid?wkGo(d.pid):tab('pj');
   $('ndsMeet').before(slot);
   panel.querySelector('aside').append($('ndsMeet'));
   panel.hidden=false;
   ndsTrailSync();
+  meetWait();
   ndsMiniStart();
 }
+const meetWait=()=>{$('meetCards').innerHTML=tmLoadingState(['正在读取会议参考…','Loading references…']);};
 function meetOwnerIndex(m){
   const o=meetingBoard?.origin;
   if(!o)return m.rows.findIndex(r=>view==='as'&&ses.sid?r.page==='as'&&r.sid===ses.sid&&r.pid===ses.pid:r.page==='bot');
@@ -57,7 +61,7 @@ function meetScope(m,row){
   m.pid=d.pid;
   if(d.missing||!d.sources||prev!==d.pid){
     d.sources=null;
-    $('meetCards').innerHTML=`<small role="status">${W('正在读取会议参考…','Loading references…')}</small>`;
+    meetWait();
   }
 }
 async function meetRead(m,q){
@@ -89,8 +93,8 @@ function meetNotes(m,rows){
   cards.innerHTML=`<small>${W('会议参考 · 选中文本带到右侧核对','Select text to check it alongside your draft')}</small>`+
     (rows.length?rows.map(x=>`<article>
       <header translate="no"><b>${esc(x.author||srcKind(x.platform,x.kind))}</b>
-        <small>${esc(meetTime(x.time))}</small><span>${esc(meetSourceName(x))}</span></header>
-      <p tabindex="0" translate="no">${esc(ndsOriginalText(x))}</p>
+        <small>${esc(meetTime(x.time))}</small><span>${wxEmo(esc(meetSourceName(x)))}</span></header>
+      <p tabindex="0" translate="no">${wxEmo(esc(ndsOriginalText(x)))}</p>
       <button type="button" class="nds-link">${ndsIcon('quote')}<span></span></button></article>`).join(''):
       `<p>${W('当前没有可引用的原话','No sources to quote here yet')}</p>`);
   cards.querySelectorAll('article').forEach((node,i)=>{

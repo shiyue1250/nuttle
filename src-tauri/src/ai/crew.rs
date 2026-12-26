@@ -71,7 +71,9 @@ pub fn list(db: &Connection) -> Vec<Value> {
         let last = db.query_row("SELECT id, sender, text, at FROM crew_msgs WHERE project = ?1 ORDER BY id DESC LIMIT 1", [p], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?))).optional().ok().flatten()
             .map(|(id, from, text, at)| json!({ "id": id, "from_name": title(db, &from), "from": from, "text": text.chars().take(120).collect::<String>(), "at": at }));
         let n = |st: &str| mem.iter().filter(|m| m["st"] == st).count();
-        Some(json!({ "project": p, "name": name(db, p), "n": mem.len(), "running": n("running"), "waiting": n("waiting"), "last": last }))
+        let mut agents: Vec<&Value> = vec![];
+        for m in &mem { if !agents.contains(&&m["agent"]) { agents.push(&m["agent"]) } }
+        Some(json!({ "project": p, "name": name(db, p), "n": mem.len(), "agents": agents, "running": n("running"), "waiting": n("waiting"), "last": last }))
     }).collect();
     out.sort_by_key(|g| std::cmp::Reverse(g["last"]["at"].as_i64().unwrap_or(0)));
     out
@@ -216,5 +218,6 @@ mod tests {
         db.execute("UPDATE crew_members SET on_ = 1", []).unwrap();
         let l = list(&db);
         assert_eq!((l.len(), l[0]["project"].as_i64(), l[0]["n"].as_u64(), l[0]["last"]["text"].as_str(), l[0]["last"]["from_name"].as_str()), (1, Some(1), Some(2), Some("新"), Some("三")));
+        assert_eq!(l[0]["agents"].as_array().unwrap().len(), 2, "成员是哪几家，不是项目里所有会话的");
     }
 }

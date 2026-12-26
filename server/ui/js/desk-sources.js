@@ -13,13 +13,14 @@ function dvQuoteList(d,req){
   return `<details><summary>${W('核对原话与依据','Check references')}</summary><div class="ds-stack">${rows.join('')}</div></details>`;
 }
 async function dvItem(d){
-  const pg=await req('/api/work/project?id='+d.pid).catch(()=>null);
+  const pg=await req('/api/work/project?id='+d.pid);
   if(pg?.project?.id===d.pid)d.pieces=pg.pieces||[];
   return pg?.project?.id===d.pid?pg.items?.find(it=>it.id===d.id&&it.project_id===d.pid&&!it.dismissed):null;
 }
 async function dvSource(id){
   const d=dvCurrent;if(!dvActive(d))return;
-  const it=await dvItem(d);
+  let it;
+  try{it=await dvItem(d);}catch(e){if(dvActive(d))$('dvError').textContent=e.message;return;}
   if(!dvActive(d))return;
   const old=d.liveItem?.events?.find(x=>x.id===id);
   const row=old&&dvReference({liveItem:it},old);

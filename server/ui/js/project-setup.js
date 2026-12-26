@@ -7,9 +7,17 @@ async function pjAttach(pid) {
   try { dir = (await postJ('/api/files/pick', {})).path; } catch (e) { return toast(e.message); }
   if (dir) await pjAddDir(dir, pid);
 }
+// 本机能用的 AI；一家都没有、或者没查到，各说各的
+async function pjAgents() {
+  try {
+    const l = ((await req('/api/agent/ai')).installed || []).filter(a => a.ready !== false);
+    if (!l.length) toast(L(['没有可用的 AI，需检查本机 AI 或准备 Pi 执行组件', 'No AI is ready. Check installed agents or prepare Pi.']));
+    return l;
+  } catch (e) { toast(L([`无法检查本机 AI：${e.message}`, `Couldn’t check the AI on this computer: ${e.message}`])); return []; }
+}
 async function pjAddDir(dir, pid, name) {
-  const agents = (await req('/api/agent/ai').catch(() => ({}))).installed?.filter(a=>a.ready!==false).map(a => a.id) || [];
-  if (!agents.length) return toast(L(['没有可用的 AI，需检查本机 AI 或准备 Pi 执行组件', 'No AI is ready. Check installed agents or prepare Pi.']));
+  const agents = (await pjAgents()).map(a => a.id);
+  if (!agents.length) return;
   const r = await postJ('/api/agent/projects', { dir, agents, project_id: pid ?? undefined, name: name || undefined }).catch(e => { toast('✗ ' + e.message); return null; });
   if (r) { toast(L(['已接上', 'Attached'])); await loadPj(); if (view === 'wk') loadWk(); }
   return r;
@@ -31,11 +39,12 @@ const cpOn = () => $('page-sc')?.classList.contains('act') && $('scComp').classL
 let cpEng = null, cpMissOpen = false, cpSeq = 0, cpT = 0;
 // 窄窗口下设置各组连着排，不点左侧导航也会滚到这一块：第一次露出来时读一次
 new IntersectionObserver(es => es.some(e => e.isIntersecting) && !cpSeq && cpLoad()).observe($('scComp'));
+const cpBad = (why, js) => `<div class="ai-row"><div class="lb"><small>${L(['读取失败：', 'Failed to load: '])}${esc(why)}</small></div><button class="mini" onclick="${js}">${L(['重试', 'Retry'])}</button></div>`;
 const cpSt = (on, t) => `<span class="cp-st${on ? ' on' : ''}">${t}</span>`;
 // 一页读齐：本机 AI（每家 --version，慢）、Pi 的 Node、yt-dlp、转写模型、HEVC、各家额度；谁先回谁先画
 async function cpLoad(recheck) {
   const seq = ++cpSeq, live = () => seq === cpSeq;
-  if (recheck || !pjAi) { if (recheck) put($('cpAi'), `<div class="ai-row"><div class="lb"><small>${L(['正在检查…', 'Checking…'])}</small></div></div>`); req('/api/agent/ai' + (recheck ? '?recheck=1' : '')).then(v => { if (live()) { pjAi = v; cpAiRender(); } }).catch(e => live() && put($('cpAi'), `<div class="ai-row"><div class="lb"><small>${L(['读取失败：', 'Failed to load: '])}${esc(e.message)}</small></div><button class="mini" onclick="cpLoad(true)">${L(['重试', 'Retry'])}</button></div>`)); }
+  if (recheck || !pjAi) { if (recheck) put($('cpAi'), `<div class="ai-row"><div class="lb"><small>${L(['正在检查…', 'Checking…'])}</small></div></div>`); req('/api/agent/ai' + (recheck ? '?recheck=1' : '')).then(v => { if (live()) { pjAi = v; cpAiRender(); } }).catch(e => live() && put($('cpAi'), cpBad(e.message, 'cpLoad(true)'))); }
   else cpAiRender();
   req('/api/bot/engine').then(v => { if (live()) { cpEng = v; cpAiRender(); } }).catch(() => {});
   useGet(() => { if (live()) cpAiRender(); }).catch(() => {});
@@ -49,8 +58,9 @@ function aiRing(p, size, mid) {
   const c = p >= 90 ? 'var(--danger)' : p >= 70 ? 'var(--viz2)' : 'var(--accent)', sw = size >= 24 ? 3 : 2.5, R = (size - sw) / 2 - .5, C = 2 * Math.PI * R, m = size / 2;
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${m}" cy="${m}" r="${R}" fill="none" stroke="var(--line)" stroke-width="${sw}"/><circle cx="${m}" cy="${m}" r="${R}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${(p / 100 * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 ${m} ${m})"/>${mid ? `<text x="${m}" y="${m}" text-anchor="middle" dominant-baseline="central" font-size="${p >= 99.5 ? 9 : 10.5}" font-weight="700" fill="var(--ink)">${Math.round(p)}</text>` : ''}</svg>`;
 }
-// 什么时候重置：今天的只写钟点，别的日子带星期
+// 什么时候重置：今天的只写钟点，六天内带星期，再远写日期（隔一周的同一天星期重名）
 function aiReset(ts) {
+  if (ts - Date.now() / 1000 > 6 * 86400) return fmtAt(ts);
   const d = new Date(ts * 1000), hm = d.toLocaleTimeString(LANG === 'en' ? 'en' : 'zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
   return d.toDateString() === new Date().toDateString() ? hm : d.toLocaleDateString(LANG === 'en' ? 'en' : 'zh-CN', { weekday: 'short' }) + ' ' + hm;
 }
@@ -62,16 +72,15 @@ function cpAiRender() {
   const r = pjAi; if (!r || !$('cpAi')) return;
   const ic = a => `<span class="ai-ic">${agMark(a.id, 18)}</span>`;
   const ver = v => esc(String(v || '').replace(/^codex-cli /, '').replace(/ [(]Claude Code[)]$/, ''));
-  const ring = p => aiRing(p, 28);
   // 额度：一行两个窗口；Antigravity 的 Claude / GPT 那一组另起一条子行
-  const quota = (id, other) => aiQuota(id, other).map(w => `<span class="cp-q">${ring(w.pct)}<span><b>${Math.round(w.pct)}%</b><small>${esc(ndsWindowLabel(w.label))}${w.resets ? ' · ' + aiReset(w.resets) : ''}</small></span></span>`).join('');
+  const quota = (id, other) => aiQuota(id, other).map(w => inRing(w.pct, ndsWindowLabel(w.label), w.resets ? aiReset(w.resets) : '')).join('');
   const hasUse = id => (useData?.agents || []).some(a => a.id === id);
   const node = (cpEng?.components || []).find(c => c.id === 'node');
   const pi = (r.installed || []).find(a => a.id === 'pi') || (r.missing || []).find(a => a.id === 'pi');
   const piReady = (r.installed || []).some(a => a.id === 'pi');
   const piRow = pi ? `<div class="ai-row">${ic(pi)}<div class="lb"><b translate="no">Pi<span class="tg">${L(['Bot 引擎', 'Bot engine'])}</span></b><small class="mono" translate="no">${esc(pi.version || cpEng?.version || '')}</small></div>${piReady ? cpSt(1, L(['就绪', 'Ready'])) + `<button class="mini" onclick="sdkOpen()">${L(['管理', 'Manage'])}</button>` : pi.installed ? cpSt(0, L(['未配置模型', 'No model'])) + `<button class="mini pri" onclick="llmOpen('chat')">${L(['配置模型', 'Configure'])}</button>` : cpSt(0, L(['未准备', 'Not set up'])) + `<button class="mini pri" onclick="bcEngine()">${L(['准备', 'Set up'])}</button>`}</div>`
     + (node ? `<div class="ai-row cp-sub"><span class="cp-br"></span><div class="lb"><b translate="no">Node</b><small><span class="mono">${esc(node.version || '')}</span> · ${L(['Pi 自带', 'bundled with Pi'])}</small></div>${cpSt(node.installed, node.installed ? L(['就绪', 'Ready']) : L(['未准备', 'Not set up']))}</div>` : '') : '';
-  const rows = (r.installed || []).filter(a => a.id !== 'pi').map(a => `<div class="ai-row">${ic(a)}<div class="lb"><b translate="no">${esc(a.id === 'antigravity' ? 'Gemini（agy）' : a.name)}</b><small class="mono" translate="no">${a.custom ? esc(a.command || '') : ver(a.version)}</small></div>${quota(a.id)}${cpSt(1, L(['就绪', 'Ready']))}${a.custom ? `<button class="mini danger-t" onclick="agDelCustom(${jsq(a.id)}, ${jsq(a.name)}, this)">${L(['删除', 'Delete'])}</button>` : hasUse(a.id) ? `<button class="mini" onclick="useOpen()">${L(['用量', 'Usage'])}</button>` : ''}</div>${quota(a.id, 1) ? `<div class="ai-row cp-sub"><span class="cp-br"></span><div class="lb"><b translate="no">${L(['Claude / GPT 模型', 'Claude / GPT models'])}</b></div>${quota(a.id, 1)}<span aria-hidden="true" style="visibility:hidden;display:contents">${cpSt(1, L(['就绪', 'Ready']))}<button class="mini" tabindex="-1">${L(['用量', 'Usage'])}</button></span></div>` : ''}`).join('');
+  const rows = (r.installed || []).filter(a => a.id !== 'pi').map(a => `<div class="ai-row">${ic(a)}<div class="lb"><b translate="no">${esc(a.name)}</b><small class="mono" translate="no">${a.custom ? esc(a.command || '') : ver(a.version)}</small></div>${quota(a.id)}${cpSt(1, L(['就绪', 'Ready']))}${a.custom ? `<button class="mini danger-t" onclick="agDelCustom(${jsq(a.id)}, ${jsq(a.name)}, this)">${L(['删除', 'Delete'])}</button>` : hasUse(a.id) ? `<button class="mini" onclick="useOpen()">${L(['用量', 'Usage'])}</button>` : ''}</div>${quota(a.id, 1) ? `<div class="ai-row cp-sub"><span class="cp-br"></span><div class="lb"><b translate="no">${L(['Claude / GPT 模型', 'Claude / GPT models'])}</b></div>${quota(a.id, 1)}<span aria-hidden="true" style="visibility:hidden;display:contents">${cpSt(1, L(['就绪', 'Ready']))}<button class="mini" tabindex="-1">${L(['用量', 'Usage'])}</button></span></div>` : ''}`).join('');
   const miss = (r.missing || []).filter(a => a.id !== 'pi');
   const missRow = miss.length ? `<div class="ai-row"><div class="lb"><small translate="no">${esc(miss.slice(0, 6).map(a => a.name).join(W('、', ', ')))}${miss.length > 6 ? L([` 等 ${miss.length} 家`, ` and ${miss.length - 6} more`]) : ''}</small></div>${cpSt(0, L(['未安装', 'Not installed']))}<button class="mini" aria-expanded="${cpMissOpen}" onclick="cpMissOpen=!cpMissOpen;cpAiRender()">${cpMissOpen ? L(['收起', 'Hide']) : L(['查看', 'View'])}</button></div>`
     + (cpMissOpen ? `<div class="cp-miss" translate="no">${miss.map(a => `<span>${esc(a.name)} <code>${esc(a.cmd || '')}</code></span>`).join('')}</div>` : '') : '';
@@ -79,8 +88,10 @@ function cpAiRender() {
 }
 // 转写模型：这里只看装没装、下载；选哪个用在「配置模型 → 语音」
 async function cpAsrLoad() {
-  const v = await req('/api/asr/local').catch(() => null); clearTimeout(cpT);
-  if (!v || !$('cpAsr')) return;
+  let why = '';
+  const v = await req('/api/asr/local').catch(e => { why = e.message; }); clearTimeout(cpT);
+  if (!$('cpAsr')) return;
+  if (!v) { if (!$('cpAsr').children.length) put($('cpAsr'), cpBad(why, 'cpAsrLoad()')); return; }
   put($('cpAsr'), v.models.map(m => { const pct = m.total ? Math.min(99, Math.floor(m.done * 100 / m.total)) : 0, tag = v.mode === 'local' && v.model === m.id ? L(['在用', 'In use']) : v.live_model === m.id ? L(['实时', 'Live']) : '';
     return `<div class="ai-row"><span class="ai-ic">${esc(m.name[0])}</span><div class="lb"><b translate="no">${esc(m.name)}${tag && m.ready ? `<span class="tg">${tag}</span>` : ''}</b><small class="mono">${m.mb} MB${m.error ? ` · <span style="color:var(--danger)">${esc(m.error)}</span>` : ''}</small></div>${m.downloading ? cpSt(0, L([`下载中 ${pct}%`, `Downloading ${pct}%`])) : m.ready ? cpSt(1, L(['就绪', 'Ready'])) : cpSt(0, L(['未下载', 'Not downloaded'])) + `<button class="mini" onclick="asrDl('${m.id}',this).then(cpAsrLoad)">${L(['下载', 'Download'])}</button>`}</div>`; }).join(''));
   if (v.models.some(m => m.downloading) && cpOn()) cpT = setTimeout(cpAsrLoad, 1000);
@@ -110,7 +121,7 @@ async function pjGrpOpen(pid) {
 async function pjGrpLoad() {
   const pid = pjGrpPid, seq = ++pjGrpSeq, enterprise=pjGrpEnterprise;
   pjGrpAll = null; pjGrpErr = '';
-  put($('pjGrpB'), `<p class="sub" style="padding:12px 0">${L(['正在读微信会话…', 'Loading WeChat chats…'])}</p>`);
+  put($('pjGrpB'), `<p class="sub">${L(['正在读微信会话…', 'Loading WeChat chats…'])}</p>`);
   let r, e = '';
   try { r = await req('/api/wechat-local/chats'); if (r?.error) throw new Error(r.error); } catch (x) { e = x.message || String(x); }
   if (seq !== pjGrpSeq || pid !== pjGrpPid) return;
@@ -120,10 +131,10 @@ async function pjGrpLoad() {
   const have = new Set((enterprise?enterprise.scope.directory.bound.filter(c=>c.bound!==0):((pj?.projects || []).find(x => x.id === pid)?.convos || [])).map(c => c.chat_id));
   // 标题写项目名、上面一行列已绑的（原来看不出这个项目已经绑了谁）
   const pn = enterprise?enterprise.scope.title:(pj?.projects || []).find(x => x.id === pid)?.name, nm = new Map((r?.chats || []).map(c => [c.username, c.name || c.username]));
-  $('pjGrpH').textContent = pn ? L([`绑定群聊到「${pn}」`, `Link chats to “${pn}”`]) : L(['绑定群聊', 'Link chats']);
+  $('pjGrpH').textContent = pjDlgT(L(['绑定群聊', 'Link chats']), pn);
   pjGrpHave = [...have].map(u => ({ username: u, name: nm.get(u) || u }));
   // 群在前，单聊在后，各按最近消息；已经绑在这个项目上的不再列
-  pjGrpAll = (r?.chats || []).filter(c => !have.has(c.username) && !/^(gh_|@|brand)/.test(c.username)).sort((a, b) => (b.is_group - a.is_group) || (b.last_time || 0) - (a.last_time || 0));
+  pjGrpAll = (r?.chats || []).filter(c => !have.has(c.username) && !c.sys).sort((a, b) => (b.is_group - a.is_group) || (b.last_time || 0) - (a.last_time || 0));
   pjGrpList();
 }
 let pjGrpSel = new Set(), pjGrpHave = [];
@@ -132,9 +143,9 @@ function pjGrpList() {
   if (pjGrpErr) { put($('pjGrpB'), `<div class="wk-err" role="alert">${L(['无法读取微信会话：', 'Couldn’t load WeChat chats: '])}${esc(pjGrpErr)} · <a class="olink" role="button" tabindex="0" onclick="pjGrpLoad()" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a></div>`); return pjGrpCount(); }
   if (!pjGrpAll) return;   // 还在读
   if (!pjGrpAll.length) { put($('pjGrpB'), pjGrpRaw ? pjGrpHaveHtml() + `<p class="sub" style="padding:12px 0">${L(['读到的会话都已绑定到该项目', 'Every chat found is already linked to this project'])}</p>`
-    : `<p class="sub" style="padding:12px 22px">${L(['暂无微信会话，需先开启微信聊天记录', 'No WeChat chats. Turn on WeChat chat history first'])} <a class="f-go" onclick="dlgPjGrp.close();pfGo('weixin')" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['去打开 ›', 'Open ›'])}</a></p>`); return pjGrpCount(); }
-  const q = $('pjGrpQ').value.trim().toLowerCase(), hit = pjGrpAll.filter(c => !q || (c.name || '').toLowerCase().includes(q)).slice(0, 80);
-  put($('pjGrpB'), (q ? '' : pjGrpHaveHtml()) + hit.map(c => `<label class="me-row" style="cursor:pointer;align-items:center"><input type="checkbox" ${pjGrpSel.has(c.username) ? 'checked' : ''} onchange="this.checked?pjGrpSel.add(${jsq(c.username)}):pjGrpSel.delete(${jsq(c.username)});pjGrpCount()"><div class="lb"><b translate="no">${esc(c.name || c.username)}</b><small translate="no">${esc([c.is_group ? L(['群', 'Group']) : '', (c.summary || '').split('\n')[0]].filter(Boolean).join(' · '))}</small></div><span class="sub">${fmtAgo(c.last_time)}</span></label>`).join('') || `<p class="sub" style="padding:12px 22px">${L([`没有匹配「${$('pjGrpQ').value.trim()}」的会话`, `No chat matches “${$('pjGrpQ').value.trim()}”`])}</p>`);
+    : dsNone('chat', L(['暂无微信会话', 'No WeChat chats yet']), L(['需先开启微信聊天记录', 'Turn on WeChat chat history first']), `<button class="mini" onclick="dlgPjGrp.close();pfGo('weixin')">${L(['去开启', 'Turn on'])}</button>`)); return pjGrpCount(); }
+  const q = $('pjGrpQ').value.trim().toLowerCase(), hit = pjGrpAll.filter(c => !q || (c.name || '').toLowerCase().includes(q));
+  put($('pjGrpB'), (q ? '' : pjGrpHaveHtml()) + hit.map(c => `<label class="me-row" style="cursor:pointer;align-items:center"><input type="checkbox" ${pjGrpSel.has(c.username) ? 'checked' : ''} onchange="this.checked?pjGrpSel.add(${jsq(c.username)}):pjGrpSel.delete(${jsq(c.username)});pjGrpCount()"><div class="lb"><b translate="no">${esc(c.name || c.username)}</b><small translate="no">${wxEmo(esc([c.is_group ? L(['群', 'Group']) : '', (c.summary || '').split('\n')[0]].filter(Boolean).join(' · ')))}</small></div><span class="sub">${fmtAgo(c.last_time)}</span></label>`).join('') || dsMiss(L([`没有匹配「${$('pjGrpQ').value.trim()}」的会话`, `No chat matches “${$('pjGrpQ').value.trim()}”`]), "$('pjGrpQ').value='';pjGrpList()"));
   pjGrpCount();
 }
 function pjGrpCount() { const n = pjGrpSel.size; $('pjGrpOk').disabled = !n; $('pjGrpOk').textContent = n ? L([`绑定 ${n} 个`, `Link ${n}`]) : L(['绑定', 'Link']); $('pjGrpN').textContent = n ? L([`已选 ${n} 个`, `${n} selected`]) : ''; }
@@ -166,7 +177,7 @@ function pjCvOpen(pid) {
   const p = (pj?.projects || []).find(x => x.id === pid);
   if (!p) return dlgPjCv.close();
   if (!(p.convos || []).length) { dlgPjCv.close(); return pjGrpOpen(pid); }
-  $('pjCvT').textContent = L([`「${p.name}」的绑定群聊`, `Chats of “${p.name}”`]); $('pjCvH').textContent = '';
+  $('pjCvT').textContent = pjDlgT(L(['群聊与单聊', 'Chats']), p.name); $('pjCvH').textContent = '';
   put($('pjCvB'), `<div class="ai-list">${p.convos.map((c, i) => { const n = p.groups?.[i] || c.name || c.chat_id; return `<div class="ai-row"><div class="lb"><b><a class="pj-gn" onclick="dlgPjCv.close();wxGoto(${jsq(c.chat_id)})" translate="no" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(n)}</a></b><small>${/@chatroom$/.test(c.chat_id) ? L(['群', 'Group']) : L(['单聊', 'Direct chat'])}</small></div><button class="mini" onclick="pjGrpUnbind(${pid},${jsq(c.chat_id)},${jsq(n)},this)">${L(['解绑', 'Unlink'])}</button></div>`; }).join('')}</div>`
     + `<div class="ai-ft"><a class="f-go" style="min-width:0" onclick="dlgPjCv.close();pjGrpOpen(${pid})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['＋ 再绑定群聊', '+ Link more chats'])}</a></div>`);
   if (!dlgPjCv.open) { dlgPjCv.showModal(); document.activeElement?.blur(); }
@@ -187,13 +198,13 @@ async function pjDirSwap(pid, cid, el) {
   let dir = null;
   try { dir = (await postJ('/api/files/pick', {})).path; } catch (e) { return toast(e.message); }
   if (!dir) return;
-  if (await askPop(el, { title: L(['更换到该目录？', 'Switch to this folder?']), msg: dir + '\n' + L(['旧目录中的 AI 会话不再列在该项目中（Claude Code / Codex 的会话跟随目录，更换后无法接续）', 'Sessions in the old folder leave this project (they are tied to their folder)']), input: false, ok: L(['换', 'Switch']) }) === null) return;
+  if (await askPop(el, { title: L(['更换到该目录？', 'Switch to this folder?']), msg: dir + '\n' + L(['旧目录中的 AI 会话不再列在该项目中（Claude Code / Codex 的会话跟随目录，更换后无法接续）', 'Chats in the old folder leave this project (they are tied to their folder)']), input: false, ok: L(['换', 'Switch']) }) === null) return;
   if (!(await pjAddDir(dir, pid))) return;
   await postJ('/api/agent/projects/remove', { id: cid }).catch(e => toast(e.message));
   loadPj(); if (view === 'wk') loadWk();
 }
 async function pjDirDel(cid, dir, el) {
-  if (await askPop(el, { title: L([`移除目录 ${dir}？`, `Remove ${dir}?`]), msg: L(['运行中的 AI 将停止；会话记录保留在本机', 'Running sessions stop; their history stays on this computer']), input: false, danger: true, ok: L(['移除', 'Remove']) }) === null) return;
+  if (await askPop(el, { title: L([`移除目录 ${dir}？`, `Remove ${dir}?`]), msg: L(['运行中的 AI 将停止；会话记录保留在本机', 'Running chats stop; their history stays on this computer']), input: false, danger: true, ok: L(['移除', 'Remove']) }) === null) return;
   await postJ('/api/agent/projects/remove', { id: cid }).catch(e => toast(e.message));
   loadPj(); if (view === 'wk') loadWk();
 }
@@ -203,8 +214,8 @@ let pjFoundView = [], pjFoundBad = [], pjFoundSum = '';
 function pjFoundOpen() { pjFoundView = (pjFound || []).slice(); pjFoundBad = []; pjFoundSum = ''; pjFoundRender(); dlgPjFound.showModal(); }
 function pjFoundRender() {
   const ps = (pj?.projects || []).filter(p => p.status !== 'done'), to = $('pjFoundTo')?.value ?? '', bad = d => pjFoundBad.find(x => x.dir === d);
-  put($('pjFoundB'), (pjFoundSum ? `<div class="wk-err" role="alert" style="margin:0 0 8px">${esc(pjFoundSum)}</div>` : '') + pjFoundView.map((f, i) => `<label class="me-row" style="align-items:center;cursor:pointer"><input type="checkbox" class="pjF" value="${i}"${bad(f.dir) ? ' checked' : ''} onchange="pjFoundBtn()"><div class="lb"><b class="mono" translate="no">${esc(pjShort(f.dir))}</b>${bad(f.dir) ? `<small style="color:var(--danger)">${L(['未添加：', 'Not added: '])}${esc(bad(f.dir).err)}</small>` : ''}<small>${esc(f.agents.map(agName).join(' · '))} · ${L([`${f.sessions} 个会话`, `${f.sessions} sessions`])} · ${fmtAgo(f.last)}</small>${/(^|[\\/])(tmp|temp|[^\\/]*test[^\\/]*)([\\/]|$)/i.test(f.dir) ? `<small style="color:var(--warn)">${L(['疑似临时或测试目录', 'Looks like a temp or test folder'])}</small>` : ''}</div></label>`).join('')
-    + `<div style="display:flex;gap:8px;padding:14px 16px;border-top:1px solid var(--line);align-items:center"><nt-select id="pjFoundTo" class="mini" onchange="pjFoundBtn()"><option value="">${L(['各成一个项目', 'Each as its own project'])}</option>${ps.map(p => `<option value="${p.id}">${L(['并到：', 'Into: '])}${esc(p.name)}</option>`).join('')}</nt-select><span class="grow"></span><button class="mini" onclick="dlgPjFound.close()">${L(['取消', 'Cancel'])}</button><button class="mini pri" id="pjFoundGo" onclick="pjFoundAdd(this)"></button></div>`);
+  put($('pjFoundB'), (pjFoundSum ? `<div class="wk-err" role="alert" style="margin:0 0 8px">${esc(pjFoundSum)}</div>` : '') + pjFoundView.map((f, i) => `<label class="me-row" style="align-items:center;cursor:pointer"><input type="checkbox" class="pjF" value="${i}"${bad(f.dir) ? ' checked' : ''} onchange="pjFoundBtn()"><div class="lb"><b class="mono" translate="no">${esc(pjShort(f.dir))}</b>${bad(f.dir) ? `<small style="color:var(--danger)">${L(['未添加：', 'Not added: '])}${esc(bad(f.dir).err)}</small>` : ''}<small>${esc(f.agents.map(agName).join(' · '))} · ${L([`${f.sessions} 个会话`, `${f.sessions} sessions`])} · ${fmtAgo(f.last)}</small>${/(^|[\\/])(tmp|temp|[^\\/]*test[^\\/]*)([\\/]|$)/i.test(f.dir) ? `<small style="color:var(--warn)">${L(['疑似临时或测试目录', 'Looks like a temp or test folder'])}</small>` : ''}</div></label>`).join(''));
+  put($('pjFoundF'), `<nt-select id="pjFoundTo" class="mini" onchange="pjFoundBtn()"><option value="">${L(['各成一个项目', 'Each as its own project'])}</option>${ps.map(p => `<option value="${p.id}">${L(['并到：', 'Into: '])}${esc(p.name)}</option>`).join('')}</nt-select><span class="grow"></span><button class="mini" onclick="dlgPjFound.close()">${L(['取消', 'Cancel'])}</button><button class="mini pri" id="pjFoundGo" onclick="pjFoundAdd(this)"></button>`);
   if (to) $('pjFoundTo').value = to;   // 重画后保留「并到」的选择
   pjFoundBtn();
 }
@@ -220,8 +231,8 @@ async function pjFoundAdd(btn) {
   if (btn.getAttribute('aria-busy')) return;
   const to = $('pjFoundTo').value ? +$('pjFoundTo').value : null, dirs = [...document.querySelectorAll('.pjF:checked')].map(x => pjFoundView[+x.value]?.dir).filter(Boolean);
   if (!dirs.length) return;
-  const agents = (await req('/api/agent/ai').catch(() => ({}))).installed?.filter(a=>a.ready!==false).map(a => a.id) || [];
-  if (!agents.length) return toast(L(['没有可用的 AI，需检查本机 AI 或准备 Pi 执行组件', 'No AI is ready. Check installed agents or prepare Pi.']));
+  const agents = (await pjAgents()).map(a => a.id);
+  if (!agents.length) return;
   btn.setAttribute('aria-busy', 'true');
   const ok = [], bad = [];
   for (const dir of dirs) {

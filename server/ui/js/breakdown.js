@@ -45,12 +45,12 @@ function tpRender() {
       const main = x.fields[cols[0]?.id] || x.text, rest = cols.slice(1).map(c => x.fields[c.id] ? `${L([c.zh, c.en])}${W('：', ': ')}${x.fields[c.id]}` : '').filter(Boolean).join(' · ');
       return `<div class="tp" onclick="tpGo(${i})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${x.at.shot && x.type === 'shot' ? `<img class="tp-f" loading="lazy" src="/api/parts/frame?${q}&n=${x.at.shot}" alt="">` : `<span class="tp-t">${esc(def ? L([def.name.zh, def.name.en]) : x.type)}</span>`}
         <div class="tp-b">${esc(main)}${rest ? `<small>${esc(rest)}</small>` : ''}<small>${tpAt(x)}${x.by === 'human' ? L([' · 已手改', ' · edited']) : ''}</small></div>
-        <button class="tp-x" title="${L(['编辑', 'Edit'])}" onclick="event.stopPropagation();tpEdit(this,${i})">✎</button><button class="tp-x" title="${L(['删除', 'Delete'])}" onclick="event.stopPropagation();tpDel(${i})">×</button></div>`;
+        <button class="tp-x" title="${L(['编辑', 'Edit'])}" onclick="event.stopPropagation();tpEdit(this,${i})">✎</button><button class="tp-x" title="${L(['删除', 'Delete'])}" onclick="event.stopPropagation();tpDel(${i})">✕</button></div>`;
     }).join(''); return want && list ? `<details class="tp-shots"${tpOpen === tpData.key ? ' open' : ''} ontoggle="tpOpen=this.open?tpData.key:''"><summary>${L([`镜头 ${nShot}`, `Shots ${nShot}`])}</summary>${list}</details>` : list; }).join('') : ''}
     ${tpData.cut && !vid ? `<div class="sub">${L(['只拆前 3 万字', 'Only the first 30,000 characters'])}</div>` : ''}`);
 }
 // 切好了、还没补全的镜头：截图、时间、转写出的台词，点一镜跳过去；上面一行说怎么补全画面 / 景别 / 作用
-async function tpModelOk() { const c = await req('/api/llm').catch(() => ({})); return !!(c.base_url && c.model); }
+async function tpModelOk() { const c = await req('/api/llm').catch(() => null); return !c || !!(c.base_url && c.model); }   // 没读到不提示「配置模型」
 function tpCutRows(q) {
   const hint = `<div class="sub" style="padding:6px 0">${L([`已切 ${tpData.shots.length} 镜，画面、景别、作用待补全`, `Cut into ${tpData.shots.length} shots; scene, size and purpose to fill in`])}
     ${tpLlmOk ? '' : ` · <a class="olink" onclick="llmOpen()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['配置支持图像的模型', 'Set up a vision model'])}</a>`}</div>`;
@@ -285,7 +285,8 @@ async function thKbLoad(r) {
   if (!kb?.topics.length) return put(el, '');
   const key = `${r.platform}/${r.kind}/${r.id}`;
   if (thKbOn?.key !== key) {
-    const on = await req(`/api/kb/links?platform=${encodeURIComponent(r.platform)}&kind=${encodeURIComponent(r.kind)}&id=${encodeURIComponent(r.id)}`).catch(() => []);
+    const on = await req(`/api/kb/links?platform=${encodeURIComponent(r.platform)}&kind=${encodeURIComponent(r.kind)}&id=${encodeURIComponent(r.id)}`).catch(() => null);
+    if (!on) return;
     thKbOn = { key, on };
   }
   const on = thKbOn.on;

@@ -268,7 +268,7 @@ pub(super) async fn api_work_output(State(app): State<Shared>, Json(b): Json<Val
     let selection = b.get("weekly_selection").map(|v| serde_json::from_value::<Vec<(i64, i64)>>(v.clone()))
         .transpose().map_err(|_| err(StatusCode::BAD_REQUEST, "周报交付选择无效"))?;
     let out = crate::work::make_scoped_output(&app, project, &kind, b["since"].as_i64(), b["until"].as_i64(), b["brief"].as_str().unwrap_or(""), selection);
-    crate::tasks::track(&app, "work", "ui", &format!("{project}:{kind}"), &format!("出稿（{kind}）"), out, |_| "稿件已生成，在「在做」中".to_string()).await.map(j).map_err(wk)
+    crate::tasks::track(&app, "work", "ui", &format!("{project}:{kind}"), &format!("出稿（{kind}）"), out, |_| "稿件已生成，在项目的「成品」里".to_string()).await.map(j).map_err(wk)
 }
 
 /// 记成已交付。via=push 时同步推送，推不出去 502、不记

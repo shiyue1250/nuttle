@@ -81,10 +81,11 @@ async function viewRecipe(id, installed) {
     ? '需先连接该平台'
     : r.error);
   $('dlgTitle').textContent = L([`做法 · ${r.title}`, `Recipe · ${r.title}`]);
-  $('dlgPre').textContent = r.markdown; $('dlgMd').innerHTML = skMd(r.markdown);   // 复制的仍是原文
+  $('dlgPre').textContent = r.markdown; $('dlgMd').innerHTML = skMd(r.markdown.replace(/^#[^\n]*\n+/, ''));   // 第一行就是弹窗标题，不写两遍；复制的仍是原文
   const on = (market?.skills || []).includes(id);
+  $('dlgCmd').textContent = on ? '/' + skillName(id) : '';
   $('dlgActs').innerHTML = on
-    ? `<span class="mk-cmd" translate="no">/${esc(skillName(id))}</span> <button class="mini danger" onclick="removeSkill(${jsq(id)})">从 Claude Code 移除</button>`
+    ? `<button class="mini danger" onclick="removeSkill(${jsq(id)})">从 Claude Code 移除</button>`
     : `<button class="mini pri" onclick="installSkill(${jsq(id)})">装到 Claude Code</button>`;
   if (!dlg.open) dlg.showModal();
 }
@@ -101,7 +102,7 @@ const TOOL_GROUPS = [
   ['分析与简报', 'Analyses & briefs', { create_insight_job: ['建分析任务', 'Create an analysis'], list_insight_jobs: ['看分析与简报', 'List analyses & briefs'], get_insight_job: ['领分析任务', 'Get an analysis'],
     get_insight_data: ['读分析数据', 'Read analysis data'], submit_insight_result: ['交回分析', 'Submit an analysis'], get_insight_result: ['读结论与简报', 'Read results & briefs'] }],
   ['知识', 'Knowledge', { get_knowledge: ['读知识', 'Read knowledge'], list_group_shares: ['读群分享', 'Read group shares'], list_group_qa: ['读群问答', 'Read group Q&A'], start_knowledge_compile: ['开始更新知识', 'Start a knowledge update'], get_knowledge_data: ['读更新知识用的内容', 'Read the content for a knowledge update'], submit_knowledge_result: ['交回知识', 'Submit knowledge'] }],
-  ['在做', 'Projects', { list_work_projects: ['看在做', 'List projects'], get_work_project: ['看一件在做', 'Read a project'], get_work_outputs: ['读周报与报告', 'Read reports'], start_work_track: ['开始整理会话事项', 'Start tracking a chat'],
+  ['项目', 'Projects', { list_work_projects: ['看项目清单', 'List projects'], get_work_project: ['读一个项目', 'Read a project'], get_work_outputs: ['读周报与报告', 'Read reports'], start_work_track: ['开始整理会话事项', 'Start tracking a chat'],
     get_work_track_data: ['读整理用的消息', 'Read messages to track'], submit_work_track: ['交回整理的事项', 'Submit tracked items'] }],
   ['关注、平台与申请', 'Follows, platforms & requests', { get_follow_updates: ['看关注动态', 'Follow updates'], get_watch_scope: ['看简报时间表', 'Brief schedule'], list_platforms: ['看平台清单', 'List platforms'],
     request_platform_change: ['申请改平台', 'Request a platform change'], request_access: ['申请你决定的事', 'Request access'], ask_user_to_visit: ['请你查看', 'Ask you to visit'], get_approval: ['看审批结果', 'Check an approval'],

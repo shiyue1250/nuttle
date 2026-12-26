@@ -242,7 +242,7 @@ function smp2Mine(since, until) {
   const v = i => ({ id: i.id, pid: i.project_id, title: i.title, project: pj[i.project_id] || '', due: i.due, owner: i.owner, t: i.updated, late: !!(i.due && i.due < today) });
   const need = k => m.items.filter(i => i.kind === 'need' && i.status === k).map(v);
   const todo = m.items.filter(i => i.kind === 'todo' && !FU_DONE.includes(i.status));
-  return { since, until, at: Math.floor(Date.now() / 1000), new_in: 0, blocked: [], waiting: need('delivered'), doing: need('doing'), raised: need('raised'), accepted: need('accepted'), delivered: need('delivered'), done: [],
+  return { since, until, at: Math.floor(Date.now() / 1000), new_in: 0, blocked: [], waiting: m.items.filter(i => i.kind === 'need' && wkWait(i)).map(v), doing: need('doing'), raised: need('raised'), accepted: need('accepted'), delivered: need('delivered'), done: [],
     todo: todo.filter(i => wkMe(i.owner)).map(v), others: todo.filter(i => !wkMe(i.owner)).map(v),
     projects: m.d.projects.map(p => ({ name: p.name, changed: m.items.filter(i => i.project_id === p.id && ['accepted', 'delivered'].includes(i.status)).length, open: m.items.filter(i => i.project_id === p.id && !FU_DONE.includes(i.status) && !['accepted', 'delivered'].includes(i.status)).length })) };
 }
@@ -436,7 +436,7 @@ const gpExtOk = () => { const ago = state?.ext?.config_ago; return ago !== null 
 // G3：新用户去连自己的选品平台（扩展没在线先去装扩展）；老用户回数据页或 Bot
 const gpG3Connect = () => gpPfConnect(gpExtOk(), ['amazon', 'sellersprite', 'keepa'], {
   cap: [['先安装浏览器扩展', 'Install the browser extension first'], ['安装后浏览亚马逊、卖家精灵等网页即可自动采集商品数据。', 'Then browsing Amazon, SellerSprite and similar sites collects product data automatically.']],
-  all: [['选品平台已连接', 'Selection platforms connected'], ['现在打开对应网站浏览商品列表，数据将自动进入「数据」页。', 'Browse product lists on those sites and the data lands in Data.']],
+  all: [['选品平台已连接', 'Selection platforms connected'], ['现在打开对应网站浏览商品列表，数据将自动出现在「刚记下」。', 'Browse product lists on those sites and the data appears in Captured.']],
   one: [['连接选品平台', 'Connect a selection platform'], ['点击「连接」，浏览器访问对应网站时即可自动采集商品数据。', 'Click Connect; visiting the site in your browser then collects product data.']],
   card: [['确认平台采集状态', 'Check the platform'], ['启用对应采集模块后，浏览网页即可自动记录商品数据。', 'Turn on its modules and browsing records product data.']] });
 function gpG3Back(toBot) { gpEnd(true); smpOff(false); if (toBot) btTab = 'chat'; tab(toBot ? 'bot' : 'pr'); }
@@ -720,8 +720,8 @@ async function smpP3Fetch(u, opt) {
       const it = (id, kind, title, quote) => ({ id, kind, cat: null, title, status: kind === 'need' ? 'raised' : 'open', owner: '我', asker: '', by: 'human', chat_id: '', platform: 'wechat-local', project_id: st.pid,
         created: t, updated: t, due: null, late: 0, dismissed: 0, amount: null, spent: null, rank: null, via: '其他',
         events: [{ id: id + 500, item_id: id, kind: 'note', applied: 1, by: 'human', created: t, msg_ts: t, from_status: null, to_status: kind === 'need' ? 'raised' : 'open', platform: 'wechat-local', quote, ref_id: null }] });
-      st.items = (b.points || []).filter(i => a.points[i]).map((i, k) => it(993401 + k, 'need', a.points[i].point, `评估里估 ${a.points[i].effort || ''}`));
-      if (a.questions.length) st.items.push(it(993499, 'todo', `向客户确认评估中的 ${a.questions.length} 个问题`, `从评估转来\n${a.questions.map((x, k) => `${k + 1}. ${x}`).join('\n')}`));
+      st.items = (b.points || []).filter(i => a.points[i]).map((i, k) => it(993401 + k, 'need', a.points[i].point, W(`评估里估 ${a.points[i].effort || ''}`, `Estimate in the assessment: ${a.points[i].effort || ''}`)));
+      if (a.questions.length) st.items.push(it(993499, 'todo', W(`向客户确认评估中的 ${a.questions.length} 个问题`, `Confirm ${a.questions.length} open questions with the client`), W('从评估转来', 'From the assessment') + '\n' + a.questions.map((x, k) => `${k + 1}. ${x}`).join('\n')));
       st.converted = true;
       return J({ project_id: st.pid, case_id: st.cid });
     }
@@ -783,7 +783,7 @@ const gpP3FinishAssess = () => { if (!smp || smp.g !== 'p3' || smp.st.assessed) 
 // G4 收尾：新用户去连内容平台（扩展、证书都没装先去装）；老用户回知识页或成品页
 const gpG4Connect = () => gpPfConnect(!!state?.proxy?.cert_installed || gpExtOk(), ['weixin', 'xiaohongshu', 'bilibili'], {
   cap: [['先安装采集工具', 'Install a capture tool first'], ['安装浏览器扩展或采集证书后，即可自动记录直播与文章内容。', 'With the browser extension or the capture certificate, lives and articles are recorded automatically.']],
-  all: [['内容平台已就绪', 'Content platforms ready'], ['观看直播或阅读文章时，内容将自动进入「数据」与「知识」。', 'Watch lives or read articles and the content lands in Data and Knowledge.']],
+  all: [['内容平台已就绪', 'Content platforms ready'], ['观看直播或阅读文章时，内容将自动出现在「刚记下」。', 'Watch lives or read articles and the content appears in Captured.']],
   one: [['连接内容平台', 'Connect a content platform'], ['点击「连接」，后续浏览文章或观看直播时将自动留存原文。', 'Click Connect; articles you read and lives you watch are then kept.']],
   card: [['确认平台采集状态', 'Check the platform'], ['启用对应采集模块后，浏览文章或观看直播即可自动留存原文。', 'Turn on its modules and what you read or watch is kept.']] });
 function gpG4Back(toPc) { gpEnd(true); smpOff(false); tab(toPc ? 'pc' : 'kb'); }

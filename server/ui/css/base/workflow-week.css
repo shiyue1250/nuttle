@@ -93,7 +93,7 @@
 :root[data-nds] #drLlm #mdSeg{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));box-sizing:border-box}
 :root[data-nds] #drLlm #mdSeg>button{height:auto;white-space:normal;line-height:1.32;padding:8px 4px;min-width:0}
 :root[data-nds] #drLlm #mdChat:not([hidden]){display:grid;gap:16px;min-width:0}
-:root[data-nds] #drLlm :is(.dft:has(#llmEditX[hidden]+#mdSave[hidden]),#piList:empty,#piEdit:empty,#llmNote:empty){display:none}
+:root[data-nds] #drLlm :is(#piList:empty,#piEdit:empty,#llmNote:empty){display:none}
 :root[data-nds] #drLlm :is(.nds-pi-status,.nds-pi-empty){font-size:var(--nds-ui);line-height:1.6}
 :root[data-nds] #ndsPiStage{padding:17px 18px;border:1px solid var(--line);background:var(--surface-2);border-radius:var(--r-lg)}
 :root[data-nds] #drLlm :is(.nds-pi-status,.nds-pi-empty,.pi-grp) b{font-size:var(--nds-body);font-weight:600;color:var(--ink)}
@@ -110,7 +110,6 @@
 :root[data-nds] #drLlm :is(#piList,.pi-grp,.pi-mods,#piEdit,.llm-prov){min-width:0;gap:10px}
 :root[data-nds] #drLlm :is(#piList,#piEdit){grid-template-columns:minmax(0,1fr)}
 :root[data-nds] #drLlm .ml-row .ml-main :is(b,span){overflow-wrap:anywhere}
-:root[data-nds] #drLlm .ml-add{font-size:var(--nds-ui);padding:8px 16px;min-height:var(--nds-btn)}
 :root[data-nds] #drLlm .pi-grp+.pi-grp{margin-top:20px}
 :root[data-nds] #drLlm .llm-prov button{background:var(--surface);color:var(--ink);border:1px solid var(--line-2);border-radius:var(--nds-round);min-height:var(--nds-btn);padding:9px 8px;font-size:var(--nds-ui);line-height:1.35;overflow-wrap:anywhere}
 :root[data-nds] #drLlm .llm-prov button:hover{color:var(--brand);border-color:var(--brand);background:var(--brand-soft)}
@@ -118,7 +117,7 @@
 :root[data-nds] #drLlm .pi-mods input{position:sticky;top:0;flex-basis:100%;width:100%;background:var(--surface)}
 :root[data-nds] #drLlm .pi-mods button{height:auto;white-space:normal;overflow-wrap:anywhere;max-width:100%;padding:7px 12px}
 :root[data-nds] #drLlm .pi-mods button[aria-pressed=true]{background:var(--brand-soft);color:var(--brand);font-weight:600}
-:root[data-nds] #drLlm .llm-g{gap:14px}
+
 @media(max-width:720px){
  :root[data-nds] #drLlm #mdSeg{grid-template-columns:repeat(2,minmax(0,1fr))}
  :root[data-nds] #drLlm .llm-prov{grid-template-columns:repeat(2,minmax(0,1fr))}

@@ -156,8 +156,6 @@ dialog.drawer.drawer-w.dc-wide,:root[data-nds] dialog.drawer.drawer-w.dc-wide{wi
 .mem-pane .mem-empty{margin:auto;padding:24px;text-align:center;color:var(--ink-3);font-size:13px;overflow-wrap:anywhere}
 .mem-pane .batch-bar b{font-size:12.5px}
 .mem-pane .pane-foot{flex-wrap:wrap;gap:8px}
-.mem-pages{display:flex;gap:8px;align-items:center}
-.mem-pages span{font-variant-numeric:tabular-nums}
 
 .bot-sub-hd{padding-bottom:10px;min-height:40px}
 
@@ -322,17 +320,14 @@ body:is(.at-pc-quiet,#page-pc.act .pc-quiet) :is(.win-bar,.side){visibility:hidd
 #page-pc.act:is(.at-pc-read,.pc-read-wrap) .pc-shd{gap:var(--sp-2)}
 
 .pc-chart-source{margin-top:var(--sp-3);color:var(--ink-2);border-radius:var(--r-sm);padding:var(--sp-2) var(--sp-3);background:var(--surface)}
-.pc-chart-tools,#pcZoom header{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);padding-block:var(--sp-2)}
-.pc-chart-tools span,#pcZoomTitle{margin-right:auto;overflow-wrap:anywhere}
+.pc-chart-tools{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);padding-block:var(--sp-2)}
+.pc-chart-tools span{margin-right:auto;overflow-wrap:anywhere}
 .pc-chart-tools{background:var(--surface);color:var(--ink-2);padding-inline:var(--sp-3);border-radius:var(--r-sm)}
-.pc-chart-table,#pcZoomBody{overflow:auto;max-height:45vh;background:var(--surface);color:var(--ink)}
+.pc-chart-table{overflow:auto;max-height:45vh;background:var(--surface);color:var(--ink)}
 :is(.pc-chart-table,#pcZoomBody) table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 :is(.pc-chart-table,#pcZoomBody) :is(td,th){min-width:6em;max-width:24em;overflow-wrap:anywhere;padding:var(--sp-2);text-align:right;border-bottom:1px solid var(--line)}
 :is(.pc-chart-table,#pcZoomBody) :is(td,th):first-child{text-align:left}
 :is(.pc-chart-table,#pcZoomBody) th{position:sticky;top:0;background:var(--surface-2);color:var(--ink)}
-#pcZoom{width:min(96vw,76rem);padding:var(--sp-4);border:none;border-radius:var(--r-lg);color:var(--ink);background:var(--surface);box-shadow:var(--shadow-float)}
-#pcZoomBody{max-height:75vh}
-#pcZoomBody svg{display:block;min-width:680px;background:var(--cream)}
 .pc-gaps,#pcZoomBody .pc-gaps{width:100%;background:var(--surface);fill:var(--ink);font-family:var(--font)}
 .pc-chart-source summary{cursor:pointer;color:var(--brand);overflow-wrap:anywhere}
 .pc-chart-source blockquote{margin:var(--sp-2) 0;color:var(--ink)}
@@ -447,7 +442,6 @@ dialog.drawer>.dft:empty{display:none}
 dialog.drawer>:is(.body,form){flex:1;min-height:0;overflow-y:auto;padding:22px 24px 30px;box-sizing:border-box}
 dialog.drawer .dbd .ai-list{margin-inline:0}
 dialog.dlg-s{width:min(420px,92vw)}
-:is(#prReview,#catalogConnect)>.row:last-child{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
 #sdkQuestion{padding:20px;display:grid;gap:14px}#sdkQuestion :is(h3,p){margin:0}
 /* ══════════ 还原设计稿：知识「事物」左右面板（原型 renderL2Topic · things）══════════ */
 #page-kb .kb-g>#kbList,#page-kb .kb-g>#tgList,#page-kb .kb-g>#tgMain{display:flex;flex-direction:column;overflow:hidden;padding:0;min-height:0}

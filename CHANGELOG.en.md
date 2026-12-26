@@ -8,9 +8,9 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Improved: A new look: chats and projects sit in the left column, each screen does one thing, in light and dark
 - Improved: Chats sit folded under their project in the left column; open one project at a time. Each chat shows the logo of its AI
 - Improved: Sources, Team and Settings stay at the foot of the left column; Sources is its own page with switches, counts and the last 14 days
-- Improved: Now shows only today's capture by hour, chats to resume, what waits for you, group chats and recent pieces
+- Improved: Now shows only chats to resume, what waits for you, group chats and recent pieces
 - Improved: An AI's steps, the pieces it hands back and the terminal open beside the chat; click again to close
-- Improved: The board has Chats, Blocked, Doing and To do; empty columns take no space, and Done has its own page
+- Improved: The board has Blocked, Doing and To do; empty columns take no space, and Chats and Done have their own pages
 - Improved: What an AI hands back counts as done; send it back if it is wrong
 - Improved: Search goes straight to any source and any setting
 - Improved: A source opens as one column of text, with a contents menu for long articles
@@ -25,6 +25,7 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Improved: Captured shows when an item was saved; hover to see when it was published
 - Improved: Forwarded chats open at the latest forwarded message
 - Improved: The automatic task mode "Notify only" is now "Ask first"
+- Improved: Switches for automatic tasks are all under Schedules in Bot; project setup holds only that project's own settings
 - Improved: Lower CPU use while the window is idle
 - Improved: Settings are six groups, with sources under Capture; one click opens the exact setting
 - Improved: Layout of team Projects, company space and enterprise management
@@ -44,6 +45,9 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Improved: Errors appear in English in the English interface
 - Improved: Settings named in error messages match the current settings
 - Improved: Failed actions say why, in red
+- Improved: When something cannot be loaded, the reason and a Retry appear instead of "nothing yet", and content already shown stays
+- Improved: Dates are written one way, and finished items show the day they were done
+- Improved: The English interface no longer translates your project, group and file names
 - Improved: When an automatic task stops (mail, device sync, Feishu, folders, pushes and more), the capture status in the left column says why
 - Improved: Long links in original mails are shortened to an arrow
 - Improved: New-message notices no longer cover buttons
@@ -66,6 +70,7 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Improved: Search uses an index: results update as you type and stay fast as your data grows
 - Improved: Faster search in raw records
 - Improved: An alert when Channels capture stops, and built-in plugins update with the app
+- Improved: A replaced experience entry opens the one that replaced it
 - Fixed: Posts with comments opened without their text
 - Fixed: Task records stayed at "Running" after the page was reloaded
 - Fixed: Chinese measure words left in the English interface
@@ -92,6 +97,11 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Fixed: Clear, uninstall and remove reported success even when they failed
 - Fixed: Expanded content closed by itself during background refresh
 - Fixed: Dialogs opened in the middle instead of at the top
+- Fixed: Tabs in Project setup and other dialogs were squeezed and cut off
+- Fixed: Number cards and charts in pieces left out some content
+- Fixed: "Copy" did nothing in a scheduled task's report
+- Fixed: Lists were incomplete when choosing chats to follow, linking group chats or picking a draft
+- Fixed: "Marked done by AI" appeared repeatedly on an item
 - Fixed: Gmail stopped syncing after a dropped connection
 - Fixed: Device sync kept failing once the synced content passed 1 MB
 - Fixed: Notifications were lost while the phone was offline

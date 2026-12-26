@@ -13,7 +13,7 @@ use sha2::Sha256;
 use crate::api::Fail;
 use crate::store::{self, now, Shared};
 
-// feishu_bitable：地址是多维表格链接，用「平台 → 飞书」里的自建应用写入
+// feishu_bitable：地址是多维表格链接，用「来源 → 飞书」里的自建应用写入
 // feishu：飞书群自定义机器人（在做的周报推送）
 // bark / ntfy：手机通知
 const FORMATS: &[&str] = &["json", "wecom", "dingtalk", "feishu_bitable", "feishu", "bark", "ntfy"];
@@ -299,7 +299,7 @@ pub(crate) fn summary(body: &Value, plat_name: &str) -> (String, String) {
     let head = |rest: String| body["headline"].as_str().filter(|h| !h.is_empty()).map(|h| format!("{h}\n\n")).unwrap_or_default() + &rest;
     let (title, text) = if body["event"] == "insight" {
         let changed = if body["verdicts_changed"] == true { "（你的判断有更新）" } else { "" };
-        (format!("洞察 #{} {}{changed}", body["job_id"], body["title"].as_str().unwrap_or("")), head(findings_md(&body["findings"])))
+        (format!("分析 #{} {}{changed}", body["job_id"], body["title"].as_str().unwrap_or("")), head(findings_md(&body["findings"])))
     } else if body["event"] == "knowledge" {
         let mut parts = vec![];
         for t in body["topics"].as_array().into_iter().flatten() {
@@ -811,7 +811,7 @@ mod tests {
         // 洞察带前几条结论、强弱、你的判断和第一句原话
         let f = json!([{ "title": "想要折叠款", "level": "high", "verdict": { "verdict": "adopt" }, "evidence": [{ "quote": "有折叠的吗", "platform": "xiaohongshu", "platform_name": "小红书" }] }, { "title": "嫌贵" }]);
         let i = robot("wecom", &json!({ "event": "insight", "job_id": 3, "title": "需求", "headline": "一句话", "findings": f }), "");
-        assert_eq!(i["markdown"]["content"], "**洞察 #3 需求**\n\n一句话\n\n1. 【强】想要折叠款 ✅已采纳\n> 「有折叠的吗」—— 小红书\n\n2. 嫌贵");
+        assert_eq!(i["markdown"]["content"], "**分析 #3 需求**\n\n一句话\n\n1. 【强】想要折叠款 ✅已采纳\n> 「有折叠的吗」—— 小红书\n\n2. 嫌贵");
         let k = robot("wecom", &json!({ "event": "knowledge", "topics": [{ "name": "部署", "new": [{ "title": "48 tok/s", "relation": "improve" }], "ended": [{ "title": "35 tok/s" }] }] }), "");
         assert_eq!(k["markdown"]["content"], "**知识更新 · 1 个分类**\n\n**部署**\n- 提升：48 tok/s\n- 退为历史：~~35 tok/s~~");
         let g = robot("wecom", &json!({ "event": "follow", "title": "露营群", "lines": [{ "who": "张三", "text": "周六去吗" }] }), "");

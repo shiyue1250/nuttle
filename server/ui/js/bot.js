@@ -5,10 +5,11 @@ let bots = null, botsP = null;
 async function loadBots() {
   ndsBotFrame();   // 布局只看页签和窗口宽度，不等数据：等数据到了再定，整页会挪一下
   const sample = smp, generation = teamPageGeneration;
-  const [ins, m, t] = await Promise.all([req('/api/insights'), req('/api/mailbot'), tkReq('/api/tasks?limit=200')].map(p => p.catch(() => null)));
+  let why = '';
+  const [ins, m, t] = await Promise.all([req('/api/insights'), req('/api/mailbot'), tkReq('/api/tasks?limit=200')].map(p => p.catch(e => { why = e.message; })));
   if (sample !== smp || generation !== teamPageGeneration) return;
-  mb = m; tk = t; tkErr = !t;
-  bots = { jobs: ins?.jobs || [] };
+  mb = m || mb; tk = t || tk; tkErr = t || tk ? '' : why;
+  bots = { jobs: ins?.jobs || bots?.jobs || [] };
   clearTimeout(tkTimer);
   if ((tk?.items || []).some(c => ['queued', 'running'].includes(c.status))) tkTimer = setTimeout(tkTick, 4000);   // 有在排 / 在跑的：Bot 页开着时每 4 秒看一次任务表，跑完就停
   await bcLoad();

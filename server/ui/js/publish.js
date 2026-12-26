@@ -51,7 +51,7 @@ async function pubOpen(mode,pid=null,selected=''){
   pubClose(false);
   const d=pubDesk={mode,gen,origin,seq:0,metric:'views',day:'',broken:new Set(),index:0};
   $('pubWorkspace').hidden=false;$('pubFoot').hidden=true;
-  $('pubMain').textContent=W('正在读取…','Loading…');$('pubSide').replaceChildren();
+  $('pubMain').innerHTML=tmLoadingState();$('pubSide').replaceChildren();
   pubHead('');
   ndsTrailSync();
   try{
@@ -69,7 +69,7 @@ async function pubOpen(mode,pid=null,selected=''){
     await pubTracking(d,selected);
   }catch(e){
     if(!pubLive(d))return;
-    put($('pubMain'),`<p role="alert">${esc(e.message)}</p>${pubButton(W('重试','Retry'),"pubOpen('"+mode+"')")}`);
+    put($('pubMain'),dsErr(e.message,"pubOpen('"+mode+"')"));
   }
 }
 function pubPicker(){
@@ -81,7 +81,7 @@ function pubPicker(){
     rows.replaceChildren();
     const q=knNameKey(field.value);
     const items=d.sources.filter(x=>!q||knNameKey(x.title+' #'+x.id).includes(q));
-    for(const item of items.slice(0,80)){
+    for(const item of items){
       const b=ndsOption(rows,ndsIcon(item.kind==='xhs'?'tiles':'book')+`<span>${esc(item.title)}<small>#${item.id} · ${pubChannel(item.kind)}</small></span>`,()=>{
         if(!ndsActionLive(m)||!pubLive(d))return;
         ndsActionReset();if(item.id!==d.source?.piece_id)pubOpen('package',item.id);
@@ -247,7 +247,7 @@ function pubPreview(d,f){
     d.blocked=blocked;d.previewForm=f;
     side.innerHTML=`<div class="pub-line"><b>${W('读者预览','Reader preview')}</b><small id="pubPreviewLabel"></small></div>`+
       (blocked?`<p class="pub-error">${W('正文可能含内部信息。修订后再预览。','Remove internal information before previewing.')}</p>`:
-      `<article class="pub-paper ${f.channel==='wechat'?'pub-letter':''}"><h2></h2><div id="pubCover"></div><p></p></article>`);
+      `<article translate="no" class="pub-paper ${f.channel==='wechat'?'pub-letter':''}"><h2></h2><div id="pubCover"></div><p></p></article>`);
   }
   $('pubPreviewLabel').textContent=info;
   if(!blocked){
@@ -349,8 +349,13 @@ function pubReview(){
   input.oninput();input.focus();
 }
 function pubKey(t){return t.kind+':'+t.id;}
+// 发到哪儿看链接：文章不一定发在公众号；直接标成已发布的那篇没记下是哪一版，不写版本
+function pubPlace(t){
+  let h='';try{h=new URL(t.url).hostname.replace(/^www\./,'');}catch{}
+  return !h?pubChannel(t.channel):/(^|\.)xiaohongshu\.com$/.test(h)?pubChannel('xhs'):h==='mp.weixin.qq.com'?pubChannel('wechat'):h==='scys.com'?W('生财有术','Shengcai Youshu'):platOf(h)?.label||h;
+}
 function pubDisplay(t){
-  return [pubChannel(t.channel),t.account,W('第 ','v')+t.version+zu(' 版'),t.title,'#'+t.id].filter(Boolean).join(' · ');
+  return [pubPlace(t),t.account,t.kind==='kit'&&W('第 ','v')+t.version+zu(' 版'),t.title,'#'+t.id].filter(Boolean).join(' · ');
 }
 async function pubTracking(d,selected){
   const r=await pubApi({action:'list'});
@@ -381,7 +386,7 @@ async function pubSelect(d,key){
     ${pubButton(t.url?W('更正链接','Edit link'):W('关联链接','Add link'),'pubUrlEdit(false)','nds-link')}
     ${t.url?pubButton(W('解除关联','Unlink'),'pubUrlEdit(true)','nds-link'):''}</div>
     <div id="pubPlot"></div>`;
-  $('pubSide').textContent=W('正在读取…','Loading…');
+  $('pubSide').innerHTML=tmLoadingState();
   try{
     const result=await pubApi({action:'timeline',id:t.id,kind:t.kind});
     if(!match())return;
@@ -390,8 +395,9 @@ async function pubSelect(d,key){
     pubPlot(d);
   }catch(e){
     if(!match())return;
-    errIn($('pubSide'),e.message);
-    ndsOption($('pubSide'),W('重新读取','Reload'),()=>pubTracking(d,key)).className='ghost-pill';
+    const box=document.createElement('div');$('pubSide').replaceChildren(box);
+    errIn(box,e.message);
+    ndsOption(box,W('重新读取','Reload'),()=>pubTracking(d,key)).className='nds-link';
   }
 }
 function pubPlot(d,key=d.metric){
@@ -403,7 +409,7 @@ function pubPlot(d,key=d.metric){
     if(!groups.has(x.day))groups.set(x.day,[]);
     groups.get(x.day).push(x);
   }
-  const dayLabel=day=>day.slice(5).replace('-','/');
+  const dayLabel=fmtYmd;
   const observed=[...groups.keys()].sort();
   if(observed.length>1){
     const start=Date.parse(observed[0]),end=Date.parse(observed.at(-1));

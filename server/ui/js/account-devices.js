@@ -3,12 +3,13 @@
 let cy = null;
 let cyRequest=0;
 async function cyLoad() {
-  const token=++cyRequest, data=await req('/api/carry').catch(() => null);
+  let why='';
+  const token=++cyRequest, data=await req('/api/carry').catch(e=>{why=e.message;});
   if(token!==cyRequest || $('cyBox').hidden)return;
-  cy=data;
-  if(cy)cyRender();
-  else put($('cyBox'),`<span class="set-k">${L(['设备读取失败','Cannot load devices'])}</span><button class="mini" onclick="cyLoad()">${L(['重试','Retry'])}</button>`);
+  if(data){cy=data;cyRender();}
+  else if(!cy)cyBad(why,'cyLoad()');
 }
+const cyBad=(why,js)=>put($('cyBox'),`<span class="set-k">${L(['我的设备','My devices'])}</span><span class="set-v sub">${errTiny(why,js)}</span>`);
 // 账号卡一行：名字 · 现状 · 同步中的电脑列表；开着时一个「立即同步」图标；开关（去掉 ⋯、关闭按钮与备用同步码）
 // 账号卡一行只有：名字、上次同步、同步按钮、管理、开关
 function cyRender() {
@@ -34,7 +35,7 @@ const CY_DESC = { follows: ['关注的作者、关键词和检查频率', 'Follo
   pieces: ['标题、正文与状态', 'Title, body and status'], digest: ['开关、频率、时间、关键词与平台', 'On/off, frequency, time, keywords and platforms'],
   skills: ['已安装的技能及其开关、分类与说明；来自 GitHub 的技能由另一台电脑自行下载', 'Which ones, on/off, category and summary; GitHub ones download on the other computer'] };
 async function cyManage() {
-  if (!cy && !(cy = await req('/api/carry').catch(() => null))) return toast(L(['设备读取失败', 'Cannot load devices']));
+  try { cy ||= await req('/api/carry'); } catch (e) { return toast(L([`设备读取失败：${e.message}`, `Cannot load devices: ${e.message}`])); }
   cyDev = null; cyDrRender(); drOpen('drCy'); dvaLoad(); Promise.all([phLoad().catch(() => {}), syLoad().catch(() => {})]).then(() => { if ($('drCy').open && !cyDev) cyDrRender(); }); }
 // 手机与文件夹同步并进「我的设备」：沿用电脑那一种行；点一行进原来各自的抽屉。原来分在设置的三处
 function cyExtra() {
@@ -46,7 +47,7 @@ function cyExtra() {
 // 「我的设备」抽屉（～M102；设备名重复一次、名字挤成三行、两层选择平铺——改成两个页签 + 列表点进详情）：
 // 「设备」页签只列电脑，每台一行（名字截断），灰字说它能不能读本机；点进去是它的详情。「同步内容」页签是原来的 9 个开关。访问表只存本机、不同步；云端 AI 在「设置 → AI」
 let dva = null, cyTab = 'dev', cyDev = null;
-async function dvaLoad() { dva = await req('/api/devices/access').catch(() => null); if ($('drCy').open) cyDrRender(); }
+async function dvaLoad() { dva = await req('/api/devices/access').catch(() => dva); if ($('drCy').open) cyDrRender(); }
 async function dvaSet(id, b) {
   try { dva = await postJ('/api/devices/access', { id, ...b }); } catch (e) { return toast(e.message); }
   cyDrRender();
@@ -65,7 +66,7 @@ function cyMeta(c, d, long) {
   const n = cyName(c);
   if (c.me) return [n.os, L([`保持唤醒：${dva?.keep_awake ? '开' : '关'}`, `Stay awake: ${dva?.keep_awake ? 'on' : 'off'}`])].filter(Boolean).join(' · ');
   const st = d?.online === true ? L(['在线', 'Online']) : d?.online === false ? L(['离线', 'Offline']) + (d.seen ? L([` · 上次同步 ${fmtAgo(d.seen)}`, ` · synced ${fmtAgo(d.seen)}`]) : '') : '';
-  const rd = d?.last ? L([`${fmtAgo(d.last)}来读过${long ? '本机' : ''}`, `read ${long ? 'this computer ' : ''}${fmtAgo(d.last)}`]) : '';
+  const rd = d?.last ? L([fmtAgoCn(d.last, `来读过${long ? '本机' : ''}`), `read ${long ? 'this computer ' : ''}${fmtAgo(d.last)}`]) : '';
   return [n.os, st, rd].filter(Boolean).join(' · ');
 }
 function cyList() {
@@ -92,7 +93,7 @@ function cyDetail(id) {
   const ask = d?.asking && d.ask_id ? `<div class="ml-row"><div class="ml-main"><b>${L(['请求读取本机', 'Asks to read this computer'])}</b><span class="sub">${L(['允许 = 只读', 'Allow = read only'])}</span></div>
       <button class="mini pri" onclick="dvaAsk(${d.ask_id},true)">${L(['允许', 'Allow'])}</button><button class="mini" onclick="dvaAsk(${d.ask_id},false)">${L(['拒绝', 'Reject'])}</button></div>` : '';
   const opts = d ? `<div role="radiogroup" aria-label="${L(['访问本机的权限', 'Access to this computer'])}">${DVA_LV.map(([v, t]) => `<button type="button" class="cy-opt" role="radio" aria-checked="${d.level === v}" onclick="dvaSet(${jsq(id)},{level:'${v}'})"><span class="rd" aria-hidden="true"></span><span><b>${esc(L(t))}</b><small>${esc(L(DVA_WHAT[v]))}</small></span></button>`).join('')}</div>`
-    : `<p class="sub">${L(['读取中…', 'Loading…'])}</p>`;
+    : tmLoadingState();
   const wx = d && d.level !== 'none' ? `<div class="ml-row"><div class="ml-main"><b>${L(['包含微信聊天', 'Include WeChat chats'])}</b><span class="sub">${L(['关闭后无法读取微信聊天及相关项目条目', 'Off: no WeChat chats or their project items'])}</span></div>${dvaSw(d.scope !== 'no_wechat', `dvaSet(${jsq(id)},{level:'${d.level}',scope:'${d.scope === 'no_wechat' ? 'all' : 'no_wechat'}'})`)}</div>` : '';
   return hero + ask + `<p class="cy-q">${L(['访问本机的权限', 'Access to this computer'])}</p>` + opts + wx
     + `<button type="button" class="cy-rm" onclick="cyRemove(${jsq(id)}, ${jsq(c.name || '')})">${L(['移除这台设备…', 'Remove this device…'])}</button>`;
@@ -134,7 +135,7 @@ function cyDrRender0() {
   const sync = `<div class="ml-list"><div class="ml-row"><div class="ml-main"><b>${L(['账号同步', 'Account sync'])}</b><span class="sub">${L(['关闭后，本机退出同步设备列表', 'Off: this computer leaves the sync list'])}</span></div>${sw(true, 'cySet({on:false})').replace('role="switch"', `role="switch" aria-label="${L(['账号同步', 'Account sync'])}"`)}</div></div>`
     + grps.map(([t, xs]) => `<p class="cy-grp">${L(t)}</p><div class="ml-list">${xs.map(it).join('')}</div>`).join('')
     + (rest.length ? `<div class="ml-list">${rest.map(it).join('')}</div>` : '')
-    + `<p class="cy-no"><b>${L(['不同步：', 'Not synced: '])}</b>${L(['原始采集内容、在做事项（出自微信聊天）、AI 权限规则（各电脑单独设置）', 'captured content, Doing items (from WeChat chats), AI permission rules (each computer sets its own)'])}</p>`;
+    + `<p class="cy-no"><b>${L(['不同步：', 'Not synced: '])}</b>${L(['原始采集内容、项目事项（出自微信聊天）、AI 权限规则（各电脑单独设置）', 'captured content, project items (from WeChat chats), AI permission rules (each computer sets its own)'])}</p>`;
   put($('cyDr'), flaky + tabs + (cyTab === 'sync' ? sync : cyList() + cyExtra()));
 }
 // 移除别的电脑：官网拉黑它，其余电脑换一把新钥匙；它想回来要重新打开同步、再核对一次数字

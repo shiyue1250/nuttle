@@ -33,7 +33,7 @@ function wxRegDecorate() {
     const it = done[el.dataset.mid], k = on && (it ? it.id + it.title : 'x'), now = el.querySelector('.wx-reg,.wx-regd');
     if (el._reg === k && !!now === on) return;   // 标记没变的不动：长会话每来一条消息要重做几千处
     el._reg = k; now?.remove();
-    if (on) el.insertAdjacentHTML('beforeend', it ? `<a class="wx-regd" role="button" tabindex="0" onclick="fuCard(${it.id})" onkeydown="keyAct(event,this)" title="${esc(it.title)}">${L(['已登记：', 'Logged: '])}${esc(it.title)} ›</a>`
+    if (on) el.insertAdjacentHTML('beforeend', it ? `<a class="wx-regd" translate="no" role="button" tabindex="0" onclick="fuCard(${it.id})" onkeydown="keyAct(event,this)" title="${esc(it.title)}">${L(['已登记：', 'Logged: '])}${esc(it.title)} ›</a>`
       : `<a class="wx-reg" role="button" tabindex="0" onclick="wrOpen(${el.dataset.i})" onkeydown="keyAct(event,this)">${L(['登记 ›', 'Log ›'])}</a>`);
   });
   if (on) wrFocusBack();
@@ -60,7 +60,7 @@ function wrOpen(i) {
   const m = wxRecMsgs[i];
   if (!m) return;
   Object.assign(wr, { m, generation: wxChatGeneration, kind: m.self ? 'todo' : 'need', who: 'me', sel: null, st: '', lim: 3, busy: false, back: m.id });
-  put($('wrQ'), `<small>${L(['原话 · ', 'Quote · '])}${esc(m.self ? L(['我', 'Me']) : m.from || '')} · ${esc(new Date(m.ts * 1000).toLocaleString([], { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }))}</small>${esc(wrText(m))}`);
+  put($('wrQ'), `<small>${L(['原话 · ', 'Quote · '])}${esc(m.self ? L(['我', 'Me']) : m.from || '')} · ${fmtAt(m.ts)}</small>${esc(wrText(m))}`);
   ['wrT', 'wrDue', 'wrS', 'wrOther', 'wrAsk', 'wrCriteria'].forEach(k => $(k).value = '');
   $('wrT').placeholder = wrText(m).slice(0, 40); $('wrAll').checked = false; $('wrGo').disabled = false;
   // 发这句的人点一下就填进去，不默认填：转述别人的需求时，发言人不是提出人，也不是答应去做的人
@@ -79,7 +79,7 @@ function wrMode(k) {
   [...$('wrSeg').children].forEach((b, j) => b.classList.toggle('act', (j === 1) === (k === 'upd')));
   $('wrNew').hidden = k !== 'new'; $('wrUpd').hidden = k !== 'upd';
   const chips = (id, key, opts) => put($(id), opts.map(([v, t]) => `<button class="${wr[key] === v ? 'on' : ''}" onclick="wr.${key}='${v}';drDirty('dlgWxReg');wrMode('new')">${esc(t)}</button>`).join(''));
-  chips('wrKind', 'kind', [['need', L(['需求（进看板）', 'Request (on the board)'])], ['todo', L(['待办', 'To-do'])]]);
+  chips('wrKind', 'kind', [['need', L(['需求', 'Request'])], ['todo', L(['待办', 'To-do'])]]);
   chips('wrWho', 'who', [['me', L(['我', 'Me'])], ['other', L(['对方', 'Them'])]]);
   $('wrWhoR').style.display = 'contents';
   $('wrCriteriaR').hidden=wr.kind!=='need';
@@ -90,7 +90,7 @@ function wrMode(k) {
   wrGoText();
 }
 // 按钮写清这次会改什么：只附原话 / 附原话并改状态（原状态 → 新状态）；新状态用芯片上的同一个词
-const WR_ST = { need: [['doing', ['在做', 'In progress']], ['delivered', ['已上线', 'Live']], ['accepted', ['客户已确认', 'Confirmed by client']]], todo: [['done', ['已完成', 'Done']], ['open', ['重新打开', 'Reopen']]], block: [['resolved', ['已解决', 'Resolved']], ['open', ['重新打开', 'Reopen']]] };
+const WR_ST = { need: [['doing', ['在做', 'In progress']], ['delivered', ['已完成', 'Done']], ['accepted', ['已验收', 'Accepted']]], todo: [['done', ['已完成', 'Done']], ['open', ['重新打开', 'Reopen']]], block: [['resolved', ['已解决', 'Resolved']], ['open', ['重新打开', 'Reopen']]] };
 const wrStName = (k, v) => { const x = (WR_ST[k] || []).find(x => x[0] === v); return x ? L(x[1]) : wkSt(v); };
 function wrGoText() {
   const it = (fuData?.items || []).find(i => i.id === wr.sel);
@@ -162,8 +162,8 @@ async function fuLateAsk(at, id) {
   const it = fuFind(id);
   if (!it) return;
   const need = it.kind === 'need';
-  const v = await askPop(at, { title: it.title, msg: L([`截止 ${it.due}，已过 ${fuLateDays(it.due)} 天`, `Due ${it.due}, ${fuLateDays(it.due)} days overdue`]) + (it.asker && !wkMe(it.asker) ? ' · ' + it.asker : '') + L(['。取消后原话与记录保留。', '. Cancelling keeps the original messages and history.']),
-    actions: [['done', need ? L(['标记已上线', 'Mark shipped']) : L(['标记完成', 'Mark done']), 'pri'], ['due', L(['修改截止日期', 'Change due date'])], ['drop', L(['取消该事项', 'Cancel this item']), 'danger']] });
+  const v = await askPop(at, { title: it.title, msg: L([`截止 ${fmtYmd(it.due)}，已过 ${fuLateDays(it.due)} 天`, `Due ${fmtYmd(it.due)}, ${fuLateDays(it.due)} days overdue`]) + (it.asker && !wkMe(it.asker) ? ' · ' + it.asker : '') + L(['。取消后原话与记录保留。', '. Cancelling keeps the original messages and history.']),
+    actions: [['done', L(['标记完成', 'Mark done']), 'pri'], ['due', L(['修改截止日期', 'Change due date'])], ['drop', L(['取消该事项', 'Cancel this item']), 'danger']] });
   if (v === 'done') fuSet(id, { status: need ? 'delivered' : 'done' });
   else if (v === 'due') fuDueAsk(at, id);
   else if (v === 'drop') fuSet(id, { status: 'dropped' });

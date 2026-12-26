@@ -13,8 +13,8 @@ function nwRecent() {
   if (Date.now() - nw.piecesAt > 60000) {
     const gen=teamPageGeneration,sample=smp;
     nw.piecesAt=Date.now();
-    req('/api/pieces').then(r=>{if(gen!==teamPageGeneration||sample!==smp)return; nw.pieces=r?.items||[];nw.pieceError=false;nwRender();})
-      .catch(()=>{if(gen===teamPageGeneration){nw.pieceError=true;nwRender();}});
+    req('/api/pieces').then(r=>{if(gen!==teamPageGeneration||sample!==smp)return; nw.pieces=r?.items||[];nw.pieceError='';nwRender();})
+      .catch(e=>{if(gen===teamPageGeneration){nw.pieceError=nw.pieces?'':e.message;nwRender();}});
   }
   const out = (nw.pieces || []).map(x => ({ at: x.updated, t: x.title, h: () => pcTile(x, `pc.want=${x.id};tab('pc')`) }));
   const b = mb?.briefs?.[0], bt = b && L([`${mbDay(b)} 邮件简报`, `Mail brief ${mbDay(b)}`]);
@@ -30,8 +30,8 @@ function nwGreet() {
 // 等你拍板、群聊：此刻和小窗共用
 const nwHd = (t, go = '') => `<h3 class="lk-h">${t}${go}</h3>`, nwLink = (t, go) => `<button type="button" class="lk-more" onclick="${go}">${t} ›</button>`;
 function nwNodH() {
-  const y = nwNods(), rest = y.length - 5;
-  return !y.length ? '' : nwHd(`${L(['等你拍板', 'Needs you'])}<span class="num">${y.length}</span>`, nwLink(L(['全部', 'All']), "nwSubGo('today')")) + (nw.all ? y : y.slice(0, 5)).map(n => `<div class="lk-ln"><button type="button" class="lk-x" onclick="${n.ok[1]}" title="${esc([n.t, n.s].filter(Boolean).join('\n'))}"><b translate="no">${esc(n.t)}</b></button>${n.p ? `<span class="lk-r cut" translate="no">${esc(n.p)}</span>` : ''}${n.no ? `<button type="button" class="lk-ck" onclick="${n.no[1]}" title="${esc(n.no[0])}" aria-label="${esc(n.no[0])}">${ndsIcon('check')}</button>` : ''}</div>`).join('')
+  const y = nwNods(), sum = l => l.reduce((n, x) => n + (x.n || 1), 0), rest = sum(y.slice(5));   // 「其他待处理 N 件」一行算 N 件：数和「需要我行动」「需要判断」两个页签对得上
+  return !y.length ? '' : nwHd(`${L(['等你拍板', 'Needs you'])}<span class="num">${sum(y)}</span>`, nwLink(L(['全部', 'All']), "nwSubGo('today')")) + (nw.all ? y : y.slice(0, 5)).map(n => `<div class="lk-ln"><button type="button" class="lk-x" onclick="${n.ok[1]}" title="${esc([n.t, n.s].filter(Boolean).join('\n'))}"><b translate="no">${esc(n.t)}</b></button>${n.p ? `<span class="lk-r cut" translate="no">${esc(n.p)}</span>` : ''}${n.no ? `<button type="button" class="lk-ck" onclick="${n.no[1]}" title="${esc(n.no[0])}" aria-label="${esc(n.no[0])}">${ndsIcon('check')}</button>` : ''}</div>`).join('')
     + (rest > 0 ? `<button type="button" class="lk-rest" onclick="nw.all=!nw.all;nwRender();renderFocus()">${nw.all ? W('收起', 'Show less') : W(`其余 ${rest} 件`, `${rest} more`)}</button>` : '');
 }
 function nwWxH() {
@@ -55,7 +55,7 @@ function nwRender() {
   ndsWelcomePaint();
   if (sub) {
     $('scToday').hidden = sub !== 'today'; $('scMe').hidden = sub !== 'me'; $('scMail').hidden = sub !== 'mail';
-    $('scT').textContent = sub === 'me' ? L(['关于我', 'About me']) : L(['等你处理', 'Needs you']);
+    $('scT').textContent = sub === 'me' ? L(['关于我', 'About me']) : L(['等你拍板', 'Needs you']);
     if (sub === 'me') { meLoad(); return meRender(); }
     if (sub === 'mail') return mailRender();
     $('scS').textContent = '';
@@ -64,6 +64,6 @@ function nwRender() {
   put($('nwNodL'), nwNodH());
   put($('nwWx'), nwWxH());
   const o = nwRecent();
-  put($('nwOut'), nw.pieceError ? `<button type="button" class="lk-rest" onclick="nw.piecesAt=0;nwRender()">${W('成品读取失败，重试', 'Could not load pieces. Retry')}</button>`
+  put($('nwOut'), nw.pieceError ? errBar(L(['无法读取成品', 'Couldn’t load pieces']), nw.pieceError, 'nw.piecesAt=0;nwRender()')
     : !o.length ? '' : nwHd(L(['刚整理好', 'Just prepared']), nwLink(L(['成品', 'Pieces']), "tab('pc')")) + `<div class="lk-gal five">${o.map(x => x.h()).join('')}</div>`);
 }

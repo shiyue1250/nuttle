@@ -54,12 +54,13 @@ async function crewLoad() {
 // 看过的最后一条（按群记）：按钮上的新消息数从它往后数
 const crewSeen = p => +localStorage.getItem('crewSeen:' + p) || 0;
 const crewSt = m => m.st === 'running' ? ['ok', L(['在跑', 'Running'])] : m.st === 'error' ? ['hot', L(['出错', 'Error'])] : m.st === 'waiting' ? ['warn', L(['等你', 'Needs you'])] : ['', L(['空闲', 'Idle'])];
-// 成员叫什么：自己起过名的用名字；拿第一句话当名字的（以 … 结尾）只叫是哪家 AI，编号另写
+// 成员叫什么：自己起过名的用名字；拿第一句话当名字的（以 … 结尾或太长）只叫是哪家 AI，编号另写
+const crewAuto = t => /…$/.test(t || '') || (t || '').length > 30;
 const crewAi = a => a === 'claude' ? 'Claude' : agName(a);
-const crewName = (id, n, m) => id === ses.sid ? L(['本会话', 'This chat']) : id === 'me' ? L(['我', 'Me']) : !/…$/.test(n || '') ? n : m ? crewAi(m.agent) : n.split(/[，。,. ]/)[0].slice(0, 10);
+const crewName = (id, n, m) => id === ses.sid ? L(['本会话', 'This chat']) : id === 'me' ? L(['我', 'Me']) : !crewAuto(n) ? n : m ? crewAi(m.agent) : n.split(/[，。,. ]/)[0].slice(0, 10);
 const crewItem = m => m.item || +(String(m.title).match(/#(\d{2,})/) || [])[1] || crew.jobs?.findLast(j => j.item && j.ids.has(m.id))?.item || 0;
-// 小组里提到的人：在组里的是成员；已经不在组里的从会话清单里找，拿得到是哪家 AI
-const crewWho = id => crew.groups[crew.g]?.members.find(m => m.id === id) || (s => s && { ...s, project: ses.ag.projects.find(c => c.id === s.project)?.project_id === ses.crew ? null : s.project })(ses.ag?.sessions?.find(s => s.id === id));
+// 小组里提到的人：在组里的是成员；已经不在组里的从会话清单里找，拿得到是哪家 AI（那边的 item 是一件事项，成员的是编号）
+const crewWho = id => crew.groups[crew.g]?.members.find(m => m.id === id) || (s => s && { ...s, item: s.item?.id || s.item, project: ses.ag.projects.find(c => c.id === s.project)?.project_id === ses.crew ? null : s.project })(ses.ag?.sessions?.find(s => s.id === id));
 // 每次重画先把名字排好：编号 = 它为哪件事开的，不跟着后来的活变；没有编号的叫标题开头那一小句（和左栏里的字对得上）；重名的后面接 -1、-2
 function crewNames() {
   const ids = new Set(crew.groups[crew.g].members.map(m => m.id)), out = new Map(), seat = new Map();
@@ -68,7 +69,7 @@ function crewNames() {
     const m = crewWho(id);
     if (!m) continue;
     const n = crewName(id, m.title, m), i = m.item || +(String(m.title).match(/#(\d{2,})/) || [])[1];
-    if (!/…$/.test(m.title) || id === ses.sid) { out.set(id, n); continue; }
+    if (!crewAuto(m.title) || id === ses.sid) { out.set(id, n); continue; }
     const k = i ? `${n} #${i}` : String(m.title).split(/[，。；：、,;:…]/)[0].trim().slice(0, 24) || n;
     (seat.get(k) || seat.set(k, []).get(k)).push(id);
   }
@@ -99,7 +100,7 @@ function crewBoard(g) {
   crewBoard.asked = key;
   req('/api/work/project?id=' + g.project).then(x => { if (!x || x.error) return; bdPg[g.project] = x; if (crew.groups[crew.g]?.project === g.project && view === 'as' && ses.ag) asRender(); }).catch(() => {});
 }
-const crewItSt = i => !i ? '' : i.kind === 'block' && !FU_DONE.includes(i.status) ? `<span class="f-st hot">${L(['受阻', 'Blocked'])}</span>` : i.status === 'delivered' ? `<span class="f-st warn">${L(['待验收', 'To sign off'])}</span>` : i.status === 'doing' ? `<span class="f-st ok">${L(['在做', 'Doing'])}</span>` : i.status === 'accepted' || FU_DONE.includes(i.status) ? `<span class="f-st">${L(['已验收', 'Accepted'])}</span>` : '';
+const crewItSt = i => !i ? '' : i.kind === 'block' && !FU_DONE.includes(i.status) ? `<span class="f-st hot">${L(['受阻', 'Blocked'])}</span>` : i.status === 'doing' ? `<span class="f-st ok">${L(['在做', 'Doing'])}</span>` : wkFin(i.status) ? `<span class="f-st">${wkSt(i.status)}</span>` : '';
 // 成员清单：右栏「成员」；点一行打开那个会话
 function crewMemHtml(g) {
   const items = new Map((bdPg[g.project]?.items || []).map(i => [i.id, i.title]));
@@ -107,7 +108,7 @@ function crewMemHtml(g) {
   const by = new Set(g.members.map(m => m.id)), boss = new Map(), kids = new Map(), top = id => { while (boss.has(id)) id = boss.get(id); return id; };
   for (const x of [...crew.all.values()].sort((a, b) => a.id - b.id)) if (crewIsAsk(x) && by.has(x.from)) for (const { id } of x.to) if (by.has(id) && top(x.from) !== id) boss.set(id, x.from);
   for (const m of g.members) if (boss.has(m.id)) { const t = top(m.id); (kids.get(t) || kids.set(t, []).get(t)).push(m); }
-  const row = (m, sub) => { const [c, t] = crewSt(m), i = crewItem(m); return `<div class="crew-row${sub ? ' sub' : ''}" role="button" tabindex="0" title="${esc(m.title)}" onclick="if(!event.target.closest('.nds-icon'))crewTo1(${m.project ? 'null' : g.project},${jsq(m.id)})" onkeydown="keyAct(event,this)">${crewFace(m.id, m, sub ? 17 : 21)}<span translate="no"><b>${esc(crewFull(m))}</b><small>${esc([i ? '#' + i + ' ' + (items.get(i) || '') : agName(m.agent), m.project || ''].filter(Boolean).join(' · '))}</small></span>${c ? `<span class="f-st ${c}">${t}</span>` : ''}<button type="button" class="nds-icon" onclick="crewMember(${jsq(m.id)},false)" title="${L(['移出小组', 'Remove from group'])}" aria-label="${L(['移出小组', 'Remove from group'])}">${ndsIcon('close')}</button></div>`; };
+  const row = (m, sub) => { const [c, t] = crewSt(m), i = crewItem(m); return `<div class="crew-row${sub ? ' sub' : ''}" translate="no" role="button" tabindex="0" title="${esc(m.title)}" onclick="if(!event.target.closest('.nds-icon'))crewTo1(${m.project ? 'null' : g.project},${jsq(m.id)})" onkeydown="keyAct(event,this)">${crewFace(m.id, m, sub ? 17 : 21)}<span translate="no"><b>${esc(crewFull(m))}</b><small>${esc([i ? '#' + i + ' ' + (items.get(i) || '') : agName(m.agent), m.project || ''].filter(Boolean).join(' · '))}</small></span>${c ? `<span class="f-st ${c}">${t}</span>` : ''}<button type="button" class="nds-icon" onclick="crewMember(${jsq(m.id)},false)" title="${L(['移出小组', 'Remove from group'])}" aria-label="${L(['移出小组', 'Remove from group'])}">${ndsIcon('close')}</button></div>`; };
   return `<div class="crew-mem">${g.members.filter(m => !boss.has(m.id)).map(m => row(m) + (kids.get(m.id) || []).map(k => row(k, true)).join('')).join('') || dsNone('users', L(['暂无成员', 'No members yet']))}</div>`;
 }
 // 一件派出去的事画成一块：上面是哪件事、谁派的，下面一人一支——派给谁、交代了什么、回了什么（2026-12-26 用户：谁给谁派活、回复要直观）
@@ -141,7 +142,7 @@ function crewCard(j, root, go) {
 // 小组会话的对话流：AI 之间派活一件事一块，人说的话照常一条条放；按最近有动静的排，有人等批准接在最后
 function crewFeed() {
   const g = crew.groups[0];
-  if (!g) return crew.sig ? dsNone('chat', L(['暂无消息', 'No messages yet'])) : '';
+  if (!g) return crew.sig ? dsNone('chat', L(['暂无消息', 'No messages yet'])) : tmLoadingState();
   crew.nm = crewNames();
   // 派活的答复（后端从对方会话里取的）当成对方回的一句
   const by = new Map(g.members.map(m => [m.id, m])), sent = [...crew.all.values(), ...(crew.sent ? [crew.sent] : [])].flatMap(x => x.answer?.text ? [x, { id: x.id + .5, re: x.id, from: x.to[0].id, from_name: x.to[0].name, to: [{ id: x.from, name: x.from_name }], text: x.answer.text, missed: [], at: Math.max(x.at, x.answer.at) }] : [x]).sort((a, b) => a.at - b.at || a.id - b.id);
@@ -149,7 +150,7 @@ function crewFeed() {
   crewBoard(g);
   const nm = (id, n) => { const m = by.get(id); return m ? crewFull(m) : crewName(id, n); }, hm = t => new Date(t * 1000).toTimeString().slice(0, 5);
   const go = m => `crewTo1(${m.project ? 'null' : g.project},${jsq(m.id)})`;
-  const head = (id, n, small) => { const m = by.get(id); return m ? [`<button type="button" class="bt-av" onclick="${go(m)}" title="${L(['打开会话', 'Open chat'])}" aria-label="${esc(L(['打开会话 ', 'Open chat ']) + nm(id, n))}">${crewFace(id, m, 21)}</button>`, `<div class="nds-answer-name"><button type="button" class="crew-who" onclick="${go(m)}" title="${esc(m.title)}">${esc(nm(id, n))}</button><small>${small}</small></div>`] : [`<span class="bt-av">${crewFace(id, null, 21)}</span>`, `<div class="nds-answer-name"><b>${esc(nm(id, n))}</b><small>${small}</small></div>`]; };
+  const head = (id, n, small) => { const m = by.get(id); return m ? [`<button type="button" class="bt-av" onclick="${go(m)}" title="${L(['打开会话', 'Open chat'])}" aria-label="${esc(L(['打开会话 ', 'Open chat ']) + nm(id, n))}">${crewFace(id, m, 21)}</button>`, `<div class="nds-answer-name" translate="no"><button type="button" class="crew-who" onclick="${go(m)}" title="${esc(m.title)}">${esc(nm(id, n))}</button><small>${small}</small></div>`] : [`<span class="bt-av">${crewFace(id, null, 21)}</span>`, `<div class="nds-answer-name" translate="no"><b>${esc(nm(id, n))}</b><small>${small}</small></div>`]; };
   const out = [];
   let day = null, fresh = false;
   for (const j of jobs) {

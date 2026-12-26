@@ -95,9 +95,11 @@ function prStateShow() {
   const e = $('prState'), s = prStale;
   e.hidden = !s;
   $('btnDlAll').disabled = $('btnAnalyze').disabled = !!s;
+  e.classList.toggle('pr-state', !!prOk);
   if (!s) return;
-  const what = !prOk ? '' : prOk.kw ? L([`「${prOk.kw}」的 `, `“${prOk.kw}”: `]) : prOk.filters.length || prOk.fav ? L(['之前条件下的 ', 'previous filter: ']) : '';
-  put(e, `<b>${L(['未能更新', 'Couldn’t update'])}</b>${W('：', ': ')}${esc(s.msg)}${prOk ? L([`。以下仍是${esc(what)}${prTotal.toLocaleString()} 条`, `. Still showing ${esc(what)}${prTotal.toLocaleString()} results`]) : ''} · <a class="olink" onclick="prBusy=null;loadPr()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a>`);
+  if (!prOk) return void put(e, dsErr(s.msg, 'prBusy=null;loadPr()'));   // 一条都没读到过：整页写原因
+  const what = prOk.kw ? L([`「${prOk.kw}」的 `, `“${prOk.kw}”: `]) : prOk.filters.length || prOk.fav ? L(['之前条件下的 ', 'previous filter: ']) : '';
+  put(e, `<b>${L(['未能更新', 'Couldn’t update'])}</b>${W('：', ': ')}${esc(s.msg)}${L([`。以下仍是${esc(what)}${prTotal.toLocaleString()} 条`, `. Still showing ${esc(what)}${prTotal.toLocaleString()} results`])} · <a class="olink" onclick="prBusy=null;loadPr()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a>`);
 }
 async function loadPr() {
   prHdSync();
@@ -146,7 +148,7 @@ async function loadPr() {
       const tot = ss => ss.reduce((a, s) => a + s.n, 0);
       const opts = [...grp].sort((a, b) => tot(b[1]) - tot(a[1])).map(([g, ss]) => `<optgroup label="${esc(g)}">${ss.map(s =>
         `<option value="${esc(s.name)}">${esc(srcLabel(s))}${W(`（${s.n}）`, ` (${s.n})`)}</option>`).join('')}</optgroup>`)
-        .concat(hasProducts ? ['<option value="">商品</option>'] : []);
+        .concat(hasProducts ? [`<option value="">${L(['商品', 'Product'])}</option>`] : []);
       const recs = named.filter(s => s.kind === 'record' && s.entity !== 'chat' && s.entity !== 'favorite'); if (recs.length > 1) opts.unshift(`<option value="*">${L(['全部来源', 'All sources'])}</option>`);
       // 比原始字符串而不是 innerHTML：英文界面会翻译 DOM，比 innerHTML 永远不等，下拉框每 3 秒被重建（展开即被关掉）
       put($('src'), opts.join(''));

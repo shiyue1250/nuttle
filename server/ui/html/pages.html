@@ -1,6 +1,6 @@
     <section class="page" id="page-ov">
       <div class="demo-home" id="demoHome" hidden></div>
-      <!-- 首页「此刻」：接着做、等你拍板、群聊、刚整理好（nwRender）；二级页 #nwSub：等你处理、关于我、邮件简报 -->
+      <!-- 首页「此刻」：接着做、等你拍板、群聊、刚整理好（nwRender）；二级页 #nwSub：等你拍板、关于我、邮件简报 -->
       <div id="nwHome">
         <section id="ndsStartPage" hidden></section>
         <div class="sub-hd" data-bar><div class="sub-hd-l"><h2 class="sub-title" id="nwGreetT"></h2><time class="num" id="ndsDate"></time></div></div>
@@ -33,14 +33,14 @@
           <span class="sub">每天发一次主域名与已连接平台，不含路径、内容和账号</span>
           <details class="bn-d"><summary class="sub">查看发送内容</summary><div class="sub" id="sigWhat"></div></details></div>
         <div class="bn-a"><button class="mini" onclick="sigAnswer(false)">不发送</button><button class="mini pri" onclick="sigAnswer(true)">同意发送</button>
-          <button class="ghost mini" onclick="$('sigBanner').hidden=true;sigLater=true" title="下次再问" aria-label="下次再问">×</button></div>
+          <button class="ghost mini" onclick="$('sigBanner').hidden=true;sigLater=true" title="下次再问" aria-label="下次再问">✕</button></div>
       </div>
       <div class="pane-box full" id="epBox">
         <div class="l2-panel-hd"><div style="display:flex;align-items:center;gap:12px"><div class="seg-pill" id="epSeg"><button class="act" data-t="ep" onclick="epTab('ep')">已发现接口</button><button data-t="site" onclick="epTab('site')">网站</button></div><span class="sub" id="dsNote"></span></div>
           <div id="epFilters">
             <nt-select id="epSource" aria-label="站点" onchange="epFilter()"><option value="">全部站点</option></nt-select>
             <nt-select id="epAge" aria-label="最近请求时间" onchange="epFilter()"><option value="">全部时间</option><option value="3600">近一小时</option><option value="86400">近一天</option><option value="604800">近七天</option></nt-select>
-            <input id="kw" class="pj-search" type="search" placeholder="筛选接口 / 搜索响应内容" oninput="epFilter();searchContent()">
+            <input id="kw" class="pj-search" type="search" placeholder="搜索接口或内容" oninput="epFilter();searchContent()">
             <button type="button" class="nds-link" onclick="openExports()" id="epExports" title="打开导出文件夹" aria-label="打开导出文件夹"><i data-nds-icon="folder"></i></button>
           </div></div>
         <div class="tbl-scroll" id="viewEp"><table class="sb-tbl sb-compact"><thead><tr>
@@ -94,7 +94,7 @@
 
     <section class="page" id="page-kb">
       <!-- 知识：一页、没有页签。顶上一个输入框，左「我会的」，右「我在跟的」；主题、事物、群分享、问答是点进去的子视图（左上「‹ 知识」回来） -->
-      <div class="sub-hd" data-bar><div class="sub-hd-l"><span id="kbBack"></span><h2 class="sub-title" id="kbH">知识</h2><div id="kbSeg"></div></div><div class="sub-hd-r"><div class="kb-bar" id="kbBar"></div></div></div>
+      <div class="sub-hd" data-bar><div class="sub-hd-l"><span id="kbBack"></span><h2 class="sub-title" id="kbH">知识</h2><span class="num" id="kbN"></span><div id="kbSeg"></div></div><div class="sub-hd-r"><div class="kb-bar" id="kbBar"></div><span id="kbAdd"></span></div></div>
       <div id="knView"></div>
 
       <div id="kbTopicsView" hidden>
@@ -183,7 +183,7 @@
           <div id="dlNote" role="status"></div>
           <div class="dl-tools">
             <div id="dlSeg"></div>
-            <input id="dlQ" class="pj-search" type="search" placeholder="搜索文件名、来源…" aria-label="搜索下载" oninput="dlFilterQ()">
+            <input id="dlQ" class="pj-search" type="search" placeholder="搜索文件、来源" aria-label="搜索下载" oninput="dlFilterQ()">
             <span id="dlStatus"></span><span class="track" id="dlQueue" role="switch" tabindex="0" aria-labelledby="dlStatus" aria-disabled="true" onclick="dlQueueChange(this)" onkeydown="keyAct(event,this)"><span class="knob"></span></span>
           </div>
         </div>
@@ -192,7 +192,7 @@
       </div>
     </section>
 
-    <!-- 微信本机聊天（方案 6.3：长内容 + 自带导航，从弹窗改成页面）：平台 → 微信 → 聊天记录。
+    <!-- 微信本机聊天（方案 6.3：长内容 + 自带导航，从弹窗改成页面）：来源 → 微信。
          「读取微信本地数据」总开关去掉了——它就是平台详情里「聊天与群聊」「收藏」两个开关一起开关 -->
     <section class="page" id="page-sb"><div id="sbView"></div>
 <section id="sbCut" aria-labelledby="sbCutTitle" hidden>
@@ -322,7 +322,7 @@
             <div class="acct" id="acctBox"><span class="sub">读取中…</span></div>
             <div class="set-list">
               <button type="button" class="set-row" id="ndsTeams" onclick="tab('tm')" data-search="成员 邀请 共享 项目 team members invite"><span class="set-k">团队与共享</span><span class="set-v"></span></button>
-              <button type="button" class="set-row" onclick="scGo('scAcct',false,'profile',true)" data-search="切换 预览 首页名称 空间 switch space home name"><span class="set-k">身份与空间</span></button>
+              <button type="button" class="set-row" onclick="scGo('scAcct',false,'profile',true)" data-search="切换 预览 显示名称 空间 switch space display name"><span class="set-k">身份与空间</span></button>
               <button type="button" class="set-row" onclick="scGo('scAcct',false,'enterprise',true)" data-search="部署 公钥 实例 成员 备份 deployment key instance backup"><span class="set-k">企业服务</span></button>
             </div></div>
           <div class="sc-grp" id="scAi"><header><h2></h2><button type="button" class="ghost-pill" id="scAiDemo" onclick="gpStart('p5')" hidden>体验示例</button></header><div class="set-list">
@@ -337,11 +337,11 @@
             <div class="set-row" id="rowMcp"><span class="set-k">让外部 AI 读取资料（MCP） <button type="button" class="qm" data-tip="接入 Claude / Codex" data-tip-en="Connect Claude / Codex">?</button></span><span class="set-v" id="mcpSum"></span>
               <button class="ghost-pill" onclick="drOpen('drMcp')">管理</button></div>
             <div class="set-row" id="rowRelay"><span class="set-k">云端 AI 中继 <button type="button" class="qm" data-tip="经官网中继读本机，默认只读；加密转发不存储，需本机运行" data-tip-en="Reads this computer through the relay, read-only by default; encrypted and never stored; Nuttle must be running">?</button></span><span class="set-v" id="rlSum"></span><span id="rlAct" class="acts"></span></div>
-            <div class="set-row" id="rowExt"><span class="set-k">外部服务与技能 <button type="button" class="qm" data-tip="改动数据的能力是否先批准，按「AI 权限」中「Bot 执行工具」的设置；令牌仅存本机" data-tip-en="Whether actions that change data ask you first follows “Bot tools” under AI permissions; tokens stay on this computer">?</button></span><span class="set-v" id="extSum"><span class="sub">读取中…</span></span>
+            <div class="set-row" id="rowExt"><span class="set-k">外部服务与技能 <button type="button" class="qm" data-tip="改动数据的能力是否先批准，按「AI 权限策略」中「Bot 执行工具」的设置；令牌仅存本机" data-tip-en="Whether actions that change data ask you first follows “Bot tools” under AI permissions; tokens stay on this computer">?</button></span><span class="set-v" id="extSum"><span class="sub">读取中…</span></span>
               <button class="ghost-pill" onclick="extOpen()">管理</button></div>
             <button type="button" class="set-row" onclick="bmOpen()" data-search="囤囤鼠 记忆 个人 偏好 personal memory preferences"><span class="set-k">长期记忆</span></button>
             <button type="button" class="set-row" onclick="ndsChatAbility()" data-search="工具 方法 技能 服务 插件 MCP tools methods skills plugins"><span class="set-k">能力中心</span></button>
-            <button type="button" class="set-row" onclick="tab('bot');if(view==='bot')btTabSet('tasks')" data-search="频率 自动 周期 计划 任务 schedule tasks automation"><span class="set-k">定时与自动</span></button>
+            <button type="button" class="set-row" onclick="tab('bot');if(view==='bot')btTabSet('tasks')" data-search="频率 自动 周期 计划 任务 简报 日报 schedule tasks automation brief digest"><span class="set-k">定时与自动</span></button>
             <!-- Bot 顶上的轮换建议有没有用：本机记的展示 / 点了 / 发出，哪类来的点得最多 -->
             <div class="set-row" id="rowSug"><span class="set-k" id="ndsSuggestLabel">Bot 建议开关</span><span class="set-v" id="sugSum"><span class="sub">读取中…</span></span>
               <button type="button" id="ndsPromptToggle" role="switch" aria-checked="false" aria-labelledby="ndsSuggestLabel" aria-describedby="sugSum" class="track" onclick="ndsTogglePrompts()"><span class="knob"></span></button></div>
@@ -366,7 +366,7 @@
           </div></div>
           <!-- 手机：配对设备与项目放一起——配项目就是为了在手机上用 -->
           <div class="sc-grp" id="scPhone"><header><h2></h2></header><div class="set-list">
-            <div class="set-row" id="syncEntry"><span class="set-k">我的设备</span><span class="set-v">登录后可在多台设备间同步</span><button class="ghost-pill" onclick="scGo('scAcct')">登录</button></div>
+            <div class="set-row" id="syncEntry" hidden><span class="set-k">我的设备</span><span class="set-v">登录后可在多台设备间同步</span><button class="ghost-pill" onclick="scGo('scAcct')">登录</button></div>
             <div class="set-row cy" id="cyBox" data-search="设备名 远程权限 同步 device access sync" hidden></div>
             <!-- 手机：扫码配对后在手机上给电脑上的 Claude Code 发消息、看回复、批准操作 -->
             <div class="set-row" id="rowPhone" data-search="连接 配对 扫码 pairing QR phone"><span class="set-k">手机 <button type="button" class="qm" data-tip="在手机上给电脑上的 Claude Code 发消息、看回复、批准操作；端到端加密" data-tip-en="Message Claude Code on this computer from your phone, read replies, approve actions; end-to-end encrypted">?</button></span><span class="set-v" id="phSum"><span class="sub">读取中…</span></span>
@@ -374,7 +374,6 @@
             <div class="set-row" id="rowPush" data-search="通知 目标 发送 频率 脱敏 notifications target"><span class="set-k">推送出口</span><span class="set-v" id="pushSum"><span class="sub">读取中…</span></span>
               <button class="ghost-pill" onclick="drOpen('drPush')">管理</button></div>
             <button type="button" class="set-row" onclick="scGo('scOut',false,'delivery')" data-search="推送 渠道 接收人 格式 保存位置 recipients format storage"><span class="set-k">外发与导出</span></button>
-            <button type="button" class="set-row own-only" onclick="tab('in')" data-search="简报 日报 brief digest"><span class="set-k">定期简报</span></button>
             <div class="set-row" id="rowPartner"><span class="set-k">伙伴网页 <button type="button" class="qm" data-tip="伙伴在专属网页提需求，进「此刻」的「等你拍板」；本机加密" data-tip-en="Partners post requests on their page, landing under Needs you; encrypted here">?</button></span><span class="set-v" id="ptSum"><span class="sub">读取中…</span></span>
               <button class="ghost-pill" onclick="ptOpen()">管理</button></div>
             <div class="set-row" id="rowBak"><span class="set-k">主库备份 <button type="button" class="qm" data-tip="每周一次，电脑空闲时进行；新的一份核对无误后才删旧的" data-tip-en="Weekly, while the computer is idle; an old copy is deleted only after the new one is verified">?</button></span><span class="set-v" id="bkSum"><span class="sub">读取中…</span></span><span id="bkAct" class="acts"></span></div>

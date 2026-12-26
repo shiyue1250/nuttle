@@ -136,7 +136,7 @@ fn bitable_row(body: &Value) -> Value {
     let s = |k: &str| body[k].as_str().unwrap_or("").to_string();
     let at = |t: i64| chrono::DateTime::from_timestamp(t, 0).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default();
     let kind = match body["event"].as_str() {
-        Some("insight") => "洞察",
+        Some("insight") => "分析",
         Some("knowledge") => "知识",
         Some("follow") => "关注",
         _ => "",
@@ -372,7 +372,7 @@ mod tests {
         let events = [
             (json!({ "event": "insight", "ref": "nuttle:insight/15", "job_id": 15, "title": "每日整理", "headline": "承接情绪",
                      "findings": [{ "title": "机会在承接情绪", "level": "high", "verdict": { "verdict": "adopt" }, "evidence": [{ "quote": "不是制造情绪", "platform_name": "微信" }] }] }),
-             "洞察", "洞察 #15 每日整理", "1. 【强】机会在承接情绪 ✅已采纳\n> 「不是制造情绪」—— 微信"),
+             "分析", "分析 #15 每日整理", "1. 【强】机会在承接情绪 ✅已采纳\n> 「不是制造情绪」—— 微信"),
             (json!({ "event": "knowledge", "ref": "nuttle:knowledge/run/1", "topics": [{ "name": "部署", "new": [{ "title": "48 tok/s", "relation": "improve" }], "ended": [] }] }),
              "知识", "知识更新 · 1 个分类", "- 提升：48 tok/s"),
             (json!({ "event": "follow", "ref": "nuttle:wechat-local/chat/g#9", "title": "露营群", "lines": [{ "who": "张三", "text": "周六去吗" }] }),

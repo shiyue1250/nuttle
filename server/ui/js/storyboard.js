@@ -348,7 +348,8 @@ async function sbEdit(td, i, id) {
 // 重拆：配了什么跑什么，不弹框、不跳设置。
 // 台词 = 语音转写（本机或在线）；画面 / 景别 / 作用 = 对话模型。都没配只提示一句
 async function sbRun() {
-  const [c, a] = await Promise.all([req('/api/llm').catch(() => ({})), req('/api/asr/local').catch(() => null)]);
+  let c, a;
+  try { [c, a] = await asrCfg(); } catch (e) { return toast(e.message); }
   const asr = a?.mode === 'local' ? !!a.models?.find(x => x.id === a.model)?.ready : !!c.asr_model;
   if (!asr && !(c.base_url && c.model)) return toast(L(['未配置转写或对话模型', 'No speech or chat model set up']));
   if (asr) await sbSpeech();

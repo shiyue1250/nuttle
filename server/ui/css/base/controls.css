@@ -7,6 +7,10 @@
 @font-face{font-family:"Niphra";font-style:normal;font-display:swap;font-weight:200 800;src:url(/vendor/niphra-latin.woff2) format("woff2");unicode-range:U+21-2F,U+3A-7E,U+A9,U+B7,U+2019,U+2026}
 @font-face{font-family:"Inter";font-style:normal;font-display:swap;font-weight:100 900;src:url(/vendor/inter-latin.woff2) format("woff2");
   unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+/* 等宽字体只管字母数字，中文落回界面字体：整套等宽里一个汉字占两格，「/写文章」会写成一字一空。代码块要对齐，仍用整套（--mono-cn） */
+@font-face{font-family:"Nuttle Mono";font-weight:100 500;src:local("Maple Mono NF CN Regular"),local("MapleMono-NF-CN-Regular"),local("Maple Mono CN Regular"),local("MapleMono-CN-Regular");unicode-range:U+0-2FFF}
+@font-face{font-family:"Nuttle Mono";font-weight:600;src:local("Maple Mono NF CN SemiBold"),local("MapleMono-NF-CN-SemiBold"),local("Maple Mono CN SemiBold"),local("MapleMono-CN-SemiBold");unicode-range:U+0-2FFF}
+@font-face{font-family:"Nuttle Mono";font-weight:700 900;src:local("Maple Mono NF CN Bold"),local("MapleMono-NF-CN-Bold"),local("Maple Mono CN Bold"),local("MapleMono-CN-Bold");unicode-range:U+0-2FFF}
 :root{
   --bg:#F6F3EA; --bg-alt:#EDE7D9; --surface:#FFFFFF; --surface-2:#FAF7F0; --surface-glass:rgba(255,255,255,.8);
   --forest:#122B23; --forest-2:#1A3C31; --forest-deep:#0B1C17;
@@ -25,7 +29,8 @@
   --shadow-stage:0 24px 50px -22px rgba(10,26,20,.44),0 0 0 1px rgba(240,190,115,.22);
   --r-xl:22px; --r-lg:18px; --r-md:14px; --r-sm:10px; --r-pill:999px;
   --font:"Niphra","Inter","PingFang SC","Hiragino Sans GB","Microsoft YaHei UI","Microsoft YaHei","Nuttle Symbols","Segoe UI Emoji",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --mono:"Maple Mono NF CN","Maple Mono CN",ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"PingFang SC","Microsoft YaHei","Nuttle Symbols","Segoe UI Emoji",monospace;
+  --mono-cn:"Maple Mono NF CN","Maple Mono CN",var(--mono);
+  --mono:"Nuttle Mono",ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"PingFang SC","Microsoft YaHei","Nuttle Symbols","Segoe UI Emoji",monospace;
   --spring:cubic-bezier(.34,1.56,.64,1);
   /* 旧名别名 */
   --bg2:var(--bg-alt); --panel:var(--surface); --panel2:var(--surface-2); --line2:var(--line-2);
@@ -92,6 +97,7 @@ body{margin:0;background:var(--bg);color:var(--fg);font-size:var(--fs-sm);line-h
   letter-spacing:normal}
 .num{font-variant-numeric:tabular-nums}
 code,pre,.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+pre{--mono:var(--mono-cn)}
 
 /* ── 应用骨架：左侧导航 + 分页内容 ── */
 #navKb i{}
@@ -287,10 +293,9 @@ h1,h2,h3,.hf-t,.in-sum h2{text-wrap:balance}
 .ml-row{display:flex;align-items:center;gap:var(--sp-3);padding:var(--sp-2) 0;border-bottom:1px solid var(--line)}
 .ml-main{flex:1;min-width:0;display:grid}
 .ext-row{cursor:pointer}.ext-chev{color:var(--mute);transition:transform var(--t-fast) var(--ease)}.ext-row.open .ext-chev{transform:rotate(90deg)}
-/* 模型行主体与「添加模型」是原生按钮，去掉按钮外观、保留原来的行样式 */
-.ml-hit,.ml-add{flex:1;min-width:0;display:flex;align-items:center;gap:var(--sp-3);margin:0;padding:var(--sp-1) 0;border:0;background:none;box-shadow:none;text-align:left;font:inherit;color:inherit;white-space:normal;cursor:pointer}
-.ml-hit:hover,.ml-add:hover,.ml-hit:active:not(:disabled),.ml-add:active:not(:disabled){background:none;transform:none}
-.ml-add{flex:none;display:inline-flex;color:var(--accent)}
+/* 模型行主体是原生按钮，去掉按钮外观、保留原来的行样式 */
+.ml-hit{flex:1;min-width:0;display:flex;align-items:center;gap:var(--sp-3);margin:0;padding:var(--sp-1) 0;border:0;background:none;box-shadow:none;text-align:left;font:inherit;color:inherit;white-space:normal;cursor:pointer}
+.ml-hit:hover,.ml-hit:active:not(:disabled){background:none;transform:none}
 .ml-row.cy-lv{flex-direction:column;align-items:stretch;gap:var(--sp-2)}.ml-row.cy-lv p{margin:0}.ml-row.cy-lv .seg{align-self:flex-start}
 .ml-row.pick{cursor:pointer}.ml-row.pick:hover b{color:var(--accent)}.ml-row.on b{color:var(--accent)}
 .bc-model-picker [data-step]:not([hidden]){display:flex;flex-direction:column}

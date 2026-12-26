@@ -1,20 +1,18 @@
 /* Real workspace actions and delivery review */
 :root[data-nds] #ndsActions{border-radius:var(--r-xl);border:1px solid var(--line);box-shadow:var(--nds-lift);padding:0;color:var(--ink);background:var(--surface);width:min(540px,92vw);max-height:86vh;overflow:hidden;gap:0}
 :root[data-nds] #ndsActions[open]{display:flex;flex-direction:column}
-#ndsActions header,#ndsActions footer:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:none;padding:14px 22px}
+#ndsActions header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:none;padding:14px 22px}
 #ndsActions header{border-bottom:1px solid var(--line)}
-#ndsActions footer{border-top:1px solid var(--line)}
 #ndsActions #ndsActionTitle{font-weight:600;font-size:var(--nds-h2);line-height:1.4;margin:0;flex:1}
 #ndsActions #ndsActionClose{background:none;border:0;font-size:19px;height:var(--nds-compact);width:var(--nds-compact)}
 #ndsActions #ndsActionBody{padding:14px 18px;overflow:auto;min-height:0;overscroll-behavior:contain;color:var(--ink)}
 #ndsActions #ndsActionBody p{padding:18px 10px;margin:0;color:var(--ink-m);font-size:var(--nds-ui);line-height:1.7;overflow-wrap:anywhere}
 #ndsActions input[type=search]{width:100%;height:var(--nds-btn);border-radius:var(--nds-round);background:var(--surface);border:1px solid var(--line-2);padding-inline:12px;color:var(--ink);font-size:var(--nds-ui);margin-bottom:10px}
-#ndsActions #ndsActionBody button,#ndsActions footer button{display:flex;align-items:center;justify-content:flex-start;gap:9px;text-align:left;line-height:1.5;font-size:var(--nds-ui);color:var(--ink);padding:10px;border:0;border-radius:var(--nds-round);width:100%;background:transparent;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
-#ndsActions footer button{width:auto;font-size:var(--nds-small);padding:7px 9px;color:var(--ink-m)}
+#ndsActions #ndsActionBody button:not(.nds-empty *){display:flex;align-items:center;justify-content:flex-start;gap:9px;text-align:left;line-height:1.5;font-size:var(--nds-ui);color:var(--ink);padding:10px;border:0;border-radius:var(--nds-round);width:100%;background:transparent;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
 #ndsActions #ndsActionBody h3{margin:0 0 10px 9px;font-size:var(--nds-ui);color:var(--ink-m);font-weight:600}
 #ndsActions #ndsActionBody button span{flex:1;min-width:0;line-height:1.65;font-size:var(--nds-body);font-weight:500}
 #ndsActions #ndsActionBody button small{display:block;font-size:var(--nds-small);color:var(--ink-m);font-weight:400}
-#ndsActions #ndsActionBody button:hover,#ndsActions footer button:hover,#ndsActions #ndsActionClose:hover{background:var(--nds-hover)}
+#ndsActions #ndsActionBody button:hover,#ndsActions #ndsActionClose:hover{background:var(--nds-hover)}
 #ndsActions #ndsActionBody button[aria-current]{background:var(--brand-soft);color:var(--brand)}
 #ndsActions button svg{width:17px;height:17px;flex:none;color:var(--brand)}
 /* Shared materials and member detail share one master-detail surface. */
@@ -161,7 +159,7 @@
 .review-work :is(.review-tag,.tg-alias){display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap}
 .tg-alias .review-tag>button{position:relative}.tg-alias .review-tag>button::after{content:'';position:absolute;inset:-6px -7px}
 .review-work .review-tag{background:var(--brand-soft);border-radius:6px;color:var(--brand);font-size:var(--nds-small);padding:3px 7px;max-width:100%;font-weight:600}
-.review-work .review-tag button{border:none;background:transparent;height:auto;padding:0;line-height:1;color:inherit;font-size:var(--nds-h3)}
+.review-work .review-tag button{border:none;background:transparent;height:auto;padding:0;line-height:1;color:inherit;font-size:11px}
 .review-work .brief-line{gap:8px}
 .review-work button.review-link{border:0;text-align:left;width:100%;height:auto;background:none;padding:12px 14px;white-space:normal;border-radius:var(--nds-round);font-size:var(--nds-ui);font-weight:400;line-height:1.65;color:var(--ink);overflow-wrap:anywhere;display:block}
 .review-work .review-link :is(b,small){display:block}
@@ -233,13 +231,13 @@
 #page-pc:is(.at-pub,#pubWorkspace:not([hidden]))>:is(#pcView,#pcWeb),#pubWorkspace[hidden],#pubWorkspace [hidden],#ndsActions[data-kind=publication] [hidden]{display:none!important}
 #pubWorkspace,.pub-work{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
 #pubWorkspace,#ndsActions[data-kind=publication]{color:var(--ink);font-size:var(--nds-ui);line-height:1.65}
-#pubHead,.pub-line,#pubFoot,.pub-choice,.pub-entry,#pubWorkspace button,#pubThumbs>div>div,#ndsActions[data-kind=publication] footer{display:flex;align-items:center;gap:12px}
+#pubHead,.pub-line,#pubFoot,.pub-choice,.pub-entry,#pubWorkspace button,#pubThumbs>div>div{display:flex;align-items:center;gap:12px}
 #pubHead{margin-bottom:19px;min-height:var(--nds-btn);flex-wrap:wrap}
 #pubWorkspace h2,#pubWorkspace h3{margin:0;line-height:1.45}
 #pubHead h2{font-size:var(--nds-h1);font-weight:650;letter-spacing:-.035em;line-height:1.2;flex:1}
 #pubWorkspace h3,#pubWorkspace .pub-line label{font-weight:600;font-size:var(--nds-h3)}
 #pubWorkspace .pub-frame h2{font-size:var(--nds-h2);font-weight:600}
-#pubWorkspace button,#ndsActions[data-kind=publication] footer button{height:var(--nds-btn);justify-content:center;gap:7px;font-size:var(--nds-ui);padding:0 14px;border-radius:var(--nds-round);white-space:nowrap}
+#pubWorkspace button{height:var(--nds-btn);justify-content:center;gap:7px;font-size:var(--nds-ui);padding:0 14px;border-radius:var(--nds-round);white-space:nowrap}
 #pubWorkspace button.nds-link{padding:0;height:var(--nds-compact);color:var(--brand);border:0;background:none;font-weight:500;font-size:var(--nds-small)}
 #pubWorkspace button:not(.btn-ok):hover{background:var(--nds-hover)}
 #pubWorkspace button svg{width:16px;height:16px;flex:none}
@@ -302,9 +300,6 @@
 #ndsActions[data-kind=publication] #ndsActionBody{gap:12px;display:block;padding:20px 24px}
 #ndsActions[data-kind=publication] #ndsActionBody h3{margin:8px 0 0;font-size:var(--nds-h3);color:var(--ink);overflow-wrap:anywhere}
 #ndsActions[data-kind=publication] label{display:block;margin-top:16px}
-#ndsActions[data-kind=publication] footer{justify-content:flex-end;padding:14px 24px;border-top:1px solid var(--line)}
-#ndsActions[data-kind=publication] footer button{width:auto;border:1px solid var(--line-2)}
-#ndsActions[data-kind=publication] footer .btn-ok{background:var(--brand);color:var(--btn-fg);border-color:transparent}
 @media(max-width:1040px){#pubMain,#pubSide{padding:18px}#pubWorkspace #pubThumbs>div>button{height:102px}#pubFoot{padding:12px 18px;gap:8px}}
 @media(max-width:810px){
  .pub-frame{display:flex;flex-direction:column;overflow:auto}
@@ -322,10 +317,10 @@
 #sendDesk>header{margin-bottom:16px;min-height:41px}
 #sendDesk>header h2{font-size:var(--nds-h1);font-weight:700;letter-spacing:-.04em}
 #sendDesk>header h2,#sendDesk .out-line>:first-child:not(svg,button),.out-dest span,#outPath{flex:1;min-width:0}
-.out-line,#sendDesk button,#sendDesk label,#ndsActions[data-kind=report] footer button{
+.out-line,#sendDesk button,#sendDesk label{
   display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}
 .out-line{flex-wrap:wrap}
-#sendDesk button,#ndsActions[data-kind=report] footer button{min-height:var(--nds-btn);justify-content:center;gap:7px;font-size:var(--nds-ui);padding-inline:16px;border-radius:var(--nds-round)}
+#sendDesk button{min-height:var(--nds-btn);justify-content:center;gap:7px;font-size:var(--nds-ui);padding-inline:16px;border-radius:var(--nds-round)}
 #sendDesk>header .back-btn{min-height:0;padding:0;margin-right:2px;font-size:var(--nds-small)}
 #sendDesk button.nds-link{min-height:var(--nds-compact);border:0;padding:0;background:none;font-weight:500;font-size:var(--nds-small);color:var(--brand)}
 #sendDesk button:hover:not(.btn-ok){background:var(--nds-hover)}
@@ -360,7 +355,6 @@
 #outTest{margin:18px 0 12px;width:100%}
 #outSide details{margin-top:16px}
 #outSide summary,#tmDocSheet .team-compare>summary{cursor:pointer;min-height:24px;align-content:center}
-#ndsActions[data-kind=report] #ndsActionTools{justify-content:flex-end}
 @media(max-width:1120px){
   #outForm,#outSide{padding:20px}
   .out-card{padding:16px}

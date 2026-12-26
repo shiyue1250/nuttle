@@ -27,14 +27,14 @@ function bdAi(i) {
 function bdAiBtn(i, pid) {
   const a = bdAi(i);
   if (!a) return '';
-  return a.id && pid ? `<button type="button" class="lk-wo" title="${esc(a.title || L(['打开会话', 'Open chat']))}" aria-label="${L(['打开会话', 'Open chat'])}" onclick="event.stopPropagation();asOpen(${pid},${jsq(a.id)})">${agMark(a.agent)}</button>` : `<span class="lk-wo" title="${esc(a.title)}">${agMark(a.agent)}</span>`;
+  return a.id && pid ? `<button type="button" class="lk-wo" translate="no" title="${esc(a.title || L(['打开会话', 'Open chat']))}" aria-label="${L(['打开会话', 'Open chat'])}" onclick="event.stopPropagation();asOpen(${pid},${jsq(a.id)})">${agMark(a.agent)}</button>` : `<span class="lk-wo" translate="no" title="${esc(a.title)}">${agMark(a.agent)}</span>`;
 }
 function bdCard(i, pid, own, client) {
   const block = i.kind === 'block', team = pid === TM_BD, [due, cls] = i.due ? fuDue(i.due) : [fuRel(i.created), ''], x = (t, c = '') => `<span${c ? ` class="${c}"` : ''}>${t}</span>`;
   const st = i.ai?.live ? (i.ai.wait ? `<span class="lk-st wait"><i class="sq wait"></i>${L(['等你', 'Needs you'])}</span>` : `<span class="lk-st"><i class="sq run"></i>${L(['在跑', 'Running'])}</span>`) : '';
   const meta = (fuOff(i) ? x(L(['说法不一致', 'Mismatch']), 'warn') : '') + (i.wait ? x(L(['等确认', 'Pending']), 'warn') : '') + st + x(esc(due), cls)
     + (i.waits?.length ? `<span title="${esc(i.waits.map(n => fuFind(n)?.title || '#' + n).join('\n'))}">${L([`等 ${i.waits.length} 项`, `After ${i.waits.length}`])}</span>` : '')
-    + (i.asker && i.asker !== client && !wkMe(i.asker) ? x(`${esc(i.asker)} ${L(['提', 'asked'])}`) : '') + (i.owner && !wkMe(i.owner) ? x(esc(i.owner)) : '');
+    + (i.asker && i.asker !== client && i.asker !== i.owner && !wkMe(i.asker) ? x(`${esc(i.asker)} ${L(['提', 'asked'])}`) : '') + (i.owner && !wkMe(i.owner) ? x(esc(i.owner)) : '');
   const tool = (icon, t, js) => `<button type="button" class="lk-wo lk-hv" title="${t}" aria-label="${t}" onclick="event.stopPropagation();${js}">${ndsIcon(icon)}</button>`;
   return `<article class="lk-tk" data-id="${i.id}" data-need="${block ? '' : 1}" tabindex="0" title="${esc(i.title)}" onclick="fuCard(${i.id})" onkeydown="bdKey(event,this,${i.id})"${block ? '' : ' draggable="true"'}>
     <b translate="no">${esc(i.title)}</b><footer translate="no">${meta}<i></i>${!block && !team && !i.ai?.live ? tool('bot', L(['派给 AI', 'Give to AI']), `aiGive(this,{pid:${pid},item:${i.id},title:${jsq(i.title)}})`) : ''}${block ? '' : tool('check', L(['完成', 'Done']), `fuSet(${i.id},{status:'delivered'})`)}${bdAiBtn(i, own)}</footer></article>`;
@@ -43,6 +43,7 @@ function bdCard(i, pid, own, client) {
 function bdBar(pid, pg, done, items, chats) {
   const team = pid === TM_BD, p = (pj?.projects || []).find(x => x.id === pid), b = (js, t, n) => `<button class="ghost" onclick="${js}">${t}${n ? `<small class="num">${n}</small>` : ''}</button>`;
   const seg = !bdEl() ? '' : `<div class="seg-pill">${[['', L(['看板', 'Board'])], ['ses', L(['会话', 'Chats']), chats], ['done', L(['完成', 'Done']), done]].map(([k, t, n]) => `<button type="button" aria-pressed="${(bdMode[pid] || '') === k}"${k === 'done' ? ' data-k="live"' : ''} onclick="bdGo(${pid},'${k}')">${t}${n ? `<span class="num">${n}</span>` : ''}</button>`).join('')}</div>`;
+  for (const k of ['bd-mine', 'bd-wait', 'bd-dec']) delete fuMore[k];   // 上一个项目的
   if (team) return seg;
   const open = items.filter(i => !FU_DONE.includes(i.status) && !i.dismissed), outs = (pg.outputs || []).length + (pg.pieces || []).length;
   const lists = [['bd-mine', L(['我的待办', 'My to-dos']), open.filter(i => i.kind === 'todo' && wkMe(i.owner))], ['bd-wait', L(['等待他人的', 'Waiting on others']), open.filter(i => i.kind === 'todo' && !wkMe(i.owner))], ['bd-dec', L(['已定事项', 'Decided']), items.filter(i => i.kind === 'decision' && !i.dismissed)]].filter(x => x[2].length);
@@ -51,10 +52,10 @@ function bdBar(pid, pg, done, items, chats) {
     + b(`bdMode[${pid}]='rp';rpRender(bdEl(),${pid})`, L(['汇报', 'Report'])) + (smp ? '' : b(`tab('pj');pjWeekOpen(${pid},undefined,${pid})`, L(['项目周报', 'Weekly report'])))
     + lists.map(([k, t, l]) => b(`fuList('${k}')`, t, l.length)).join('') + '<hr class="wk-hr">'
     + ((pg.topics || []).length ? ['post', 'script', 'storyboard', 'selection'].map(k => b(`wkCreate(this.closest('details'),'${k}')`, W('生成', 'Write ') + L(WK_OUT[k]))).join('') + '<hr class="wk-hr">' : '')
-    + b(`ntOpen(${pid})`, L(['笔记', 'Notes'])) + b(`pjRuleOpen(${pid})`, L(['项目规则', 'Project rules'])) + b(tm?.shares?.['project:' + pid] ? `tsScopeOpen(${pid})` : `pjCfgOpen(${pid},'people')`, L(['共享范围', 'Sharing scope'])) + b(`pjCfgOpen(${pid})`, L(['项目配置', 'Setup'])));
+    + b(`ntOpen(${pid})`, L(['笔记', 'Notes'])) + b(`pjRuleOpen(${pid})`, L(['项目规则', 'Project rules'])) + b(`tsScopeOpen(${pid})`, L(['共享范围', 'Sharing scope'])) + b(`pjCfgOpen(${pid})`, L(['项目配置', 'Setup'])));
 }
 function bdSesHtml(p, team) {
-  const all = pjSesOf(p), live = s => s.asks > 0 || ['waiting', 'running'].includes(s.st), few = all.filter(s => s.once && !live(s)), show = bdOnce === p?.id ? all : all.filter(s => !few.includes(s));
+  const all = pjSesOf(p), few = all.filter(s => !sesMain(s)), show = bdOnce === p?.id ? all : all.filter(s => !few.includes(s));
   if (!team && !smp && !(p?.dirs || []).length && !all.length) return `<button type="button" class="lk-add" onclick="pjAttach(${p?.id})">${ndsIcon('folder')}${L(['选择工作目录', 'Pick a working folder'])}</button>`;
   const crew = !team && (agData?.crews || []).some(x => x.project === p?.id);
   return `<div class="lk-sh"><button type="button" class="lk-add" data-tour="wk-as" onclick="${team ? 'tmBdAi()' : p?.dirs?.length || smp ? `asOpen(${p.id},null)` : `pjAttach(${p.id})`}">${ndsIcon('add')}${L(['新会话', 'New chat'])}</button>${crew ? nwLink(L(['小组', 'Group']), `crewOpen(${p.id})`) : ''}</div>`
@@ -66,12 +67,15 @@ function bdRender(el, pid) {
   const mine = i => !bdWho || i.owner === bdWho, all = bdCols(items), client = fuClient(items.filter(i => i.kind === 'need'));
   const c = { todo: all.todo.filter(mine), doing: all.doing.filter(mine), stale: all.stale.filter(mine), live: all.live.filter(mine), chk: all.chk };
   const block = items.filter(i => i.kind === 'block' && !FU_DONE.includes(i.status) && !i.dismissed && mine(i)), card = i => bdCard(i, pid, own, client);
-  const chats = pjSesOf(p).filter(s => !s.once).length;
+  const chats = pjSesOf(p).filter(sesMain).length;
   if (bdMode[pid] === 'rp') bdMode[pid] = '';
   if (bdMode[pid] == null) { bdMode[pid] = !chats || block.length + c.doing.length + c.stale.length + c.todo.length + c.chk.length ? '' : 'ses'; sideRender(); }
   const at = bdMode[pid], done = at === 'done';
   put($('wkBdR'), bdBar(pid, pg, all.live.length, items, chats));
-  const top = at ? '' : (bdWho ? `<button type="button" class="lk-rest" onclick="bdWho='';bdRender(bdEl(),${pid})">${L(['只看 ', 'Only '])}<b translate="no">${esc(bdWho === '我' ? L(['我', 'me']) : bdWho)}</b> ×</button>` : '')
+  const today = fuYmd(new Date()), late = items.filter(i => !wkFin(i.status) && !i.dismissed && i.due && i.due < today && mine(i)).sort((a, b) => a.due.localeCompare(b.due));   // 口径同项目卡上的「逾期」
+  fuMore['bd-late'] = [L(['逾期', 'Overdue']), late.map(i => fuItemRow(i, 'due'))];
+  const top = at ? '' : (bdWho ? `<button type="button" class="lk-rest" onclick="bdWho='';bdRender(bdEl(),${pid})">${L(['只看 ', 'Only '])}<b translate="no">${esc(bdWho === '我' ? L(['我', 'me']) : bdWho)}</b> ✕</button>` : '')
+    + (late.length ? `<button type="button" class="lk-more" onclick="fuList('bd-late')">${L([`逾期 ${late.length} 项`, `${late.length} overdue`])}</button>` : '')
     + (c.chk.length ? `<button type="button" class="lk-more bd-chk" onclick="fuCheck(bdCols(bdPg[${pid}].items).chk)">${L([`${c.chk.length} 条 AI 判断待核对`, `${c.chk.length} AI calls to check`])}</button>` : '');
   // 栏没变就只换变了的那一栏：滚到哪儿还在哪儿
   const add = team ? 'tmBdAdd(this)' : `fuReg(this,${pid},'raised')`;
@@ -83,8 +87,8 @@ function bdRender(el, pid) {
     el.dataset.sig = sig; el.dataset.pid = pid;
     const sq = { block: 'bad', doing: 'run', todo: '' }, ic = (icon, t, js, more = '') => `<button type="button" class="nds-icon" title="${t}" aria-label="${t}" onclick="${js}"${more}>${ndsIcon(icon)}</button>`;
     put(el, '');
-    put(el, `<div class="lk-bt"></div>` + (done ? `<div class="lk-pg" data-k="live"><div class="lk-dn"></div></div>` : at === 'ses' ? '<div class="lk-pg"><div class="lk-sl"></div></div>'
-      : !cols.length ? `<div class="lk-pg">${dsNone('board', L(['暂无进行中的事项', 'Nothing in progress']), '', `<button type="button" class="btn-ok" onclick="${add}">${L(['登记事项', 'Add item'])}</button>`)}</div>`
+    put(el, `<div class="lk-bt" style="--n:${cols.length || 3}"></div>` + (done ? `<div class="lk-pg" data-k="live"><div class="lk-dn"></div></div>` : at === 'ses' ? '<div class="lk-pg"><div class="lk-sl"></div></div>'
+      : !cols.length ? `<div class="lk-pg">${dsNone('board', L(['看板暂无事项', 'Nothing on the board']), '', `<button type="button" class="btn-ok" onclick="${add}">${L(['登记事项', 'Add item'])}</button>${fuMore['bd-mine']?.[1].length ? `<button type="button" class="ghost-pill" onclick="fuList('bd-mine')">${L([`我的待办 ${fuMore['bd-mine'][1].length}`, `My to-dos ${fuMore['bd-mine'][1].length}`])}</button>` : ''}`)}</div>`
       : `<div class="lk-kb" style="--n:${cols.length}">${cols.map(([k, t]) => `<section class="lk-kc" data-k="${k}"><header><i class="sq ${sq[k]}"></i><b>${t}</b><span class="num"></span><i></i>${k === 'todo' ? ic('add', L(['登记事项', 'Add item']), add) : ''}</header><div></div></section>`).join('')}</div>
       <div class="lk-drop">${[['todo', L(['要做', 'To do'])], ['doing', L(['在做', 'Doing'])], ['live', L(['完成', 'Done'])]].filter(x => !cols.some(y => y[0] === x[0])).map(([k, t]) => `<div data-k="${k}">${t}</div>`).join('')}</div>`));
   }
@@ -139,27 +143,20 @@ async function bdGoal(at, pid) {
   if (r.error) return toast('✗ ' + r.error);
   wkRefresh(); await loadPj(); if ($('drPjCfg').open) pjCfgRender();
 }
-// 「项目配置与关联」抽屉（v19 §8）：四个页签，行里是现状 + 一个动作；动作打开的仍是原来的选择框 / 抽屉
-let pjCfg = { pid: 0, tab: 'link' };
-function pjCfgOpen(pid, tabK) { pjCfg = { pid, tab: tabK || 'link' }; pjCfgRender(); drOpen('drPjCfg'); }
+// 「项目配置」抽屉：一行一样，只放这个项目自己的；整个应用共用的（组件、定时与自动）在各自的页面。动作打开的仍是原来的选择框 / 抽屉
+let pjCfg = 0;
+function pjCfgOpen(pid) { pjCfg = pid; pjCfgRender(); drOpen('drPjCfg'); }
 function pjCfgRender() {
-  const pid = pjCfg.pid, p = (pj?.projects || []).find(x => x.id === pid), pg = bdPg[pid] || {}, cv = pg.convos || (p?.convos || []).map((c, i) => ({ ...c, name: p.groups?.[i] }));
-  const tabs = [['link', L(['目录、群聊与 AI', 'Folders, chats & AI'])], ['people', L(['成员与客户', 'People'])], ['run', L(['自动任务', 'Automatic tasks'])]];
+  const pid = pjCfg, p = (pj?.projects || []).find(x => x.id === pid), pg = bdPg[pid] || {}, cv = pg.convos || (p?.convos || []).map((c, i) => ({ ...c, name: p.groups?.[i] })), done = p?.status === 'done';
   const row = (k, v, btn, js) => `<div class="set-row cfg-row"><span class="set-k">${k}</span><span class="cfg-v" translate="no">${v}</span><button class="mini" onclick="${js}">${btn}</button></div>`;
-  const n = (x, u) => x ? L([`${x} ${u[0]}`, `${x} ${u[1]}`]) : L(['未设置', 'Not set']);
-  const client = fuClient((pg.items || []).filter(i => i.kind === 'need'));
-  $('pjCfgT').textContent = p?.name || pg.project?.name || '';
-  put($('pjCfgTabs'), tabs.map(([k, t]) => `<button class="${k === pjCfg.tab ? 'act' : ''}" role="tab" aria-selected="${k === pjCfg.tab}" onclick="pjCfg.tab='${k}';pjCfgRender()">${t}</button>`).join(''));
-  put($('pjCfgB'), pjCfg.tab === 'link' ? row(L(['项目目标', 'Goal']), esc(p?.goal || '') || n(0), L(['修改', 'Edit']), `bdGoal(this,${pid})`) + row(L(['工作目录', 'Folders']), esc((p?.dirs || []).map(d => pjShort(d.dir)).join(W('、', ', '))) || n(0), (p?.dirs || []).length ? L(['管理', 'Manage']) : L(['选择目录', 'Pick']), `drClose('drPjCfg');pjDirOpen(${pid})`)
-      + row(L(['群聊与单聊', 'Chats']), esc(cv.map(x => x.name || x.chat_id).join(W('、', ', '))) || n(0), cv.length ? L(['管理', 'Manage']) : L(['绑定', 'Link']), cv.length ? `drClose('drPjCfg');pjCvOpen(${pid})` : `drClose('drPjCfg');pjGrpOpen(${pid})`)
-      + row(L(['关联知识', 'Knowledge']), n((pg.topics || []).length, ['个主题', 'topics']), L(['管理', 'Manage']), `drClose('drPjCfg');pjKbOpen(${pid})`)
-      + row(L(['直播间', 'Live rooms']), n((pg.lives || p?.lives || []).length, ['个', '']), L(['管理', 'Manage']), `drClose('drPjCfg');pjLvOpen(${pid})`)
-      + row(L(['本机 AI', 'AI on this computer']), '', L(['查看', 'View']), 'pjAiOpen()')
-      + row(L(['项目状态', 'Status']), p?.status === 'done' ? L(['已完成', 'Done']) : L(['进行中', 'Active']), L(['标为完成', 'Mark done']), `drClose('drPjCfg');fuPjDone(${pid})`)
-    : pjCfg.tab === 'people' ? row(L(['客户', 'Client']), client ? esc(client) : L(['未识别', 'Not identified']), L(['共享范围', 'Sharing scope']), `tsScopeOpen(${pid})`)
-      + cv.map(x => row(esc(x.name || x.chat_id), L(['成员角色在群里设置', 'Roles are set in the chat']), L(['打开群', 'Open chat']), `drClose('drPjCfg');wxGoto(${jsq(x.chat_id)})`)).join('')
-    : `<p class="sub">${L(['正在读取…', 'Loading…'])}</p>`);
-  if (pjCfg.tab === 'run') tkHow();
+  const n = (x, u) => x ? L([`${x} ${u[0]}`, `${x} ${u[1]}`]) : L(['未设置', 'Not set']), to = js => `drClose('drPjCfg');${js}(${pid})`;
+  $('pjCfgT').textContent = pjDlgT(L(['项目配置', 'Setup']), p?.name || pg.project?.name);
+  put($('pjCfgB'), row(L(['项目目标', 'Goal']), esc(p?.goal || '') || n(0), L(['修改', 'Edit']), `bdGoal(this,${pid})`)
+    + row(L(['工作目录', 'Folders']), esc((p?.dirs || []).map(d => pjShort(d.dir)).join(W('、', ', '))) || n(0), (p?.dirs || []).length ? L(['管理', 'Manage']) : L(['选择', 'Pick']), to('pjDirOpen'))
+    + row(L(['群聊与单聊', 'Chats']), esc(cv.map(x => x.name || x.chat_id).join(W('、', ', '))) || n(0), cv.length ? L(['管理', 'Manage']) : L(['绑定', 'Link']), to(cv.length ? 'pjCvOpen' : 'pjGrpOpen'))
+    + row(L(['关联知识', 'Knowledge']), n((pg.topics || p?.topics || []).length, ['个主题', 'topics']), L(['管理', 'Manage']), to('pjKbOpen'))
+    + row(L(['直播间', 'Live rooms']), n((pg.lives || p?.lives || []).length, ['个', 'rooms']), L(['管理', 'Manage']), to('pjLvOpen'))
+    + row(L(['项目状态', 'Status']), done ? L(['已完成', 'Done']) : L(['进行中', 'Active']), done ? L(['重新打开', 'Reopen']) : L(['标为完成', 'Mark done']), `drClose('drPjCfg');fuPjDone(${pid},${!done})`));
 }
 // 三周没有进展的，逐条过一遍
 function bdMore(pid) {
@@ -204,14 +201,14 @@ async function fuPjRename(btn, pid) {
   if (r.error) return toast('✗ ' + r.error);
   fuRefresh();
 }
-async function fuPjDone(pid) {
-  const r = await post('/api/work/projects', { id: pid, status: 'done' });
+async function fuPjDone(pid, done = true) {
+  const st = d => d ? 'done' : 'active', r = await post('/api/work/projects', { id: pid, status: st(done) });
   if (r.error) return toast('✗ ' + r.error);
-  toast(L(['已不再跟进，项目移到「已完成」', 'Moved to Done']), { label: L(['撤销', 'Undo']), run: () => postT('/api/work/projects', { id: pid, status: 'active' }).then(fuRefresh) });
+  toast(done ? L(['项目已标为完成', 'Project marked done']) : L(['项目已重新打开', 'Project reopened']), { label: L(['撤销', 'Undo']), run: () => postT('/api/work/projects', { id: pid, status: st(!done) }).then(fuRefresh) });
   fuRefresh();
 }
 
-// 卡片详情：需求 → 排期 → 上线 → 验收；经过带原话；底下补一句 + 一个主按钮
+// 卡片详情：提出 → 排期 → 完成（别人提的再加一步验收）；经过带原话；底下补一句 + 一个主按钮
 let fuCur = null;
 // 疑似重复：同一个项目里、都没完成、标题很像的另一条。只提示，人点了才合；点过「不是」的那一对记在本机不再提示
 const fuNorm = t => String(t || '').replace(/[\s，。、；：:,.!！?？（）()【】\[\]「」/\\-]/g, '').toLowerCase();

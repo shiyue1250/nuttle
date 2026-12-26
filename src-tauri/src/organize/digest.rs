@@ -290,10 +290,15 @@ pub(crate) fn assemble(db: &Connection, since: i64, until: i64, month: Option<(i
             (None, true) => format!("New {}", k.to_lowercase()),
             (Some(f), _) => format!("{k}：{} → {}", st(f), st(&to)),
         };
-        let name = e["project"].as_str().filter(|n| !n.is_empty()).map(String::from).unwrap_or_else(|| (if en { "not filed" } else { "还没归到哪件事" }).into());
-        let tag = if en { format!("Doing · {name}") } else { format!("在做 · {name}") };
+        let tag = match (e["project"].as_str().filter(|n| !n.is_empty()), en) {
+            (Some(n), true) => format!("Project · {n}"),
+            (Some(n), false) => format!("项目 · {n}"),
+            (None, true) => "Not in a project".into(),
+            (None, false) => "未归属".to_string(),
+        };
         let quote = e["quote"].as_str().unwrap_or("");
-        let ev = if quote.is_empty() { json!([]) } else { json!([{ "platform": e["platform"], "kind": e["ek"], "id": e["ref_id"], "quote": quote }]) };
+        // 有出处的原话才算依据；人和 AI 随手记的一句没有来源可点
+        let ev = if quote.is_empty() || e["ref_id"].is_null() { json!([]) } else { json!([{ "platform": e["platform"], "kind": e["ek"], "id": e["ref_id"], "quote": quote }]) };
         let item = json!({ "title": e["title"], "detail": detail, "tag": tag, "evidence": ev, "src": { "type": "work", "id": id, "project": e["project_id"] } });
         match by_project.iter_mut().find(|t| t.0 == tag) {
             Some(t) => t.1.push(item),
@@ -882,11 +887,11 @@ mod tests {
         assert_eq!(got, vec![
             ("本地大模型".into(), "Qwen 3.8 快三成".into()),
             ("露营".into(), "天幕选 3x3".into()),
-            ("在做 · 还没归到哪件事".into(), "导出 Excel".into()),
+            ("未归属".into(), "导出 Excel".into()),
             ("其他值得看的".into(), "新模型发布".into()),
         ]);
         assert!(es[0]["detail"].as_str().unwrap().starts_with(&format!("提升 #{}「Qwen 3.6 35 tok/s」", 1)), "{}", es[0]["detail"]);
-        assert_eq!(es[2]["detail"], "新需求：已交付", "这一期新出来、到了已交付");
+        assert_eq!(es[2]["detail"], "新需求：已完成", "这一期新出来、已经做完");
         assert_eq!((es[0]["src"]["type"].as_str(), es[3]["src"]["ref"]["id"].as_str()), (Some("claim"), Some("o1")));
         assert_eq!((job["scenario"].as_str(), job["status"].as_str(), job["executor"].as_str()), (Some("brief"), Some("done"), Some("program")));
         assert_eq!(job["headline"], "3 个主题有新方案，1 件事有变化，1 条其他值得看的", "没配模型：程序写开头一句");

@@ -191,8 +191,8 @@ async function sigAnswer(ok) {
   toast(ok ? L(['已同意 · 可在「设置 → 关于 → 高级接口」更改', 'On · change it under Settings → About → Advanced interfaces']) : L(['已设为不发送 · 可在「设置 → 关于 → 高级接口」更改', 'Won’t send · change it under Settings → About → Advanced interfaces']));
 }
 async function signalRow() {
-  const s = await req('/api/signal').catch(() => null);
-  if (!s) return;
+  let s;
+  try { s = await req('/api/signal'); } catch (e) { return put($('sigAct'), `<span class="sub">${errTiny(e.message, 'signalRow()')}</span>`); }
   const on = s.consent === 'yes';
   put($('sigAct'), dvaSw(on, `postT('/api/signal',{consent:${!on}}).then(signalRow)`));
 }
@@ -220,8 +220,8 @@ async function pfRecent(id){
   pfRows={id,bad:got.every(r=>!r),rows:got.flatMap(r=>r||[]).sort((a,b)=>(b.time||0)-(a.time||0)).slice(0,8)};
   renderMarket();
 }
-const pfRecentHtml=id=>pfRows?.id!==id?`<div class="empty">${L(['读取中…','Loading…'])}</div>`:
-  pfRows.bad?`<div class="empty">${L(['读取失败','Read failed'])} <button class="mini" onclick="pfRecent(${jsq(id)})">${L(['重试','Retry'])}</button></div>`:
+const pfRecentHtml=id=>pfRows?.id!==id?tmLoadingState():
+  pfRows.bad?dsErr('',`pfRecent(${jsq(id)})`):
   pfRows.rows.map(x=>`<button type="button" class="pf-rec" onclick="homeOpen('entity',${jsq(x.platform)},${jsq(x.kind)},${jsq(x.id)})">${appIco(appOf(x.platform,x.kind),'sm')}<b translate="no">${wxEmo(esc(x.title||kindName(x.kind)))}</b><small translate="no">${esc([x.author,x.time&&fmtAgo(x.time)].filter(Boolean).join(' · '))}</small></button>`).join('')||
   `<div class="empty">${L(['暂无记录','Nothing yet'])}</div>`;
 function pfGo(id) {
@@ -255,7 +255,7 @@ function renderMarket() {
   if (PLATS) $('scSrcN').textContent = PLATS.platforms.filter(p => p.installed).length;
   if (market && $('devTools').classList.contains('cur')) devOpen(true);
   if (view !== 'mk') return;
-  if (!PLATS) return put($('mkBody'), mkIssue ? '' : `<div class="empty">${L(['读取中…', 'Loading…'])}</div>`);
+  if (!PLATS) return put($('mkBody'), mkIssue ? '' : tmLoadingState());
   const cur = pfFind(pfCur);
   if (!cur) return srcList();
   $('mkN').textContent = '';
@@ -342,10 +342,7 @@ async function pfAfter() { mkBusy = ''; await loadPlatforms(); renderMarket(); p
 // 连接平台（parts 不传 = 全部不带风险说明的模块）；带风险说明的模块先确认
 function catalogChoose(p) {
   const dialog=$('catalogConnect'), choices=$('catalogChoices'), save=$('catalogSave'), gen=teamPageGeneration;
-  $('catalogConnectTitle').textContent=L(['选择要连接的功能','Choose features'])+' · '+LP(p.name);
-  $('catalogConnectHint').textContent=L(['只启用勾选的功能。授权范围和风险见各项说明。','Only selected features will be enabled. Check the scope of each one.']);
-  $('catalogCancel').textContent=L(['取消','Cancel']);
-  save.textContent=L(['连接','Connect']);
+  $('catalogConnectTitle').textContent=L(['连接','Connect'])+' · '+LP(p.name);
   choices.innerHTML=p.parts.map((m,i)=>`<label><input type="checkbox" value="${i}" ${p.parts.length===1?'checked':''}><span><b>${esc(LP(m.name))}</b><small>${esc(LP(m.desc))}</small>${m.risk?`<small class="danger-t">${esc(LP(m.risk))}</small>`:''}</span></label>`).join('');
   const picked=()=>[...choices.querySelectorAll('input:checked')].map(el=>p.parts[+el.value].id);
   choices.onchange=()=>save.disabled=!picked().length;
@@ -461,7 +458,7 @@ function fbMineOpen() { fbMineLoad(); if (!dlgFbMine.open) dlgFbMine.showModal()
 let fbMine = null, fbMineSeq = 0;
 async function fbMineLoad() {
   const seq = ++fbMineSeq;
-  if (!fbMine) put($('fbMineBody'), `<span class="sub">${L(['读取中…', 'Loading…'])}</span>`);
+  if (!fbMine) put($('fbMineBody'), tmLoadingState());
   let r;
   try { r = await req('/api/feedback?seen=1'); } catch (e) { r = { error: e.message }; }
   if (seq !== fbMineSeq) return;

@@ -76,8 +76,6 @@
 #ndsActions[data-kind="media"]{width:min(555px,96vw)}
 #ndsActions[data-kind="media"] #ndsActionBody{gap:12px;overflow:auto}
 #ndsActions[data-kind="media"] .mdv-note{white-space:pre-wrap}
-#ndsActions[data-kind="media"] #ndsActionTools{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
-#ndsActions[data-kind="media"] #ndsActionTools[hidden]{display:none}
 #mdvExportNote{overflow-wrap:anywhere}
 #vwTitle,#mdPath{max-width:none}
 #ndsActions #ndsActionBody button .mdv-pick{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}

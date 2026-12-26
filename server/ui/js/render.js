@@ -84,7 +84,7 @@ function okMark(btn, text) {
   btn.innerHTML = `<svg class="okm" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>${esc(text)}`;
   setTimeout(() => { if (btn.isConnected) btn.innerHTML = orig; btn._ok = 0; }, 2500);
 }
-// 内容没变就不重写。上次写下的首尾两个节点都不在了，说明中间被别处直接改写过（innerHTML 的「正在读取…」），要重画，不然会一直停在那句上
+// 内容没变就不重写。上次写下的首尾两个节点都不在了，说明中间被别处直接改写过（innerHTML 的「读取中…」），要重画，不然会一直停在那句上
 function putSame(el, html) { return el._h === html && (!html || el._a?.parentNode === el || el._z?.parentNode === el); }
 function putMark(el, html) { el._h = html; el._a = el.firstChild; el._z = el.lastChild; }
 // 人点开 / 收起过的折叠块，后台重画后照旧：先按标题整句认，再按去掉数字的标题认；同名的几块数目没变才按次序对上

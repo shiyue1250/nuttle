@@ -4,11 +4,11 @@ async function demoPick() {
   // 只写「演示码」，输入显示成圆点
   $('dmCode').placeholder = L(['演示码', 'Demo code']); $('dmCode').setAttribute('aria-label', L(['演示码', 'Demo code']));
   $('dmGo').textContent = L(['进入演示', 'Open the demo']);
-  put($('dmList'), `<span class="sub">${L(['读取中…', 'Loading…'])}</span>`);
+  put($('dmList'), tmLoadingState());
   $('dmCode').value = ''; dmCodeIn();
   drOpen('dlgDemo');
   let r;
-  try { r = await req('/api/demo/list'); } catch (e) { return put($('dmList'), `<span class="sub">${esc(e.message)}</span>`); }
+  try { r = await req('/api/demo/list'); } catch (e) { return put($('dmList'), errBar('', e.message, 'demoPick()')); }
   dmSel = r.packs[0]?.id || '';
   put($('dmList'), r.packs.map(p => `<button data-id="${esc(p.id)}" class="${p.id === dmSel ? 'act' : ''}" onclick="dmPick(this)">
     <b>${esc(txt(p.name))}</b><small>${esc((p.cards || []).join(W('、', ', ')))}</small></button>`).join(''));

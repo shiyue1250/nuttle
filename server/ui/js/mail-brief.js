@@ -1,6 +1,6 @@
 // ── 邮箱 Bot：等你回 + 每日邮件简报。只读邮箱，「不用回」只记在囤囤鼠里
 let mb = null;
-const mbDay = r => { const d = new Date(r.created * 1000); return LANG === 'en' ? d.toLocaleDateString('en', { month: 'short', day: 'numeric' }) : `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, '0')}`; };
+const mbDay = r => fmtDay(r.created);
 const mbAge = at => { const d = Math.floor((Date.now() / 1000 - at) / 86400); return d < 1 ? L(['今天', 'Today']) : d < 2 ? L(['昨天', 'Yesterday']) : L([`${d} 天`, `${d} days`]); };
 const mbOpenMail = id => openThread({ platform: 'mail', kind: 'mail', id });
 async function mbDismiss(id) {
@@ -34,7 +34,7 @@ function mailRender() {
   const c = b.counts || {}, q = mbQ.trim().toLowerCase(), h = (t, n, end = '') => `<h3 class="lk-h">${t}<span class="num">${n || ''}</span>${end}</h3>`;
   const wait = b.awaiting.filter(m => !q || ((m.from_name || '') + ' ' + (m.subject || '') + ' ' + (m.ai || '')).toLowerCase().includes(q));
   const row = (id, t, s, end = '') => `<div class="lk-ln"><button type="button" class="lk-x" onclick="mbOpenMail(${jsq(id)})" translate="no"><b>${esc(t)}</b>${s ? `<small>${esc(s)}</small>` : ''}</button>${end}</div>`;
-  put($('scMail'), `<div class="nw-two"><section>${h(L(['等你回', 'Awaiting reply']), b.awaiting.length, b.awaiting.length > 8 ? `<input id="mbQIn" type="search" value="${esc(mbQ)}" placeholder="${L(['搜索发件人、主题…', 'Search sender, subject…'])}" oninput="mbQ=this.value;const p=this.selectionStart;$('scMail')._h=null;mailRender();const i=$('mbQIn');i.focus();i.setSelectionRange(p,p)">` : '')}`
+  put($('scMail'), `<div class="nw-two"><section>${h(L(['等你回', 'Awaiting reply']), b.awaiting.length, b.awaiting.length > 8 ? `<input id="mbQIn" type="search" value="${esc(mbQ)}" placeholder="${L(['搜索发件人、主题…', 'Search mail…'])}" oninput="mbQ=this.value;const p=this.selectionStart;$('scMail')._h=null;mailRender();const i=$('mbQIn');i.focus();i.setSelectionRange(p,p)">` : '')}`
     + (wait.map(m => row(m.id, m.subject || m.from_name || '', [m.from_name, m.ai].filter(Boolean).join(' · '), `<span class="lk-hv mb-do"><button type="button" class="lk-more" onclick="botAskFromK(${jsq(L(['起草回复《', 'Draft a reply to “']) + (m.subject || '') + L(['》的邮件', '”']))})">${L(['起草回复', 'Draft reply'])}</button><button type="button" class="lk-more" onclick="mbDismiss(${jsq(m.id)}).then(()=>mbOpen(${b.id}))">${L(['不用回', 'No reply needed'])}</button></span><time>${mbAge(m.at)}</time>`)).join('')
       || `<p class="lk-none">${q ? L(['未找到', 'Nothing found']) : L(['无待回邮件', 'Nothing awaiting reply'])}</p>`)
     + `</section><section>${h(L(['往来', 'Conversations']), b.active.length, `<small>${L([`共 ${b.total} 封 · 通知 ${c.notification || 0} · 订阅 ${c.subscription || 0} · 广告 ${c.ad || 0}`, `${b.total} emails · ${c.notification || 0} notices · ${c.subscription || 0} subs · ${c.ad || 0} ads`])}</small>`)}`
@@ -43,7 +43,8 @@ function mailRender() {
 }
 // 简报设置：推送到哪个地址，默认不推（给这个能力，怎么用客户自己定）。每天 08:00 出，时间暂不在界面上改
 async function mbSettings(btn) {
-  const pt = (await req('/api/push').catch(() => ({}))).targets?.filter(t => t.format !== 'feishu_bitable') || [];
+  const all = await req('/api/push').catch(e => void toast(L(['无法读取推送地址：', 'Could not load push targets: ']) + e.message)); if (!all) return;
+  const pt = (all.targets || []).filter(t => t.format !== 'feishu_bitable');
   if (!pt.length) return toast(L(['暂无推送地址', 'No push targets yet']), { label: L(['添加', 'Add']), run: () => drOpen('drPush') });
   const anchor = btn.closest('details') || btn;
   const v = await askPop(anchor, { title: L(['推送到', 'Push to']), msg: L([`每天 ${mb.config.time} 生成`, `Daily at ${mb.config.time}`]), ok: L(['保存', 'Save']),

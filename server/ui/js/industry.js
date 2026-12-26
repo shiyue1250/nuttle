@@ -13,8 +13,9 @@ function navApply(nav) {
   }
 }
 async function indLoad() {
-  ind = await req('/api/industry').catch(() => null);
-  if (!ind) return;
+  const r = await req('/api/industry').catch(() => null);
+  if (!r) return;
+  ind = r;
   navApply(ind.nav);
   indMenuRender();
   indHome();
@@ -179,6 +180,7 @@ const indBars = (rows, cls = '') => rows.length ? `<div class="ib-bars ${cls}">$
 let indLast = null;   // 最近一次行业首页数据：小窗复用
 async function indHome(again) {
   const h = await req('/api/industry/home?range=' + indRange).catch(() => null);
+  if (!h && indLast) return;   // 一次没读到：画着的留着
   // 服务端按它当前的行业返回；行业在别处被切了（小窗、另一个页面、MCP），先让本窗口整体跟上再画，
   // 否则个人界面里会冒出工作台卡片（截图）
   if (!again && !ind?.demo && (h?.id || '') !== (ind?.current || '')) {

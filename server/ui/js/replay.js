@@ -56,8 +56,7 @@ const mdvClock=s=>{
 };
 const mdvNum=n=>n==null?W('未提供','Unavailable'):Number(n).toLocaleString(LANG==='en'?'en-US':'zh-CN');
 const mdvKey=g=>JSON.stringify([g.key,g.id]);
-const mdvTime=(v,brief=false)=>v?new Date(+v*1000).toLocaleString(LANG==='en'?'en-GB':'zh-CN',
-  {month:'short',day:'numeric',...(brief?{}:{hour:'2-digit',minute:'2-digit',hour12:false})}):'—';
+const mdvTime=(v,brief=false)=>v?(brief?fmtDay:fmtAt)(+v):'—';
 const mdvWho=g=>g.author||appOf(g.key,'live').name;
 const mdvText=x=>[x?.content,x?.text,x?.message,x?.desc,x?.title].find(t=>typeof t==='string'&&t.trim())||'';
 const mdvAuthor=x=>x.author||x.nickname||x.from||x.user_name||'';
@@ -97,7 +96,7 @@ async function mdvLoadList(d,group,more=false){
         d.filter?pubButton(W('清除搜索','Clear search'),'mdvResetQuery()','ghost-pill'):pubButton(W('来源','Sources'),"srcOpen()",'ghost-pill','database'));
     }
   }catch(e){
-    if(mdvLive(d)&&seq===d.searchSeq&&d.mode==='live')mdvInfo($('mdvReport'),e.message,pubButton(W('重试','Retry'),'mdvLoadList(mediaDesk)','ghost-pill'));
+    if(mdvLive(d)&&seq===d.searchSeq&&d.mode==='live')$('mdvReport').innerHTML=dsErr(e.message,'mdvLoadList(mediaDesk)');
   }
 }
 function mdvFilter(account){
@@ -158,7 +157,7 @@ async function mdvSession(d,g){
     if(d.confirmed!==record.proof)d.confirmed=null;
     mdvList(d);mdvShow(d);$('mdvReport').scrollTop=0;
   }catch(e){
-    if(mdvLive(d)&&seq===d.seq&&d.mode==='live')mdvInfo($('mdvReport'),e.message,pubButton(W('重试','Retry'),'mdvSession(mediaDesk,mediaDesk.session)','ghost-pill'));
+    if(mdvLive(d)&&seq===d.seq&&d.mode==='live')$('mdvReport').innerHTML=dsErr(e.message,'mdvSession(mediaDesk,mediaDesk.session)');
   }
 }
 async function mdvDigest(value){
@@ -302,7 +301,7 @@ async function mdvExport(){
   const fetchReport=(format,key)=>postJ('/api/bot/desk',{namespace,epoch,action:'outbox.live',live_id:r.ref.id,platform:r.ref.platform,
     format,key,confirmed:!!key});
   const paint=async format=>{
-    host.textContent=W('正在读取…','Loading…');foot.hidden=true;foot.replaceChildren();
+    host.innerHTML=tmLoadingState();foot.hidden=true;foot.replaceChildren();
     try{
       const report=await fetchReport(format);
       if(!live())return;
@@ -355,7 +354,7 @@ async function mdvExport(){
       });
       share.className='btn-ok';share.id='mdvShareReport';
     }catch(e){
-      if(live())mdvInfo(host,e.message,pubButton(W('重新读取','Retry'),'mdvExport()','ghost-pill'));
+      if(live())host.innerHTML=dsErr(e.message,'mdvExport()');
     }
   };
   paint('PDF');
@@ -392,7 +391,7 @@ async function mdvPlayer(fileId=0){
       }
     }
     mdvInfo($('mdvPair'),W('没有可播放的本机媒体','No local media available'),pubButton(W('下载任务','Downloads'),"tab('dl')",'btn-ok','download'));
-  }catch(e){if(mdvLive(d))mdvInfo($('mdvPair'),e.message,pubButton(W('重新读取','Retry'),'mdvPlayer('+Number(fileId)+')','ghost-pill'));}
+  }catch(e){if(mdvLive(d))$('mdvPair').innerHTML=dsErr(e.message,'mdvPlayer('+Number(fileId)+')');}
 }
 function mdvPickFile(){
   const d=mediaDesk;if(!mdvLive(d))return;
@@ -461,7 +460,7 @@ function mdvWatch(at=0){
 }
 function mdvType(d){
   const kinds=[...new Set(d.assets.map(x=>x.kind))];
-  return kinds.map(t=>`<button type="button" aria-pressed="${d.asset?.kind===t}" onclick="mdvChange('${t}')">${mdvAssetLabel(t)}</button>`).join('');
+  return kinds.length<2?'':kinds.map(t=>`<button type="button" aria-pressed="${d.asset?.kind===t}" onclick="mdvChange('${t}')">${mdvAssetLabel(t)}</button>`).join('');
 }
 function mdvChange(kind,index=-1){
   const d=mediaDesk;if(!mdvLive(d))return;

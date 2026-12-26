@@ -55,10 +55,9 @@
 .ai-ic{flex:none;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-weight:700;font-size:14px;color:#fff;background:var(--dim)}
 .ai-ft{display:flex;gap:16px;align-items:center;padding:12px 22px 18px}
 .cp-st{flex:none;font-size:12px;color:var(--mute);min-width:44px;text-align:right}.cp-st.on{color:var(--brand)}.cp-st.on::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--brand);margin-right:6px;vertical-align:1px}.cp-st.bad{color:var(--danger)}
-.cp-q{flex:none;display:flex;align-items:center;gap:6px;margin-right:4px}.cp-q b{display:block;font-size:12px;line-height:1.2;font-variant-numeric:tabular-nums}.cp-q small{display:block;font-size:11px;color:var(--mute);line-height:1.2}
 .cp-sub{padding:8px 16px}.cp-sub .lb{display:flex;align-items:baseline;gap:8px}.cp-sub .lb b{font-weight:500;font-size:13px;display:inline;flex:none}.cp-sub .lb small{display:inline}.cp-br{flex:none;width:34px;height:14px;position:relative}.cp-br::after{content:'';position:absolute;left:16px;top:-6px;width:10px;height:12px;border-left:1.5px solid var(--line);border-bottom:1.5px solid var(--line);border-radius:0 0 0 5px}
 #scComp .ai-list{margin-top:8px}.cp-miss{display:flex;flex-wrap:wrap;gap:6px 14px;padding:4px 16px 12px;font-size:12px;color:var(--mute)}.cp-miss code{color:var(--ink-2)}
-@media (max-width:900px){#scComp .cp-q:has(+.cp-q){display:none}}   /* 窄窗口一行只留一个额度圆环（周期长的那个），名字才放得下 */
+@media (max-width:900px){#scComp .in-q:has(+.in-q){display:none}}   /* 窄窗口一行只留一个额度圆环（周期长的那个），名字才放得下 */
 #kbBack:empty{display:none}   /* 空着也占一格间距，知识页标题比别页右缩 12px */
 .pj-tb td>.f-st{display:inline-block;margin-bottom:4px}
 .pj-tb td small{display:block;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -422,7 +421,6 @@
 .wx-msg.me .wx-reg{left:auto;right:100%;margin:0 8px 0 0}
 .wx-msg:hover .wx-reg,.wx-msg.sel .wx-reg,.wx-msg:focus-within .wx-reg{opacity:1}
 @media (hover:none),(max-width:600px){.wx-reg{opacity:1}}   /* 触屏没有悬停、窄窗不好找：直接显示 */
-.wr-pj{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute)}.wr-pj>span{width:4em;flex:none}.wr-pj nt-select,.wr-pj input,.wr-pj textarea{flex:1;min-width:0}
 .wr-in{display:flex;gap:8px;align-items:center}.wr-in input:not([type=checkbox]){flex:1;min-width:0}
 .wr-in[hidden]{display:none}
 .wx-regd{max-width:100%;font-size:12px;color:var(--accent);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-pill);padding:0 8px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -558,7 +556,6 @@
 .sk-ask .acts .grow{flex:1;font-size:12px;color:var(--mute)}
 
 .bc-in{position:relative}
-.bc-artifact{display:block}.bc-artifact>[role=status]{display:block;overflow-wrap:anywhere}.bc-artifact .bc-artifact-location{margin-top:var(--sp-1)}
 .bc-file-html{width:100%;min-height:60vh;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--panel)}.bc-file-text{white-space:pre-wrap;overflow-wrap:anywhere}.bc-file-table{overflow:auto}.bc-file-table table{border-collapse:collapse;min-width:100%;width:max-content}.bc-file-table td,.bc-file-table thead th{min-width:6em;max-width:26em;vertical-align:top;text-align:left}.bc-file-table thead th{position:sticky;top:0}.bc-file-table thead th:first-child{min-width:0}.bc-file-md{max-width:none;background:none;padding:0}
 /* 要读的长文字统一用阅读字号（14px 读着费劲，全应用铺开）；卡片里的一两行说明、控件不在其列 */
 .bt-box .bc-a,.bt-box .bc-u,.bt-box .bc-in textarea,.bc-file-md,.bc-file-text,.th-rich,.th-text,.th-cite blockquote,.tk-res,.sk-md,.tm-sum,.talk-it p,.wk-lead-b p,.pr-ib p,.fb-reply,.ver-n{font-size:var(--fs-read)}.bc-file-table td,.bc-file-table th{padding:var(--sp-1) var(--sp-2);border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}.bc-file-table th{background:var(--panel2)}
@@ -588,10 +585,6 @@ dialog.drawer details>summary{min-height:24px}
 .tk-pl.wait{background:color-mix(in srgb,var(--warn) 15%,transparent);color:var(--warn)}
 .tk-pl.bad{background:color-mix(in srgb,var(--danger) 13%,transparent);color:var(--danger)}
 .tk-pl.done{background:transparent;color:var(--mute);font-weight:400}
-.tk-pg{margin-top:auto;display:flex;align-items:center;gap:4px;padding-top:12px;font-size:12px;color:var(--mute)}
-.tk-pg .grow{flex:1}
-.tk-pg button{min-width:28px;font-family:var(--mono)}
-.tk-pg button.act{background:var(--fg);color:var(--panel)}
 .tk-dh{display:flex;align-items:center;gap:12px}
 .tk-dh h3{flex:1;font-size:var(--fs-md);margin:0}
 .tk-dh .tk-pl{width:64px;flex:none}
@@ -604,8 +597,3 @@ dialog.drawer details>summary{min-height:24px}
 .tk-acts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
 .tk-step{display:grid;grid-template-columns:76px 1fr;font-size:var(--fs-xs);padding:7px 0;border-top:1px solid var(--line)}
 .tk-step span:first-child{font-family:var(--mono);font-size:12px;color:var(--mute)}
-.tk-how{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;min-height:62px;padding:8px 0;border-top:1px solid var(--line);font-size:var(--nds-body)}
-.tk-how:first-child{border-top:0}
-.tk-how small{display:block;font-size:var(--nds-small);color:var(--ink-m);line-height:1.5}
-.tk-how .nds-icon{width:28px;height:28px;vertical-align:middle}
-.tk-how b{font-weight:500}

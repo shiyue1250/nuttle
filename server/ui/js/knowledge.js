@@ -30,9 +30,9 @@ function knView(v) {
   put($('kbBack'), v === 'home' || !smp ? '' : `<button class="pf-back back-btn" onclick="knView('home');knLoad()">‹ ${L(['返回', 'Back'])}</button>`);
   const assess = v === 'assess' || v === 'home' && kn.tab === 'as';
   $('kbH').textContent = L(assess ? ['需求评估', 'Request assessment'] : ({ topics: ['经验核对', 'Review experience'], things: ['事物', 'Things'], shares: ['群分享', 'Group shares'], qa: ['群问答', 'Group Q&A'], records: ['评估和案例', 'Assessments & cases'], case: ['案例', 'Case'], answer: ['查到的做法', 'What works'] })[v] || ['项目经验', 'Project experience']);
-  $('kbH').hidden = !smp && v === 'topics';
+  $('kbH').hidden = !smp && v === 'topics'; $('kbN').textContent = ''; put($('kbAdd'), '');
   put($('kbSeg'), !smp ? v === 'topics' ? pcTabs('kb') : '' : '<div class="seg-pill">' + [['topics', L(['主题', 'Topics'])], ['things', L(['事物', 'Things'])], ['home', L(['项目经验', 'Project experience'])], ['assess', L(['需求评估', 'Assess'])]].map(([k, t]) => `<button class="${(v === 'home' ? k === (kn.tab === 'as' ? 'assess' : 'home') : k === v) ? 'act' : ''}" onclick="${k === 'assess' ? "kn.tab='as';kn.recs=null;knView('home');knLoad()" : k === 'home' ? "kn.tab='ab';knView('home');knLoad()" : `kbViewSet('${k}')`}">${t}</button>`).join('') + '</div>');
-  if (v === 'home' && kn.d) knHome();
+  if (v === 'home') kn.d ? knHome() : put($('knView'), tmLoadingState());
   if(!smp&&v==='topics'&&kbPg?.topic?.id===kbSel)renderKbTopic();
 }
 // 旧库里记的是「应用关闭，编译中断」（§16 词表不用「编译」）
@@ -76,7 +76,7 @@ function knHome() {
   const recs = kn.recs || [];
   put($('knView'), `<section class="pane-split kn-as${as ? ' dim' : ''}"><div class="pane-box"><div class="l2-panel-hd"><b>${L(['粘贴客户需求', 'Paste a client request'])}</b><span style="font-size:12px;color:var(--ink-3)">${L(['提问也可以', 'Questions work too'])}</span></div><div class="pane-scroll" style="gap:12px">${box}</div><div class="pane-foot"><span>${upd}</span></div></div>`
     + `<div class="pane-box"><div class="l2-panel-hd"><b>${L([`评估和案例 (${recs.length})`, `Assessments & cases (${recs.length})`])}</b><a class="f-go" onclick="knRecords()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['看评估和案例 ›', 'Open the table ›'])}</a></div><div class="pane-scroll" style="gap:10px">${recs.length ? recs.map(x => `<div class="wk-item-row" role="button" tabindex="0" onclick="${x.kind === 'case' ? `knCase(${x.id})` : `knAssess(${x.id})`}" onkeydown="keyAct(event,this)"><div style="min-width:0;flex:1"><div style="display:flex;align-items:center;gap:8px"><span class="lvl-badge">${x.kind === 'case' ? L(['案例', 'Case']) : L(['评估', 'Assessment'])}</span><b style="font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" translate="no">${esc(x.kind === 'case' ? x.title : knAsTitle(x.title))}</b></div><div style="font-size:12px;color:var(--ink-3);margin-top:4px">${x.est ? L([`估 ${knDays(x.est[0], x.est[1])}`, `est. ${knDays(x.est[0], x.est[1])}`]) + ' · ' : ''}${kbDate(x.created)}</div></div><span class="mono" style="font-size:12px;font-weight:700;color:var(--brand);flex-shrink:0">›</span></div>`).join('')
-      : `<div style="margin:auto;color:var(--ink-3)">${kn.recs ? L(['暂无评估和案例', 'No assessments or cases yet']) : L(['读取中…', 'Loading…'])}</div>`}</div><div class="pane-foot"><span>${L([`评估 ${d.assess_open} 份未转项目`, `${d.assess_open} open`])}</span><span>${L([`案例 ${d.cases} 篇`, `${d.cases} cases`])}</span></div></div></section>`);
+      : `<div style="margin:auto;color:var(--ink-3)">${kn.recs ? L(['暂无评估和案例', 'No assessments or cases yet']) : tmLoadingState()}</div>`}</div><div class="pane-foot"><span>${L([`评估 ${d.assess_open} 份未转项目`, `${d.assess_open} open`])}</span><span>${L([`案例 ${d.cases} 篇`, `${d.cases} cases`])}</span></div></div></section>`);
   if (!as && $('knView').querySelector('textarea')) $('knView').querySelector('textarea').value = kn.q;
 }
 async function knAsk(text, force) {
@@ -136,7 +136,7 @@ function knReviewStart(as,box,upd){
     ${entry}${upd?`<div class="brief-block"><small>${upd}</small></div>`:''}</div>
     <aside><div class="brief-side"><div class="brief-line"><h3>${W('评估和案例','Assessments & cases')}</h3>
       <span class="review-tag">${rows.length}</span></div>
-      ${kn.recordError?`<p class="brief-problem">${esc(kn.recordError)}</p><button class="nds-link" onclick="knStartReview()">${W('重试','Retry')}</button>`:history||`<p>${kn.recsBusy?W('正在读取…','Loading…'):W('完成评估后可在此继续核对','Completed assessments will appear here for review')}</p>`}</div>
+      ${kn.recordError?errBar('',kn.recordError,'knStartReview()'):history||`<p>${kn.recsBusy?W('读取中…','Loading…'):W('完成评估后可在此继续核对','Completed assessments will appear here for review')}</p>`}</div>
       ${rows.length?`<footer><button type="button" class="ghost-pill" onclick="knRecords()">${W('查看全部记录','View all records')}</button></footer>`:''}
     </aside></section>`);
   if(selection&&$('knRequest')){$('knRequest').focus({preventScroll:true});$('knRequest').setSelectionRange(...selection);}
@@ -200,7 +200,7 @@ function knRenderReview(external=false){
     ${from.length?`<div class="review-refs">${from.map((ref,i)=>`<button type="button" class="nds-link" onclick="pcRef(${jsq(ref.ref)})">${W('原话','Original')}${from.length>1?' '+(i+1):''} ↗</button>`).join('')}</div>`:''}</article>`;
   const list=points.map(x=>{const from=refs.get(x.point)||[];refs.delete(x.point);return item(x.point,x,from);}).join('')+[...refs].map(([k,from])=>item(k,null,from)).join('');
   const tips=(r.tips||[]).map(t=>`<button type="button" class="review-link" onclick="rdClaim(${t.id})"><b translate="no">${esc(t.title)} ↗</b>
-    <small>${esc(t.topic)}</small></button>`).join('');
+    <small translate="no">${esc(t.topic)}</small></button>`).join('');
   const main=`<div class="brief-line"><div>${tag(W('内部草稿','Internal draft'))} <button type="button" class="nds-link" onclick="knStartReview()">${W('评估和案例','Assessments & cases')}</button></div>
       <button type="button" id="knExternal" class="ghost-pill" onclick="knRenderReview(true)">${ndsIcon('book')}${W('对外预览','External preview')}</button></div>
     <h2 translate="no">${esc(heading)}</h2><p translate="no">${esc(a.conclusion)}</p>
@@ -351,7 +351,6 @@ async function knMerge(from, into, same, btn) {
   if (!kn.d.dups.length) { dlgKnDup.close(); knLoad(); }
 }
 async function knMergeAll() { for (const [a, b] of [...kn.d.dups]) await knMerge(b.id, a.id, true); dlgKnDup.close(); knLoad(); }
-const KN_ST = { raised: ['未开始', 'Not started'], doing: ['在做', 'Doing'], delivered: ['等待验收', 'Awaiting sign-off'], accepted: ['客户已确认', 'Approved'] };
 async function knAbility(id) {
   const r = await req('/api/know/ability?id=' + id).catch(e => ({ error: e.message }));
   if (r.error) return toast('✗ ' + r.error);
@@ -362,7 +361,7 @@ async function knAbility(id) {
   put($('knView'), `<div class="kb-hd"><h2 translate="no">${esc(r.name)}</h2>${knSit(r)}</div>`
     + `<div class="kn-two"><section class="kn-c"><div class="me-ch"><h3>${L(['关联项目', 'Projects using it'])}</h3></div>`
     + (Object.entries(byP).map(([pid, p]) => `<div class="kn-ph"><b translate="no">${esc(p.name || L(['未归属', 'No project']))}</b><span class="mono sub">${p.l.length}</span>${pid !== 'null' ? `<a class="f-go" onclick="wkGo(${pid})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['打开看板 ›', 'Open board ›'])}</a>` : ''}</div>`
-      + p.l.map(i => `<div class="kn-r"><span translate="no">${esc(i.title)}</span><span class="f-st ${i.off ? 'warn' : i.status === 'accepted' ? 'ok' : ''}">${i.off ? L(['说法不一致', 'Mismatch']) : i.due && i.status !== 'accepted' && i.status !== 'delivered' ? fuDue(i.due)[0] : L(KN_ST[i.status] || [i.status, i.status])}</span></div>`).join('')).join('')
+      + p.l.map(i => `<div class="kn-r"><span translate="no">${esc(i.title)}</span><span class="f-st ${i.off ? 'warn' : i.status === 'accepted' ? 'ok' : ''}">${i.off ? L(['说法不一致', 'Mismatch']) : i.due && !wkFin(i.status) ? fuDue(i.due)[0] : wkSt(i.status)}</span></div>`).join('')).join('')
       || `<p class="sub" style="padding:12px 22px">${L(['暂无匹配的项目事项（按标题匹配）', 'No project item matches it right now (matched by title)'])}</p>`)
     + `<div class="kn-ft">${L(['客户每验收一条，验证状态随之更新', 'Updates as the client signs off'])}</div></section>`
     + `<div class="kn-side">${card(L(['来源', 'Where it came from']), r.cases.map(c => `<div><a class="f-go" onclick="knCase(${c.id})" translate="no" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(c.title)}</a><small class="sub">${kbDate(c.created)}</small></div>`).join('') || `<span class="sub">${L(['暂无案例', 'No case yet'])}</span>`)}`
@@ -374,7 +373,8 @@ async function knAbility(id) {
 // 评估标题：类型已在别处写明，列表与详情都去掉「需求评估：」前缀、同一写法（UX-G06）；存储标题不改
 const knAsTitle = t => (t || '').replace(/^需求评估：/, '');
 async function knRecords() {
-  const l = await req('/api/know/records').catch(() => []);
+  const l = await req('/api/know/records').catch(e => { toast('✗ ' + e.message); });
+  if (!l) return;
   knView('records');
   const est = x => x.est ? L([`估 ${knDays(x.est[0], x.est[1])}`, `est. ${knDays(x.est[0], x.est[1])}`]) : '';
   const act = x => x.spent ? (x.spent.n ? L([`实际 ${x.spent.days}`, `actual ${x.spent.days}`]) : L(['实际 未记录', 'actual —'])) : '';
@@ -388,13 +388,14 @@ async function knCase(id) {
   if (!pj) pj = await req('/api/projects').catch(() => null);
   const p = await req('/api/pieces/one?id=' + id).catch(e => ({ error: e.message }));
   if (p.error) return toast('✗ ' + p.error);
-  const pg = p.project_id ? await req('/api/work/project?id=' + p.project_id).catch(() => null) : null, g = pg?.project?.progress;
+  let bad = false;
+  const pg = p.project_id ? await req('/api/work/project?id=' + p.project_id).catch(e => { bad = true; toast(e.message); }) : null, g = pg?.project?.progress;
   knView('case');
   const noEffect = !/效果[:：]\s*\S/.test(p.body || '') || /效果[:：]\s*未记录/.test(p.body || '');
   // 项目记录（「项目记录」）：完整标题 → 一行状态 → 章节按钮（贴顶）→ 680 宽正文。
   // 原来的两条大提示条压进状态行；「关联项目 / 补充效果 / 在成品里编辑」进 ⋯（原「填好了 ›」实际是去编辑，时态不对）；四个大数字改成状态行里一句
-  const st = [knStage(g)[0], !p.project_id && L(['未关联项目', 'Not linked to a project']), noEffect && L(['效果未记录', 'No result recorded']),
-    g && L([`已验收 ${g.accepted} · 已上线 ${g.delivered} · 在做 ${g.doing} · 尚未开始 ${g.raised}`, `${g.accepted} approved · ${g.delivered} shipped · ${g.doing} doing · ${g.raised} not started`])].filter(Boolean);
+  const st = [bad ? L(['进展读取失败', 'Progress unavailable']) : knStage(g)[0], !p.project_id && L(['未关联项目', 'Not linked to a project']), noEffect && L(['效果未记录', 'No result recorded']),
+    g && L([`已验收 ${g.accepted} · 已完成 ${g.delivered} · 在做 ${g.doing} · 要做 ${g.raised}`, `${g.accepted} accepted · ${g.delivered} done · ${g.doing} doing · ${g.raised} to do`])].filter(Boolean);
   put($('knView'), `<div class="kn-rd"><div class="kb-hd"><h2 translate="no">${esc(p.title)}</h2><span class="grow"></span><button class="mini"${g?.accepted ? '' : ' hidden'} onclick="knCopyCase(${p.id})">${L(['复制给客户看的版本', 'Copy the client version'])}</button>`
     + wkMore((noEffect ? `<button class="ghost" onclick="pcEdit(${p.id})">${L(['补充效果…', 'Add the result…'])}</button>` : '')
       + (!p.project_id ? `<button class="ghost" onclick="knCaseLink(${p.id},this.closest('details'))">${L(['关联项目…', 'Link to a project…'])}</button>` : `<button class="ghost" onclick="wkGo(${p.project_id})">${L(['打开项目', 'Open project'])}</button>`)
@@ -416,8 +417,9 @@ addEventListener('scroll', () => { if (innerWidth > 900) return; for (const b of
 function knJump(k) { const h = $('knS' + k); h?.scrollIntoView({ block: 'start' }); h?.focus({ preventScroll: true }); }
 // 关联项目：原来是大提示条里的下拉框，收进 ⋯ 后弹一个选择（同 askPop 的动作列表）
 async function knCaseLink(id, at) {
-  if (!pj) pj = await req('/api/projects').catch(() => null);
-  const ps = pj?.projects || [];
+  if (!pj) pj = await req('/api/projects').catch(e => { toast(e.message); return null; });
+  if (!pj) return;
+  const ps = pj.projects || [];
   if (!ps.length) return toast(L(['暂无项目', 'No projects yet']));
   const v = await askPop(at, { title: L(['关联到哪个项目？', 'Link to which project?']), msg: L(['关联后进展与看板同步', 'Progress then follows the board']), options: ps.map(x => [x.id, x.name, { icon: ndsIcon('folder') }]), pick: true });
   if (!v) return;
@@ -428,7 +430,7 @@ async function knCaseLink(id, at) {
 // 案例阶段：按关联项目的验收现算——没验收或没关联＝项目记录；部分验收＝阶段案例；全部验收＝已验证案例
 const knStage = g => !g || !g.accepted ? [L(['项目记录', 'Project record']), ''] : g.accepted < g.need ? [L(['阶段案例', 'Partial case']), 'warn'] : [L(['已验证案例', 'Verified case']), 'ok'];
 async function knCopyCase(id) {
-  const p = await req('/api/pieces/one?id=' + id).catch(() => null);
-  if (!p) return;
+  let p;
+  try { p = await req('/api/pieces/one?id=' + id); } catch (e) { return toast(e.message); }
   navigator.clipboard.writeText(`${p.title}\n\n${(p.body || '').split(/\n## 内部依据/)[0].trim()}`).then(() => toast(L(['已复制（不含内部依据）', 'Copied (internal notes removed)'])));
 }

@@ -107,7 +107,7 @@ function ndsLibraryTitle(d){
 }
 function ndsLibraryReset(){
   ndsReleaseManaged();
-  $('ndsLibraryTabs').replaceChildren();$('abilityClose').textContent='×';
+  $('ndsLibraryTabs').replaceChildren();$('abilityClose').textContent='✕';
   if($('wfPanel').hasAttribute('data-library'))wfClose();
 }
 function ndsLibraryClose(){
@@ -186,7 +186,7 @@ function ndsLibraryScreen(d,last){
       ${[['all',W('全部','All')],['on',W('已启用','Enabled')],['check',W('待处理','Needs review')],['off',W('已停用','Disabled')]].map(([id,title])=>[id,title,d.items.filter(x=>id==='all'||ndsSkillState(x)===id).length]).filter(([id,,n])=>n||id==='all').map(([id,title,n])=>`<button type="button" class="ghost-pill" aria-pressed="${id==='all'}" data-filter="${id}" onclick="abilityCtx.filter='${id}';abilityList()">${title} <small>${n}</small></button>`).join('')}
       ${last?`<small class="nds-last-use" title="${esc(last.executor||'')} · ${esc(last.digest?.slice(0,10)||'')}">${W('上次提交','Last request')} · ${esc(last.name)} · ${last.ok?W('已收到回执','Acknowledged'):W('先核对会话','Check conversation')}</small>`:''}
       <nt-select id="ndsLibraryCategory" aria-label="${W('技能分类','Skill category')}" onchange="abilityList()"><option value="">${W('全部分类','All categories')}</option>${tags.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('')}</nt-select>
-      <input id="abilityQ" type="search" placeholder="${W('搜索技能、用途或命令','Search name, usage or command')}" aria-label="${W('查找技能或命令','Search skills')}" oninput="abilityList()">
+      <input id="abilityQ" type="search" placeholder="${W('搜索技能、用途或命令','Search skills')}" aria-label="${W('查找技能或命令','Search skills')}" oninput="abilityList()">
       <button type="button" class="nds-link" onclick="ndsCapabilitySection('manage')">${W('管理技能','Manage skills')}</button>${agMore(menu)}
     </div>
     <div class="nds-skillspace"><div id="abilityList"></div><article id="ndsSkillView" tabindex="0"></article></div>`;

@@ -33,7 +33,6 @@ function ndsMiniSetup(){
       <button type="button" id="ndsMeetAsk" class="btn-ok" disabled>${W('继续追问','Continue')} ${ndsIcon('arrow')}</button>
     </div>
   </footer>`;
-  $('fcWideB').firstElementChild.textContent=W('回到大窗','Expand');
   const max=()=>{const b=$('winMax');b.dataset.t||=b.title;b.title=fcMQ.matches?W('回到大窗 (F8)','Expand (F8)'):b.dataset.t;};max();
   $('ndsMeetTo').onchange=()=>ndsMiniSwitch(+$('ndsMeetTo').value);
   $('ndsMeetQuery').oninput=e=>{if(e.isComposing||ndsTyping())return;const on=!!meetingBoard||!!$('ndsMeetQuery').value.trim();if(!meetingBoard)ndsMiniPanel(!on);if(on)ndsMiniSearch();};
@@ -74,6 +73,7 @@ async function ndsMiniStart(reload=false){
   const m=ndsMeeting={gen:teamPageGeneration,scope:teamPageScope?.namespace,history:new Map(),ticket:0};
   const failed=err=>{
     if(m!==ndsMeeting||!fcMQ.matches&&!meetingBoard)return;
+    if(meetingBoard&&!meetingBoard.sources){$('ndsMeetNote').textContent='';$('meetCards').innerHTML=dsErr(err,'ndsMiniStart(true)');return;}
     ndsMiniStatus(err);$('ndsMeetRetry').hidden=false;ndsMiniFoot();
   };
   if(!resumeAllowed())return failed(W('小窗需在个人空间使用','The mini window works in your personal space'));
@@ -203,7 +203,7 @@ function ndsMiniSearch(now=false,selected=''){
       ndsMiniPick(Math.max(0,m.results.findIndex(x=>kpIdentity(x)===selected)));
     }catch(e){
       if(!ndsMiniLive(m)||m.ticket!==turn)return;
-      hits.innerHTML=`<p role="alert">${esc(e.message)}</p><button class="mini" type="button" onclick="ndsMiniSearch(true)">${W('重试','Retry')}</button>`;
+      hits.innerHTML=errBar('',e.message,'ndsMiniSearch(true)');
     }
   },now?0:120);
 }
@@ -219,7 +219,7 @@ function ndsMiniPick(index,part=''){
   const text=part||ndsOriginalText(x);
   hits.innerHTML=`<article>
     <div class="nds-meet-line" translate="no"><b>${esc(x.author||srcKind(x.platform,x.kind))}</b>
-      <small>${esc(meetTime(x.time))}</small><span>${esc(x.author?meetSourceName(x):'')}</span></div>
+      <small>${esc(meetTime(x.time))}</small><span>${wxEmo(esc(x.author?meetSourceName(x):''))}</span></div>
     <p id="ndsMeetText" translate="no" tabindex="0">${wxEmo(esc(text))}</p>
     ${x.source_truncated&&!part?`<small>${W('内容较长，仅显示节选','Long source. Excerpt shown.')}</small>`:''}
     <div class="nds-meet-line">

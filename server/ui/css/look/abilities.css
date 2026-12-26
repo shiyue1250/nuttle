@@ -1,5 +1,5 @@
 /* ── 新版外观 · 能力中心：左边一列共用，右边是内容 ── */
-:is(#wfPanel,#abilityPanel)[data-workspace-page][open]:not([data-library]){display:grid;grid-template-columns:clamp(150px,18vw,232px) minmax(0,1fr);gap:0}
+:is(#wfPanel,#abilityPanel)[data-workspace-page][open]:not([data-library]){display:grid;grid-template-columns:clamp(190px,18vw,232px) minmax(0,1fr);gap:0}
 #wfPanel[data-workspace-page]{grid-template-rows:auto auto minmax(0,1fr)}#abilityPanel[data-workspace-page]{grid-template-rows:minmax(0,1fr) auto}
 :is(#wfPanel,#abilityPanel)[data-workspace-page]>*{grid-column:2;min-width:0;min-height:0}
 #wfPanel[data-workspace-page]>#wfBar,#abilityPanel[data-workspace-page]>header{grid-column:1;grid-row:1/-1;display:block;padding:10px 8px;border:0;border-right:1px solid var(--line);background:none;overflow:hidden auto}
@@ -22,7 +22,8 @@
 #abilityPanel .nds-reading-skill button span.nds-library-card{grid-template-columns:minmax(0,1fr)}#abilityPanel .nds-reading-skill .nds-library-card :is(small,em,code){display:none}
 #abilityPanel .nds-skillspace #ndsSkillView{padding:10px 34px 34px;border:0;border-radius:0;background:none}#ndsSkillView>*{box-sizing:border-box;width:100%;max-width:680px;margin-inline:auto}#ndsSkillView h3{font-size:19px;font-weight:700}#ndsSkillView .sk-md{padding:0;background:none;font-size:15px;line-height:1.8}
 #abilityPanel #ndsSkillView .nds-library-top{padding:0;border:0}#ndsSkillView .nds-use-skill{position:sticky;bottom:-34px;display:flex;justify-content:flex-end;gap:8px;margin-block:18px -34px;padding:11px 0;border-top:1px solid var(--line);background:var(--surface)}
-#abilityPanel [data-ability-section] .dhd{padding:0 0 12px;min-height:0}#abilityPanel [data-ability-section] .dhd>b{font-size:19px;font-weight:700}#abilityPanel [data-ability-section] .dbd{padding:0 0 26px;border:0;border-radius:0;background:none}
+#abilityPanel [data-ability-section] .dhd{padding:0 0 12px;min-height:0}#abilityPanel [data-ability-section] .dhd>b{font-size:19px;font-weight:700}#abilityPanel [data-ability-section] .dbd{margin:0 -10px 0 -12px;padding:0 0 26px 12px;border:0;border-radius:0;background:none}#abilityPanel #abilityContent>dialog[data-ability-section]{overflow:visible}
+@media(max-width:840px){#abilityPanel [data-ability-section] .dbd{margin-right:0}}
 #ndsFlowHead{min-height:0;padding:14px 24px 12px;border-bottom:1px solid var(--line)}.nds-flow-name h1{font-size:16px;font-weight:600}#wfPanel .nds-flow-name .nds-link{height:30px;background:none;color:var(--ink-2);font-size:13.5px}
 #wfPanel .nds-flow-steps button{height:30px;min-height:0;border:0;border-radius:8px;background:none;color:var(--ink-m);font-size:13.5px}#wfPanel .nds-flow-steps button.act{background:var(--fill);color:var(--ink);font-weight:600}
 #wfPanel .nds-flow-steps[data-steps=true] button::before,#wfPanel .nds-flow-steps[data-steps=true] button.act::before{width:auto;height:auto;border:0;background:none;color:inherit}
@@ -30,7 +31,7 @@
 #wfPanel .wf-foot{padding:11px 24px}#wfPanel .wf-scroll .wf-item{margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none}#wfPanel .wf-scroll .wf-item:hover{background:var(--nds-hover)}#wfPanel .wf-scroll .wf-item.act{background:var(--fill)}
 #wfPanel .wf-scroll .wf-item>i,#wfPanel .wf-scroll .wf-item.act>i{width:auto;min-width:18px;height:auto;padding:0;border:0;background:none;color:var(--ink-m)}#wfPanel .wf-scroll article{border-radius:8px}#wfPanel .wf-note{background:var(--fill)}
 #wfPanel :is(.ghost-pill,.btn-ok){min-height:34px;border-radius:8px;font-size:13.5px}#wfPanel #wfMain .nds-flow-source{border-radius:8px;background:none}#wfPanel #wfMain #wfPaste{background:none;border-radius:8px}
-#abilityPanel [data-ability-section] .ml-list{margin:0;border:0;border-radius:0;background:none;box-shadow:none}#abilityPanel [data-ability-section] .ml-row{padding-inline:10px;border-bottom:1px solid var(--line)}
+#abilityPanel [data-ability-section] .ml-list{margin:0;border:0;border-radius:0;background:none;box-shadow:none}#abilityPanel [data-ability-section] .ml-row{padding-inline:0;border-bottom:1px solid var(--line)}
 @media(max-width:640px){:is(#wfPanel,#abilityPanel)[data-workspace-page][open]:not([data-library]){grid-template-columns:minmax(0,1fr);grid-template-rows:auto}#wfPanel[data-workspace-page][open]:not([data-library]){grid-template-rows:auto auto auto minmax(0,1fr)}#abilityPanel[data-workspace-page][open]{grid-template-rows:auto minmax(0,1fr) auto}
  :is(#wfPanel,#abilityPanel)[data-workspace-page]>*{grid-column:1}#wfPanel[data-workspace-page]>#wfBar,#abilityPanel[data-workspace-page]>header{grid-row:1;padding:6px 8px;border-right:0;border-bottom:1px solid var(--line);overflow:auto hidden}#wfPanel #wfBar,#abilityPanel #ndsLibraryTabs{display:flex}:is(#wfPanel #wfBar,#abilityPanel #ndsLibraryTabs)>[data-cap]{flex:none;width:auto}:is(#wfBar,#ndsLibraryTabs)>hr{display:none}
  #abilityPanel[data-workspace-page] #abilityContent{padding:12px 16px 0}}
@@ -40,9 +41,9 @@
 #wfPanel #wfMain .nds-import-foot{padding:12px 24px 16px}
 /* 模板与示例：说明是一行字，步骤一条一条 */
 #wfPanel .wf-note{padding:0;border-radius:0;background:none;color:var(--ink-2);font-size:13.5px}#wfPanel .wf-paper{gap:0}#wfPanel .wf-paper>:is(article,section){margin:0;padding:18px 0;border:0;border-top:1px solid var(--line);border-radius:0;background:none}#wfPanel .wf-paper>article{padding:13px 0}#wfPanel .wf-paper>article:first-child{margin-top:10px}
-#wfShelfFilters{gap:2px;margin:0 -10px}#wfPanel #wfShelfFilters>button{height:30px;min-height:0;padding:0 10px;border:0;background:none;color:var(--ink-m)}#wfPanel #wfShelfFilters>button.act{background:var(--fill);color:var(--ink);font-weight:600}
+#wfShelfFilters{gap:2px;margin:10px -10px 8px}#wfPanel #wfShelfFilters>button{height:30px;min-height:0;padding:0 10px;border:0;background:none;color:var(--ink-m)}#wfPanel #wfShelfFilters>button.act{background:var(--fill);color:var(--ink);font-weight:600}
 /* 工作流程各步：两栏一直到底，版本与步骤都是行；要核对的原文用左侧一条线，只有「会原样交出去的文字」留底色 */
-#wfPanel[data-workspace-page]>#ndsFlowHead{grid-row:1}#wfPanel[data-workspace-page]>#wfToast{grid-row:2}#wfPanel[data-workspace-page]>#wfMain{grid-row:3}
+#wfPanel[data-workspace-page]>#ndsFlowHead~#wfToast:not(:empty){margin:12px 24px 0;border-radius:8px}#wfPanel[data-workspace-page]>#ndsFlowHead{grid-row:1}#wfPanel[data-workspace-page]>#wfToast{grid-row:2}#wfPanel[data-workspace-page]>#wfMain{grid-row:3}
 #wfPanel .wf-scroll .wf-item,#wfPanel .wf-scroll .wf-item.act{margin:0 -10px;width:calc(100% + 20px);max-width:none;padding-inline:10px;border:0;border-radius:9px}
 #wfPanel .wf-scroll article,#wfPanel .wf-scroll .nds-flow-version{margin:0;padding:14px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none}#wfPanel .wf-scroll article:last-of-type{border-bottom:0}
 #wfPanel .wf-goal{gap:0;margin:0 0 16px;padding:0 0 14px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none}#wfPanel .wf-goal>i{display:none}#wfPanel .wf-goal b{font-size:17px;font-weight:700}#wfPanel .wf-goal small{color:var(--ink-m)}

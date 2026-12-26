@@ -1,15 +1,15 @@
 // 首页「今天」（精简版）：
 // 页签 需要我行动 / 需要判断 / 等待对方；行动是一张列表：最该先做的一件（原黄条，fuHero）排首行，其余 对不上 → 到日子 → @你 → 已承诺 → 等你回的邮件；
-// 行里不写「查看 / 标记完成」，整行点开详情。过期提醒（我的待办、截止日已过）单列一小框，「结束」= 标记完成，提示条里可撤销；点标题看详情、改日期
+// 行里不写「查看 / 标记完成」，整行点开详情。逾期提醒（我的待办、截止日已过）单列一小框，「结束」= 标记完成，提示条里可撤销；点标题看详情、改日期
 const tdLate = i => i.kind === 'todo' && !!i.due && i.due < fuYmd(new Date());
 let tdTab = 'act';
 const tdPn = i => esc((fuData?.projects || []).find(p => p.id === i.project_id)?.name || '');
 function tdItem(i, g) {
   const open = `fuCard(${i.id})`;
-  if (g === 'off') { const e = fuPend(i); return fuRow({ t: esc(i.title) + (e?.quote ? `<small>${W('「', '“')}${wxEmo(esc(e.quote))}${W('」', '”')}</small>` : ''), st: L([`客户 ${fuMd(e.msg_ts)} 说`, `client ${fuMd(e.msg_ts)}`]), cls: 'warn', open }); }
+  if (g === 'off') { const e = fuPend(i); return fuRow({ t: esc(i.title) + (e?.quote ? `<small>${W('「', '“')}${wxEmo(esc(e.quote))}${W('」', '”')}</small>` : ''), st: L([`${fuMd(e.msg_ts)} 群里说`, `in chat ${fuMd(e.msg_ts)}`]), cls: 'warn', open }); }
   if (g === 'mine') { const d = Math.floor((Date.now() / 1000 - i.created) / 86400); return fuRow({ t: esc(i.title), sm: tdPn(i), st: d ? L([`承诺后 ${d} 天`, `promised ${d}d ago`]) : L(['今天承诺', 'promised today']), cls: '', open }); }
   const [st, cls] = fuDue(i.due), late = cls === 'hot' && i.due < fuYmd(new Date());
-  return fuRow({ t: esc(i.title), sm: tdPn(i), st: late ? L([`截止 ${i.due.slice(5)} · 已过 ${fuLateDays(i.due)} 天`, `due ${i.due.slice(5)} · ${fuLateDays(i.due)}d overdue`]) : st, cls, open });
+  return fuRow({ t: esc(i.title), sm: tdPn(i), st: late ? L([`截止 ${fmtYmd(i.due)} · 已过 ${fuLateDays(i.due)} 天`, `due ${fmtYmd(i.due)} · ${fuLateDays(i.due)}d overdue`]) : st, cls, open });
 }
 function tdAct() {
   const g = fuGroups(fuData?.items || []), h = fuHero(), hid = h?.x.id, not = i => i.id !== hid;
@@ -19,10 +19,10 @@ function tdAct() {
     ...fuAtRows(fuData?.at, null, true), ...g.mine.filter(not).map(i => tdItem(i, 'mine')), ...mails];
   return { g, rows, late: g.due.filter(i => not(i) && tdLate(i)), n: rows.filter(r => !r.includes('rw faded')).length };
 }
-// 已过期提醒一次全结束（原来 9 条要点 9 次）。先确认；结束后提示条里可一次撤销
+// 逾期提醒一次全结束（原来 9 条要点 9 次）。先确认；结束后提示条里可一次撤销
 async function tdEndAll(el) {
   const was = tdAct().late.map(i => [i.id, i.status]);
-  if (!was.length || !await askPop(el, { input: false, title: L([`结束这 ${was.length} 条过期提醒？`, `End these ${was.length} expired reminders?`]), ok: L(['全部结束', 'End all']) })) return;
+  if (!was.length || !await askPop(el, { input: false, title: L([`结束这 ${was.length} 条逾期提醒？`, `End these ${was.length} overdue reminders?`]), ok: L(['全部结束', 'End all']) })) return;
   let n = 0;
   for (const [id] of was) { const r = await post('/api/work/item', { id, status: 'done' }); if (r.error) { toast('✗ ' + r.error); break; } n++; }
   if (n) toast(L([`已结束 ${n} 条`, `Ended ${n}`]), { label: L(['撤销', 'Undo']), run: async () => { for (const [id, st] of was.slice(0, n)) await postT('/api/work/item', { id, status: st }); fuRefresh(); } });
@@ -40,12 +40,14 @@ function tdWaitHtml(wait) {
   return `<div class="gc td-box">` + [...by].sort((a, b) => b[1].length - a[1].length).map(([k, l]) => grp(k, l, L([`最久 ${Math.max(...l.map(i => day(i.created)))} 天`, `oldest ${Math.max(...l.map(i => day(i.created)))}d`]))).join('')
     + (stale.length ? `<details class="td-old"${by.size ? '' : ' open'}><summary>${L([`久未回应 ${stale.length} 件（三周以上）`, `${stale.length} with no reply for 3+ weeks`])}</summary>${stale.map(i => fuRow({ t: esc(i.title), sm: esc(i.owner || ''), st: fuRel(i.created), open: `fuCard(${i.id})` })).join('')}</details>` : '') + `</div>`;
 }
-// 今天要你动手的件数（「需要我行动」页签与「⌄」里同一个数）：不含过期提醒
+// 今天要你动手的件数（「需要我行动」页签与「⌄」里同一个数）：不含逾期提醒
 const tdCount = () => tdAct().n;
 const tdGo = k => { tdTab = k; $('scWrap').scrollTop = 0; tdRender(); };
 // 需要判断：一张列表分组，同一个判断只出现一次——
 // 事项判断只取 fuChk（/api/home 的 suggest 是它的子集，首页不再另列）；知识争议、事物确认来自 /api/home；其余「其他待处理」照旧。
 // 手风琴：一次只展开一组（默认第一组），其余只留标题行，点标题换着展开；展开的组在剩下的高度里滚。没内容的组不出现；行里不写动作，点开进原有的核对弹窗 / 知识页 / 事物页
+// 「需要判断」有几件；首页「等你拍板」的数 = 它 + 需要我行动。「提醒」「在做但无进展」只是顺手看一眼，不算
+const tdJn = g => (home?.decisions || []).length + g.chk.length + (home?.kb_conflicts || []).length + (home?.things_pending || []).filter(t => !t.new).length + (home ? todoHtml().n : 0);
 let tdJOpen = null;
 const tdJ = k => { tdJOpen = k; $('scWrap').scrollTop = 0; tdRender(); };
 function tdJudge(g, stale) {
@@ -66,6 +68,8 @@ function tdJudge(g, stale) {
   grp('kb', L(['知识争议', 'Knowledge conflicts']), tps.length === 1 ? esc(tps[0]) : '', kb);
   grp('things', L(['事物确认', 'Things to confirm']), merge ? L([`${merge} 条并入别名`, `${merge} alias merges`]) : '', th);
   if (other.n) gs.push(['other', L(['其他待处理', 'Other']), '', [other.html], other.n]);
+  const rm = home ? remindRows() : [];
+  if (rm.length) gs.push(['remind', L(['提醒', 'Reminders']), '', [`<div class="td-list">${rm.join('')}</div>`], rm.length]);
   if (stale) gs.push(['stale', L(['在做但无进展', 'Stalled']), '', [stale], g.stale.length]);
   if (!gs.some(x => x[0] === tdJOpen)) tdJOpen = gs[0]?.[0] || null;
   return gs.map(([k, t, sub, rows, n]) => { const on = k === tdJOpen;
@@ -75,8 +79,7 @@ function tdJudge(g, stale) {
 function tdRender() {
   const { g, rows, late, n } = tdAct(), wait = g.wait, best = Object.entries(g.stale.reduce((m, i) => (m[i.project_id] = (m[i.project_id] || 0) + 1, m), {})).sort((a, b) => b[1] - a[1])[0];
   if (tdTab === 'wait' && !wait.length) tdTab = 'act';
-  // 「需要判断」也写件数（Bot 等批准的请求在这个页签里，首页却看不出有东西）：同 tdJudge 列的几组，不含「在做没动静」
-  const jn = (home?.decisions || []).length + g.chk.length + (home?.kb_conflicts || []).length + (home?.things_pending || []).filter(t => !t.new).length + (home ? todoHtml().n : 0);
+  const jn = tdJn(g);
   const tb = (k, t, c) => `<button type="button" aria-pressed="${tdTab === k}" onclick="tdGo('${k}')">${t}${c ? `<span class="num">${c}</span>` : ''}</button>`;
   put($('scR'), `<div class="seg-pill td-tabs">${tb('act', L(['需要我行动', 'Needs me']), n)}${tb('judge', L(['需要判断', 'To decide']), jn)}${wait.length ? tb('wait', L(['等待对方', 'Waiting on others']), wait.length) : ''}</div>`);
   const empty = (b, s) => dsNone('check', b, s);
@@ -89,7 +92,7 @@ function tdRender() {
   else body = (rows.length ? `<div class="gc td-box">${rows.join('')}</div>`
       : none ? dsNone('chat', L(['尚未跟进任何群', 'No chats followed yet']), L(['在微信群右栏点击「跟进该群」后，客户提出、已到期与说法不一致的事项显示在此', 'Open a WeChat group and choose “Follow this chat”: requests, due dates and mismatches show up here']), `<button class="btn-ok" onclick="tab('wx')">${L(['打开会话', 'Open chats'])}</button>${smp ? '' : `<button class="ghost-pill" onclick="gpStart('g2')">${L(['体验示例', 'Try the sample'])}</button>`}`)
       : empty(L(['今天暂无待处理事项', 'Nothing to handle today']), L(['跟进的群中出现新的 @你、到期或说法不一致的事项时，显示在此', 'New @mentions, due dates and mismatches will show up here'])))
-    + (late.length ? `<div class="gc td-box quiet"><div class="gh"><b>${L(['已过期提醒', 'Expired reminders'])}</b><span>${late.length}</span>${late.length > 1 ? `<a class="olink" role="button" tabindex="0" onclick="tdEndAll(this)" onkeydown="keyAct(event,this)">${L(['全部结束', 'End all'])}</a>` : ''}</div>${late.map(i => fuRow({ t: esc(i.title), sm: tdPn(i), st: L([`截止 ${i.due.slice(5)}`, `due ${i.due.slice(5)}`]), act: L(['结束', 'End']), go: `fuSet(${i.id},{status:'done'})`, open: `fuCard(${i.id})` })).join('')}</div>` : '');
+    + (late.length ? `<div class="gc td-box quiet"><div class="gh"><b>${L(['逾期提醒', 'Overdue reminders'])}</b><span>${late.length}</span>${late.length > 1 ? `<a class="olink" role="button" tabindex="0" onclick="tdEndAll(this)" onkeydown="keyAct(event,this)">${L(['全部结束', 'End all'])}</a>` : ''}</div>${late.map(i => fuRow({ t: esc(i.title), sm: tdPn(i), st: L([`截止 ${fmtYmd(i.due)}`, `due ${fmtYmd(i.due)}`]), act: L(['结束', 'End']), go: `fuSet(${i.id},{status:'done'})`, open: `fuCard(${i.id})` })).join('')}</div>` : '');
   put($('scToday'), body);
 }
 

@@ -44,8 +44,7 @@ function ffExitButton(){
 function ffEmpty(d,message,retry){
   if(!ffLive(d))return;
   $('ffHead').innerHTML=deskBar(W('合并转发','Forwarded chats'),d.overlay?ffExitButton():'');
-  $('ffStream').innerHTML=`<div class="nds-empty" role="status">${ndsIcon('chat')}<strong>${esc(message)}</strong>
-    ${retry?pubButton(W('重新读取','Reload'),'ffEnter()','ghost-pill','reset'):''}
+  $('ffStream').innerHTML=retry?dsErr(message,'ffEnter()'):`<div class="nds-empty" role="status">${ndsIcon('chat')}<strong>${esc(message)}</strong>
     ${pubButton(W('来源','Sources'),"srcOpen()",'btn-ok','database')}</div>`;
   $('ffFoot').replaceChildren();
 }
@@ -210,7 +209,7 @@ function ffFooter(d){
   const next=on?W('取消关注','Unfollow'):d.person?W('关注成员','Follow member'):W('关注话题','Follow topic');
   const mini=pubButton(W('会中小窗','Mini window'),'ffMini()','nds-link','up');
   $('ffFoot').innerHTML=d.confirm?`<div class="ff-line"><div class="grow">
-    <b>${W('关注','Follow ')}${esc(target)}?</b>
+    <b translate="no">${W(`关注「${esc(target)}」？`,`Follow “${esc(target)}”?`)}</b>
     <small>${d.person?W('只标记此群今后收到的该成员消息，按显示名匹配，不补采历史或私聊','Only future messages with this display name in this group'):
     W('只标记此群今后收到的相关消息，不补采历史或私聊','Only future matches in this group. No private chats or history.')}</small></div>
     ${pubButton(W('取消','Cancel'),"forwardDesk.confirm=false;ffFooter(forwardDesk)",'nds-link')}

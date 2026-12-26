@@ -49,7 +49,7 @@ async function tmMaterialRead(obj){
   try{const o=await req(`/api/teams/object?team=${encodeURIComponent(c.team)}&obj=${encodeURIComponent(obj)}`);if(!live())return;
     const current=tmMaterialRows().find(m=>m.obj===obj);if(!o?.meta?.readable||!current||(!current.reference&&o.meta.scope_project!==c.obj)||(current.reference&&o.meta.visibility!=='team'))throw new Error(L(['资料已撤销或不在当前项目范围内','Material was revoked or is outside this project']));
     const render={topic:tmTopicHtml,favs:tmFavsHtml,follows:tmFollowsHtml}[o.meta.kind];if(!render)throw new Error(L(['不支持的资料类型','Unsupported material type']));put(d.querySelector('.dbd'),render(o));
-  }catch(e){if(live())put(d.querySelector('.dbd'),`<p class="danger-t" role="alert">${esc(e.message)}</p>`);}
+  }catch(e){if(live())put(d.querySelector('.dbd'),errBar(L(['无法读取这份资料','Couldn’t load this material']),e.message,`tmMaterialRead(${jsq(obj)})`));}
 }
 async function tmMaterialRefresh(c){
   if(!tmCorpLive(c))return;if(view==='tm')await tmRender();else await wkTmPage();
@@ -484,12 +484,12 @@ function tmLibraryRefresh(t) {
     put(share,share.hidden?'':dropMenu(L(['＋ 共享资料','+ Share material']),tmLibActs(t,false)));
   }
   const list=readable.filter(o=>(!tmLibrary.kind||o.kind===tmLibrary.kind)&&(!q||[o.title,o.owner_nick,o.sharer_nick,tmLibraryKinds().find(([k])=>k===o.kind)?.[1]].some(v=>String(v||'').toLocaleLowerCase().includes(q))));
-  const empty=tm.err?L(['资料读取失败，可重试','Could not load materials. Retry.']):readable.length?L(['没有找到相关资料','No matching materials']):L(tmMaterialWritable()?['暂无资料，使用“共享资料”添加。','No materials yet. Use Share material to add one.']:['暂无可阅读的团队资料','No team materials available to read']);
+  const empty=readable.length?L(['没有找到相关资料','No matching materials']):L(tmMaterialWritable()?['暂无资料，使用“共享资料”添加。','No materials yet. Use Share material to add one.']:['暂无可阅读的团队资料','No team materials available to read']);
   // 原型 renderTeam 的资料页签：左共享资料列表，右选中那份的说明与动作（阅读在抽屉里）
   if (!list.some(o => o.obj === tmLibSel)) tmLibSel = list[0]?.obj ?? null;
   const nm = o => ({favs:L([`${tmFrom(o)} 的收藏`,`${tmFrom(o)}’s saved items`]),follows:L([`${tmFrom(o)} 的关注清单`,`${tmFrom(o)}’s follow list`])}[o.kind]||esc(o.title||L(['资料','Material'])));
   const kd = o => tmLibraryKinds().find(([k])=>k===o.kind)?.[1]||L(['资料','Material']), cur = list.find(o => o.obj === tmLibSel);
-  put(host, !list.length ? (q||tmLibrary.kind?dsMiss(empty,'tmLibrarySearch(true)'):dsNone('folder',empty)) : `<section class="pane-split even tm-lib-split"><div class="pane-scroll nds-material-list" style="padding:10px;gap:4px;border-right:1px solid var(--line)">${list.map(o => `<button class="list-nav-btn${o.obj === tmLibSel ? ' act' : ''}" aria-current="${o.obj===tmLibSel}" onclick="tmLibSel=${jsq(o.obj)};tmLibrarySearch()"><div style="font-weight:700;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" translate="no">${nm(o)}</div><div style="font-size:11.5px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${kd(o)} · ${L(['来自 ','from '])}${tmFrom(o)||'—'}${o.updated?' · '+esc(tsTime(o.updated)):''}</div></button>`).join('')}</div>`
+  put(host, !list.length ? (tm.err&&!readable.length?dsErr(tm.err,'tmLoad()'):q||tmLibrary.kind?dsMiss(empty,'tmLibrarySearch(true)'):dsNone('folder',empty)) : `<section class="pane-split even tm-lib-split"><div class="pane-scroll nds-material-list" style="padding:10px;gap:4px;border-right:1px solid var(--line)">${list.map(o => `<button class="list-nav-btn${o.obj === tmLibSel ? ' act' : ''}" aria-current="${o.obj===tmLibSel}" onclick="tmLibSel=${jsq(o.obj)};tmLibrarySearch()"><div style="font-weight:700;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" translate="no">${nm(o)}</div><div style="font-size:11.5px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${kd(o)} · ${L(['来自 ','from '])}${tmFrom(o)||'—'}${o.updated?' · '+esc(tsTime(o.updated)):''}</div></button>`).join('')}</div>`
     + `<section class="nds-material"><article class="pane-scroll" tabindex="0"><div class="nds-material-from"><span class="lvl-badge">${kd(cur)}</span>${L(cur.scope_project?['项目成员可见','Project members']:['全队可见','Whole team'])}</div>
       <h2 translate="no">${nm(cur)}</h2><div class="sub">${L(['来自 ','From '])}${tmFrom(cur)||'—'}${cur.updated?' · '+esc(tsTime(cur.updated)):''}</div><div id="ndsMaterialPreview" aria-live="polite"></div></article>
       <footer><button class="btn-ok" onclick="tmLibraryRead(${jsq(cur.obj)})">${L(['阅读这份资料','Read this material'])}</button>${tmLibraryCanDelete(cur)?`<button class="btn-no danger-t" onclick="tmLibraryDelete(${jsq(cur.obj)},this)">${L(['删除','Delete'])}</button>`:''}</footer></section></section>`);

@@ -26,7 +26,7 @@ async function gdBrowse(btn) {
   const root = h => h.replace(/^\*\./, '').replace(/^www\./, '');
   const seen = new Set(), sites = [];
   for (const p of ps) { const r = root(p.host); if (!seen.has(r)) { seen.add(r); sites.push({ r, url: 'https://' + (p.host.startsWith('*.') ? 'www.' + r : p.host), name: gdCut((p.label || r).split(/\s*\/\s*/)[0], 12) }); } }
-  if (!sites.length) { srcOpen(); return spot('#mkBody', L(['平台', 'Platforms']), L(['在微信电脑版中打开公众号文章或视频号，浏览即可采集', 'Open an article or video in desktop WeChat to capture it'])); }
+  if (!sites.length) { srcOpen(); return spot('#mkBody', L(['来源', 'Sources']), L(['在微信电脑版中打开公众号文章或视频号，浏览即可采集', 'Open an article or video in desktop WeChat to capture it'])); }
   const pref = GD_PREF[LANG === 'en' ? 'en' : 'zh'], rank = s => { const i = pref.findIndex(d => s.r === d || s.r.endsWith('.' + d)); return i < 0 ? 99 : i; };
   const top = sites.map((s, i) => [s, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).slice(0, 4).map(([s]) => s);
   const v = await askPop(btn, { title: L(['选择要浏览的网站', 'Choose a site to browse']), actions: top.map(s => [s.url, s.name === s.r ? s.r : W(`${s.name}（${s.r}）`, `${s.name} (${s.r})`)]) });
@@ -48,8 +48,8 @@ const STEPS = [
 ];
 // 四步做完后同一位置换出「用起来」：不是前提，可单项跳过（guide.skip_use）、整张关掉（guide.hide_use）
 const USE = [
-  { k: 'mcp', t: L(['囤囤鼠 MCP', 'Nuttle MCP']), d: L(['接入 Claude / Codex 读取囤囤鼠的内容', 'Connect Claude or Codex to read content from Nuttle.']), done: s => s.use?.mcp,
-    go: () => { tab('sc'); spot('#rowMcp', L(['囤囤鼠 MCP', 'Nuttle MCP']), L(['点「管理」，按提示接入 Claude / Codex', 'Choose Manage to connect Claude or Codex.'])); } },
+  { k: 'mcp', t: L(['让外部 AI 读取资料', 'Let other AI read your data']), d: L(['接入 Claude / Codex 读取囤囤鼠的内容', 'Connect Claude or Codex to read content from Nuttle.']), done: s => s.use?.mcp,
+    go: () => { tab('sc'); spot('#rowMcp', L(['让外部 AI 读取资料', 'Let other AI read your data']), L(['点「管理」，按提示接入 Claude / Codex', 'Choose Manage to connect Claude or Codex.'])); } },
   { k: 'phone', t: L(['手机', 'Phone']), d: L(['配对后在手机上使用 Bot 与电脑上的 AI', 'Pair your phone to use Bot and your computer’s AI.']), done: s => s.use?.phone,
     go: () => { tab('sc'); spot('#rowPhone', L(['手机', 'Phone']), L(['点「管理」，用手机扫码配对', 'Choose Manage and scan the code with your phone.'])); } },
 ];
@@ -64,7 +64,7 @@ function renderGuide() {
   $('cardGuide').style.display = show ? '' : 'none';
   if (!show) return void ($('drGuide').open && drClose('drGuide'));
   gdNote = (gdUse ? L(['用起来', 'Next up']) : L(['上手', 'Setup'])) + ' ' + (gdUse ? `${un}/${USE.length}` : `${n}/${STEPS.length}`);
-  $('gdTitle').textContent = gdUse ? L(['用起来', 'Next up']) : L(['上手清单', 'Getting started']);
+  $('gdTitle').textContent = gdUse ? L(['用起来', 'Next up']) : L(['上手', 'Setup']);
   $('gdCnt').textContent = gdUse ? `${un} / ${USE.length}` : `${n} / ${STEPS.length}`;
   ndsGuideProgress(gdUse?un:n,gdUse?USE.length:STEPS.length);
   const demo = [['g1', GP.g1.t, L(['用示例数据走通建项目到 AI 交付', 'Create a sample project and review the AI delivery.'])], ['g2', GP.g2.t, L(['用示例群聊体验今日待办、原话核对与自动周报', 'Check tasks and messages, then prepare a weekly report.'])],
@@ -86,7 +86,7 @@ function renderGuide() {
 // 2) 页面导览：右下角「?」随时重放当前页；新用户首次打开总览自动播放一次
 const TOURS = {
   ov: [['#ndsStartPage .nds-intro-actions', L(['从一条消息开始', 'Start with a message']), L(['接入第一个来源，或用虚构消息体验整理笔记','Connect a source or try making a note with a sample message'])],
-       ['#nwNodL', L(['等你拍板', 'Decisions']), L(['AI 的申请、待核对的判断、到期事项与待回邮件', 'Review AI requests, suggestions, items due and emails awaiting a reply.'])],
+       ['#nwNodL', L(['等你拍板', 'Needs you']), L(['AI 的申请、待核对的判断、到期事项与待回邮件', 'Review AI requests, suggestions, items due and emails awaiting a reply.'])],
        ['#nwWx', L(['群聊', 'Chats']), L(['关注对象的更新，点一行看原文', 'Select an update to see the original message.'])],
        ['#capTrack', L(['采集状态', 'Capture status']), L(['打开状态菜单，暂停或恢复采集', 'Open the status menu to pause or resume capture'])]],
   ep: [['#discover', L(['网站', 'Sites']), L(['浏览器中打开的新网站会列于此处，点击「开始发现」即可采集', 'New sites you visit appear here. Start discovery to capture their data.'])],
@@ -98,11 +98,11 @@ const TOURS = {
   in: [['#briefChats', L(['来源范围', 'Source chats']), L(['勾选要汇总的群聊，下方预览本次用到的原话', 'Choose the chats to include. The preview shows the messages that will be used.'])],
        ['#briefFoot', L(['单次运行或定时', 'Run once or daily']), L(['先单次运行看结果，再开启定时，每天按设定的时间执行', 'Run once to see the result, then turn on the daily schedule'])],
        ['#inJsw', L(['往期', 'History']), L(['数字表示简报或分析的条数，点击后在下方查看内容', 'Select a report or analysis to view it below. The number shows the item count.'])],
-       ['#inRes', L(['简报', 'Digest']), L(['点击原话查看原文，选择「归入主题」或「交给在做」分配条目', 'Open a quote to check the source, then assign the item to a topic or a task'])],
-       ['#inDgBtn', L(['简报设置', 'Digest settings']), L(['按每日、每周或每月设定的时间先更新知识，再生成简报', 'Choose a daily, weekly or monthly schedule. Knowledge updates before the digest runs.'])]],
-  sc: [['#rowLlm', L(['模型', 'Models']), L(['配置后，知识更新、简报与分析自动执行', 'Configure a model to update knowledge and run scheduled digests and analyses.'])],
-       ['#rowMcp', L(['囤囤鼠 MCP', 'Nuttle MCP']), L(['接入 Claude / Codex：在「管理」里按提示接入', 'Choose Manage to connect Claude or Codex.'])],
-       ['#rowCert', L(['采集证书', 'Capture certificate']), L(['安装后可采集微信电脑版中打开的视频号、公众号', 'Capture Channels and official accounts opened in WeChat on your computer'])],
+       ['#inRes', L(['简报', 'Brief']), L(['点击原话查看原文，选择「归入主题」或「交给项目」分配条目', 'Open a quote to check the source, then assign the item to a topic or a project'])],
+       ['#inDgBtn', L(['简报设置', 'Brief settings']), L(['按每日、每周或每月设定的时间先更新知识，再生成简报', 'Choose a daily, weekly or monthly schedule. Knowledge updates before the brief runs.'])]],
+  sc: [['#rowLlm', L(['对话模型与思考方式', 'Chat model and reasoning']), L(['配置后，知识更新、简报与分析自动执行', 'Configure a model to update knowledge and run scheduled briefs and analyses.'])],
+       ['#rowMcp', L(['让外部 AI 读取资料', 'Let other AI read your data']), L(['接入 Claude / Codex：在「管理」里按提示接入', 'Choose Manage to connect Claude or Codex.'])],
+       ['#rowCert', L(['本机采集证书', 'Local capture certificate']), L(['安装后可采集微信电脑版中打开的视频号、公众号', 'Capture Channels and official accounts opened in WeChat on your computer'])],
        ['#btnInstall', L(['浏览器扩展', 'Browser extension']), L(['安装后可采集浏览器中的内容', 'Capture content as you browse'])]],
 };
 function pageTour(v) {

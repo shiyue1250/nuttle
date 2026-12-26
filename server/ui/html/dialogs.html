@@ -8,7 +8,7 @@
 </div>
 
 <dialog id="dlgView">
-  <div class="dhd"><div style="flex:1;min-width:0"><b id="vwTitle" class="mono ell" style="display:block"></b>
+  <div class="dhd"><div style="flex:1;min-width:0"><b id="vwTitle" class="mono ell" style="display:block" translate="no"></b>
       <div id="vwSub" class="sub"></div></div>
     <button class="mini" id="vwPrev" onclick="vwGo(-1)">上一条</button>
     <button class="mini" id="vwNext" onclick="vwGo(1)">下一条</button>
@@ -42,11 +42,10 @@
   <div class="dbd" id="inBody"></div>
 </dialog>
 
-<dialog id="dlg">
-  <div class="dhd"><b id="dlgTitle" class="ell" style="flex:1"></b><span id="dlgActs"></span>
-    <button class="mini" onclick="cp('dlgPre',this)">复制</button>
-    <button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="dlg.close()">✕</button></div>
+<dialog id="dlg" class="drawer drawer-w" aria-labelledby="dlgTitle">
+  <div class="dhd"><b id="dlgTitle" class="ell" style="flex:1;max-width:none"></b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="dlg.close()">✕</button></div>
   <div class="dbd"><div id="dlgMd" class="sk-md" translate="no"></div><pre id="dlgPre" translate="no" hidden></pre></div>
+  <div class="dft"><span class="mk-cmd grow" id="dlgCmd" translate="no"></span><button class="mini" onclick="cp('dlgPre',this)">复制</button><span id="dlgActs" style="display:contents"></span></div>
 </dialog>
 
 <dialog id="dlgMedia" class="drawer dw drawer-w">
@@ -54,12 +53,11 @@
     <nt-select id="mdKind" onchange="renderMedia()" style="padding:4px 26px 4px 9px;font-size:var(--fs-xs)">
       <option value="">全部</option><option value="image">图片</option><option value="video">视频</option>
     </nt-select>
-    <button class="mini" id="mdAll" onclick="mdToggleAll()">全选</button>
-    <button class="pri mini" id="mdDl" onclick="mdDownload()">下载选中</button>
     <button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="dlgMedia.close()">✕</button></div>
-  <div class="dbd flush" style="padding:0"><table><thead><tr>
+  <div class="dbd"><div id="mdNone"></div><table id="mdTbl"><thead><tr>
     <th style="width:1%"></th><th style="width:1%"></th><th>链接</th><th class="r">出现</th>
   </tr></thead><tbody id="mdBody"></tbody></table></div>
+  <div class="dft"><button class="mini" id="mdAll" onclick="mdToggleAll()">全选</button><button class="mini pri" id="mdDl" onclick="mdDownload()">下载选中</button></div>
 </dialog>
 
 <dialog id="dlgIface" class="drawer drawer-w" aria-label="接口">
@@ -68,7 +66,7 @@
     <button class="mini" onclick="setIfaces(ifHost, true)">全部采集</button>
     <button class="mini" onclick="setIfaces(ifHost, false)">全部停采</button>
     <button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('dlgIface')">✕</button></div>
-  <div class="dbd" style="padding:0" data-nodirty><table class="iface">
+  <div class="dbd" data-nodirty><table class="iface">
     <thead><tr><th>接口</th><th>数据用途</th><th class="r">采集</th></tr></thead>
     <tbody id="ifBody"></tbody></table></div>
 </dialog>
@@ -109,7 +107,7 @@
 
 <dialog id="dlgFb" class="drawer">
   <div class="dhd"><b id="fbTitle" style="flex:1"></b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('dlgFb')">✕</button></div>
-  <div class="dbd" style="padding:16px 18px;display:grid;gap:12px">
+  <div class="dbd" style="display:grid;gap:12px">
     <span class="seg" id="fbKind" style="justify-self:start;align-self:flex-start"><button data-k="request" onclick="fbKindSet('request')">需求</button><button data-k="problem" onclick="fbKindSet('problem')">问题</button></span>
     <textarea id="fbText" rows="5" maxlength="4000"></textarea>
     <input id="fbContact" maxlength="200" placeholder="联系方式（选填）">
@@ -124,11 +122,11 @@
 
 <!-- 关注：挑要关注的微信群 / 人 -->
 <dialog id="dlgFollow" class="drawer">
-  <div class="dhd"><b style="flex:1">关注群与联系人 <button type="button" class="qm" data-tip="飞书群在「平台 → 飞书」中选" data-tip-en="Pick Feishu groups under Platforms → Feishu">?</button></b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('dlgFollow')">✕</button></div>
-  <div class="dbd" style="padding:16px 18px;display:grid;gap:10px">
+  <div class="dhd"><b style="flex:1">关注群与联系人 <button type="button" class="qm" data-tip="飞书群在「来源 → 飞书」中选" data-tip-en="Pick Feishu groups under Sources → Feishu">?</button></b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('dlgFollow')">✕</button></div>
+  <div class="dbd dl-col">
     <input id="flSearch" placeholder="搜索群名或联系人" oninput="flPickRender()" data-nodirty>
     <div class="fl-all" id="flPickAll"></div>
-    <div class="fl-pick" id="flPickList"></div>
+    <div class="fl-pick dl-scroll" id="flPickList"></div>
   </div>
   <div class="dft"><button class="pri" onclick="flPickSave()">保存</button></div>
 </dialog>
@@ -136,7 +134,7 @@
 <!-- 飞书群聊：凭据、选群、立即同步 -->
 <dialog id="dlgFs" class="drawer drawer-w">
   <div class="dhd"><b style="flex:1">飞书群聊 <button type="button" class="qm" data-tip="在飞书开放平台建自建应用，开通读群消息与群信息权限并发布，把机器人拉进群；凭据仅存本机，只读" data-tip-en="Create a custom app on the Feishu platform with group read permissions, publish it and add its bot to the groups; credentials stay here; read-only">?</button></b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('dlgFs')">✕</button></div>
-  <div class="dbd" style="padding:16px 18px;display:grid;gap:12px">
+  <div class="dbd" style="display:grid;gap:12px">
     <div class="llm-g">
       <span class="sub">App ID</span><input id="fsId" placeholder="cli_ 开头" style="font-family:var(--mono);font-size:var(--fs-xs)">
       <span class="sub">App Secret</span><input id="fsSecret" type="password" autocomplete="off" aria-label="App Secret">
@@ -153,7 +151,7 @@
 <!-- 邮箱：一个平台、多个账户（像 Mac 的邮件应用）。列表 → 添加 / 编辑；服务商在平台包里，按地址后缀自动选 -->
 <dialog id="dlgMail" class="drawer drawer-w">
   <div class="dhd"><button class="mini" id="mlBackB" onclick="drBack('dlgMail', mlBack)" hidden>← 邮箱账户</button><b style="flex:1"><span id="mlTitle">邮箱账户</span> <button type="button" class="qm" data-tip="只读：不改已读、不发信、不删信；授权码仅存本机；每 10 分钟同步" data-tip-en="Read-only: never marks read, sends or deletes; the code stays here; syncs every 10 min">?</button></b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('dlgMail')">✕</button></div>
-  <div class="dbd" style="padding:16px 18px;display:grid;gap:12px">
+  <div class="dbd" style="display:grid;gap:12px">
     <div id="mlList" class="ml-list"></div>
     <div id="mlForm" class="llm-g" hidden>
       <span class="sub">邮箱地址</span><input id="mlUser" type="email" autocomplete="off" placeholder="name@example.com" oninput="mlGuess()">
@@ -186,7 +184,7 @@
 
 <dialog id="dlgDemo" class="drawer drawer-w">
   <div class="dhd"><b style="flex:1">看演示 <button type="button" class="qm" id="dmNote">?</button></b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('dlgDemo')">✕</button></div>
-  <div class="dbd" style="padding:16px 18px;display:grid;gap:14px">
+  <div class="dbd" style="display:grid;gap:14px">
     <div class="demo-pick" id="dmList"></div>
     <input id="dmCode" type="password" autocomplete="off" spellcheck="false" oninput="dmCodeIn()" onkeydown="if(event.key==='Enter')demoGo($('dmGo'))">
   </div>
@@ -195,7 +193,7 @@
 
 <dialog id="dlgFiles" class="drawer drawer-w">
   <div class="dhd"><b style="flex:1">本机文件夹 <button type="button" class="qm" data-tip="只读，不改、不删、不移动文件；支持 txt、md、csv、Office、PDF、网页；每 10 分钟扫描" data-tip-en="Read-only; never edits, deletes or moves files; txt, md, csv, Office, PDF and web pages; scans every 10 min">?</button></b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('dlgFiles')">✕</button></div>
-  <div class="dbd" style="padding:16px 18px;display:grid;gap:12px">
+  <div class="dbd" style="display:grid;gap:12px">
     <div id="fiList" class="ml-list"></div>
     <div id="fiDavForm" class="llm-g" hidden>
       <span class="sub">WebDAV 地址 <button type="button" class="qm" data-tip="NAS 或网盘提供的 WebDAV 地址，如群晖 https://192.168.1.10:5006/home、坚果云 https://dav.jianguoyun.com/dav/" data-tip-en="The WebDAV address of your NAS or drive">?</button></span><input id="fiDavUrl" placeholder="https://" autocomplete="off">
@@ -215,7 +213,7 @@
 <!-- 声明式 HTTP 连接器（20e）：平台包里声明要填什么，这里填、存、立即跑一次 -->
 <dialog id="dlgConn" class="drawer drawer-w">
   <div class="dhd"><b style="flex:1"><span id="hcTitle"></span> <button type="button" class="qm" id="hcHelp" hidden>?</button></b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('dlgConn')">✕</button></div>
-  <div class="dbd" style="padding:16px 18px;display:grid;gap:12px" id="hcBody"></div>
+  <div class="dbd" style="display:grid;gap:12px" id="hcBody"></div>
   <div class="dft">
     <button onclick="hcRun(this)">立即获取</button>
     <button class="pri" onclick="hcSave(this)">保存并开启</button>
@@ -232,7 +230,7 @@
 <!-- 群聊跟进：首页「⌄」、核对、登记三个居中弹窗；「还有 N 条」的列表与卡片详情两个右侧抽屉 -->
 <dialog id="dlgFuChk" class="drawer dw" aria-label="核对">
   <div class="dhd"><b style="flex:1" id="fuChkT">核对</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('dlgFuChk')">✕</button></div>
-  <div class="dbd fu-bd"><span class="sub">AI 的判断先不算数，下面是它依据的原话</span>
+  <div class="dbd fu-bd">
   <div id="fuCompare"></div>
   <div id="fuChkB"></div></div>
   <div class="dft"><button class="mini" onclick="dlgFuChk.close()">完成</button></div>
@@ -241,21 +239,20 @@
 <dialog id="dlgKnCv" class="drawer dw" aria-label="转成项目" data-guard><div class="dhd"><b style="flex:1">转成项目</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('dlgKnCv')">✕</button></div><div id="knCvB" class="cv-b"></div><div class="cv-ft"><span class="sub" id="knCvSum"></span><button class="mini pri" id="knCvGoB" onclick="knCvGo(this)">创建项目</button></div></dialog>
 <dialog id="dlgKnDup" class="drawer dw" aria-label="能力重复"><div class="dhd"><b style="flex:1">是否为同一能力</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="dlgKnDup.close()">✕</button></div><div class="dbd"><p class="sub" style="margin:0">合并后保留较成熟的一项</p><div id="knDupB"></div></div><div class="dft"><button class="pri" onclick="knMergeAll()">全部合并</button></div></dialog>
 <dialog id="dlgKnCh" class="drawer dw" aria-label="更新内容"><div class="dhd"><b style="flex:1" id="knChT"></b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="dlgKnCh.close()">✕</button></div><div class="dbd" id="knChB"></div></dialog>
-<dialog id="dlgKnUp" class="drawer dw" aria-label="更新方式"><div class="dhd"><b style="flex:1" id="knUpT"></b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="dlgKnUp.close()">✕</button></div><div class="dbd" id="knUpB"></div></dialog>
+<dialog id="dlgKnUp" class="drawer dw" aria-label="更新方式"><div class="dhd"><b style="flex:1" id="knUpT"></b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="dlgKnUp.close()">✕</button></div><div class="dbd" id="knUpB"></div><div class="dft" id="knUpF"></div></dialog>
 <dialog id="dlgMe" class="drawer dw drawer-w" aria-label="分享画像"><div class="dhd"><b style="flex:1">分享画像</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="dlgMe.close()">✕</button></div><div class="me-sh"><canvas id="meCv" width="600" height="800"></canvas><div class="me-ms" id="meMs"></div></div></dialog>
 <dialog id="dlgWxReg" class="drawer dw" aria-label="从原话登记" data-guard>
   <div class="dhd"><b style="flex:1">从原话登记</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('dlgWxReg')">✕</button></div>
   <div class="dbd fu-bd">
   <div class="wr-q" id="wrQ" translate="no"></div>
-  <label class="wr-pj"><span>项目</span><nt-select id="wrPj" onchange="wrPjSet()"></nt-select></label>
+  <span class="fu-lb">所属项目</span><nt-select id="wrPj" aria-label="所属项目" onchange="wrPjSet()"></nt-select>
   <span class="seg" id="wrSeg"><button class="act" onclick="wrMode('new')">新建事项</button><button onclick="wrMode('upd')">更新已有事项</button></span>
   <div id="wrNew" style="display:flex;flex-direction:column;gap:6px">
-    <span class="fu-lb">要做什么</span><input id="wrT" onkeydown="if(event.key==='Enter')wrSave()">
+    <span class="fu-lb">要做什么</span><input id="wrT" translate="no" onkeydown="if(event.key==='Enter')wrSave()">
     <span class="fu-lb">类型</span><div class="f-chips" id="wrKind"></div>
     <div id="wrWhoR" style="display:contents"><span class="fu-lb">谁来做</span><div class="f-chips" id="wrWho"></div><div class="wr-in" id="wrOtherR"><input id="wrOther" placeholder="对方名字"></div></div>
-    <label class="wr-pj" id="wrAskR"><span>提出人</span><input id="wrAsk" placeholder="不知道可以先空着"></label>
-    <label class="wr-pj"><span>截止日期</span><input id="wrDue" type="date" required aria-required="false" placeholder="选日期"></label>
-    <label class="wr-pj" id="wrCriteriaR"><span id="wrCriteriaLabel"></span><textarea id="wrCriteria" rows="2" maxlength="2000" oninput="drDirty('dlgWxReg')"></textarea></label>
+    <div class="fu-two"><label id="wrAskR">提出人<input id="wrAsk" placeholder="选填"></label><label>截止日期<input id="wrDue" type="date" required aria-required="false" placeholder="选日期"></label></div>
+    <div id="wrCriteriaR" style="display:contents"><span class="fu-lb" id="wrCriteriaLabel"></span><textarea id="wrCriteria" rows="2" maxlength="2000" aria-labelledby="wrCriteriaLabel" oninput="drDirty('dlgWxReg')"></textarea></div>
   </div>
   <div id="wrUpd" hidden style="display:flex;flex-direction:column;gap:6px">
     <div class="wr-in"><input id="wrS" placeholder="搜索这个项目的事项" oninput="wr.lim=3;wrList()" data-nodirty><label class="sub" style="white-space:nowrap"><input type="checkbox" id="wrAll" onchange="wr.lim=3;wrList()" data-nodirty> 含已完成</label></div>
@@ -271,36 +268,28 @@
   <input id="fuRegT" placeholder="需求内容" onkeydown="if(event.key==='Enter')fuRegSave()">
   <span class="fu-lb">从哪来</span>
   <div class="f-chips" id="fuRegVia" onclick="const b=event.target.closest('button');if(b){this.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));drDirty('dlgFuReg')}"><button data-v="电话">电话</button><button data-v="会议">会议</button><button data-v="群聊">群聊</button><button data-v="其他">其他</button></div>
-  <span class="fu-lb">不知道可以先空着</span>
   <div class="fu-two"><label>提出人<input id="fuRegWho"></label><label>截止日期<input id="fuRegDue" type="date" required aria-required="false" placeholder="选日期"></label></div>
   </div>
   <div class="dft"><button class="mini" onclick="drClose('dlgFuReg')">取消</button><button class="mini pri" onclick="fuRegSave()">添加需求</button></div>
-</dialog>
-<!-- 任务「怎么跑」：定时任务和自动任务一张表，每类 关 / 先询问 / 自动；同时最多跑几个 -->
-<dialog id="dlgTkHow" class="drawer dw" aria-label="自动任务">
-  <div class="dhd"><b style="flex:1">自动任务</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('dlgTkHow')">✕</button></div>
-  <div class="dbd fu-bd">
-  <div id="tkHowB"></div></div>
 </dialog>
 <dialog id="dlgSub" class="drawer dw" aria-label="定时任务" data-guard>
   <div class="dhd"><b style="flex:1" id="subH">定时任务</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('dlgSub')">✕</button></div>
   <div class="dbd fu-bd" id="subB"></div>
   <div class="dft" id="subFt"></div>
 </dialog>
-<dialog id="drPjCfg" class="drawer drawer-w" aria-label="项目配置与关联">
+<dialog id="drPjCfg" class="drawer drawer-w" aria-label="项目配置">
   <div class="dhd"><b style="flex:1" id="pjCfgT" translate="no"></b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drPjCfg')">✕</button></div>
-  <div class="cfg-tabs seg" id="pjCfgTabs" role="tablist"></div>
   <div class="dbd dr-b" id="pjCfgB" data-nodirty></div>
 </dialog>
-<dialog id="catalogConnect" class="pr-review" aria-labelledby="catalogConnectTitle">
-  <h3 id="catalogConnectTitle"></h3><div class="sub" id="catalogConnectHint"></div><div id="catalogChoices"></div>
-  <div class="row"><button class="ghost-pill" id="catalogCancel" onclick="$('catalogConnect').close()">取消</button><button class="btn-ok" id="catalogSave">连接</button></div>
+<dialog id="catalogConnect" class="drawer" aria-labelledby="catalogConnectTitle">
+  <div class="dhd"><b style="flex:1" id="catalogConnectTitle"></b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="$('catalogConnect').close()">✕</button></div>
+  <div class="dbd" id="catalogChoices"></div>
+  <div class="dft"><button class="mini" onclick="$('catalogConnect').close()">取消</button><button class="mini pri" id="catalogSave">连接</button></div>
 </dialog>
-<dialog id="prReview" aria-labelledby="prReviewTitle" class="pr-review">
-  <form method="dialog"><div class="dhd"><b id="prReviewTitle"></b><button class="ghost-pill dr-x" id="prReviewClose">✕</button></div></form>
-  <p class="sub" id="prReviewHint"></p><nt-select id="prTarget"></nt-select>
-  <div id="prPreview"></div><p role="alert" id="prResult"></p>
-  <div class="row"><button class="ghost-pill" id="prReviewCancel" onclick="$('prReview').close()">取消</button><button class="btn-ok" id="prApply">确认</button></div>
+<dialog id="prReview" aria-labelledby="prReviewTitle" class="drawer">
+  <div class="dhd"><b style="flex:1" id="prReviewTitle"></b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="$('prReview').close()">✕</button></div>
+  <div class="dbd"><p class="sub" id="prReviewHint"></p><nt-select id="prTarget"></nt-select><div id="prPreview"></div><p role="alert" id="prResult"></p></div>
+  <div class="dft"><button class="mini" onclick="$('prReview').close()">取消</button><button class="mini pri" id="prApply">确认</button></div>
 </dialog>
 <dialog id="drFollowMgr" class="drawer drawer-w" aria-label="关注">
   <div class="dhd"><b style="flex:1">关注</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drFollowMgr')">✕</button></div>
@@ -321,13 +310,12 @@
   </div>
 </dialog>
 <dialog id="drGuide" class="drawer" aria-label="上手清单" onclose="if(gdForce){gdForce=false;renderGuide()}">
-  <div class="dhd"><b style="flex:1">上手</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drGuide')">✕</button></div>
+  <div class="dhd"><b style="flex:1">上手清单</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drGuide')">✕</button></div>
   <div class="dbd dr-b" data-nodirty>
       <div class="card" id="cardGuide" style="display:none">
-        <header><h2 id="gdTitle">上手清单</h2><b class="cnt" id="gdCnt"></b>
+        <header><h2 id="gdTitle">上手</h2><b class="cnt" id="gdCnt"></b>
           <span class="grow"></span><button class="ghost mini" onclick="guideSet(gdUse ? { hide_use: 1 } : { hide_list: 1 })">隐藏</button></header>
-        <div id="ndsGuideIntro"><progress id="ndsGuideBar"></progress>
-          <div id="ndsGuideSummary"></div><button class="nds-link" type="button" onclick="ndsGoWelcome()" id="ndsShowWelcome"></button></div>
+        <div id="ndsGuideIntro"><progress id="ndsGuideBar"></progress><button class="nds-link" type="button" onclick="ndsGoWelcome()" id="ndsShowWelcome"></button></div>
         <div class="body" id="gdBody"></div>
       </div>
   </div>
@@ -355,7 +343,7 @@
 <dialog id="ndsActions" aria-labelledby="ndsActionTitle">
   <header><h2 id="ndsActionTitle"></h2><button type="button" class="nds-icon" id="ndsActionClose" onclick="$('ndsActions').close()">✕</button></header>
   <div id="ndsActionBody"></div>
-  <footer id="ndsActionTools" hidden></footer>
+  <footer id="ndsActionTools" class="dft" hidden></footer>
 </dialog>
 <dialog id="deliverySheet" aria-labelledby="dvTitle">
   <header><b id="dvTitle"></b><button id="dvClose" class="dr-x" onclick="$('deliverySheet').close()">✕</button></header>
@@ -379,7 +367,7 @@
   <!-- 地址默认填好；不分「高级」；快速模型可不填；Key 不写凭据说明；下拉要像样 -->
   <div class="dbd dr-b">
     <span class="seg" id="mdSeg" style="align-self:flex-start"><button data-t="chat" onclick="mdTab('chat')">对话</button><button data-t="asr" onclick="mdTab('asr')">语音转写</button><button data-t="img" onclick="mdTab('img')">生成图片</button><button data-t="vid" onclick="mdTab('vid')">生成视频</button></span>
-    <!-- 对话模型只有 Pi 一份（用户 2026-12-11 定）：已接好的在上，「＋ 添加模型」分账号登录 / API Key -->
+    <!-- 对话模型只有 Pi 一份：已接好的列在这里，底栏「添加模型」分账号登录 / API Key -->
     <div id="mdChat" class="md-p">
       <section id="ndsPiStage" class="nds-pi-status" hidden></section>
       <div class="ml-list" id="piList"></div>
@@ -411,13 +399,13 @@
     </div></div>
     <p class="dr-note" id="llmNote" role="status"></p>
   </div>
-  <div class="dft"><button id="llmEditX" onclick="llmEditSet(false)" hidden>取消</button><button class="pri" id="mdSave" onclick="mdSave(this)">保存并测试</button></div>
+  <div class="dft"><button class="pri" id="piAdd" onclick="piAdding=true;piRender()" hidden>添加模型</button><button id="llmEditX" onclick="llmEditSet(false)" hidden>取消</button><button class="pri" id="mdSave" onclick="mdSave(this)">保存并测试</button></div>
 </dialog>
 <dialog id="drMcp" class="drawer drawer-w" aria-label="囤囤鼠 MCP">
   <div class="dhd"><b style="flex:1">囤囤鼠 MCP <button type="button" class="qm" data-tip="经 MCP 接入本机的 AI（Claude Code、Cursor 等）：在 AI 中提问时，AI 读取囤囤鼠中的内容。" data-tip-en="Connect an AI on this computer over MCP: when you ask it something, it reads what Nuttle has.">?</button></b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drMcp')">✕</button></div>
   <div class="dbd dr-b">
-    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span class="seg" id="platSeg" style="max-width:100%"></span><button type="button" class="qm" id="platNote">?</button><span class="grow"></span><button class="mini" onclick="showUsage()">可用工具</button></div>
-    <button class="mini pri" id="platAct" style="align-self:flex-start" onclick="platAct(this)"></button>
+    <div style="display:flex;gap:8px;align-items:center"><span class="seg" id="platSeg" style="min-width:0"></span><button type="button" class="qm" id="platNote">?</button></div>
+    <div style="display:flex;gap:8px"><button class="mini pri" id="platAct" onclick="platAct(this)"></button><button class="mini" onclick="showUsage()">可用工具</button></div>
     <div class="snip"><pre id="snipCode"></pre>
       <button class="mini" onclick="cp('snipCode',this)">复制</button></div>
     <details class="dr-fold"><summary>可以让 AI 做的事</summary><div id="aiRecipes"></div></details>
@@ -436,7 +424,7 @@
   <div class="dhd"><b style="flex:1">拆镜头队列</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drSq')">✕</button></div>
   <div class="dbd dr-b">
     <div class="dr-grp"><div class="set-row"><span class="set-k">同时处理</span><span style="flex:1"></span><span class="seg" id="sqPar" translate="no"><button data-n="1" onclick="sqSet({par:1})">1</button><button data-n="2" onclick="sqSet({par:2})">2</button><button data-n="3" onclick="sqSet({par:3})">3</button></span></div>
-    <div class="set-row"><span class="set-k">下载后自动拆 <button type="button" class="qm" data-tip="新下载的视频自动入队；旧视频在数据页勾选加入" data-tip-en="New downloads join the queue; add older videos from Data">?</button></span><span style="flex:1"></span>
+    <div class="set-row"><span class="set-k">下载后自动拆 <button type="button" class="qm" data-tip="新下载的视频自动入队；旧视频在「刚记下」勾选后加入" data-tip-en="New downloads join the queue; select older videos in Captured to add them">?</button></span><span style="flex:1"></span>
       <span class="track" id="sqAuto" role="switch" aria-checked="false" tabindex="0" onclick="sqSet({auto:!this.classList.contains('on')})" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();this.click()}"><span class="knob"></span></span></div></div>
     <div class="ml-list" id="sqList"></div>
   </div>
@@ -478,6 +466,7 @@
 <dialog id="drBotArtifact" class="drawer drawer-w" aria-label="文件">
   <div class="dhd"><b style="flex:1" id="baTitle">文件</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drBotArtifact')">✕</button></div>
   <div class="dbd dr-b" id="baBody" data-nodirty></div>
+  <div class="dft bc-artifact" id="baFt" hidden></div>
 </dialog>
 <dialog id="drBotMemory" class="drawer drawer-w" aria-label="长期记忆">
   <div class="dhd"><b style="flex:1" id="bmTitle">长期记忆</b><span id="bmUse"></span><button class="ghost-pill dr-x" id="bmClose" aria-label="关闭" title="关闭" onclick="drClose('drBotMemory')">✕</button></div>
@@ -487,14 +476,14 @@
   <div class="dhd"><b style="flex:1">项目笔记</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drNote')">✕</button></div>
   <div class="dbd dr-b" id="ntBody"></div>
 </dialog>
-<dialog id="drTask" class="drawer" aria-label="任务">
-  <div class="dhd" id="tkHd"><b style="flex:1">任务</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drTask')">✕</button></div>
+<dialog id="drTask" class="drawer" aria-label="执行记录">
+  <div class="dhd" id="tkHd"><b style="flex:1">执行记录</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drTask')">✕</button></div>
   <div class="dbd dr-b" id="tkBody"></div>
 </dialog>
 <dialog id="drRep" class="drawer" aria-labelledby="rpT">
   <div class="dhd"><b id="rpT" translate="no"></b><time id="rpAt" class="num"></time><span class="grow"></span><span class="fu-nav" id="rpNav"></span><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drRep')">✕</button></div>
   <div class="dbd" id="rpBody"></div>
-  <div class="dft" id="rpFt"><button type="button" onclick="rpCopy(this)">复制</button><button type="button" onclick="rpKeep(this)">存为成品</button><button type="button" class="pri" onclick="rpAsk()">继续问</button></div>
+  <div class="dft" id="rpFt"><button type="button" onclick="rpTextCopy(this)">复制</button><button type="button" onclick="rpKeep(this)">存为成品</button><button type="button" class="pri" onclick="rpAsk()">继续问</button></div>
 </dialog>
 <dialog id="drExt" class="drawer" aria-label="外部服务">
   <div class="dhd"><button class="back-btn" id="extBack" onclick="drBack('drExt', () => extForm(false))" hidden>‹ 外部服务</button><b style="flex:1" id="extTitle">外部服务</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drExt')">✕</button></div>
@@ -520,11 +509,11 @@
 </dialog>
 <dialog id="drPhone" class="drawer" aria-label="手机">
   <div class="dhd"><b style="flex:1">手机</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drPhone')">✕</button></div>
-  <div class="dbd dr-b" id="phBody"><span class="sub">读取中…</span></div>
+  <div class="dbd dr-b" id="phBody"><div class="tm-loading" role="status"><i class="tm-loading-spinner"></i><span>读取中…</span></div></div>
 </dialog>
 <dialog id="dlgPjCv" class="drawer dw" aria-label="群和会话"><div class="dhd"><b style="flex:1" id="pjCvT"></b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="dlgPjCv.close()">✕</button></div><div class="dbd"><p class="sub" id="pjCvH" style="margin:0 0 14px">点名字看聊天记录</p><div id="pjCvB"></div></div></dialog>
-<dialog id="dlgPjGrp" class="drawer dw" aria-label="绑定群聊"><div class="dhd"><b style="flex:1" id="pjGrpH">绑定群聊</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="dlgPjGrp.close()">✕</button></div><div class="dbd" style="display:flex;flex-direction:column;gap:12px"><input id="pjGrpQ" placeholder="搜群名或联系人" oninput="pjGrpList()" style="width:100%;flex:none"><div id="pjGrpB" style="flex:1;min-height:0;overflow-y:auto"></div></div><div class="dft"><span class="sub" id="pjGrpN"></span><span class="grow"></span><button class="mini" onclick="dlgPjGrp.close()">取消</button><button class="mini pri" id="pjGrpOk" onclick="pjGrpPick(this)" disabled>绑定</button></div></dialog>
-<dialog id="dlgPjFound" class="drawer dw" aria-label="发现的目录"><div class="dhd"><b style="flex:1">发现的目录</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="dlgPjFound.close()">✕</button></div><div class="dbd" id="pjFoundB"></div></dialog>
+<dialog id="dlgPjGrp" class="drawer dw" aria-label="绑定群聊"><div class="dhd"><b style="flex:1" id="pjGrpH">绑定群聊</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="dlgPjGrp.close()">✕</button></div><div class="dbd dl-col"><input id="pjGrpQ" placeholder="搜群名或联系人" oninput="pjGrpList()"><div id="pjGrpB" class="dl-scroll"></div></div><div class="dft"><span class="sub" id="pjGrpN"></span><span class="grow"></span><button class="mini" onclick="dlgPjGrp.close()">取消</button><button class="mini pri" id="pjGrpOk" onclick="pjGrpPick(this)" disabled>绑定</button></div></dialog>
+<dialog id="dlgPjFound" class="drawer dw" aria-label="发现的目录"><div class="dhd"><b style="flex:1">发现的目录</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="dlgPjFound.close()">✕</button></div><div class="dbd" id="pjFoundB"></div><div class="dft" id="pjFoundF"></div></dialog>
 <dialog id="drEnterprise" class="drawer" aria-label="企业服务">
   <div class="dhd"><b>企业服务</b><span class="grow"></span><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drEnterprise')">✕</button></div>
   <div class="dbd dr-b"><section id="entConnectPane"><div id="entConnections" class="mini-list"></div>
@@ -550,18 +539,18 @@
   <div class="dhd"><b style="flex:1">AI 权限 <button type="button" class="qm" data-tip="读取本机微信始终需要批准" data-tip-en="Reading local WeChat always needs approval">?</button></b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drPolicy')">✕</button></div>
   <div class="dbd dr-b">
     <div style="display:flex;gap:var(--sp-2)"><button class="mini" onclick="setPolicyAll('ask')">全部需要批准</button><button class="mini" onclick="setPolicyAll('auto', this)">全部直接执行</button></div>
-    <div class="pol-g dr-grp" id="polList" data-nodirty><span class="sub">读取中…</span></div>
+    <div class="pol-g dr-grp" id="polList" data-nodirty><div class="tm-loading" role="status"><i class="tm-loading-spinner"></i><span>读取中…</span></div></div>
   </div>
 </dialog>
-<dialog id="drDc" class="drawer drawer-w dc-wide" aria-label="等你拍板">
+<dialog id="drDc" class="drawer drawer-w dc-wide" aria-label="等你决定">
   <div class="dhd"><b style="flex:1" id="dcHd">等你决定</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drDc')">✕</button></div>
   <div class="dbd dr-b" id="dcBody"></div>
 </dialog>
 <dialog id="dlgGtPick" class="drawer" aria-label="关注群成员">
   <div class="dhd"><b style="flex:1">关注群成员</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('dlgGtPick')">✕</button></div>
-  <div class="dbd" style="padding:16px 18px;display:grid;gap:10px">
+  <div class="dbd dl-col">
     <input id="gtPickQ" placeholder="搜索成员" oninput="gtPickRender()" data-nodirty>
-    <div class="fl-pick" id="gtPickList"></div>
+    <div class="fl-pick dl-scroll" id="gtPickList"></div>
   </div>
   <div class="dft"><button class="pri" onclick="gtPickSave()">保存</button></div>
 </dialog>
@@ -580,7 +569,7 @@
 <dialog id="drPush" class="drawer drawer-w" aria-label="推送">
   <div class="dhd"><button class="back-btn" id="psBack" onclick="drBack('drPush', () => pushView('list'))" hidden>‹ 推送</button><b style="flex:1"><span id="psTitle">推送</span> <button type="button" class="qm" data-tip="将新内容、AI 结论与关注更新发送到群机器人、飞书多维表格、n8n 等地址。" data-tip-en="Sends new content, AI findings and follow updates to group bots, Feishu Bitable, n8n and more.">?</button></b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drPush')">✕</button></div>
   <div class="dbd dr-b" id="psListView">
-    <div id="pushList"><span class="sub">读取中…</span></div>
+    <div id="pushList"><div class="tm-loading" role="status"><i class="tm-loading-spinner"></i><span>读取中…</span></div></div>
     <details id="pushLog"><summary class="sub" style="cursor:pointer;padding-block:3px">最近发送</summary><div id="pushLogBody" style="padding-top:var(--sp-2)"></div></details>
   </div>
   <div class="dbd dr-b" id="psFormView" hidden>
@@ -593,7 +582,7 @@
       <span class="sub">推送内容</span><div class="ps-checks"><label><input type="checkbox" id="psContents" checked onchange="drDirty('drPush')"> 新采集的内容</label><label><input type="checkbox" id="psComments" onchange="drDirty('drPush')"> 含评论与消息</label><label><input type="checkbox" id="psInsights" checked onchange="drDirty('drPush')"> 简报与分析</label><label><input type="checkbox" id="psFollows" onchange="drDirty('drPush')"> 关注的更新</label></div>
     </div>
     <p class="sub" style="margin:0">仅推送此后新增的内容</p>
-    <p class="sub" id="psBtHint" style="margin:0" hidden>地址填多维表格链接（含 <code>?table=</code>），需先在「平台 → 飞书」配置应用</p>
+    <p class="sub" id="psBtHint" style="margin:0" hidden>地址填多维表格链接（含 <code>?table=</code>），需先在「来源 → 飞书」配置应用</p>
     <details id="psAdv"><summary class="sub">高级：签名密钥</summary>
       <div style="padding-top:var(--sp-2);display:flex;flex-direction:column;gap:var(--sp-2)"><input id="psSecret" type="password" autocomplete="off" oninput="drDirty('drPush')">
         <p class="sub" style="margin:0">附带 <code>X-Nuttle-Signature</code> 请求头，供接收方校验来源</p></div></details>
@@ -613,9 +602,9 @@
   <div class="kp-b"><div class="kp-l" id="kpList"></div><div class="kp-p" id="kpPrev"></div></div>
   <div class="kp-ft"><kbd>Enter</kbd> 打开 · <kbd class="modk">Ctrl</kbd> <kbd>Enter</kbd> 复制编号</div>
 </dialog>
-<dialog id="dlgKb">
-  <div class="dhd"><b id="kbDlgT" style="flex:1"></b></div>
-  <div class="dbd" style="padding:16px 18px" id="kbDlgB"></div>
+<dialog id="dlgKb" class="drawer">
+  <div class="dhd"><b id="kbDlgT" style="flex:1"></b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('dlgKb')">✕</button></div>
+  <div class="dbd" id="kbDlgB"></div>
   <div class="dft" id="kbDlgF"></div>
 </dialog>
 <dialog id="dlgPair" class="dlg-s" aria-labelledby="pairT">

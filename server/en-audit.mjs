@@ -26,7 +26,7 @@ const code = src.slice(script).replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, m => m.st
 const miss = new Set();
 // 本来就显示中文的（语言切换的「中」、Bot 头像「囤」）与数组字面量里的片段（[中, 英] 自带英文）
 const IGNORE = new Set(['中', '中文', '囤']);   // 囤：Bot 头像的品牌字，中英界面都显示它
-const add = (t, where) => { t = t.replace(/\s+/g, ' ').trim(); if (IGNORE.has(t) || /^'\)\]|shSvg\(/.test(t) || /', '[A-Za-z]/.test(t)) return; if (t && CJK.test(t) && !/\$\{/.test(t) && !ok(t)) miss.add(where + ' | ' + t); };
+const add = (t, where) => { t = t.replace(/\s+/g, ' ').trim(); if (IGNORE.has(t) || /^'\)\]|shSvg\(/.test(t) || /', '[A-Za-z]/.test(t) || /\b[LW]\(/.test(t)) return; if (t && CJK.test(t) && !/\$\{/.test(t) && !ok(t)) miss.add(where + ' | ' + t); };
 // 静态 HTML：文字与属性（data-tip 有 data-tip-en，不查；translate=no 的块不查）
 for (const m of html.matchAll(/>([^<>]+)</g)) if (!SHELL[m[1].trim()]) add(m[1], 'html');
 for (const m of html.matchAll(/\s(?:placeholder|title|aria-label)="([^"]*)"/g)) if (!SHELL[m[1].trim()]) add(m[1], 'html属性');

@@ -1,6 +1,6 @@
 /* ── 新版外观 · 成品阅读与编辑 ── */
 .pc-read>*{box-sizing:border-box;width:100%}.pc-read.lk-rd{padding-bottom:64px}
-.pc-pj{display:inline-flex;align-items:center;gap:7px;height:auto;min-height:24px;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--ink);font-size:inherit}.pc-pj:hover b{color:var(--brand)}.pc-read>.lk-mt>.stt{font-size:inherit}.pc-read>.lk-mt>.lk-more{margin-left:0}
+.pc-pj{display:inline-flex;align-items:center;gap:7px;max-width:100%;height:auto;min-height:24px;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--ink);font-size:inherit}.pc-pj b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pc-pj:hover b{color:var(--brand)}.pc-read>.lk-mt>.stt{font-size:inherit}.pc-read>.lk-mt>.lk-more{margin-left:0}
 .pc-verbar{gap:8px 14px;margin:0 0 20px;padding:10px 14px;border-radius:10px;background:var(--fill);color:var(--ink-2);font-size:13.5px}.pc-verbar .pc-open{color:var(--brand);font-weight:600}
 .pc-shd .pc-search-in .more-pop{width:260px}.pc-shd #pcFindQ{width:100%;background:var(--fill)}
 /* 正文自带复制到公众号用的内联字号和字色；列表项套在里面一层，跟外层的段落走 */
@@ -41,5 +41,5 @@
 .pc-vp .pc-gg{padding:0;border:0;border-radius:0;background:none}
 /* 发布后的复盘建议：一段正文，不套色块 */
 .pc-rv{gap:6px;margin-top:4px;padding:14px 0 0;border-radius:0;background:none;color:var(--ink-2);font-size:14px;line-height:1.7}.pc-rv b{color:var(--ink);font-size:14.5px}.pc-rv ul{margin:2px 0;padding-left:18px}.pc-rv li{font-size:13.5px}
-/* 放大图表：白底，标题和数据表跟其它弹窗一样 */
-#pcZoom{padding:18px 26px 26px;border-radius:14px;box-shadow:var(--nds-lift)}#pcZoom header{padding:0 0 12px}#pcZoom header strong{flex:1;font-size:15px;font-weight:600}#pcZoomBody,#pcZoomBody svg{background:#fff}
+/* 放大图表：图是按白纸配的色，深色下也垫白底 */
+#pcZoom{width:min(1216px,94vw)}#pcZoomBody svg{display:block;min-width:680px;margin-bottom:12px;border-radius:var(--nds-round)}#pcZoomBody svg:not(.pc-gaps){background:#fff}

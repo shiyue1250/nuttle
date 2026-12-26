@@ -28,7 +28,7 @@ const dsWords={
 };
 const dsWord=s=>dsWords[s]?L(dsWords[s]):W('待核对','Check');
 const dsOp=s=>s==='review'?W('复核','Cross-check'):dsWord(s);
-const dsTime=t=>t?new Date(t*1000).toLocaleString(LANG==='en'?'en':'zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
+const dsTime=t=>fmtAt(t)||'—';
 const dsBadge=s=>`<span class="ds-mark ${['accepted','released','running','remote_running'].includes(s)?'good':['review','returned','attention','waiting','decision','remote_review','offered'].includes(s)?'ask':['stale','expired','unknown','unconfirmed','stop_pending'].includes(s)?'bad':''}">${esc(dsWord(s))}</span>`;
 const dsBtn=(t,a,pri=false,off=false)=>`<button type="button" class="${pri?'btn-ok':'ghost-pill'}" data-ds="${esc(a)}" ${off?'disabled':''}>${esc(t)}</button>`;
 const dsFlat=(t,a)=>`<button type="button" class="ds-flat" data-ds="${esc(a)}">${esc(t)}</button>`;
@@ -40,6 +40,10 @@ const dsNote=t=>`<div class="ds-note ds-copy">${esc(t)}</div>`;
 const dsMiss=(t,clear)=>dsNone('search',t,'',`<button type="button" class="ghost-pill" onclick="${clear}">${W('清除筛选','Clear filters')}</button>`);
 // 空状态只有这一种样子（DESIGN §12 空态）：图标、一句「暂无…」、最多一行说明、动作排一行（主按钮在前）；只有一句时不加粗，用在小格子里
 const dsNone=(icon,t,body='',acts='')=>`<div class="nds-empty">${ndsIcon(icon)}${body||acts?`<strong>${esc(t)}</strong>`:`<span>${esc(t)}</span>`}${body?`<span>${esc(body)}</span>`:''}${acts?`<div class="acts">${acts}</div>`:''}</div>`;
+// 没读到也只有两种样子：整页、整栏用 dsErr（图标、原因、重试），弹窗和一小块用 errBar（一条：什么没读到、原因、重试）；设置里一行的值用 errTiny。「暂无…」只在真的读到了才写
+const dsErr=(why,js='')=>dsNone('alert',why||W('读取失败','Could not load'),'',js?`<button type="button" class="ghost-pill" onclick="${js}">${W('重试','Retry')}</button>`:'');
+const errBar=(what,why,js)=>`<div class="wk-err" role="alert">${what&&what+W('：',': ')}${esc(why||W('读取失败','Could not load'))} · <a class="olink" role="button" tabindex="0" onclick="${js}" onkeydown="keyAct(event,this)">${W('重试','Retry')}</a></div>`;
+const errTiny=(why,js)=>`${W('读取失败','Failed to load')} · <a class="olink" role="button" tabindex="0" title="${esc(why||'')}" onclick="${js}" onkeydown="keyAct(event,this)">${W('重试','Retry')}</a>`;
 const dsLong=t=>`<pre class="ds-long" translate="no">${esc(t||'—')}</pre>`;
 const dsTitle=(t,action='')=>`<div class="ds-row"><h3 class="ds-grow">${esc(t)}</h3>${action}</div>`;
 const dsItem=(title,sub,a,face='',tail='›')=>`<button type="button" class="ds-cell" data-ds="${esc(a)}">${face}<span class="ds-grow"><b class="ds-cut">${esc(title)}</b>${sub?`<span class="ds-meta">${esc(sub)}</span>`:''}</span>${tail}</button>`;
@@ -123,7 +127,7 @@ async function dsOpen(k,screen='members',seed={}){
   dsAtHide();
   const d=ds={...ctx,page:{type:screen,...seed},history:[],returnTo:document.activeElement,data:null};
   $('dsHeading').textContent=W('协作','Collaboration');
-  $('dsBody').textContent=W('正在读取…','Loading…');$('dsFoot').replaceChildren();$('dsAlert').textContent='';
+  $('dsBody').innerHTML=tmLoadingState();$('dsFoot').replaceChildren();$('dsAlert').textContent='';
   $('dsExit').setAttribute('aria-label',W('关闭','Close'));$('dsBack').setAttribute('aria-label',W('返回','Back'));$('dsBack').hidden=true;
   if(!$('dsPanel').open)$('dsPanel').showModal();
   try{
@@ -137,7 +141,7 @@ async function dsOpen(k,screen='members',seed={}){
 }
 function dsFail(d,e){
   if(!dsLive(d))return;
-  if(!d.drawn){$('dsBody').innerHTML=dsNote(W('协作记录暂时无法读取，历史内容保留在本机','Could not load collaboration. Existing records remain on this device.'))+dsBtn(W('重新读取','Retry'),'reload')}
+  if(!d.drawn)return void($('dsBody').innerHTML=dsErr(e.message||String(e),'dsOpen(ds.k,ds.page.type,ds.page)'));
   $('dsAlert').textContent=e.message||String(e);
 }
 function dsGo(d,page,replace=false){
@@ -604,7 +608,7 @@ function dsDeliverable(d,p){
       (p.projects.length?`<div class="ds-list">${p.projects.map(q=>`<div class="ds-cell"><b class="ds-grow ds-cut">${esc(q.name)}</b>${dsBtn(W('选择事项','Choose item'),'to-project:'+q.id)}</div>`).join('')}</div>`:dsNote(W('没有符合条件的个人项目','No eligible personal projects')));
   }else{
     body+=dsTitle(p.project.name)+
-      (p.items.length?`<div class="ds-list">${p.items.map(it=>`<div class="ds-cell"><div class="ds-grow"><b class="ds-cut">#${Number(it.id)} · ${esc(it.title)}</b><div class="ds-meta">${esc([it.owner,it.due,it.criteria].filter(Boolean).join(' · '))}</div></div>${dsBtn(W('核对并起草','Review and draft'),'to-item:'+it.id)}</div>`).join('')}</div>`:dsNote(W('项目暂无可交付的需求。先在群聊或项目中登记。','No eligible request. Log one from chat or the project first.')));
+      (p.items.length?`<div class="ds-list">${p.items.map(it=>`<div class="ds-cell"><div class="ds-grow"><b class="ds-cut">#${Number(it.id)} · ${esc(it.title)}</b><div class="ds-meta">${esc([it.owner,fmtYmd(it.due),it.criteria].filter(Boolean).join(' · '))}</div></div>${dsBtn(W('核对并起草','Review and draft'),'to-item:'+it.id)}</div>`).join('')}</div>`:dsNote(W('项目暂无可交付的需求。先在群聊或项目中登记。','No eligible request. Log one from chat or the project first.')));
   }
   return [W('交付到事项','Deliver to item'),body,dsFlat(W('返回','Back'),'back')];
 }

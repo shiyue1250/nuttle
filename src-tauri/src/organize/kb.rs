@@ -217,7 +217,7 @@ pub fn to_markdown(db: &Connection) -> Result<String, String> {
             md += &format!("> 要解决：{n}\n\n");
         }
         if let Some(s) = t["summary"].as_str().filter(|s| !s.is_empty()) {
-            md += &format!("**现状**（{} 编译）：{s}\n\n", day(&t["summary_at"]));
+            md += &format!("**现状**（{} 更新）：{s}\n\n", day(&t["summary_at"]));
         }
         let claims = page["claims"].as_array().cloned().unwrap_or_default();
         let (cur, old): (Vec<&Value>, Vec<&Value>) = claims.iter().partition(|c| c["status"] == "current");
@@ -1059,7 +1059,7 @@ pub fn agent_start(db: &Mutex<Connection>, who: &str, en: bool) -> Result<Value,
     if units.is_empty() {
         close(db, run, "done", None)?;
         set_config(db, "last_until", json!(until)).map_err(ie)?;
-        return Ok(json!({ "run_id": Value::Null, "message": if en { "Nothing new since the last compile" } else { "上次编译之后没有新内容" } }));
+        return Ok(json!({ "run_id": Value::Null, "message": if en { "Nothing new since the last update" } else { "上次更新之后没有新内容" } }));
     }
     progress(db, run, "agent", 0, units.len());
     let mut cats = vec![];

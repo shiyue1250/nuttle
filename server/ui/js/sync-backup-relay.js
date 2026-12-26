@@ -52,11 +52,10 @@ function syRender() {
     <div class="dr-sec">${L(['同步文件夹', 'Sync folder'])}</div>
     <div style="display:flex;gap:8px;align-items:center"><span class="sub" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis" translate="no">${esc(sy.dir || L(['未选择', 'Not chosen']))}</span><button class="mini" id="syPickBtn" onclick="syPick()">${sy.dir ? L(['更换', 'Change']) : L(['选择', 'Choose'])}</button></div>
     <div class="dr-sec">${L(['这台设备', 'This device'])}</div>
-    <div style="display:flex;gap:8px;align-items:center"><input id="syName" value="${esc(sy.name || '')}" placeholder="${L(['名称，如「办公室电脑」', 'Name, e.g. Office PC'])}" style="flex:1" onchange="syNameSave(this)"><span class="sub" translate="no">${esc(sy.device)}</span></div>
+    <div style="display:flex;gap:8px;align-items:center"><input id="syName" value="${esc(sy.name || '')}" placeholder="${L(['名称，如「办公室电脑」', 'Name, e.g. Office PC'])}" style="flex:1" onchange="syNameSave(this)"></div>
     ${syNameNote ? `<p class="sub" role="status" style="margin:0;color:var(--warn)">${esc(syNameNote)}${/· $/.test(syNameNote) ? `<a class="olink" role="button" tabindex="0" onclick="syNameSave($('syName'))" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a>` : ''}</p>` : ''}
     <p class="sub" style="margin:0">${last}</p>
-    <div class="dr-sec">${L(['其他设备', 'Other devices'])}</div>
-    ${sy.others.length ? sy.others.map(o => `<div class="sub">${esc(o.name || o.device)} · ${L([`${o.files} 个文件`, `${o.files} files`])}${o.at ? ' · ' + fmtAgo(o.at) : ''}</div>`).join('') : `<p class="sub" style="margin:0">${L(['暂无', 'None'])}</p>`}`);
+    ${sy.others.length ? `<div class="dr-sec">${L(['其他设备', 'Other devices'])}</div>` + sy.others.map(o => `<div class="sub">${esc(o.name || L(['未命名设备', 'Unnamed device']))} · ${L([`${o.files} 个文件`, `${o.files} files`])}${o.at ? ' · ' + fmtAgo(o.at) : ''}</div>`).join('') : ''}`);
   if (syErr) { el.insertAdjacentHTML('afterbegin', `<div class="wk-err" role="alert">${L(['未能更新：', 'Couldn’t update: '])}${esc(syErr)}${L(['，以下是上次读到的', ' — showing the last copy'])} · ${retry}</div>`); el._h = null; }   // 有旧内容时刷新失败
   if (live && live.v !== (sy.name || '') && drDirtySet.has('drSync')) { $('syName').value = live.v; if (live.f) $('syName').focus(); }   // 没存上的名字留在框里
 }
@@ -87,7 +86,7 @@ async function bkPick(on) {
 async function bkRestore(i) {
   const x = bk.list[i], at = dsTime(x.at);
   if (await askPop(null, { title: x.before ? L([`换回 ${at} 的主库？`, `Switch back to the database of ${at}?`]) : L([`恢复到 ${at}？`, `Restore to ${at}?`]), input: false, danger: true, ok: x.before ? L(['换回', 'Switch back']) : L(['恢复', 'Restore']),
-    msg: L(['当前主库会保留，可以换回；应用将重启，进行中的会话会停止', 'The current database is kept, so you can switch back; Nuttle restarts and running sessions stop']) }) === null) return;
+    msg: L(['当前主库会保留，可以换回；应用将重启，进行中的会话会停止', 'The current database is kept, so you can switch back; Nuttle restarts and running chats stop']) }) === null) return;
   const p = postJ('/api/backup/restore', { name: x.name });
   bkT = setTimeout(bkLoad, 300);   // 解压要几十秒，进度照常显示
   try { await p; toast(L(['正在重启…', 'Restarting…'])); } catch (e) { toast(e.message); bkLoad(); }
@@ -101,8 +100,8 @@ function bkRender() {
   const link = (t, js) => `<a class="olink" role="button" tabindex="0" onclick="${js}" onkeydown="keyAct(event,this)">${t}</a>`, again = L(['重试', 'Retry']);
   if (!bk) {
     if (!bkErr) return;
-    put($('bkSum'), `<span class="stt bad" title="${esc(bkErr)}">${L(['读取失败', 'Couldn’t load'])}</span> ${link(again, 'bkLoad()')}`); put($('bkAct'), '');
-    return put($('bkBody'), `<div class="wk-err" role="alert">${L(['无法读取备份设置：', 'Couldn’t load backup settings: '])}${esc(bkErr)} · ${link(again, 'bkLoad()')}</div>`);
+    put($('bkSum'), `<span class="sub">${errTiny(bkErr, 'bkLoad()')}</span>`); put($('bkAct'), '');
+    return put($('bkBody'), errBar(L(['无法读取备份设置', 'Couldn’t load backup settings']), bkErr, 'bkLoad()'));
   }
   if (bk.run && !bkErr) bkT = setTimeout(bkLoad, 1000);
   const p = bk.run?.p, now = bk.run && L({ check: ['正在检查主库', 'Checking the database'], write: [`正在写入 ${p}%`, `Writing ${p}%`], verify: [`正在核对 ${p}%`, `Verifying ${p}%`], restore: [`正在恢复 ${p}%`, `Restoring ${p}%`] }[bk.run.k]);
@@ -142,8 +141,8 @@ function rlRender() {
   const retry = `<a class="olink" role="button" tabindex="0" onclick="rlLoad()" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a>`;
   if (!rl) {   // 从没读到过：设置行与抽屉都写原因 + 重试，不画开关（不知道开没开）
     if (!rlErr) return;
-    put($('rlSum'), `<span class="stt bad" title="${esc(rlErr)}">${L(['读取失败', 'Couldn’t load'])}</span> ${retry}`); put($('rlAct'), '');
-    return put($('rlBody'), `<div class="wk-err" role="alert">${L(['无法读取云端 AI 设置：', 'Couldn’t load cloud AI settings: '])}${esc(rlErr)} · ${retry}</div>`);
+    put($('rlSum'), `<span class="sub">${errTiny(rlErr, 'rlLoad()')}</span>`); put($('rlAct'), '');
+    return put($('rlBody'), errBar(L(['无法读取云端 AI 设置', 'Couldn’t load cloud AI settings']), rlErr, 'rlLoad()'));
   }
   const st = rlErr ? `<span class="stt warn" title="${esc(rlErr)}">${L(['状态未更新', 'Status not refreshed'])}</span> ${retry}`   // 有旧值但刷新失败：不把缓存的「在线」当现在的事实
     : !rl.on ? `<span class="sub">${L(['未开启', 'Off'])}</span>` : rl.flaky ? `<span class="stt warn">${L(['连接不稳定', 'Unstable'])}</span>` : rl.online ? `<span class="stt on">${L(['在线', 'Online'])}</span>`
@@ -174,8 +173,8 @@ function rlClient(c) {
     <div class="snip"><pre>${show ? esc(c.key) : '•'.repeat(24)}</pre><button class="mini" onclick="rlShown.has(${q})?rlShown.delete(${q}):rlShown.add(${q});rlRender()">${show ? L(['隐藏', 'Hide']) : L(['显示', 'Show'])}</button><button class="mini" onclick="navigator.clipboard.writeText(rl.clients.find(x=>x.id===${q}).key).then(()=>okMark(this,L(['已复制','Copied'])))">${L(['复制', 'Copy'])}</button></div></div>
     <div class="dr-kv" style="flex-flow:row wrap;align-items:center">${seg('level', [['pieces', L(['读 + 写成品', 'Read + pieces'])], ['full', L(['完全信任', 'Full trust'])]])}<button type="button" class="qm" data-tip="成品：左侧「成品」页中的报告、草稿与文章。读 + 写成品＝可读取数据，并可在成品中新建内容、修改由其创建的成品；不能修改你撰写的成品与其他数据" data-tip-en="Pieces: the reports, drafts and articles on the Pieces page. Read + pieces = read everything, plus create pieces and edit the ones it created; can't touch yours or other data">?</button>${c.level === 'full' ? `<span class="sub">${L(['可改成品、映射卡等；下载与导出仅限本机', 'Can change pieces, mappings…; downloads and exports stay local'])}</span>` : ''}</div>
     <div class="ml-row"><div class="ml-main"><b>${L(['包含微信聊天', 'Include WeChat chats'])}</b><span class="sub">${c.scope === 'all' ? L(['经官网服务器转发', 'Relayed via nuttle.dev']) : L(['关闭后无法读取微信聊天及其项目条目', 'Off: no WeChat chats or their projects'])}</span></div>${dvaSw(c.scope === 'all', `rlSet({client:${q},scope:'${c.scope === 'all' ? 'no_wechat' : 'all'}'})`)}</div>
-    <div class="ml-row" style="flex-direction:column;align-items:stretch;gap:6px"><span class="sub">${L(['最近访问', 'Recent access'])}</span>
-    ${c.calls?.length ? c.calls.slice(0, 5).map(x => `<div class="sub" style="display:flex;gap:8px"><span style="flex:none">${fmtAgo(x.ts)}</span><code translate="no" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(x.tool)}</code>${x.ok ? '' : `<span style="color:var(--danger)" title="${esc(x.err || '')}">${L(['被挡 / 出错', 'Blocked / failed'])}</span>`}</div>`).join('') : `<p class="sub" style="margin:0">${L(['暂无', 'None yet'])}</p>`}</div>
+    ${!c.calls?.length ? '' : `<div class="ml-row" style="flex-direction:column;align-items:stretch;gap:6px"><span class="sub">${L(['最近访问', 'Recent access'])}</span>
+    ${c.calls.slice(0, 5).map(x => `<div class="sub" style="display:flex;gap:8px"><span style="flex:none">${fmtAgo(x.ts)}</span><code translate="no" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(x.tool)}</code>${x.ok ? '' : `<span style="color:var(--danger)" title="${esc(x.err || '')}">${L(['被挡 / 出错', 'Blocked / failed'])}</span>`}</div>`).join('')}</div>`}
     ${c.id ? `<div class="dr-acts"><button class="mini" onclick="rlDrop(${q},true)">${L(['换密钥', 'New key'])}</button><button class="mini danger-t" onclick="rlDrop(${q},false)">${L(['删除', 'Remove'])}</button></div>` : ''}</div>`;
 }
 // 添加云端 AI：失败不丢名字——同一个弹窗带着原名和原因再打开，可直接重试；成功才算完。

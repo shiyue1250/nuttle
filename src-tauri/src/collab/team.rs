@@ -1292,7 +1292,14 @@ fn effective(it: &Value) -> (String, Option<i64>, Vec<i64>) {
     (status, assignee, acks)
 }
 
-/// 首页「待处理」里团队的事（按团队分）：派给我的、交回来等我验收的、要我知悉的决定（7 天内）
+/// 谁做完的：还没并进的改动、交回、改动记录里最后一次；都没有就是事项所在那台自己做完的
+fn finished_by(it: &Value) -> Option<i64> {
+    let done = |x: &&Value| x["ok"] != false && (x["k"] == "hand_back" || x["k"] == "status" && x["to"] == "delivered");
+    let last = |k: &str| it[k].as_array().and_then(|l| l.iter().rev().find(done)).and_then(|x| x["by"].as_i64());
+    last("pending").or_else(|| it["hand_back"]["by"].as_i64()).or_else(|| last("log")).or_else(|| it["origin"].as_i64())
+}
+
+/// 首页「待处理」里团队的事（按团队分）：派给我的、别人交回来等我验收的、要我知悉的决定（7 天内）
 pub fn todo(db: &Connection) -> Value {
     if crate::enterprise::session::validate_realm(db).is_err(){return json!([])}
     todo_unchecked(db)
@@ -1327,7 +1334,7 @@ fn todo_unchecked(db:&Connection)->Value {
                 let mut r = base.clone();
                 if assignee == Some(me) && !FINISHED.contains(&status.as_str()) {
                     r["k"] = json!("assigned");
-                } else if (status == "delivered" && it["kind"] == "need") && (me == origin || me == lead) {
+                } else if status == "delivered" && it["kind"] == "need" && (me == origin || me == lead) && finished_by(it) != Some(me) {
                     r["k"] = json!("accept");
                     r["hand_back"] = it["hand_back"].clone();
                 } else if it["kind"] == "decision" && me != origin && !acks.contains(&me) && it["history"].as_array().into_iter().flatten().any(|h| h["at"].as_i64().unwrap_or(0) > week) {
@@ -1779,6 +1786,10 @@ mod tests {
         apply_ops(&db, &c, &[(5, 2, now() + 60, json!({ "k": "hand_back", "item": rows[0].0, "summary": "好了", "doc": "正文\n第二行" })), (6, 2, 500, json!({ "k": "ai_run", "item": rows[0].0, "agent": "claude", "note": "超时", "tokens": 100 }))]).unwrap();
         let t = titem(&db, "o", rows[0].0);
         assert_eq!(t["hand_back"]["doc"], "正文\n第二行");
+        // 等我验收只列别人做完的：阿明交回的算他的；没生效的改动不算；都没有 = 事项所在那台（和它的 AI）自己做完的
+        assert_eq!(finished_by(&t), Some(2));
+        assert_eq!(finished_by(&json!({ "origin": 1, "hand_back": null, "log": [{ "k": "status", "to": "delivered", "by": 2, "ok": false }] })), Some(1));
+        assert_eq!(finished_by(&json!({ "origin": 1, "log": [], "pending": [{ "k": "hand_back", "by": 2 }] })), Some(2));
         let run = t["log"].as_array().unwrap().last().unwrap().clone();
         assert_eq!((run["k"].as_str(), run["by"].as_i64(), run["ok"].as_bool(), run["note"].as_str(), run["tokens"].as_u64()), (Some("ai_run"), Some(2), Some(false), Some("超时"), Some(100)));
     }

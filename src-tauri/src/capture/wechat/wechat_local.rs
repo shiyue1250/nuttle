@@ -980,7 +980,7 @@ fn no_dir(msg: &str) -> String {
     {
         let looked: Vec<String> = wx_roots().iter().filter(|r| r.is_dir()).map(|r| r.display().to_string()).collect();
         let where_ = if looked.is_empty() { "各盘与文档目录下都没有 xwechat_files".to_string() } else { format!("找过 {}", looked.join("、")) };
-        return format!("{msg}：{where_}。如微信存储位置已更改，请点击「选择 db_storage 目录」重新选择");
+        return format!("{msg}：{where_}。如微信存储位置已更改，请在微信的「数据目录」里点「更改」重新选择");
     }
     #[allow(unreachable_code)]
     msg.into()

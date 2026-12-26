@@ -33,8 +33,10 @@ function sqShow(k) {
   if (th && tpKey(th) === k && tpBusy === k) { tpProg = sq.busy.get(k) || ''; tpRender(); }
   if ($('drSq').open) sqLoad();
 }
+// 对话与转写的配置：没读到就抛出原因，不当成「没设置」；没带这个功能的版本（404）才算没有
+const asrCfg = () => Promise.all([['/api/llm', {}], ['/api/asr/local', null]].map(([u, none]) => req(u).catch(e => { if (e.status === 404) return none; throw e; })));
 async function asrReady(realtime = false) {
-  const [c, a] = await Promise.all([req('/api/llm').catch(() => ({})), req('/api/asr/local').catch(() => null)]);
+  const [c, a] = await asrCfg();
   if (realtime && a?.live_model) return !!a.models?.find(m => m.id === a.live_model)?.ready;
   return a?.mode === 'local' ? !!a.models?.find(m => m.id === a.model)?.ready : !!c.asr_model;
 }
@@ -133,7 +135,7 @@ function sqRender() {
   ['sqPar', 'sqAuto'].forEach(id => { $(id).closest('.set-row').hidden = !sqData; });
   if (!sqData) {
     $('sqClr').hidden = true;
-    if (sqErr) { $('sqSum').innerHTML = `<span class="sub">${L(['读取失败', 'Failed to load'])}</span>`; put($('sqList'), `<div class="wk-err" role="alert">${L(['无法读取拆镜头队列：', 'Couldn’t load the shot queue: '])}${esc(sqErr)} · ${retry}</div>`); }
+    if (sqErr) { $('sqSum').innerHTML = `<span class="sub">${errTiny(sqErr, 'sqLoad()')}</span>`; put($('sqList'), errBar(L(['无法读取拆镜头队列', 'Couldn’t load the shot queue']), sqErr, 'sqLoad()')); }
     return;
   }
   const n = st => sqData.items.filter(x => x.state === st).length, run = n('run'), wait = n('wait');

@@ -109,8 +109,8 @@ async function entOpen() {
   $('entConfirmed').parentElement.lastChild.textContent = L([' 已向管理员核对实例与公钥',' I verified the instance and public key with the administrator']);
   $('entDescription').textContent = L(['连接后仅切换团队服务。个人项目、原始采集和语音模型设置保留在本机。','Only the team service changes. Personal projects, collected originals and speech model settings stay on this computer.']);
   $('entError').textContent = ''; $('entPassword').value = ''; entAddressChanged();
-  put($('entConnections'), `<p class="sub">${L(['读取中…', 'Loading…'])}</p>`); drOpen('drEnterprise');
-  try { await entSummaryLoad(); entRenderConnections(); entIdentityEntry(); } catch(e) { $('entError').textContent = e.message; }
+  put($('entConnections'), tmLoadingState()); drOpen('drEnterprise');
+  try { await entSummaryLoad(); entRenderConnections(); entIdentityEntry(); } catch(e) { put($('entConnections'), errBar(L(['无法读取企业连接', 'Couldn’t load connections']), e.message, 'entOpen()')); }
 }
 async function entConnect() {
   if(entBusy||!$('entForm').reportValidity())return;const address=$('entAddress').value.trim();$('entError').textContent='';if(entProbe&&entProbe.address!==address)entAddressChanged();
@@ -138,7 +138,7 @@ function entSamlForm(c){
     ${field('entSamlEntry',L(['身份服务登录地址','Identity provider sign-in URL']),c.entry_point,'type="url" required maxlength="2048"')}
     ${field('entSamlEntity',L(['应用标识（SP Entity ID）','Service provider entity ID']),c.entity_id||c.metadata_url,'required maxlength="2048"')}
     <label>${L(['身份服务签名证书（PEM）','Identity provider signing certificate (PEM)'])}<textarea id="entSamlCert" rows="6" maxlength="16384" required style="width:100%;box-sizing:border-box;resize:vertical">${esc(c.idp_cert||'')}</textarea></label>
-    ${c.certificate_sha256?`<p class="sub" translate="no" style="overflow-wrap:anywhere">SHA-256: ${esc(c.certificate_sha256)}<br>${L(['证书有效至','Certificate expires'])} ${esc(new Date(c.certificate_expires*1000).toLocaleString())}</p>`:''}
+    ${c.certificate_sha256?`<p class="sub" translate="no" style="overflow-wrap:anywhere">SHA-256: ${esc(c.certificate_sha256)}<br>${L(['证书有效至','Certificate expires'])} ${fmtAt(c.certificate_expires)}</p>`:''}
     ${field('entSamlEmail',L(['邮箱属性名称','Email attribute name']),c.email_attribute||'email','required maxlength="255"')}
     ${field('entIdDomains',L(['允许的邮箱域名','Allowed email domains']),(c.domains||[]).join(', '),'required')}
     <label><input id="entIdAuto" type="checkbox" ${c.auto_provision?'checked':''}> ${L(['允许新身份自动创建成员账号','Allow new identities to create member accounts'])}</label>
@@ -202,7 +202,7 @@ async function entIdentityOpen(page = 1, protocol = entIdentity?.protocol || 'oi
       <label>${L(['回调地址','Callback URL'])}<input value="${esc(c.callback_url)}" readonly data-nodirty></label>
     </form>`}<p class="sub" id="entIdentityError" role="alert"></p><h3>${L(['成员身份绑定','Member identity bindings'])}</h3>
     <div class="mini-list">${users.list.map((u,i)=>`<div class="it"><div class="tt" translate="no">${esc(u.email)}</div><div class="mt">${L(({admin:['管理员','Administrator'],member:['成员','Member'],guest:['访客','Guest']})[u.role]||['未知角色','Unknown role'])} · ${L(u.state==='active'?['正常','Active']:['已停用','Disabled'])}</div><div class="mt" translate="no" style="overflow-wrap:anywhere">${esc(u.sso_subject || L(['尚未绑定','Not linked']))}</div><label>${L(protocol==='saml'?['身份主体 NameID','Identity subject (NameID)']:['身份主体 sub','Identity subject (sub)'])}<input id="entSubject${i}" value="${esc(u.sso_subject || '')}" maxlength="255" autocomplete="off"></label><div class="acts"><button class="mini" onclick="entIdentityLink(${i},false,this)">${L(['绑定身份','Link identity'])}</button>${u.sso_subject?`<button class="mini danger-t" onclick="entIdentityLink(${i},true,this)">${L(['解除绑定','Unlink identity'])}</button>`:''}</div></div>`).join('')}</div>
-    <div class="acts"><button class="mini" ${users.page<=1?'disabled':''} onclick="entIdentityPage(${users.page-1})">${L(['上一页','Previous'])}</button><span class="sub">${users.page} · ${users.total} ${L(['位成员','members'])}</span><button class="mini" ${users.page*users.size>=users.total?'disabled':''} onclick="entIdentityPage(${users.page+1})">${L(['下一页','Next'])}</button></div>`);
+    <div class="pager">${pagerHtml({total:users.total,page:users.page,per:users.size,go:'entIdentityPage(__P__)'})}</div>`);
     entIdentityEnabled(); drDirtySet.delete('drEnterprise');
   } catch(e) { if (sequence === entIdentitySeq && $('drEnterprise').open) { const target = $('entIdentityError') || $('entError'); target.textContent = e.message; } }
   finally { entBusySet(false); }

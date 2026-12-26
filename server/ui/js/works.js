@@ -142,8 +142,7 @@ let genCfg = null;
 async function genLoad() {
   const live=ndsModelSession(),value=await req('/api/gen/config').catch(()=>null);
   if(!live())return;
-  genCfg=value;
-  if (!genCfg) return;
+  genCfg=value||genCfg;
   mdMoreRender();
 }
 const genOpen = () => llmOpen('vid');
@@ -180,7 +179,8 @@ async function pcGenSubmit(btn, proposal, confirmed) {
   if (!confirmed) {
     const xs = (pc.cur.gen || []).filter(x => x.proposal === proposal), todo = xs.filter(x => x.state === 'proposed');
     const first = todo.length === xs.length, go = first ? todo.slice(0, 1) : todo, secs = go.reduce((a, x) => a + x.seconds, 0);
-    const cfg = await req('/api/gen/config').catch(() => ({}));
+    let cfg;
+    try { cfg = await req('/api/gen/config'); } catch (e) { return toast(e.message); }   // 单价没读到就不问「确认生成」
     const cost = cfg.price_per_sec == null ? L(['未设单价，费用未知', 'No price set; cost unknown']) : `${Math.round(cfg.price_per_sec * secs * 100) / 100} ${cfg.currency || ''}`;
     const ok = await ask({ title: L(['确认生成？将产生费用', 'Generate? This costs money']), input: false, ok: first ? L(['生成第 1 段', 'Generate segment 1']) : L([`生成其余 ${go.length} 段`, `Generate ${go.length}`]),
       msg: L([`${go.length} 段 · ${secs} 秒 · 预估 ${cost}`, `${go.length} segments · ${secs}s · est. ${cost}`]) });

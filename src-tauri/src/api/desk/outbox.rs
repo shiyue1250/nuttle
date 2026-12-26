@@ -60,9 +60,7 @@ fn english(db: &Connection) -> bool {
 fn daily(db: &Connection, level: i64, at: i64) -> ResultOf<(String, String)> {
     let en = english(db);
     let mut q = db.prepare(
-        "SELECT kind,status,count(*) FROM work_items
-        WHERE dismissed=0 AND (kind='need' AND status NOT IN ('accepted','dropped')
-         OR kind='block' AND status='open') GROUP BY kind,status",
+        &format!("SELECT kind,status,count(*) FROM work_items WHERE dismissed=0 AND {} GROUP BY kind,status", crate::work::UNFINISHED),
     )?;
     let mut counts = [0i64; 4];
     for row in q.query_map([], |r| {
@@ -82,10 +80,11 @@ fn daily(db: &Connection, level: i64, at: i64) -> ResultOf<(String, String)> {
     }
     let [review, doing, raised, stuck] = counts;
     let open = doing + raised + stuck;
-    let mut body = if en {
-        format!("{review} awaiting review, {open} to follow up.")
-    } else {
-        format!("{review} 项待验收，{open} 项待跟进。")
+    let mut body = match (en, review) {
+        (true, 0) => format!("{open} to follow up."),
+        (true, _) => format!("{review} awaiting sign-off, {open} to follow up."),
+        (false, 0) => format!("{open} 项待跟进。"),
+        (false, _) => format!("{review} 项等客户验收，{open} 项待跟进。"),
     };
     if level > 0 {
         let day = chrono::DateTime::from_timestamp(at, 0)
@@ -95,14 +94,12 @@ fn daily(db: &Connection, level: i64, at: i64) -> ResultOf<(String, String)> {
         if en {
             write!(body, "\n{day} · {doing} in progress, {raised} not started, {stuck} blocked.").ok();
         } else {
-            write!(body, "\n{day} · 进行中 {doing} 项，待开始 {raised} 项，当前卡点 {stuck} 项。").ok();
+            write!(body, "\n{day} · 在做 {doing} 项，要做 {raised} 项，受阻 {stuck} 项。").ok();
         }
     }
     if level == 2 {
         let mut items = db.prepare(
-            "SELECT title,owner,criteria FROM work_items WHERE dismissed=0 AND
-        (kind='need' AND status NOT IN ('accepted','dropped') OR kind='block' AND status='open')
-        ORDER BY updated DESC,id DESC LIMIT 100",
+            &format!("SELECT title,owner,criteria FROM work_items WHERE dismissed=0 AND {} ORDER BY updated DESC,id DESC LIMIT 100", crate::work::UNFINISHED),
         )?;
         body.push_str(if en {
             "\n\nInternal attachment · recently updated items (up to 100)"

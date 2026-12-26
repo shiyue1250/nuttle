@@ -21,14 +21,14 @@ const meHrs = s => L([`${Math.floor(s / 3600)}时${Math.floor(s % 3600 / 60)}分
 // 24 小时柱：没活动的钟点画浅底槽，不画假走势
 function meHourSvg(hours) {
   const a = hours?.length === 24 ? hours : Array(24).fill(0), mx = Math.max(...a, 1);
-  return `<svg viewBox="0 0 400 150" role="img" aria-label="${L(['24 小时 AI 会话活动分布', 'AI session activity by hour'])}">${[30, 65, 100].map(y => `<line class="g" x1="0" y1="${y}" x2="400" y2="${y}"/>`).join('')}`
+  return `<svg viewBox="0 0 400 150" role="img" aria-label="${L(['24 小时 AI 会话活动分布', 'AI chat activity by hour'])}">${[30, 65, 100].map(y => `<line class="g" x1="0" y1="${y}" x2="400" y2="${y}"/>`).join('')}`
     + a.map((v, i) => { const h = v / mx * 95; return `<rect class="${v ? 'v' : 'e'}" x="${i * 16 + 4}" y="${119 - h}" width="9" height="${Math.max(h, 2)}"><title>${i}${L(['点', ':00'])} · ${Math.floor(v / 60)}${L(['分钟', ' min'])}</title></rect>`; }).join('')
     + `<text x="0" y="142">00:00</text><text x="94" y="142">06:00</text><text x="191" y="142">12:00</text><text x="288" y="142">18:00</text><text x="400" y="142" text-anchor="end">24:00</text></svg>`;
 }
 // 一周七个槽：还没到的日子（或读不到）写 —，与真实 0 分开
 function meWeekSvg(days) {
   const a = days || [], mx = Math.max(...a.filter(v => v != null), 1), wd = L(['一,二,三,四,五,六,日', 'M,T,W,T,F,S,S']).split(',');
-  return `<svg viewBox="0 0 400 165" role="img" aria-label="${L(['本周每天的 AI 会话时长', 'AI session time per day this week'])}">` + wd.map((d, i) => { const v = a[i], h = v == null ? 0 : v / mx * 110;
+  return `<svg viewBox="0 0 400 165" role="img" aria-label="${L(['本周每天的 AI 会话时长', 'AI chat time per day this week'])}">` + wd.map((d, i) => { const v = a[i], h = v == null ? 0 : v / mx * 110;
     return `<rect class="e" x="${i * 56 + 12}" y="10" width="32" height="120"/>` + (v == null ? `<text x="${i * 56 + 23}" y="78">—</text>` : v ? `<rect class="v" x="${i * 56 + 12}" y="${130 - h}" width="32" height="${Math.max(h, 2)}"><title>${d} · ${meHrs(v)}</title></rect>` : '')
       + `<text x="${i * 56 + 24}" y="154">${d}</text>`; }).join('') + '</svg>';
 }
@@ -38,18 +38,17 @@ function meRender() {
   // 画像：旧版存的是 line / line2，新版是 story 段落
   const story = p ? (p.story?.length ? p.story : [p.line, p.line2].filter(Boolean)) : [];
   const [eye, title, body] = p ? [p.kernel || meWeek(p.week), p.title, story.map(x => `<p>${esc(x)}</p>`).join('')]
-    : me.gen ? ['', L(['正在写你的画像…', 'Writing your portrait…']), '']
-    : me.fail ? ['', L(['画像生成失败', 'Portrait not written']), `<p>${esc(me.fail)}</p>`]
-    : me.err && !me.d ? ['', L(['记录读取失败', 'Could not load your records']), `<p>${esc(me.err)}</p>`]
+    : me.gen ? ['', L(['正在写你的画像…', 'Writing your profile…']), '']
+    : me.fail ? ['', L(['画像生成失败', 'Profile not written']), `<p>${esc(me.fail)}</p>`]
     : ['', L(['你的故事，正在发生', 'Your story is just starting']), `<p>${L(['使用记录不足', 'Not enough activity yet'])}</p>`];
   const v = x => x == null ? '—' : x, day = (wk?.days || []), days = wk ? day.filter(x => x > 0).length : 0;
-  $('scT').textContent = L(['我的 AI 活动画像', 'My AI activity profile']); $('scS').textContent = '';
+  $('scT').textContent = L(['我的 AI 画像', 'My AI profile']); $('scS').textContent = '';
   put($('scR'), `<div class="seg-pill">${[['today', L(['今天', 'Today'])], ['week', L(['本周', 'This week'])]].map(([k, n]) => `<button type="button" aria-pressed="${me.range === k}" onclick="me.range='${k}';meLoad(true)">${n}</button>`).join('')}</div>`
-    + (p ? `<button class="btn-ok" onclick="meShare()">${L(['生成分享竖图', 'Share as an image'])}</button>` : me.fail || (me.err && !me.d) ? `<button class="btn-ok" onclick="${me.fail ? "me.fail='';meGen('new')" : 'meLoad(true)'}">${L(['重试', 'Retry'])}</button>` : ''));
+    + (p ? `<button class="btn-ok" onclick="meShare()">${L(['生成分享竖图', 'Share as an image'])}</button>` : me.fail ? `<button class="btn-ok" onclick="me.fail='';meGen('new')">${L(['重试', 'Retry'])}</button>` : ''));
   const items = p ? [[p.title, story[0] || ''], ...story.slice(1).map(x => ['', x]), ...(p.gold ? [['', p.gold]] : [])] : [];
   const h = (t, n = '', end = '') => `<h3 class="lk-h">${t}<span class="num">${n}</span>${end}</h3>`, num = (t, x) => `<div class="lk-ln">${t}<span class="lk-r">${x}</span></div>`;
   put($('scMe'), `<div class="nw-two"><section>${h(L(['AI 眼里的工作习惯', 'How AI sees your habits']), items.length || '', p ? `<button type="button" class="lk-more" onclick="meLine()">${L(['换种说法', 'Rephrase'])}</button><button type="button" class="lk-more" onclick="meNotMe(this)">${L(['不像我', 'Not me'])}</button>` : '')}`
-    + (items.map(([t1, d]) => `<div class="me-p">${t1 ? `<b>${esc(t1)}</b>` : ''}<p>${esc(d)}</p></div>`).join('') || dsNone('person', title, body.replace(/<\/?p>/g, '')))
+    + (items.map(([t1, d]) => `<div class="me-p">${t1 ? `<b>${esc(t1)}</b>` : ''}<p>${esc(d)}</p></div>`).join('') || (me.err && !me.d && !me.gen && !me.fail ? dsErr(me.err, 'meLoad(true)') : dsNone('person', title, body.replace(/<\/?p>/g, ''))))
     + `</section><section>${h(L(['活跃时段', 'Active hours']), t ? meHrs(t.total) : '')}<div class="ab-ch">${meHourSvg(t?.hours)}</div>`
     + h(L(['这一周', 'This week']), wk ? meHrs(wk.total) : '') + `<div class="ab-ch">${meWeekSvg(wk ? [...day, ...Array(Math.max(0, 7 - day.length)).fill(null)] : null)}</div>`
     + num(L(['代码提交', 'Commits']), v(t?.commits)) + num(L(['最长连续活动', 'Longest run']), t?.longest ? meHrs(t.longest.s) : '—') + num(L(['有记录的天数', 'Active days']), wk ? days : '—') + num(L(['22—2 点活动占比', 'Share 22:00–02:00']), wk?.total ? Math.round(wk.night / wk.total * 100) + '%' : '—')
@@ -120,7 +119,7 @@ async function meDraw() {
     let bot = 0;
     const wrap = (t, x, y, w, lh, color, font) => { g.font = font; g.fillStyle = color; let line = ''; const out = s => { if (draw) g.fillText(s, x, y); bot = y + 8; y += lh; }; for (const ch of t) { if (g.measureText(line + ch).width > w && line) { out(line); line = ch; } else line += ch; } if (line) out(line); return y; };
     let y = 64;
-    y = wrap(L([`我的囤囤鼠画像 · ${meWeek(p.week)}`, `My Nuttle portrait · ${meWeek(p.week)}`]), X, y, CW, 30, '#9aa6b8', `22px ${F}`);
+    y = wrap(L([`我的囤囤鼠画像 · ${meWeek(p.week)}`, `My Nuttle profile · ${meWeek(p.week)}`]), X, y, CW, 30, '#9aa6b8', `22px ${F}`);
     y = wrap(p.title, X, y + 52, CW, 52, '#fff', `700 44px ${F}`);
     if (o.ns) { if (draw && meImg.complete) g.drawImage(meImg, (W - o.ns) / 2, y + 6, o.ns, o.ns); bot = y + 6 + o.ns; y += o.ns + 34; } else y += 12;
     // 第一人称那句：逗号后半句金色
@@ -149,7 +148,7 @@ async function meDraw() {
   g.fillText(L(['囤囤鼠 Nuttle', 'Nuttle']), X, H - 64); g.fillText(L(['测测你是哪只 · nuttle.dev', 'Find yours · nuttle.dev']), X, H - 32);
 }
 const meBlob = () => new Promise(r => $('meCv').toBlob(r, 'image/png'));
-async function meSave() { const a = document.createElement('a'); a.href = URL.createObjectURL(await meBlob()); a.download = L(['我的囤囤鼠画像.png', 'my-nuttle-portrait.png']); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+async function meSave() { const a = document.createElement('a'); a.href = URL.createObjectURL(await meBlob()); a.download = L(['我的囤囤鼠画像.png', 'my-nuttle-profile.png']); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 async function meCopy() {
   try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': meBlob() })]); toast(L(['已复制图片', 'Image copied'])); }
   catch (e) { toast('✗ ' + e.message); }

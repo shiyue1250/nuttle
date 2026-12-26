@@ -38,7 +38,7 @@ function pcChartModels(markdown) {
     const meta = new Map(), rows = [], kind = block[1];
     const split = s => s.split(/[|｜]/).map(x => x.trim());
     for (const line of block[2].split('\n')) {
-      const m = line.trim().match(/^(标题|单位|列|出处)\s*(?:：|: )\s*(.*)$/);
+      const m = line.trim().match(/^(标题|单位|列|出处)\s*[：:]\s*(.*)$/);
       if (m) meta.set(m[1],m[2]);
       else if (/[|｜]/.test(line)) rows.push(split(line));
     }
@@ -49,7 +49,7 @@ function pcChartModels(markdown) {
     const numeric = rows.map(row => row.slice(1).map(value));
     const valid = numeric.filter(row => row.some(x => x != null)).length;
     if (!valid) continue;
-    const title = meta.get('标题') || kind, id = `${title}：${kind}，${valid} 行数据`;
+    const title = meta.get('标题') || kind, id = `${title}：${kind}，${valid}` + ' 行数据';   // 和 pieces.rs 写在图上的 aria-label 一字不差，靠它配对
     const model = {kind,title,rows,numeric,valid,unit:meta.get('单位') || '',head:split(meta.get('列') || ''),source:meta.get('出处') || ''};
     models.set(id,models.has(id) ? null : model);
   }
@@ -141,8 +141,7 @@ function pcChartTools(svg, model, details) {
   } else details.before(bar);
   add(L(['放大图表','Enlarge']), () => {
     const dlg = $('pcZoom'), plot = svg.cloneNode(true);
-    $('pcZoomTitle').textContent = model?.title || svg.getAttribute('aria-label') || L(['图表','Chart']);
-    $('pcZoomClose').textContent = L(['关闭','Close']);
+    $('pcZoomTitle').textContent = model?.title || svg.getAttribute('aria-label')?.replace(/：[^：]*$/, '') || L(['图表','Chart']);
     $('pcZoomBody').replaceChildren(plot);
     if (model) $('pcZoomBody').append(pcChartTable(model));
     dlg.showModal(); $('pcZoomBody').scrollTop = 0;
@@ -195,13 +194,15 @@ async function pcLoad(id) {
   pcWebClose();
   if (!$('pcView').firstChild) put($('pcView'), `<div class="sub-hd" data-bar><div class="sub-hd-l">${pcTabs('pc')}</div></div><div class="pc-wait" role="status" aria-label="${W('读取中…','Loading…')}">${'<i></i>'.repeat(8)}</div>`);
   let l;
-  try { l = await req('/api/pieces'); } catch (e) { toast(L([`读取失败：${e.message}`, `Couldn’t load: ${e.message}`])); return; }
+  try { l = await req('/api/pieces'); } catch (e) { const w = $('pcView').querySelector('.pc-wait'); if (w) w.outerHTML = dsErr(e.message, "$('pcView').replaceChildren();pcLoad()"); else toast(L([`读取失败：${e.message}`, `Couldn’t load: ${e.message}`])); return; }
   if (stale()) return;
-  const shares = (await req('/api/share-links').catch(() => null))?.items || [];
+  const shares = (await req('/api/share-links').catch(() => null))?.items || pc.shares;
   if (stale()) return;
-  const detail = want ? await req('/api/pieces/one?id=' + want).catch(() => null) : null;
+  let bad;
+  const detail = want ? await req('/api/pieces/one?id=' + want).catch(e => { bad = e; }) : null;
   if (stale()) return;
   const prev = pc.cur?.id;
+  if (bad && bad.status !== 404 && prev === want) return toast(L([`读取失败：${bad.message}`, `Couldn’t load: ${bad.message}`]));   // 正在看的这份留着，没存的字也在
   pc.items = l.items;
   pc.shares = shares;
   pc.cur = detail;

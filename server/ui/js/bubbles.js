@@ -1,9 +1,9 @@
 // ── 微信聊天记录：微信导出只有昵称、时间（到分钟）、正文，没有「哪条是我」，由用户点一次参与者指定 ──
 let wcInfo = null;
-async function wcLoad() { wcInfo = await req('/api/wechat-chat').catch(() => null); }
+async function wcLoad() { wcInfo = await req('/api/wechat-chat').catch(() => wcInfo); }
 const wcMine = n => (wcInfo?.self || []).includes(n);
 // [图片] [旺柴] 这类占位与表情名淡一点显示
-const wcText = t => esc(t || '').replace(/\[([^\[\]\n]{1,10})\]/g, '<span class="wc-tag">[$1]</span>');
+const wcText = t => esc(t || '').replace(/\[[^\[\]\n]{1,10}\]/g, s => { const e = wxEmo(s); return e === s ? `<span class="wc-tag">${s}</span>` : e; });   // [旺柴] 画成表情，[图片] 这类才是标签
 // rec：合并转发的聊天记录也用这套气泡——不分「我」、有头像就用头像、表情按微信本机的写法转、嵌套的聊天记录给现成的卡（html）；没有时间就不插时间行；
 // 回复的消息气泡下面一行灰字引用「被引用人：那句」（同微信），被引用的那条在这份记录里时点了跳过去
 function wcBubbles(items, focus, rec) {

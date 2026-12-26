@@ -20,7 +20,7 @@
   .side .nav a>b.dot,.side .nav a.new::after{content:"";margin-left:auto;width:8px;height:8px;border-radius:0;background:var(--nut)}
   .side :is(#navKb,#navDl,.side-alert),html:not(.ent-space,.in-team) .side #navTm:not(.act):not(:has(b:not(:empty))){display:none}
   /* 项目树：等你的会话在最前；一行一个项目，点开才列看板、小组和会话，比项目缩进一级 */
-  .side-ses{flex:1;min-height:0;overflow:auto;margin:0 -8px 0 0;padding:0 8px 10px 0}
+  .side-ses{flex:1;min-height:0;overflow:auto;margin:0 -8px 0 0;padding:0 8px 6px 0}
   .ses-g{display:flex;align-items:center;gap:15px;height:30px;padding-left:15px;color:var(--acorn);font-size:12.5px;font-weight:600}
   .ses>.crew-new{width:8px;min-width:8px;height:8px;padding:0;border-radius:0;background:var(--nut)}
   .ses>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.ses>.nds-glyph{flex:none;width:16px;height:16px;color:var(--ink-m)}

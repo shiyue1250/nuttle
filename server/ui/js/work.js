@@ -1,15 +1,16 @@
 // ── 在做：会话右侧面板（会话三选一、事项、挂着的在做、成员）+ 在做页 + 交付物抽屉 ──
 const WK_P = 'wechat-local';
 const WK_KIND = { need: ['需求', 'Request'], todo: ['待办', 'To-do'], block: ['卡点', 'Blocked'], decision: ['决定', 'Decision'] };
-const WK_ST = { raised: ['要做', 'To do'], doing: ['在做', 'Doing'], delivered: ['已交付', 'Delivered'], accepted: ['已验收', 'Accepted'], dropped: ['已取消', 'Dropped'],
+const WK_ST = { raised: ['要做', 'To do'], doing: ['在做', 'Doing'], delivered: ['已完成', 'Done'], accepted: ['已验收', 'Accepted'], dropped: ['已取消', 'Dropped'],
   open: ['待做', 'Open'], done: ['已完成', 'Done'], resolved: ['已解决', 'Resolved'], noted: ['记录', 'Noted'] };
 const WK_STS = { need: ['raised', 'doing', 'delivered', 'accepted', 'dropped'], todo: ['open', 'done', 'dropped'], block: ['open', 'resolved'], decision: ['noted'] };
-const wkFin = s => ['accepted', 'done', 'resolved', 'dropped', 'noted'].includes(s);
+const wkFin = s => ['delivered', 'accepted', 'done', 'resolved', 'dropped', 'noted'].includes(s);
+const wkWait = i => i.status === 'delivered' && !!i.asker && !wkMe(i.asker);   // 做完了、还要等提的那个人点头：只有别人提的才有这一步（同 work.rs waits）
 const wkMe = o => o === '我' || /^me$/i.test(o || '');
 const wkSt = s => WK_ST[s] ? L(WK_ST[s]) : esc(String(s ?? ''));  // 认不出的原样显示也要转义：团队成员发来的状态不可信
-const wkDay = t => { const d = new Date(t * 1000); return `${d.getMonth() + 1}/${d.getDate()}`; };
-const wkProg = g => L([`需求 ${g.need} · 已验收 ${g.accepted} · 已交付 ${g.delivered}${g.blocked ? ` · 受阻 ${g.blocked}` : ''}`,
-  `${g.need} requests · ${g.accepted} accepted · ${g.delivered} delivered${g.blocked ? ` · ${g.blocked} blocked` : ''}`]);
+const wkDay = fmtDay;
+const wkProg = g => L([`需求 ${g.need} · 已完成 ${g.accepted + g.delivered}${g.blocked ? ` · 受阻 ${g.blocked}` : ''}`,
+  `${g.need} requests · ${g.accepted + g.delivered} done${g.blocked ? ` · ${g.blocked} blocked` : ''}`]);
 // 摘要写字的下拉（同 wkMore 的 ⋯）：「＋ 新建」「复制为…」这类一个按钮下几种做法
 const dropMenu = (label, inner) => `<details class="more txt" onclick="event.stopPropagation()"><summary>${label}</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">${inner}</div></details>`;
 // 项目页各视图标题行最前的返回（CLARITY-R2：返回与标题同层，不单占一行）
@@ -44,17 +45,17 @@ async function wkLoad(u = wxConvoU) {
 }
 function wkItem(it, page, move) {
   const ev = it.events || [], ai = ev.find(e => e.by === 'ai' && !e.applied), q = page && ev.find(e => e.quote);
-  const meta = [it.owner && (wkMe(it.owner) ? L(['我', 'me']) : it.owner), it.due && L([`${esc(it.due)} 前`, `due ${esc(it.due)}`]), wkSt(it.status)].filter(Boolean).join(' · ');
+  const meta = [it.owner && (wkMe(it.owner) ? L(['我', 'me']) : it.owner), it.due && L([`${fmtYmd(it.due)} 前`, `due ${fmtYmd(it.due)}`]), wkSt(it.status)].filter(Boolean).join(' · ');
   // ⋯ 菜单：最上面一排状态胶囊（当前的高亮），下面是改字段，最后隔开放「划掉」
   const menu = wkMore((WK_STS[it.kind].length > 1 ? `<div class="wk-mst"><span>${L(['状态', 'Status'])}</span><div>${WK_STS[it.kind].map(s => `<button class="${s === it.status ? 'act' : ''}" onclick="wkSet(${it.id},{status:'${s}'})">${wkSt(s)}</button>`).join('')}</div></div>` : '')
     + ['owner', 'due', 'title'].map(f => `<button class="ghost" onclick="wkEdit(this,${it.id},'${f}')">${L({ owner: ['修改负责人…', 'Change owner…'], due: ['修改截止日期…', 'Change due date…'], title: ['修改标题…', 'Rename…'] }[f])}</button>`).join('')
     + ((wkPjs || []).length ? `<button class="ghost" onclick="wkEdit(this,${it.id},'project')">${L(['修改归属…', 'Move to project…'])}</button>` : '')
     + (it.kind === 'need' ? `<button class="ghost" onclick="botAskFromK(${jsq(L([`/评估 ${it.title}（项目里的需求条目 #${it.id}）`, `/assess ${it.title} (request item #${it.id})`]))})">${L(['交给 Bot 评估', 'Assess with Bot'])}</button>` : '')
     + `<hr class="wk-hr"><button class="ghost danger-t" onclick="wkSet(${it.id},{dismissed:true},true)">${L(['标为无关', 'Dismiss'])}</button>`);
-  // 未归属页（W06）：过期的标出来；「归到项目…」露在行上，用的还是 ⋯ 里那个归属弹窗（菜单里的照旧在）
+  // 未归属页（W06）：逾期的标出来；「归到项目…」露在行上，用的还是 ⋯ 里那个归属弹窗（菜单里的照旧在）
   const late = move && it.due && it.due < new Date().toLocaleDateString('sv') && !wkFin(it.status);
   const mv = move && (wkPjs || []).length ? `<a class="wk-mv" role="button" tabindex="0" onclick="event.stopPropagation();wkLooseMove(this,${it.id})" onkeydown="event.stopPropagation();keyAct(event,this)">${L(['归到项目…', 'Move to project…'])}</a>` : '';
-  return `<div class="wk-it" onclick="wkJump(${it.id}${q && q.id != null ? ',' + jsq(q.id) : ''})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${late ? `<span class="f-st warn">${L(['过期', 'Overdue'])}</span>` : ''}<span class="wk-k ${it.kind}">${L(WK_KIND[it.kind] || [it.kind, it.kind])}</span><span class="t" translate="no">${esc(it.title)}<i>${esc(meta)}${it.by === 'human' ? L([' · 已手动修改', ' · edited by you']) : ''}</i>`
+  return `<div class="wk-it" onclick="wkJump(${it.id}${q && q.id != null ? ',' + jsq(q.id) : ''})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${late ? `<span class="f-st warn">${L(['逾期', 'Overdue'])}</span>` : ''}<span class="wk-k ${it.kind}">${L(WK_KIND[it.kind] || [it.kind, it.kind])}</span><span class="t" translate="no">${esc(it.title)}<i>${esc(meta)}${it.by === 'human' ? L([' · 已手动修改', ' · edited by you']) : ''}</i>`
     + `${ai ? `<i class="ai">${L(['AI 认为：', 'AI thinks: '])}${wkSt(ai.to_status)}</i>` : ''}${q ? `<span class="wk-q" title="${esc(q.quote)}">${W('「', '“')}${wxEmo(esc(q.quote))}${W('」', '”')}</span>` : ''}</span>${mv}${menu}</div>`;
 }
 // 群右栏（第 8、9 页）：没跟进时一句说明 + 「跟进该群」；跟进后只说这个群要你做什么（同首页「今天」的同一份数据）、三个数点了去看板。
@@ -113,7 +114,7 @@ function wkRender0() {
   put(el, `<div class="wk-card">${head}${r.running ? `<span class="wk-foot">${L(['整理中…', 'Tracking…'])}</span>` : ''}
     <div class="seg wk-tabs" role="group">${tabs.map(([k, t, n]) => `<button id="wkTab-${k}" class="${wkTab === k ? 'act' : ''}" aria-pressed="${wkTab === k}" onclick="wkTabSet('${k}')">${L(t)}${n ? ` <small>${n}</small>` : ''}</button>`).join('')}</div>
     ${body}
-    ${pj ? `<div class="fu-cnt">${[['raised', ['要做', 'To do']], ['doing', ['在做', 'Doing']], ['live', ['已上线', 'Shipped']]].map(([k, t]) => `<button onclick="wkGo(${pj.id})"><b>${cnt[k]}</b>${L(t)}</button>`).join('')}</div>
+    ${pj ? `<div class="fu-cnt">${[['raised', ['要做', 'To do']], ['doing', ['在做', 'Doing']], ['live', ['完成', 'Done']]].map(([k, t]) => `<button onclick="wkGo(${pj.id})"><b>${cnt[k]}</b>${L(t)}</button>`).join('')}</div>
       <div class="fu-hd"><a class="f-go" style="text-align:left" onclick="wkGo(${pj.id})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['打开看板 ›', 'Open board ›'])}</a><span class="grow"></span><a class="f-go" onclick="bdPg[${pj.id}] ||= { items: wk.items };fuReg(this,${pj.id})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['＋ 记一条需求', '+ Add a request'])}</a></div>`
     : `<button class="mini" onclick="fuBoard()">${L(['建看板', 'Create a board'])}</button>`}</div>`);
 }
@@ -181,7 +182,7 @@ function wkRolesRender() {
   const q = $('wkRolesQ').value.trim().toLowerCase();
   const ms = (wk?.members || []).filter(m => !m.self && m.name && m.name !== 'null' && (!q || m.name.toLowerCase().includes(q)));
   const row = m => `<div class="wk-role"><span class="fl-av" style="--h:${flHue(m.name)}" aria-hidden="true" translate="no">${esc(flInit(m.name))}</span>
-    <span class="nm"><b translate="no">${esc(m.name)}</b><i>${L([`${m.count} 条消息`, `${m.count} messages`])}${m.role && m.by === 'ai' ? L([' · AI 推断', ' · guessed by AI']) : ''}</i></span>
+    <span class="nm"><b translate="no">${flNick(m.name)}</b><i>${L([`${m.count} 条消息`, `${m.count} messages`])}${m.role && m.by === 'ai' ? L([' · AI 推断', ' · guessed by AI']) : ''}</i></span>
     <span class="seg">${[['client', ['客户', 'Client']], ['colleague', ['同事', 'Colleague']]].map(([k, t]) => `<button class="${m.role === k ? 'act' : ''}" onclick="wkRoleSet(${jsq(m.name)},'${k}')">${L(t)}</button>`).join('')}</span></div>`;
   const grp = (t, l) => l.length ? `<div class="wk-sec">${t} ${l.length}</div>${l.map(row).join('')}` : '';
   put($('wkRoles'), grp(L(['客户', 'Clients']), ms.filter(m => m.role === 'client')) + grp(L(['同事', 'Colleagues']), ms.filter(m => m.role === 'colleague'))

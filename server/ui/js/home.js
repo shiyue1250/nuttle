@@ -1,6 +1,6 @@
 // ── 首页「此刻」：接着做、等你拍板、群聊、刚整理好（DESIGN「新版外观」）──
-const nw = { sub: '', back: '', all: false, pieces: null, piecesAt: 0, pieceError: false };
-// 二级页：today = 等你处理（原首页「今天」的三个页签），me = 关于我
+const nw = { sub: '', back: '', all: false, pieces: null, piecesAt: 0, pieceError: '' };
+// 二级页：today = 等你拍板，me = 关于我
 function nwSubGo(k, tabK) { nw.back = view === 'ov' ? '' : view; nw.sub = k; if (tabK) tdTab = tabK; $('scWrap').scrollTop = 0; if (view !== 'ov') return tab('ov'); nwTop(); nwRender(); fcWide(); }
 const resumeStack = [], resumeImages = new Map();
 let resumeSeq = 0, resumeRestoring = false, resumeData = null, resumePending = null;
@@ -116,14 +116,14 @@ async function resumeShow() {
   $('resumeQ').placeholder = L(['搜索项目和会话','Search projects and chats']);
   $('resumeQ').value = resumeShow.query || '';
   $('resumeQ').oninput = () => { resumeShow.query = $('resumeQ').value; resumeList(); };
-  $('resumeRows').textContent = L(['正在读取…','Loading…']);
-  $('resumeDialog').showModal();
+  $('resumeRows').innerHTML = tmLoadingState();
+  if (!$('resumeDialog').open) $('resumeDialog').showModal();
   $('resumeQ').focus(); $('resumeQ').select();
   try {
     const data = await resumeRead();
     if (seq !== resumeSeq || !$('resumeDialog').open) return;
     resumeData = data; resumeList();
-  } catch (e) { if (seq === resumeSeq && $('resumeDialog').open) errIn($('resumeRows'), e.message); }
+  } catch (e) { if (seq === resumeSeq && $('resumeDialog').open) $('resumeRows').innerHTML = errBar('', e.message, 'resumeShow()'); }
 }
 $('resumeDialog').addEventListener('close',()=>{
   if($('resumeDialog').open)return;
@@ -191,13 +191,13 @@ function nwNods() {
   for (const t of (home?.things_pending || []).filter(t => !t.new)) { const al = (t.aliases || []).filter(a => a !== t.name);
     push(L(['合并事物：', 'Merge: ']) + t.name, al.length ? L(['也写作 ', 'aka ']) + al.join(W('、', ', ')) : '', [L(['确认', 'Confirm']), `tgGo(${t.id})`]); }
   for (const d of home?.work?.drafts || []) push(L([`周报草稿：${d.name}`, `Report draft: ${d.name}`]), '', [L(['打开', 'Open']), `wkOutOpen(${d.id})`], null, d.name);
-  // 伙伴需求、其他设备、团队待办：行是各自模块画的，这里合成一行带数，点开在「等你处理」里逐条办
+  // 伙伴需求、其他设备、团队待办：行是各自模块画的，这里合成一行带数，点开在「等你拍板」里逐条办
   const other = home ? ptRows().length + (home.approvals || []).filter(a => fromDevice(a) && a.action !== 'partner_ask' && a.action !== 'hand_back' && !TM_AP.includes(a.action)).length + tmTodoGroups().reduce((n, x) => n + x[1].length, 0) : 0;
-  if (other) push(L([`其他待处理 ${other} 件`, `${other} other items`]), L(['伙伴、其他设备与团队', 'Partners, devices and team']), [L(['查看', 'View']), `nwSubGo('today','judge')`]);
+  if (other) { push(L([`其他待处理 ${other} 件`, `${other} other items`]), L(['伙伴、其他设备与团队', 'Partners, devices and team']), [L(['查看', 'View']), `nwSubGo('today','judge')`]); out.at(-1).n = other; }
   for (const m of mb?.awaiting || []) push(m.subject || L(['（无主题）', '(no subject)']), [m.from_name, mbAge(m.at)].filter(Boolean).join(' · '), [L(['打开邮件', 'Open mail']), `mbOpenMail(${jsq(m.id)})`], [L(['不用回', 'No reply']), `mbDismiss(${jsq(m.id)})`]);
-  const open = i => [L(['打开', 'Open']), `fuCard(${i.id})`], done = i => [i.kind === 'need' ? L(['已上线', 'Shipped']) : L(['完成', 'Done']), `fuSet(${i.id},{status:'${i.kind === 'need' ? 'delivered' : 'done'}'})`];
+  const open = i => [L(['打开', 'Open']), `fuCard(${i.id})`], done = i => [L(['完成', 'Done']), `fuSet(${i.id},{status:'${i.kind === 'need' ? 'delivered' : 'done'}'})`];
   if (h) push(h.x.title, h.why || '', open(h.x), null, h.pn);
-  for (const i of g.off.filter(not)) { const e = fuPend(i); push(i.title, L([`客户 ${fuMd(e.msg_ts)} 说`, `client ${fuMd(e.msg_ts)}`]) + (e?.quote ? W('：「', ': “') + e.quote + W('」', '”') : ''), open(i), null, pn(i)); }
+  for (const i of g.off.filter(not)) { const e = fuPend(i); push(i.title, L([`${fuMd(e.msg_ts)} 群里说`, `in chat ${fuMd(e.msg_ts)}`]) + (e?.quote ? W('：「', ': “') + e.quote + W('」', '”') : ''), open(i), null, pn(i)); }
   for (const i of g.due.filter(i => not(i) && !tdLate(i))) push(i.title, fuDue(i.due)[0], open(i), done(i), pn(i));
   for (const c of fuData.at || []) for (const m of c.list.filter(m => !m.re)) push(m.text || '', [m.who, c.name].filter(Boolean).join(' · '), [L(['去群里', 'Open chat']), `wxGoto(${jsq(c.chat_id)},${m.ts},${jsq((m.text || '').slice(0, 20))})`]);
   for (const i of g.mine.filter(not)) { const d = Math.floor((Date.now() / 1000 - i.created) / 86400); push(i.title, d ? L([`承诺后 ${d} 天`, `promised ${d}d ago`]) : L(['今天承诺', 'promised today']), open(i), done(i), pn(i)); }

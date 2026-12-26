@@ -147,7 +147,7 @@ function wfRunView(d){
   const r=b.runs[d.run],steps=wfSteps(r),s=steps[d.sel],a=wfLast(r,s.id);
   const locked=a&&['pending','unknown'].includes(a.state),review=a?.state==='review';
   const limit=wfRunLimit(r),request=!r.ended&&wfReady(r,s)&&!locked&&!review&&a?.state!=='accepted';
-  const history=r.attempts.filter(x=>x.step===s.id).map((x,n)=>`<details ${x===a?'open':''}><summary>V${n+1} · ${esc(x.role)} · ${esc(new Date(x.at).toLocaleString())}</summary>
+  const history=r.attempts.filter(x=>x.step===s.id).map((x,n)=>`<details ${x===a?'open':''}><summary>V${n+1} · ${esc(x.role)} · ${fmtAt(x.at/1000)}</summary>
     <small title="${esc(x.op)}">${esc(x.model||r.model)}</small>${x.inputs.length?`<p class="sub">${W('上游版本','Inputs')} · ${esc(wfInputs(r,steps,x.inputs))}</p>`:''}
     <pre>${esc(x.text||x.error||wfState(r,s))}</pre>
     <small>${dsUsage(x.usage)}</small>

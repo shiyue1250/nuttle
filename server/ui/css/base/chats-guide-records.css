@@ -174,7 +174,6 @@ dialog[open]::backdrop{opacity:1;transition-duration:var(--t-mid);transition-tim
 .qa-after{padding:10px 12px;border-radius:var(--r-sm);background:var(--accent-soft);color:var(--accent);font-size:var(--fs-sm);margin-bottom:12px}
 .qa-after.unsolved{background:var(--tint);color:var(--tint-fg)}
 
-#gtPickList{max-height:calc(100vh - 250px)}
 .wx-from.fl{cursor:pointer}.wx-from.fl:hover{color:var(--accent)}.wx-from.on::before{content:'★ ';color:var(--warn)}
 .wx-convo-row .wx-convo{flex:1;min-width:0}
 .wx-hits{flex:none;width:220px;overflow:auto;display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-sm);background:var(--panel)}

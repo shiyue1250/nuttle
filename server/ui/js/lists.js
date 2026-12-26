@@ -13,7 +13,7 @@ function pagerHtml({ total, page, size = '', go, label, per = PAGE, sizes = [25,
   let ns = [];
   if (pages <= 6) ns = Array.from({ length: pages }, (_, i) => i + 1);
   else { ns = [1]; if (cur > 3) ns.push(0); for (let i = Math.max(2, cur - 1); i <= Math.min(pages - 1, cur + 1); i++) ns.push(i); if (cur < pages - 2) ns.push(0); ns.push(pages); }
-  const btn = (n, t, dis, cls = '') => `<button type="button" class="pg-btn${cls}" ${dis ? 'disabled' : `onclick="${go.replace('__P__', n)}"`}${cls ? ' aria-current="page"' : ''}>${t}</button>`;
+  const btn = (n, t, dis, cls = '') => `<button type="button" class="pg-btn${cls}" ${dis ? 'disabled' : `onclick="${go.replace('__P__', n)}"`}${/\bact\b/.test(cls) ? ' aria-current="page"' : ''}>${t}</button>`;
   return left + `<span class="pg-r">${size && total > Math.min(...sizes) ? `<nt-select class="pg-size" aria-label="${L(['每页条数', 'Page size'])}" onchange="${size}">${sizes.map(n => `<option value="${n}"${n === per ? ' selected' : ''}>${L([`${n} ${unit}/页`, `${n} / page`])}</option>`).join('')}</nt-select>` : ''}`
     + (pages > 1 ? `<span class="pg-nums">${btn(cur - 1, '‹', cur <= 1)}${ns.map(n => n ? btn(n, n, false, n === cur ? ' act num' : ' num') : '<span class="pg-dots">…</span>').join('')}${btn(cur + 1, '›', cur >= pages)}</span>` : '') + '</span>';
 }

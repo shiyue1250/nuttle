@@ -207,7 +207,7 @@ pub fn act(db: &Connection, b: &Value) -> Result<Value, String> {
 pub fn prep(db: &Connection, item: i64) -> Result<Value, String> {
     let ns = ns(db)?;
     let (pid, title, criteria): (Option<i64>, String, String) = db.query_row("SELECT project_id,title,criteria FROM work_items WHERE id=?1", [item], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional().map_err(ie)?.ok_or("没有该事项")?;
-    let sources = crate::store::rows(db, "SELECT id,platform,ref_id,quote,msg_ts FROM work_events WHERE item_id=?1 AND applied=1 AND (COALESCE(ref_id,'')<>'' OR quote<>'') AND COALESCE(kind,'')<>'decision' ORDER BY id LIMIT 20", [item]).map_err(ie)?;
+    let sources = crate::store::rows(db, "SELECT id,platform,ref_id,quote,msg_ts FROM work_events WHERE item_id=?1 AND applied=1 AND by<>'agent' AND (COALESCE(ref_id,'')<>'' OR quote<>'') AND COALESCE(kind,'')<>'decision' ORDER BY id LIMIT 20", [item]).map_err(ie)?;
     let mut st = db.prepare("SELECT id,question,answer,note,answered_at FROM decisions WHERE namespace=?1 AND status='answered' AND EXISTS(SELECT 1 FROM json_each(decisions.items) WHERE value=?2) ORDER BY answered_at DESC LIMIT 10").map_err(ie)?;
     let decisions: Vec<Value> = st.query_map(params![ns, item], |r| Ok(json!({ "id": r.get::<_, i64>(0)?, "question": r.get::<_, String>(1)?, "answer": r.get::<_, String>(2)?, "note": r.get::<_, String>(3)?, "at": r.get::<_, Option<i64>>(4)? }))).map_err(ie)?.flatten().collect();
     let rules = match pid {

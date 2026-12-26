@@ -42,7 +42,7 @@ function fcTopUI() {
 // ── 聚焦小页面：工具条（搜索、平台）进入时画一次，轮询只刷新 #fcList，打字不被打断 ──
 let fcPage = null, fcDT;
 const fcD = { plat: '', kw: '', page: 1, list: [], more: false };
-let fcDl = [];
+let fcDl = null, fcDlBad = '';
 const FC_TITLE = { data: ['刚记下', 'Captured'], dl: ['下载', 'Downloads'] };
 function fcOpen(p) {
   if (fcMQ.matches) ndsMiniPanel(true);
@@ -64,15 +64,20 @@ async function fcData(more) {
   fcD.page = more ? fcD.page + 1 : 1;
   const my = ++fcSeq;
   const [p, kind] = fcD.plat.split('|');
-  const got = p ? await req(`/api/find?platform=${encodeURIComponent(p)}&kind=${encodeURIComponent(kind || '')}&q=${encodeURIComponent(fcD.kw.trim())}&page=${fcD.page}`).catch(() => []) : [];
+  let bad = '';
+  fcD.busy = true;
+  const got = p ? await req(`/api/find?platform=${encodeURIComponent(p)}&kind=${encodeURIComponent(kind || '')}&q=${encodeURIComponent(fcD.kw.trim())}&page=${fcD.page}`).catch(e => { bad = e.message; return []; }) : [];
   if (my !== fcSeq) return;   // 换平台 / 打字期间又发了新的：这份是旧条件的
+  fcD.busy = false;
+  if (bad && more) { fcD.page--; return toast(bad); }
+  fcD.bad = bad;
   fcD.list = more ? fcD.list.concat(got) : got;
   fcD.more = got.length === 20;
   renderFocus();
 }
 // 下载随轮询刷新（进度、状态在变）；数据只在换平台 / 搜索 / 加载更多时取
 async function fcRefresh() {
-  if (fcPage === 'dl') fcDl = (await req('/api/downloads?state=').catch(() => null))?.items || fcDl;
+  if (fcPage === 'dl') try { fcDl = (await req('/api/downloads?state=')).items; fcDlBad = ''; } catch (e) { fcDlBad = fcDl ? '' : e.message; }
 }
 const fcRing = pct => `<svg viewBox="0 0 36 36"><circle r="15.915" cx="18" cy="18" stroke="var(--line)"/><circle r="15.915" cx="18" cy="18" stroke="var(--accent)" stroke-linecap="round" stroke-dasharray="${pct} ${100 - pct}"/></svg>`;
 function fcPageList() {
@@ -81,14 +86,14 @@ function fcPageList() {
     const tabs = fcTabs();
     put($('fcChips'), tabs.length > 1 ? tabs.map(k => `<button class="${k === fcD.plat ? 'act' : ''}" onclick="fcD.plat=${jsq(k)};fcData()" translate="no">${esc(fcTabName(k))}</button>`).join('') : ''); $('fcChips')?.querySelector('.act')?.scrollIntoView({ block: 'nearest', inline: 'center' });
     // 每行都有图：有封面用封面，没有用这个应用的图标（方案 6.7：不能只写「图片」两个字）
-    return fcD.list.length ? fcD.list.map(e => `<div class="fc-row" onclick="homeOpen('entity',${jsq(e.platform)},${jsq(e.kind)},${jsq(e.id)})" role="button" tabindex="0" onkeydown="keyAct(event,this)">
+    return fcD.bad ? errBar('', fcD.bad, 'fcData()') : !fcD.list.length && fcD.busy ? tmLoadingState() : fcD.list.length ? fcD.list.map(e => `<div class="fc-row" onclick="homeOpen('entity',${jsq(e.platform)},${jsq(e.kind)},${jsq(e.id)})" role="button" tabindex="0" onkeydown="keyAct(event,this)">
         <span class="th">${e.cover ? `<img src="${esc(cimg(e.cover))}" referrerpolicy="no-referrer" loading="lazy" alt="">` : appIco(appOf(e.platform, e.kind))}</span>
         <div style="min-width:0"><div class="tt" translate="no">${wxEmo(esc(e.title || e.id))}</div><div class="mt">${[kindName(e.kind), e.author, e.time ? fmtAgo(e.time) : ''].filter(Boolean).map(esc).join(' · ')}</div></div></div>`).join('')
       + (fcD.more ? `<div style="text-align:center;padding-top:var(--sp-2)"><button class="ghost mini" onclick="fcData(true)">${L(['加载更多', 'Load more'])}</button></div>` : '')
       : empty(fcD.kw.trim() ? L(['未找到', 'Nothing found']) : L(['该平台暂无内容', 'Nothing from this platform yet']));
   }
     const ST = { queued: ['排队', 'Queued'], downloading: ['下载中', 'Downloading'], processing: ['解密中', 'Decrypting'], done: ['已完成', 'Done'], failed: ['失败', 'Failed'] };
-    return fcDl.length ? fcDl.map(d => {
+    return fcDlBad ? errBar('', fcDlBad, 'fcRefresh().then(renderFocus)') : !fcDl ? tmLoadingState() : fcDl.length ? fcDl.map(d => {
       const pct = d.total ? Math.min(100, Math.floor(100 * d.bytes / d.total)) : 0, ok = d.state === 'done' && d.exists, busy = ['queued', 'downloading', 'processing'].includes(d.state);
       // 已完成的用封面，进行中才画进度环；点整行打开文件，右边只留「文件夹」/「重试」
       const lead = busy ? `<span class="th fc-ring">${fcRing(pct)}</span>` : `<span class="th">${d.cover ? `<img src="${esc(cimg(d.cover))}" referrerpolicy="no-referrer" loading="lazy" alt="">` : ''}</span>`;
@@ -137,7 +142,7 @@ function renderFocus() {
   if (state.win_top !== undefined && fcTop !== state.win_top) { fcTop = state.win_top; fcTopUI(); } // 启动时恢复的置顶
   const pb = problem(state), last = state.recent?.[0]?.ts;
   // 顶栏和窗口按钮同一行：采集状态（点一下暂停 / 恢复；出问题时写问题）、回到大窗；其余在「⋯」里
-  const lastT = last ? ' · ' + L(['最近一条 ', 'last ']) + new Date(last * 1000).toLocaleTimeString(LANG === 'en' ? 'en' : 'zh-CN', { hour12: false }) : '';
+  const lastT = last ? ' · ' + L(['最近一条 ', 'last ']) + fmtAgo(last) : '';
   put($('fcSt'), (pb ? `<span class="stt bad" title="${esc(pb[3])}">${esc(pb[2])}</span>`
     : `<button type="button" class="cap-pill${state.paused ? ' off' : ''}" onclick="toggleCapture()" title="${esc((state.paused ? L(['已暂停采集，点击恢复', 'Capture is paused — click to resume']) : L(['正在采集，点击暂停', 'Capturing — click to pause'])) + lastT)}"><i></i><span>${state.paused ? L(['已暂停', 'Paused']) : L(['记录中', 'Recording'])}</span></button>`));
   // 切换工作台、下载、置顶都在「⋯」（演示里不显示工作台）

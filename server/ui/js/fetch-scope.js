@@ -108,7 +108,7 @@ const fetch0 = async (u, o) => {
     if (generation !== teamPageGeneration) throw new Error(L(['团队身份已改变', 'Team identity changed']));
     if (r.status === 409) {
       const active = await nativeFetch('/api/teams').then(v => v.json()).catch(() => null);
-      if (active && (active.namespace !== scope.namespace || active.epoch !== scope.epoch)) { teamReload(); throw new Error(L(['团队身份已改变，需重新操作', 'Team identity changed; try again'])); }
+      if (active?.namespace && (active.namespace !== scope.namespace || active.epoch !== scope.epoch)) { teamReload(); throw new Error(L(['团队身份已改变，需重新操作', 'Team identity changed; try again'])); }
     }
     if (enterpriseActivation && r.ok) { inReadReset(); resumeReset(); tmCorpAttempts.clear();tmCorpSaveAttempts();teamPageGeneration++; ndsWelcomeRequested=false;reportClose();svcClose();svcWorkspaces.clear();meetClose();mdvClose();ffClose();ndsTeamRevoke();ndsClearRecords(); teamPageScope = null; teamNeedsReopen = true; return r; }
     return teamResponse(r, generation);
@@ -117,6 +117,41 @@ const fetch0 = async (u, o) => {
   if (local && method === 'POST' && /^\/api\/account\/(verify|logout|delete)$/.test(url.pathname) && r.ok) teamAccountChanged();
   return r;
 };
+// 没读到时兜底：这一批请求都回来了、其中有失败的，画面上还挂着的「读取中」换成原因和「重试」。
+// 读到了的页面会自己重画，自己写了失败样子的也碰不到；新加的页面不用另写
+let reads = 0, readBad = '', readT = 0;
+const READING = /^(读取中|正在读取(?!新消息).{0,14})…$|^Loading\b.{0,40}…$/;   // 群聊标题旁的「正在读取新消息…」是进度，不是占位
+const readEnd = () => { clearTimeout(readT); if (!reads && !writes && readBad) readT = setTimeout(readShow, 300); };
+function readWatch(u, p) {
+  if (!String(u).startsWith('/api/')) return p;
+  reads++;
+  p.then(async r => { if (r.ok) return; let t = await r.clone().text(); try { t = JSON.parse(t).error || t; } catch {} readBad = oneLang(t) || 'HTTP ' + r.status; },
+    e => { if (e?.name !== 'AbortError') readBad = e instanceof TypeError ? L(['无法连接囤囤鼠', 'Nuttle isn’t responding']) : e.message; })
+    .catch(() => {}).finally(() => { reads--; readEnd(); });
+  return p;
+}
+function readShow() {
+  if (reads || writes) return;   // 又有请求在路上：它回来时会再看一次
+  const why = readBad, hit = new Set();
+  readBad = '';
+  for (const box of document.querySelectorAll('.page.act,dialog[open]' + (fcMQ.matches ? ',#focus' : ''))) {
+    box.querySelectorAll('.tm-loading').forEach(x => hit.add(x));
+    const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) { const x = w.currentNode.parentElement; if (READING.test(w.currentNode.nodeValue.trim()) && !x.closest('button,summary,option,[translate=no]')) hit.add(x.closest('.tm-loading') || x); }
+  }
+  for (const x of hit) {
+    const js = x.closest('dialog') ? '' : 'readRetry()';   // 弹窗关了再开就会重读
+    x._reading = x.innerHTML; x.dataset.readbad = why; x.removeAttribute('aria-busy');
+    x.innerHTML = /^(SPAN|SMALL)$/.test(x.tagName) ? js ? errTiny(why, js) : esc(L(['读取失败', 'Failed to load'])) : dsErr(why, js);
+    for (let a = x; a; a = a.parentElement) a._h = null;   // 绕过了 put，下次整块重写
+  }
+}
+function readRetry() {
+  let why = '';
+  document.querySelectorAll('[data-readbad]').forEach(x => { why = x.dataset.readbad; x.innerHTML = x._reading; delete x.dataset.readbad; });
+  tab(view);
+  setTimeout(() => { readBad ||= why; readEnd(); }, 600);   // 这一页没有重读那一块：别一直停在「读取中」
+}
 window.fetch = (u, o) => {
   // 洞察预览是带参数的读，用 POST 只为传范围：不算写请求（不然它在路上时轮询的状态被丢掉、按钮被标进行中）；
   // 模型列表同理（POST 只为不把 Key 放进网址）
@@ -124,8 +159,9 @@ window.fetch = (u, o) => {
   const el = clickEl && !clickEl.matches('.fav, .track, .cap-pill') ? clickEl : null;
   if (el) { el.setAttribute('aria-busy', 'true'); busyEls.add(el); }
   if (!o?.method || o.method === 'GET') {
-    if (!el) return fetch0(u, o);
-    return fetch0(u, o).finally(() => setTimeout(() => writes || (el.removeAttribute('aria-busy'), busyEls.delete(el)), 50));
+    const p = readWatch(u, fetch0(u, o));
+    if (!el) return p;
+    return p.finally(() => setTimeout(() => writes || (el.removeAttribute('aria-busy'), busyEls.delete(el)), 50));
   }
   writes++; wseq++; wlast = Date.now();
   // 要用到服务器的功能：没登录回 401 {need_login}——弹登录，登录完把同一个请求再发一次（接着做刚才那一步）；取消就照原样返回
@@ -135,7 +171,7 @@ window.fetch = (u, o) => {
     return await loginPop() ? fetch0(u, o) : r;
   });
   return go.finally(() => {
-    writes--; wseq++;
+    writes--; wseq++; readEnd();
     // 一次点击常是几个写请求接连发（先装再开），中间留 50ms 不恢复，免得闪
     clearTimeout(busyT);
     busyT = setTimeout(() => { if (!writes) { busyEls.forEach(b => b.removeAttribute('aria-busy')); busyEls.clear(); } }, 50);

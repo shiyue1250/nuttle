@@ -28,8 +28,8 @@ async function loadPolicy() {
 function polRender() {
   const box = $('polList'), retry = `<a class="olink" role="button" tabindex="0" onclick="loadPolicy()" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a>`;
   if (!polOk) {   // 从来没读到过：不知道就不画下拉（不把未知回填成「需要批准」冒充服务器值）
-    put($('polSum'), polErr ? `<span class="sub">${L(['无法读取', 'Couldn’t load'])}</span>` : '');
-    return put(box, polErr ? `<div class="wk-err" role="alert">${L(['无法读取 AI 权限：', 'Couldn’t load AI permissions: '])}${esc(polErr)} · ${retry}</div>` : `<span class="sub">${L(['读取中…', 'Loading…'])}</span>`);
+    put($('polSum'), polErr ? `<span class="sub">${errTiny(polErr, 'loadPolicy()')}</span>` : '');
+    return put(box, polErr ? errBar(L(['无法读取 AI 权限', 'Couldn’t load AI permissions']), polErr, 'loadPolicy()') : tmLoadingState());
   }
   const p = polOk, auto = k => k !== 'wechat_read' && p[k] === 'auto';   // 读入本机微信会话后端始终要人批（platforms.rs auto_ok），这里不给改
   const ask = POLICY.filter(([k]) => !auto(k)).length;
@@ -101,7 +101,7 @@ async function loadDigest() {
   ndsBriefState();
   $('dgTrial').textContent=W('预览与投递记录','Preview and receipts');
   $('dgOn').className = 'track' + (digest.enabled ? ' on' : '');
-  { const nx = digestNext(digest); $('dgNext').textContent = nx ? nx.toLocaleString(LANG === 'en' ? 'en' : 'zh-CN', { month: 'short', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' }) : L(['已暂停', 'Paused']); }
+  { const nx = digestNext(digest); $('dgNext').textContent = nx ? fuRel(nx / 1000, true) : L(['已暂停', 'Paused']); }
   $('dgOn').setAttribute('aria-checked', digest.enabled);
   if (document.activeElement !== $('dgTime')) $('dgTime').value = digest.time;
   // 频率：每天 / 每周 / 每月可以同时开，各记各的上次

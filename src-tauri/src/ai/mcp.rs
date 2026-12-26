@@ -162,16 +162,16 @@ fn strip_result(r: &mut CallToolResult, msg: &str) {
         .collect();
 }
 
-const WECHAT_DENIED: &str = "这台囤囤鼠没让云端 AI 看微信聊天（包括由它整理出的在做）。要放开，请用户在囤囤鼠「设置 → AI → 云端 AI 中继 → 管理」把范围改成全部。";
+const WECHAT_DENIED: &str = "这台囤囤鼠没让云端 AI 看微信聊天（包括由它整理出的项目事项）。要放开，请用户在囤囤鼠「设置 → AI → 云端 AI 中继 → 管理」里打开这把密钥的「包含微信聊天」。";
 
 /// 另一台电脑来读、没允许微信聊天时的话
-const WECHAT_DENIED_DEVICE: &str = "这台电脑没让你读它的微信聊天（包括由它整理出的在做）。要放开，请用户在这台囤囤鼠「我的设备 → 谁能访问这台」把范围改成全部。";
+const WECHAT_DENIED_DEVICE: &str = "这台电脑没让你读它的微信聊天（包括由它整理出的项目事项）。要放开，请用户在这台囤囤鼠「设置 → 设备与备份 → 我的设备」里点开你所在的那台，打开「包含微信聊天」。";
 
 /// 挡下时给 AI 看的话：说清为什么、谁能放开
 fn denied(caller: Caller, tool: &str, k: Kind) -> String {
     match (k, caller) {
         (Kind::Local, _) => format!("{tool} 只限本机调用：结果是那台电脑上的文件路径，从这里打不开。"),
-        (_, Caller::Device) => format!("这台电脑给你的权限是只读，{tool} 会改动数据，不能调用。要放开，请用户在这台囤囤鼠「我的设备 → 谁能访问这台」里改成完全信任。"),
+        (_, Caller::Device) => format!("这台电脑给你的权限是只读，{tool} 会改动数据，不能调用。要放开，请用户在这台囤囤鼠「设置 → 设备与备份 → 我的设备」里点开你所在的那台，改成「完全信任」。"),
         _ => format!("这把密钥的权限不够调用 {tool}（会改动数据）。要放开，请用户在囤囤鼠「设置 → AI → 云端 AI 中继」里把这把改成完全信任。"),
     }
 }
@@ -330,11 +330,11 @@ const DATA_MAP: &[(&str, &str)] = &[
     ("/api/teams/messages", "不开放：团队消息专项AI权限尚未开放"),
     ("/api/teams/media", "不开放：共享附件专项AI权限尚未开放"),
     ("/api/work/notes", "不开放：个人项目笔记，按既有规则不交给AI"), ("/api/work/rules", "不开放：项目目录里的规则文件，agent 在目录里自己读"),
-    ("/api/account", "不开放：账号"), ("/api/me", "不开放：首页「你」，本人画像与作息只给本人看"), ("/api/partners", "不开放：伙伴网页设置"), ("/api/phone", "不开放：手机配对"), ("/api/agent", "不开放：项目会话（Claude Code / Codex 自己的记录）"),
-    ("/api/agent/session", "不开放：项目会话"), ("/api/agent/crew", "工具 team_read"), ("/api/projects", "工具 list_work_projects"), ("/api/projects/found", "不开放：本机会话记录在哪些目录"), ("/api/agent/ai", "不开放：这台电脑装了哪些 AI"), ("/api/agent/img", "不开放：媒体文件"), ("/api/agent/media", "不开放：媒体文件"), ("/api/hevc", "不开放：本机 HEVC 视频扩展装没装（设置 → 组件 用）"), ("/api/url-frame", "不开放：某个网页能不能嵌进应用里预览（成品阅读区用）"), ("/api/agent/term/ws", "不开放：终端字节流"), ("/api/work/item/ai", "待定：卡片交给 AI 的用时、用量、提交（可接进 get_work_project）"), ("/api/know", "工具 get_knowledge / list_things"), ("/api/know/ability", "工具 get_thing"), ("/api/know/assess", "工具 get_piece"), ("/api/know/records", "工具 get_piece"), ("/api/know/changes", "工具 get_knowledge"), ("/api/kb/plan", "不开放：更新的费用估算"), ("/api/update", "不开放：版本更新"), ("/api/demo/list", "不开放：演示"), ("/api/feedback", "不开放：你给开发者的反馈"),
+    ("/api/account", "不开放：账号"), ("/api/me", "不开放：「关于我」，本人画像与作息只给本人看"), ("/api/partners", "不开放：伙伴网页设置"), ("/api/phone", "不开放：手机配对"), ("/api/agent", "不开放：项目会话（Claude Code / Codex 自己的记录）"),
+    ("/api/agent/session", "不开放：项目会话"), ("/api/agent/crew", "工具 team_read"), ("/api/projects", "工具 list_work_projects"), ("/api/projects/found", "不开放：本机会话记录在哪些目录"), ("/api/agent/ai", "不开放：这台电脑装了哪些 AI"), ("/api/agent/img", "不开放：媒体文件"), ("/api/agent/media", "不开放：媒体文件"), ("/api/hevc", "不开放：本机 HEVC 视频扩展装没装（设置 → 关于 → 组件）"), ("/api/url-frame", "不开放：某个网页能不能嵌进应用里预览（成品阅读区用）"), ("/api/agent/term/ws", "不开放：终端字节流"), ("/api/work/item/ai", "待定：卡片交给 AI 的用时、用量、提交（可接进 get_work_project）"), ("/api/know", "工具 get_knowledge / list_things"), ("/api/know/ability", "工具 get_thing"), ("/api/know/assess", "工具 get_piece"), ("/api/know/records", "工具 get_piece"), ("/api/know/changes", "工具 get_knowledge"), ("/api/kb/plan", "不开放：更新的费用估算"), ("/api/update", "不开放：版本更新"), ("/api/demo/list", "不开放：演示"), ("/api/feedback", "不开放：你给开发者的反馈"),
     ("/api/share-target", "不开放：系统转发入口"), ("/api/usage", "不开放：使用统计"), ("/api/events", "不开放：界面刷新信号（SSE 只推事件名，数据走各自接口）"), ("/api/wechat-local", "不开放：微信本机读取设置"),
     ("/api/shotq", "不开放：拆镜头队列（运行状态）"), ("/api/asr/vocab", "不开放：转写热词设置"), ("/api/update/progress", "不开放：更新进度"),
-    ("/api/demo", "不开放：演示"), ("/api/changelog", "不开放：版本说明"), ("/api/mcp/tools", "不开放：工具清单本身（MCP 自带 tools/list）"), ("/api/pieces/export", "不开放：成品导出格式（正文走 get_piece）"),
+    ("/api/demo", "不开放：演示"), ("/api/changelog", "不开放：版本说明"), ("/api/slow", "不开放：慢查询记录，排查用"), ("/api/mcp/tools", "不开放：工具清单本身（MCP 自带 tools/list）"), ("/api/pieces/export", "不开放：成品导出格式（正文走 get_piece）"),
     ("/api/works/file", "不开放：媒体文件"), ("/api/pieces/media", "不开放：媒体文件"), ("/api/downloads/file", "不开放：媒体文件"), ("/api/parts/frame", "不开放：媒体文件"),
     ("/api/wechat-local/video", "不开放：媒体文件"), ("/api/wechat-local/voice", "不开放：媒体文件"), ("/api/live/audio", "不开放：媒体文件"), ("/api/live/video", "不开放：媒体文件"), ("/api/live/files", "不开放：媒体文件清单"),
     // 待定
@@ -412,12 +412,8 @@ fn ie(e: impl std::fmt::Display) -> McpError {
 
 /// 标签来源：agent:<客户端名>。桥按 MCP 会话的客户端信息填，Agent 冒充不了 human
 fn agent_name(ctx: &RequestContext<RoleServer>) -> String {
-    let name = ctx
-        .peer
-        .peer_info()
-        .map(|i| i.client_info.name.clone())
-        .filter(|n| !n.trim().is_empty())
-        .unwrap_or_else(|| "unknown".into());
+    // 新协议没有握手，名字写在每次请求里；握手信息那时是 MCP 库自己的默认名 rmcp，不是谁的名字
+    let name = ctx.client_info().map(|i| i.name).filter(|n| !n.trim().is_empty() && n != "rmcp").unwrap_or_else(|| "unknown".into());
     format!("agent:{}", name.trim().replace(':', "-"))
 }
 
@@ -716,7 +712,7 @@ pub struct SetWorkItem {
     /// To add a new item: one line saying what is to be done
     #[serde(default)]
     pub title: Option<String>,
-    /// raised (to do, the default for a new item) / doing / delivered (done, waiting for the person to check). Forward only
+    /// raised (to do, the default for a new item) / doing / delivered (done). Forward only
     #[serde(default)]
     pub status: Option<String>,
     /// Optional: one line for the item's history — what you started or what the result is
@@ -1331,7 +1327,7 @@ impl McpServer {
         }
     }
 
-    #[tool(description = "Keep the project's board in step with what you are doing in it. The board has three columns the person reads: to do (raised), doing, awaiting their check (delivered). Without id: add an item to a project (project_id + title) — do this when the work breaks into steps worth tracking (e.g. find keywords, find products, validate the market), not for every small action. With id: move a request forward — doing when you start it, delivered when it is finished and ready for the person to check (put the result in note). Forward only; accepting, dropping and moving back are the person's. Returns id, title, status.")]
+    #[tool(description = "Keep the project's board in step with what you are doing in it. The board has three columns the person reads: to do (raised), doing, done (delivered). Without id: add an item to a project (project_id + title) — do this when the work breaks into steps worth tracking (e.g. find keywords, find products, validate the market), not for every small action. With id: move a request forward — doing when you start it, delivered when it is finished (put the result in note; the person can send it back). Forward only; accepting, dropping and moving back are the person's. Returns id, title, status.")]
     fn set_work_item(&self, Parameters(p): Parameters<SetWorkItem>, ctx: RequestContext<RoleServer>) -> T {
         let who = self.who();
         // 认领：会话里把事项挪到 doing（或 claim: true）就算这个会话在做；别的会话正做着就先报出来，不挪
@@ -1413,7 +1409,7 @@ impl McpServer {
             return ok(match r {
                 Ok((id, title)) => {
                     crate::devlink::notify_hand_back(&self.app, &who, &title);
-                    json!({ "approval_id": id, "state": "pending", "message": "已交给用户确认：用户在囤囤鼠首页「等你拍板」里点「交回」后才发给团队；用 get_approval 查结果" })
+                    json!({ "approval_id": id, "state": "pending", "message": "已交给用户确认：用户在囤囤鼠「此刻」的「等你拍板」里点「交回」后才发给团队；用 get_approval 查结果" })
                 }
                 Err(e) => json!({ "error": e }),
             });
@@ -1446,7 +1442,7 @@ impl McpServer {
             Ok(id) => {
                 crate::devlink::notify_hand_back(&self.app, &who, &title);
                 crate::agent::DEP_KICK.notify_one();
-                ok(json!({ "approval_id": id, "state": "pending", "message": "已交给用户确认：用户在囤囤鼠首页「等你拍板」里点确认后事项才改成已交付；用 get_approval 查结果" }))
+                ok(json!({ "approval_id": id, "state": "pending", "message": "已交给用户确认：用户在囤囤鼠「此刻」的「等你拍板」里点确认后事项才改成已完成；用 get_approval 查结果" }))
             }
             Err(e) => ok(json!({ "error": e.to_string() })),
         }
@@ -2761,7 +2757,7 @@ impl ServerHandler for McpServer {
         ServerInfo::new(ServerCapabilities::builder().enable_tools().enable_prompts().build())
             .with_server_info(Implementation::new("nuttle", env!("CARGO_PKG_VERSION")))
             .with_instructions(
-                "Nuttle is the single entry to what this person has. Check these in order when you need something of theirs: (0) get_memory — how they asked to be worked with; read it before starting a task, passing the folder you are working in as project_id so that project's own rules come with it; while working inside one of their projects, keep its board in step with set_work_item (add the steps worth tracking, move each to doing when you start and to delivered when it is ready for them to check; when you cannot get past something, add it as a blocker saying what is stuck and who needs to do what); when the person states a lasting requirement for a project, propose it with suggest_memory (scope project) so they see and confirm it in the project's rules list, rather than writing it into AGENTS.md / CLAUDE.md; when a task calls for a skill, or the person names one, get_skill has the ones they installed in Nuttle — check it before saying a skill is missing; when they ask you to install a skill, install it into Nuttle with install_skill, not into your own skills folder, so every AI of theirs can use it; to hand part of a task to another AI, use delegate (it runs as a visible session of the same project) instead of launching that AI's CLI from the shell; (1) external_service — the other services they connected to Nuttle with their own sign-in (e.g. 生财有术 / scys): call it with no arguments first to see what is connected, and use it rather than opening that service's website in the browser; (2) their captured data — API data recorded locally while they browse, described below; (3) browser — their own logged-in Chrome, for pages nothing else covers. Start with list_endpoints to see the endpoints and sample_raw to read raw JSON; \
+                "Nuttle is the single entry to what this person has. Check these in order when you need something of theirs: (0) get_memory — how they asked to be worked with; read it before starting a task, passing the folder you are working in as project_id so that project's own rules come with it; while working inside one of their projects, keep its board in step with set_work_item (add the steps worth tracking, move each to doing when you start and to delivered when it is finished; when you cannot get past something, add it as a blocker saying what is stuck and who needs to do what); when the person states a lasting requirement for a project, propose it with suggest_memory (scope project) so they see and confirm it in the project's rules list, rather than writing it into AGENTS.md / CLAUDE.md; when a task calls for a skill, or the person names one, get_skill has the ones they installed in Nuttle — check it before saying a skill is missing; when they ask you to install a skill, install it into Nuttle with install_skill, not into your own skills folder, so every AI of theirs can use it; to hand part of a task to another AI, use delegate (it runs as a visible session of the same project) instead of launching that AI's CLI from the shell; (1) external_service — the other services they connected to Nuttle with their own sign-in (e.g. 生财有术 / scys): call it with no arguments first to see what is connected, and use it rather than opening that service's website in the browser; (2) their captured data — API data recorded locally while they browse, described below; (3) browser — their own logged-in Chrome, for pages nothing else covers. Start with list_endpoints to see the endpoints and sample_raw to read raw JSON; \
                  query_entities for records extracted by mapping cards, search_products for products, and add_mapping to register a rule for any other structure. \
                  When the user pastes a reference like nuttle:<platform>/<kind>/<id>, read that exact item with get_thread(ref=…). list_recipes has ready-made task recipes. list_insight_jobs has analysis jobs the user set up in the console (demand discovery, pain points, comment summary) waiting for you. \
                  For a site Nuttle doesn't support yet, read get_connect_guide and follow it. \

@@ -662,7 +662,7 @@ fn agent_list(cq: &Value, ctok: &Value, probe_err: Option<&str>, xq: &Value, xto
     }
     // 有记录或读得到额度才列（没装的电脑上两样都没有）
     if used(atok) || aq["windows"].is_array() {
-        v.push(json!({ "id": "antigravity", "name": "Gemini（Antigravity）", "quota": if aq["windows"].is_array() { aq.clone() } else { Value::Null }, "tokens": atok }));
+        v.push(json!({ "id": "antigravity", "name": "Gemini (Antigravity)", "quota": if aq["windows"].is_array() { aq.clone() } else { Value::Null }, "tokens": atok }));
     }
     v
 }

@@ -15,7 +15,7 @@ function svcOpen(section,part){
   section.dataset.service=part;
   section.querySelector(':scope>header').after(host);
   const d=svcPanel={gen:teamPageGeneration,section,part,host,index:0,seq:0};
-  host.innerHTML=`<p role="status">${W('正在读取…','Loading…')}</p>`;
+  host.innerHTML=tmLoadingState();
   const fn=({profile:svcIdentInit,folders:svcFilesInit,diagnose:svcTraceInit,enterprise:svcOrgInit,update:svcMaintInit,feedback:svcMaintInit,advanced:svcMaintInit})[part];
   Promise.resolve().then(async()=>{
     if(!teamPageScope)await teamScopeReady();
@@ -32,7 +32,7 @@ function svcCall(d,action,b={}){
 }
 function svcError(d,e){
   if(!svcValid(d))return;
-  d.host.innerHTML=svcNote(esc(e.message||W('读取失败','Unavailable'))+svcBtn(W('重新读取','Retry'),'svcOpen(svcPanel.section,svcPanel.part)'),true);
+  d.host.innerHTML=dsErr(e.message,'svcOpen(svcPanel.section,svcPanel.part)');
 }
 const svcBtn=(label,action,main=false,disabled=false,id='')=>`<button type="button" class="${main==='danger'?'ghost-pill danger':main?'btn-ok':'ghost-pill'}" ${id?'id="'+id+'"':''}
     ${disabled?'disabled':''} ${action?'onclick="'+esc(action)+'"':''}>${esc(label)}</button>`;
@@ -45,7 +45,7 @@ const svcNote=(html,warn=false)=>`<div class="svc-note${warn?' warn':''}" role="
 const svcTabs=(items,selected,fn)=>`<div class="svc-tabs">${items.map((x,i)=>`<button type="button" aria-pressed="${i===selected}" onclick="${fn}(${i})">${esc(x)}</button>`).join('')}</div>`;
 const svcSelect=(name,label,items,index,fn,disabled=false)=>`<label class="svc-field">${esc(label)}<nt-select id="${name}" onchange="${fn}(+this.value)" ${disabled?'disabled':''}>
   ${items.map((v,i)=>`<option value="${i}" ${i===index?'selected':''}>${esc(v)}</option>`).join('')}</nt-select></label>`;
-const svcDate=ts=>new Date(ts*1000).toLocaleString(LANG==='en'?'en-GB':'zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+const svcDate=fmtAt;
 function svcStatus(d,html,warning=false){
   if(!svcValid(d)||!$('svcStatus'))return;
   $('svcStatus').innerHTML=html?svcNote(html,warning):'';
@@ -85,7 +85,7 @@ async function svcIdentInit(d){
   }
   if(!spaces.length)throw Error(W('没有可用的身份','No available identities'));
   d.spaces=spaces;
-  d.host.innerHTML=spaces.map((x,i)=>svcRow(x.name,x.note,`<label class="svc-name">${W('首页名称','Home name')}<input maxlength="26" placeholder="${esc(x.name)}" value="${esc(svcAlias(x.ns,x.key))}" onchange="svcSaveAlias(${i},this)"></label>`,x.icon)).join('')+'<div id="svcStatus"></div>';
+  d.host.innerHTML=spaces.map((x,i)=>svcRow(x.name,x.note,`<label class="svc-name">${W('显示名称','Display name')}<input maxlength="26" placeholder="${esc(x.name)}" value="${esc(svcAlias(x.ns,x.key))}" onchange="svcSaveAlias(${i},this)"></label>`,x.icon)).join('')+'<div id="svcStatus"></div>';
 }
 function svcSaveAlias(i,input){
   const d=svcPanel;if(!svcValid(d))return;
@@ -145,7 +145,7 @@ function svcFolder(d){
      W('仅新增或更新索引，保留原文件。未变更的文件自动跳过。','Only the index changes. Originals are untouched and unchanged files skipped.');
   d.host.innerHTML=`${svcTabs([W('本地文件夹','Local folders'),'WebDAV'],remote?1:0,'svcFolderTab')}
     <div class="svc-group">
-      ${svcRow(svcFolderLabel(path),role,(remote?'':svcBtn(f.root?W('切换目录','Change folder'):W('选择文件夹','Choose folder'),'svcChooseFolder()'))+(ready?svcTag(status,!active):''),remote?'cloud':'folder')}
+      ${svcRow(svcFolderLabel(path),role,(remote?'':svcBtn(f.root?W('切换目录','Change folder'):W('选择目录','Choose folder'),'svcChooseFolder()'))+(ready?svcTag(status,!active):''),remote?'cloud':'folder')}
       ${choose}${inputs}
       ${!remote&&!has&&!d.manual?`<button class="nds-link" type="button" onclick="svcPanel.manual=true;svcFolder(svcPanel);$('svcFolderPath').focus()">${W('手动填写路径','Enter path manually')}</button>`:''}
       ${!ready?'':svcRow(W('扫描范围','Scope'),W('跳过隐藏文件、临时文件和 .cache 目录','Skips hidden and temporary files and .cache folders'),
@@ -339,13 +339,13 @@ function svcTraceDraw(d){
     title=W('已匹配 '+stored+' / '+count+' 条记录',stored+' / '+count+' records matched');
     text=W('以当前映射核对唯一编号，不代表历史写入次数','Checks distinct IDs using current rules. Not a historical write count.');
     if(stored<count)buttons=svcBtn(W('重新解析此条','Reprocess this request'),'svcTraceAsk("retry")',true);
-    else buttons=svcBtn(W('刚记下','Records'),"tab('pr')");
+    else buttons=svcBtn(W('刚记下','Captured'),"tab('pr')");
   }
   const clean=r&&{source:svcTraceSource(r.source),at:svcDate(r.ts),path:r.api,status:r.state,items:count,matched:stored};
   $('svcTraceBody').innerHTML=`<div class="svc-process">${steps.map((x,i)=>`<div><small>${x}</small><h3>${result[i]}</h3></div>`).join('')}</div>
     <div class="svc-group">${svcRow(title,text,buttons)}
-     ${r?svcRow(W('请求详情','Request details'),W('仅显示接口、状态、时间和条数，不含凭据和消息正文','Endpoint, status, time and counts only. No credentials or messages.'),
-       svcBtn(d.expanded?W('收起','Hide'):W('查看脱敏 JSON','View redacted JSON'),'svcPanel.expanded=!svcPanel.expanded;svcTraceDraw(svcPanel)'))+
+     ${r?svcRow(W('脱敏后的请求详情','Redacted request details'),W('仅显示接口、状态、时间和条数，不含凭据和消息正文','Endpoint, status, time and counts only. No credentials or messages.'),
+       svcBtn(d.expanded?W('收起','Hide'):W('查看','View'),'svcPanel.expanded=!svcPanel.expanded;svcTraceDraw(svcPanel)'))+
         (d.expanded?`<pre translate="no">${esc(JSON.stringify(clean,null,2))}</pre>`:'')+
        svcRow(W('清理请求记录','Clear request'),svcDate(r.ts)+W(' · 只清理这一条，保留已入库的内容',' · Only this request. Stored items are kept.'),
        svcBtn(W('清理','Clear'),'svcTraceAsk("clear")')):''}</div><div id="svcTraceAsk"></div>`;
@@ -426,7 +426,7 @@ function svcOrg(d){
   const results=`<div id="svcOrgData"></div><div id="svcStatus"></div>`;
   let html='';
   if(d.tab===0){
-    const short=item?.fingerprint||W('正在读取…','Reading…');
+    const short=item?.fingerprint||W('读取中…','Loading…');
     html=scope+svcRow(W('公钥指纹','Key fingerprint'),short,svcBtn(W('核对公钥','Verify key'),'svcOrgProbe(this)'))+
       (item?.changed?svcNote(W('服务的实例或公钥已改变，管理操作已暂停。先向管理员独立核实，再重新连接。','The instance or key changed. Check with an administrator before reconnecting.'),true):'')+
       svcRow(W('模型与策略','Models & policies'),W('仅使用获授权的企业资料。个人记忆与私聊不共享。','Only authorized company material is used. Private memory and chats are excluded.'),

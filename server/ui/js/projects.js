@@ -2,13 +2,14 @@
 let pj = null, pjAi = null, pjFound = null;
 async function loadPj() {
   const generation=teamPageGeneration;
+  let why = '';
   if (pj && tm && $('pjBody').querySelector(':scope>.tm-loading')) pjRender();
   // 本机 AI 检测要等每家 --version（装了 hermes 的 Mac 一次约 10 秒，实测），不让项目列表等它：列表先出，检测完再补右侧那块
   const ai = req('/api/agent/ai').catch(() => null);
   req('/api/agent').then(agSet).catch(() => {});
-  const [r] = await Promise.all([req('/api/projects').catch(() => null), tmFetch()]);
+  const [r] = await Promise.all([req('/api/projects').catch(e => { why = e.message; }), tmFetch()]);
   if(generation!==teamPageGeneration||teamNeedsReopen)return;
-  if (!r) return put($('pjBody'), `<p class="sub">${L(['读取失败', 'Failed to load'])}</p>`);
+  if (!r) return pj ? toast(why) : put($('pjBody'), dsErr(why, 'loadPj()'));
   pj = r;
   sideRender();
   if (view === 'pj') pjRender();
@@ -43,6 +44,8 @@ function pjSesAllList(source=agData,includeLoose=false) {
     .filter(Boolean).sort((a, b) => live(b) - live(a) || b.updated - a.updated);
 }
 // 一个项目的会话：会话清单装得下就只看清单（缺的是删掉了的）；清单满了，更早的从项目自己那份补上
+// 列出来的会话：只说过一句就没再动的收进「只说过一句的」，一天内动过的、在跑的、等你的照常列；左栏、看板、会话页都按它数
+const sesMain = s => !s.once || s.asks > 0 || ['waiting', 'running'].includes(s.st) || Date.now() / 1000 - s.updated < 86400;
 function pjSesOf(p) {
   if (!p) return [];
   const list = pjSesAllList().filter(s => s._pid === p.id), have = new Map(list.map(s => [s.id, s]));
@@ -73,12 +76,12 @@ function pjRender() {
   const at = p => `${p.__remote ? `data-team="${esc(p.__team.id)}" data-object="${esc(p.__object)}"` : `data-project="${p.id}"`} role="button" tabindex="0" onclick="${p.__remote ? `wkTmGo(${jsq(p.__team.id)},${jsq(p.__object)})` : `wkGo(${p.id})`}" onkeydown="if(event.target===this)keyAct(event,this)"`;
   const card = ({ p, pid, s }) => {
     const g = p.progress || {}, done = (g.delivered || 0) + (g.accepted || 0), st = s[0], live = st && (st.asks > 0 || ['waiting', 'running'].includes(st.st));
-    const nums = [['bad', L(['受阻', 'Blocked']), g.blocked], ['bad', L(['逾期', 'Overdue']), p.overdue], ['run', L(['在做', 'Doing']), g.doing], ['', L(['待办', 'To do']), g.raised]].filter(x => x[2]).slice(0, 3);
+    const nums = [['bad', L(['受阻', 'Blocked']), g.blocked], ['bad', L(['逾期', 'Overdue']), p.overdue], ['run', L(['在做', 'Doing']), g.doing], ['', L(['要做', 'To do']), g.raised]].filter(x => x[2]).slice(0, 3);
     const [sq, one] = p.blocks?.[0] ? ['bad', p.blocks[0]] : p.now?.[0] ? ['run', p.now[0]] : ['', st?.title || p.goal || ''], ais = [...s.reduce((m, x) => m.has(x.agent) ? m : m.set(x.agent, x), new Map()).values()];
     return `<article class="pj-cd" ${at(p)}><header><i class="pj-ic">${ndsIcon(p.status === 'done' ? 'check' : 'folder')}</i><div><b translate="no" title="${esc(p.name + (p.goal ? ' · ' + p.goal : ''))}">${esc(p.name)}</b><small>${[p.sample ? L(['示例', 'Sample']) : p.status === 'done' ? L(['已完成', 'Done']) : '', p.__team ? esc(p.__team.name) : '', esc(fmtAgo(st?.updated || p.updated))].filter(Boolean).join(' · ')}</small></div>${live ? pjSesSt(st) : ''}</header>
       <p class="pj-n">${nums.map(([c, t, n]) => `<span><i class="sq ${c}"></i>${t}<b>${n}</b></span>`).join('') || (s.length ? L([`${s.length} 个会话`, `${s.length} chat${s.length > 1 ? 's' : ''}`]) : L(['暂无事项', 'No items yet']))}</p>
       <p class="pj-1${sq ? ' ' + sq : ''}" translate="no">${esc(tkPlain(one))}</p>
-      <footer>${g.need ? `<span class="pj-bar"><i style="width:${Math.round(done / g.need * 100)}%"></i></span><small title="${L(['已交付 / 全部事项', 'Delivered / all items'])}">${done}/${g.need}</small>` : ''}<span class="grow"></span>${ais.map(x => `<button type="button" title="${esc(`${agName(x.agent)} · ${x.title || ''}`)}" aria-label="${esc(`${agName(x.agent)} · ${x.title || ''}`)}" onclick="event.stopPropagation();asOpen(${pid},${jsq(x.id)})">${agMark(x.agent)}</button>`).join('')}</footer></article>`;
+      <footer>${g.need ? `<span class="pj-bar"><i style="width:${Math.round(done / g.need * 100)}%"></i></span><small title="${L(['完成 / 全部', 'Done / all'])}">${done}/${g.need}</small>` : ''}<span class="grow"></span>${ais.map(x => `<button type="button" title="${esc(`${agName(x.agent)} · ${x.title || ''}`)}" aria-label="${esc(`${agName(x.agent)} · ${x.title || ''}`)}" onclick="event.stopPropagation();asOpen(${pid},${jsq(x.id)})">${agMark(x.agent)}</button>`).join('')}</footer></article>`;
   };
   put($('pjBody'), `<div class="pj-gal">${rows.map(card).join('')}</div>`);
 }

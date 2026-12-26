@@ -94,7 +94,6 @@
 :root[data-nds] #abilityPanel #ndsLibraryFilters #ndsLibraryCategory>button{height:40px}
 :root[data-nds] #abilityPanel #ndsLibraryFilters #ndsLibraryCategory>nt-select{margin:0}
 :root[data-nds] #abilityPanel:has(#ndsPractice)[open]{display:flex;flex-direction:column;position:fixed;inset:0 0 0 auto;max-width:100vw;width:min(640px,100vw);height:100dvh;max-height:100dvh;margin:0;border:0;border-left:1px solid var(--line);border-radius:0;overflow:hidden;padding:0;box-shadow:var(--nds-lift)}
-#abilityPanel:has(#ndsPractice)::backdrop{background:color-mix(in srgb,var(--ink) 26%,transparent)}
 #abilityPanel:has(#ndsPractice)>header{min-height:71px;flex:none;padding:12px 22px;border-bottom:1px solid var(--line)}
 #abilityPanel:has(#ndsPractice) #abilityTitle{font-size:var(--nds-h2);font-weight:600}
 #abilityPanel:has(#ndsPractice) #abilityContent{min-height:0;overflow:auto;overscroll-behavior:contain;flex:1 1 auto;padding:21px 22px 30px}

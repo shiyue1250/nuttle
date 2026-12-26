@@ -208,10 +208,25 @@ const PLATFORMS = {
 
 const fmtBytes = n => n >= 1073741824 ? (n/1073741824).toFixed(2)+' GB' : n >= 1048576 ? (n/1048576).toFixed(1)+' MB'
                     : n >= 1024 ? Math.round(n/1024)+' KB' : (n||0)+' B';
+// 日期只有一套写法：日子 12-22，带钟点 12-22 16:02，一段 12-21 至 12-27；离今天超过 300 天才带年份。
+// 横线后跟一个不占宽度的连接符，换行时不会从「12-」处断开
+const fmtDay = t => { const d = new Date(t * 1000), s = `${String(d.getMonth() + 1).padStart(2, '0')}-\u2060${String(d.getDate()).padStart(2, '0')}`; return Math.abs(Date.now() / 1000 - t) > 300 * 86400 ? `${d.getFullYear()}-\u2060${s}` : s; };
+const fmtYmd = s => /^\d{4}-\d\d-\d\d$/.test(s || '') ? fmtDay(new Date(s + 'T00:00:00') / 1000) : s || '';   // 存成「YYYY-MM-DD」的日子（截止日、每日记录）
+const fmtAt = t => t ? `${fmtDay(t)}\u00a0${new Date(t * 1000).toTimeString().slice(0, 5)}` : '';   // 不换行空格：日期和钟点不拆成两行
+const fmtSpan = (a, b) => fmtDay(a) + L([' 至 ', ' – ']) + fmtDay(b);
+// 选中界面文字复制时去掉日期里的连接符，粘到别处才搜得到
+document.addEventListener('copy', e => {
+  const s = getSelection(), t = String(s);
+  if (e.defaultPrevented || !t.includes('\u2060') || !s.rangeCount) return;
+  const box = document.createElement('div'); box.append(s.getRangeAt(0).cloneContents());
+  e.clipboardData.setData('text/plain', t.replaceAll('\u2060', '').replaceAll('\u00a0', ' ')); e.clipboardData.setData('text/html', box.innerHTML.replaceAll('\u2060', ''));
+  e.preventDefault();
+});
 // 超过 30 天写日期（2015 年的收藏写成「4182 天前」没法读）
+const fmtAgoCn = (ts, t) => fmtAgo(ts).replace(/(\d)$/, '$1 ') + t;   // 「3 天前来读过」；写成日期时和后面的字隔开
 const fmtAgo = ts => { if (!ts) return '—';
   const s = Math.floor(Date.now()/1000) - ts;
-  if (s >= 30 * 86400) { const d = new Date(ts * 1000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+  if (s >= 30 * 86400) return fmtDay(ts);
   if (s < 60) return L(['刚刚', 'just now']);
   if (LANG === 'en') return s < 3600 ? Math.floor(s/60)+'m ago'
        : s < 86400 ? Math.floor(s/3600)+'h ago' : Math.floor(s/86400)+'d ago';
@@ -228,8 +243,9 @@ function keyAct(e, el) {
 }
 // 状态行里的报错标红；之后再写普通文字（textContent）会整个换掉，不用另外还原颜色
 const errIn = (el, msg) => { el.innerHTML = `<span class="danger-t">${esc(msg)}</span>`; };
-const esc = s => (s ?? '').toString().replace(/[&<>"']/g,
-  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// 控制字符一起去掉：别的程序发来的标题里会带，画出来是乱码
+const esc = s => (s ?? '').toString().replace(/[&<>"'\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c] || ''));
 // 内联事件里的字符串参数：属性值先被 HTML 解码再当 JS 执行，'${esc(x)}' 里的 &#39; 会还原成 ' 截断字符串。
 // 用 JSON 字面量再整体 esc，解码后正好是合法的 JS 字符串
 const jsq = v => esc(JSON.stringify(String(v ?? '')));

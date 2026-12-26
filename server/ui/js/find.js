@@ -45,7 +45,7 @@ const KP_MORE = () => fcMQ.matches ? [] : [
 let kpChat = '';
 let kpPair=[],kpPairEpoch=0;
 const kpIdentity=x=>JSON.stringify([x.platform,x.kind,x.id,x.chat]);
-const kpByline=x=>[srcKind(x.platform,x.kind),x.author,x.time&&thTime(x.time)].filter(Boolean).join(' · ');
+const kpByline=(x,t=x.time&&thTime(x.time))=>[srcKind(x.platform,x.kind),x.author,t].filter(Boolean).join(' · ');
 function kpClear(){
   ndsLookup=null;
   dlgK.classList.remove('nds-direct-quote','nds-find-detail');
@@ -102,7 +102,7 @@ function kpScope(u) {
   if(kpChat!==u){kpPair=[];++kpPairEpoch;kpPairRender();}
   kpChat = u;
   $('kpScope').hidden = !u;
-  put($('kpScope'), u ? `${L(['仅搜索', 'Only in'])} <b translate="no">${esc($('wxHdTitle').textContent)}</b><button class="ghost mini" onclick="kpScope('');kpInput();$('kpIn').focus()" aria-label="${L(['搜索全部', 'Search everything'])}">×</button>` : '');
+  put($('kpScope'), u ? `${L(['仅搜索', 'Only in'])} <b translate="no">${esc($('wxHdTitle').textContent)}</b><button class="ghost mini" onclick="kpScope('');kpInput();$('kpIn').focus()" aria-label="${L(['搜索全部', 'Search everything'])}">✕</button>` : '');
 }
 function kpOpen() {
   if (dlgK.open) return;
@@ -235,7 +235,7 @@ function ndsFindSnip(value){
   return esc(s.slice(0,pos))+'<mark>'+esc(s.slice(pos,pos+t.length))+'</mark>'+esc(s.slice(pos+t.length));
 }
 function ndsFindTitle(x){return x.label||x.title||String(x.id||'');}
-function ndsFindInfo(x){return x.t==='item'?kpByline(x):[x.caption,x.time&&thTime(x.time)].filter(Boolean).join(' · ');}
+function ndsFindInfo(x,t=x.time&&thTime(x.time)){return x.t==='item'?kpByline(x,t):[x.caption,t].filter(Boolean).join(' · ');}
 function kpRender(found){
   const l=ndsLookup||ndsLookupNew();
   const prev=found===undefined?ndsFindKey(kpItems[kpSel]):'';
@@ -276,19 +276,18 @@ function kpRender(found){
   const idle=!q&&!l.scope&&l.kind==='all'&&!l.quote;
   dlgK.classList.toggle('kp-idle',idle);
   const status=$('ndsFindCount');
-  status.textContent=idle?'':(l.pending||l.loading)?W('搜索中…','Searching…'):L([`${items.length} 条结果`,`${items.length} results`]);
+  status.textContent=idle||!items.length&&(l.failed||l.partial)?'':(l.pending||l.loading)?W('搜索中…','Searching…'):L([`${items.length} 条结果`,`${items.length} results`]);
   const lines=items.map((x,i)=>{
-    const first=items[i-1]?.t!==x.t,mark=x.t==='item'&&kpPair.some(r=>kpIdentity(r)===kpIdentity(x)),info=ndsFindInfo(x);
+    const first=items[i-1]?.t!==x.t,mark=x.t==='item'&&kpPair.some(r=>kpIdentity(r)===kpIdentity(x)),info=ndsFindInfo(x,''),at=x.time?thTime(x.time):'';   // 名字放不下时省略名字，时间留全
     return (first?`<div class="cap">${tags[x.t]}</div>`:'')+
      `<div class="kp-i${i===kpSel?' on':''}"><button type="button" class="nds-match" aria-pressed="${i===kpSel}" onclick="ndsMatch(${i})">
-      <span class="tt" translate="no">${wxEmo(ndsFindSnip(ndsFindTitle(x)))}</span>${info?`<small translate="no">${esc(info)}</small>`:''}
+      <span class="tt" translate="no">${wxEmo(ndsFindSnip(ndsFindTitle(x)))}</span>${info||at?`<small translate="no"><span>${esc(info)}</span>${at?`<time>${info?' · ':''}${at}</time>`:''}</small>`:''}
       </button>${x.t==='item'?`<button type="button" class="mini kp-pin" aria-pressed="${mark}" onclick="kpCompare(${i})">${mark?W('移除','Remove'):W('对照','Compare')}</button>`:''}</div>`;
   }).join('');
-  const error=l.failed?`<button class="mini" onclick="kpInput()">${W('原话搜索失败，重试','Source search failed. Retry')}</button>`:'';
-  const partial=l.partial?`<button class="nds-link" onclick="ndsLookupLoad(ndsLookup)">${W('部分分类读取失败，重试','Some results unavailable. Retry')}</button>`:'';
-  const empty=l.pending||l.loading?'':dsNone('search',W('没有匹配的内容','No results'),l.scope?'':W('更换关键词或缩短搜索内容','Try a shorter search'),
+  const bad=l.failed||l.partial?errBar('',items.some(x=>x.t!=='cmd')?W('部分结果没有读到','Some results are missing'):W('搜索失败','Search failed'),(l.partial?'ndsLookupLoad(ndsLookup);':'')+(l.failed?'kpInput()':'')):'';
+  const empty=l.pending||l.loading||idle||l.failed||l.partial?'':dsNone('search',W('没有匹配的内容','No results'),l.scope?'':W('更换关键词或缩短搜索内容','Try a shorter search'),
     l.scope?`<button type="button" class="ghost-pill" onclick="$('ndsFindScope').value='';ndsChangeFindScope()">${W('在全部空间中查找','Search all projects')}</button>`:'');
-  put($('kpList'),error+partial+(lines||empty));
+  put($('kpList'),bad+(lines||empty));
   if(!l.quote)kpPreview();
 }
 function ndsMatch(i){
@@ -312,7 +311,7 @@ function kpPreview(){
   const action=source&&x.chat&&x.platform==='wechat-local'?W('定位到此条','Go to message'):x.t==='cmd'?W('执行操作','Run action'):W('打开','Open');
   const canQuote=source&&resumeAllowed()&&teamPageScope&&!fcMQ.matches&&!!ndsOriginalText(x);
   const pinned=kpPair.some(r=>kpIdentity(r)===kpIdentity(x));
-  put($('kpPrev'),list+`<article><small>${kind}${x.id?' · #'+esc(x.id):''}</small>
+  put($('kpPrev'),list+`<article><small>${kind}${x.id?' · #'+esc(source?String(x.id).replace(/@[a-z]+$/i,'').slice(-6):x.id):''}</small>
     <h3 translate="no">${wxEmo(ndsFindSnip(ndsFindTitle(x)))}</h3>
     <div class="sub" translate="no">${esc(ndsFindInfo(x))}</div>
     ${x.cover?`<img src="${esc(cimg(x.cover))}" referrerpolicy="no-referrer" alt="">`:''}

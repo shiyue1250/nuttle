@@ -4,12 +4,11 @@ const CJK = /[\u3400-\u9fff]/;
 const LANG = (() => { let l; try { l = localStorage.getItem('ui_lang'); } catch {}
   return l === 'zh' || l === 'en' ? l : (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en'; })();
 const EN = { ...window.EN,
-  '制作顺序':'Edit order', '帧率':'Frame rate','恢复原顺序':'Reset order','导出 EDL':'Export EDL',
+  '制作顺序':'Edit order', '帧率':'Frame rate','恢复原顺序':'Restore original order','导出 EDL':'Export EDL',
   '点镜头核对原片。调整顺序自动存到本机，原分镜表不变。':'Select a shot to check the source. Order is saved locally. The original storyboard stays intact.',
   '导出视频轨 EDL。选择与素材一致的整数帧率，在剪辑软件中重新链接原片。':'Video track EDL. Match the integer source frame rate, then relink the source in your editor.',
-  '同步与设备':'Sync and devices', '通用':'General', '开发者':'Developer',
-  '让外部 AI 读取资料（MCP）':'Connect external AI (MCP)', 'Bot 本机运行环境（Pi）':'Local Bot runtime (Pi)',
-  '推送与导出':'Push & export', '设置分组':'Settings categories'
+  '通用':'General', '开发者':'Developer',
+  '让外部 AI 读取资料（MCP）':'Let other AI read your data (MCP)', 'Bot 本机运行环境（Pi）':'Bot runtime on this computer (Pi)'
 }, EN_RE = window.EN_RE || [];
 const EN_KEYS = Object.keys(EN).sort((a, b) => b.length - a.length);
 const PUNCT = [['，', ', '], ['。', '. '], ['：', ': '], ['；', '; '], ['、', ', '], ['？', '? '], ['！', '! '],
@@ -61,7 +60,7 @@ const SHELL_EN = {
   "已发现接口": "Detected endpoints", "站点": "Site", "路径": "Path", "搜索标题、作者…": "Search titles or authors\u2026",
   "在该来源中搜索": "Search this source", "批量拆镜头": "Split into shots", "加入项目": "Add to project",
   "移除引用": "Remove references", "批量导出": "Export selected",
-  "搜索文件名、来源…": "Search files or sources\u2026",
+  "搜索文件、来源": "Search files or sources\u2026",
   "搜索发言人、原话…": "Search speakers or quotes\u2026", "组件": "Components",
   "小囤皮肤": "Mascot",
   "体验示例": "Try an example",
@@ -73,7 +72,7 @@ const SHELL_EN = {
   "发给 Bot": "Send to Bot",
   "拉取更早的邮件": "Get earlier mail", "创建项目": "Create project",
   "合并后保留较成熟的一项": "Keep the more advanced stage when merging",
-  "项目配置与关联": "Project settings and links",
+  "项目配置": "Project setup",
   "确认": "Confirm", "平台博主": "Creators", "飞书": "Feishu", "工作流程 / Workflow": "Workflow", "事项": "Task",
   "普通语音 · 回放、录音、视频": "Audio for replays, recordings and videos", "实时转写": "Live transcription",
   "实时转写模型": "Live transcription model", "跟随普通语音（默认）": "Use the regular audio model (default)",
@@ -86,26 +85,30 @@ const SHELL_EN = {
   "邮箱与密码": "Email and password", "企业统一登录": "Single sign-on", "工作邮箱验证码": "Code sent to work email",
   "工作邮箱": "Work email", "邮箱验证码": "Email verification code", "取消本次登录": "Cancel sign-in",
   "连接后仅切换团队服务。个人项目、原始采集和语音模型设置保留在本机。": "Only the team service changes. Personal projects, original captures and speech model settings stay on this computer.",
-  "共享范围": "Who has access", "项目归属确认": "Confirm project ownership", "企业管理": "Enterprise admin",
+  "共享范围": "Sharing scope", "项目归属确认": "Confirm project ownership", "企业管理": "Admin",
   "企业空间": "Enterprise space", "管理菜单": "Admin menu", "项目访问申请": "Project access requests",
   "成员权限与交接": "Member access and handoff", "共享资料": "Shared resources",
-  "Bot 本机运行环境（Pi）": "Bot runtime on this computer (Pi)", "下一期": "Next issue", "下载队列": "Queue", "全部会话": "All conversations", "全部站点": "All sites",
+  "Bot 本机运行环境（Pi）": "Bot runtime on this computer (Pi)", "下一期": "Next issue", "下载队列": "Download queue", "全部会话": "All conversations", "全部站点": "All sites",
   "团队与共享": "Team and sharing", "图片与视频模型": "Image and video models", "在微信设置中选择允许读取的内容": "Choose what may be read in the WeChat settings",
   "外发与导出": "Delivery and export", "定时与自动": "Schedules", "定期简报": "Scheduled briefs", "对话模型与思考方式": "Chat model and reasoning",
   "恢复原顺序": "Restore original order", "新会话": "New chat", "无法读取微信设置": "Could not read the WeChat settings", "正文字号": "Text size", "登录": "Sign in",
-  "登录后可在多台设备间同步": "Sign in to sync between your devices", "目录与 WebDAV": "Folders & WebDAV", "等你决定": "Needs you", "等你拍板": "Needs you",
+  "登录后可在多台设备间同步": "Sign in to sync between your devices", "目录与 WebDAV": "Folders & WebDAV", "等你决定": "Your calls", "等你拍板": "Needs you",
   "能力中心": "Capabilities", "让外部 AI 读取资料（MCP）": "Let other AI read your data (MCP)", "记录": "Recording", "读入所选": "Import selected",
   "调整镜头": "Adjust shots", "身份与空间": "Identity & space", "近一天": "Last day", "近一小时": "Last hour", "近七天": "Last 7 days",
   "采集诊断": "Capture diagnostics", "高级接口": "Advanced interfaces", "帧率": "Frame rate", "引导与示例": "Guide and demos", "最近请求时间": "Last request",
   "粘贴视频或小红书专辑链接": "Paste a video link or a RedNote board link",
+  "所属项目": "Project", "添加模型": "Add model", "测试连接": "Test", "执行记录": "Runs", "问题反馈": "Feedback",
 };
 function trShell(s) {
   const key = s.trim();
   return Object.hasOwn(SHELL_EN, key) ? s.replace(key, SHELL_EN[key]) : tr(s);
 }
+// 用户起的名字恰好是界面词时不能翻（项目叫「测试」不能变成 Test）：显示名字的元素写 translate="no"；
+// 脚本填进去的下拉项都自带双语，只翻页面自带的那些；悬停提示里写着的就是里面那段名字时也不翻
+const trNamed = (n, v) => [...n.querySelectorAll('[translate=no]')].some(e => { const t = e.textContent.trim(); return t && v.includes(t); });
 function trNode(n, convert = tr) {
   if (n.nodeType === 3) {
-    if (CJK.test(n.data) && !n.parentElement?.closest('script,style,[translate=no]')) {
+    if (CJK.test(n.data) && !n.parentElement?.closest(convert === trShell ? 'script,style,[translate=no]' : 'script,style,option,[translate=no]')) {
       const t = convert(n.data); if (t !== n.data) n.data = t;
     }
     return;
@@ -113,7 +116,7 @@ function trNode(n, convert = tr) {
   if (n.nodeType !== 1 || n.matches('script,style,[translate=no]')) return;
   for (const a of TR_ATTRS) {
     const v = n.getAttribute(a);
-    if (v && CJK.test(v)) { const t = convert(v); if (t !== v) n.setAttribute(a, t); }
+    if (v && CJK.test(v)) { const t = convert(v); if (t !== v && !trNamed(n, v)) n.setAttribute(a, t); }
   }
   n.childNodes.forEach(child => trNode(child, convert));
 }

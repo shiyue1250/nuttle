@@ -56,7 +56,7 @@ function thLive(r) {
     // 有录音位置的点了从那里听，名字灰色加冒号，和说的话分开
     const hm = t => new Date(+t * 1000).toTimeString().slice(0, 8);
     return lvPut(rows.length ? [...rows].sort((a, b) => (+a.seq || 0) - (+b.seq || 0)).map(c => `<div class="lv-cm">${c.offset != null ? `<button class="at" onclick="lvSeek(${+c.offset})" title="${L([`从 ${lvClock(+c.offset)} 回听`, `Play from ${lvClock(+c.offset)}`])}">${c.create_time ? hm(c.create_time) : lvClock(+c.offset)}</button>` : c.create_time ? `<span class="at">${hm(c.create_time)}</span>` : ''}${+c.identity === 3 ? `<span class="tag">${L(['主播', 'Host'])}</span>` : ''}${lv(c)}<span class="who">${esc(c.nickname || '')}${L(['：', ': '])}</span>${wxEmo(esc(c.content || ''))}</div>`).join('')
-      : `<div class="empty">${kids(thTab === 'mb' ? 'live_member' : 'live_comment').skipped ? L(['读取中…', 'Loading…']) : thTab === 'mb' ? L(['暂无进场', 'No arrivals yet']) : L(['暂无评论', 'No comments yet'])}</div>`);
+      : kids(thTab === 'mb' ? 'live_member' : 'live_comment').skipped ? tmLoadingState() : `<div class="empty">${thTab === 'mb' ? L(['暂无进场', 'No arrivals yet']) : L(['暂无评论', 'No comments yet'])}</div>`);
   }
   // 商品：直播间商品卡推送记下的讲解时段（点时间跳录音）、下单次数；按第一次讲的先后，没讲过只被下单的在后
   if (thTab === 'gd') {
@@ -201,7 +201,7 @@ async function lvSummarize(id) {
   if (lvSum.id === id) lvSum.text = r.text;
   renderThread();
   // 分享过这场：快照跟着换，分享页 10 分钟内跟上
-  if ((obShares ||= (await req('/api/share-links').catch(() => null))?.items || []).some(x => x.obj === 'live:' + id && !x.expired)) setTimeout(() => lvShareSave(id), 1500);
+  if ((obShares ||= (await req('/api/share-links').catch(() => null))?.items)?.some(x => x.obj === 'live:' + id && !x.expired)) setTimeout(() => lvShareSave(id), 1500);
   fetch('/api/live/summary?id=' + encodeURIComponent(id)).then(x => x.json()).then(x => { if (lvSum.id === id && x.moments) { lvSum.mo = x.moments; lvSum.rep = x.report || null; renderThread(); } }).catch(() => {});
 }
 // 只有文字的总结（模型没按结构给）：正文里的 [时:分:秒] 都能点着回听；数字与节奏图在上面的报告里

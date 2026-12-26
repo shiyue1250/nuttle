@@ -52,7 +52,7 @@ pub(super) async fn api_insight_job(State(app): State<Shared>, Query(q): Q) -> R
     blocking(move || {
         let id = insight_id(&q)?;
         let db = app.reader().map_err(ie)?;
-        let mut job = crate::insights::get(&db, id).map_err(ie)?.ok_or_else(|| err(StatusCode::NOT_FOUND, format!("洞察任务 {id} 不存在")))?;
+        let mut job = crate::insights::get(&db, id).map_err(ie)?.ok_or_else(|| err(StatusCode::NOT_FOUND, format!("分析 {id} 不存在")))?;
         job["prompt"] = json!(crate::insights::prompt(id, store::setting(&db, "ui_lang", "zh") == "en"));
         // 定时分析：这个分析在不在按期自动跑
         job["watching"] = json!(crate::digest::watching(&db, id, &job["scope"]));
@@ -74,7 +74,7 @@ pub(super) async fn api_insight_delete(State(app): State<Shared>, Query(q): Q) -
     blocking(move || {
         let id = insight_id(&q)?;
         if !crate::insights::delete(&app.db(), id).map_err(ie)? {
-            return Err(err(StatusCode::NOT_FOUND, format!("洞察任务 {id} 不存在")));
+            return Err(err(StatusCode::NOT_FOUND, format!("分析 {id} 不存在")));
         }
         Ok(j(json!({ "ok": true })))
     })
@@ -88,7 +88,7 @@ pub(super) async fn api_insight_run(State(app): State<Shared>, Json(b): Json<Val
         let (cfg, en) = {
             let db = app.db();
             if crate::insights::get(&db, id).map_err(ie)?.is_none() {
-                return Err(err(StatusCode::NOT_FOUND, format!("洞察任务 {id} 不存在")));
+                return Err(err(StatusCode::NOT_FOUND, format!("分析 {id} 不存在")));
             }
             let cfg = crate::llm::config(&db).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
             // 首次发往这个地址要用户确认（方案第七节）；地址一改就要重新确认
@@ -266,7 +266,7 @@ pub(crate) fn spawn_builtin(app: &Shared, id: i64, cfg: crate::llm::Cfg, en: boo
     let title: String = app.db().query_row("SELECT title FROM insight_jobs WHERE id=?1", [id], |r| r.get(0)).unwrap_or_else(|_| format!("分析 #{id}"));
     tokio::spawn(async move {
         let run = crate::insights::run_builtin(&a.db, id, &cfg, en, &stop);
-        let r = crate::tasks::track(&a, "insight", origin, &id.to_string(), &title, run, |_| "分析完成，结论在洞察页".to_string()).await;
+        let r = crate::tasks::track(&a, "insight", origin, &id.to_string(), &title, run, |_| "分析完成".to_string()).await;
         if let Err(e) = &r {
             crate::elog!("[nuttle] 洞察任务 {id} 用模型处理没完成：{e}");
         }
@@ -543,7 +543,7 @@ pub(super) async fn api_insight_stop(State(app): State<Shared>, Json(b): Json<Va
     blocking(move || {
         let id = b["id"].as_i64().ok_or_else(|| err(StatusCode::BAD_REQUEST, "缺少 id"))?;
         if crate::insights::get(&app.db(), id).map_err(ie)?.is_none() {
-            return Err(err(StatusCode::NOT_FOUND, format!("洞察任务 {id} 不存在")));
+            return Err(err(StatusCode::NOT_FOUND, format!("分析 {id} 不存在")));
         }
         crate::insights::stop(id);
         Ok(j(json!({ "ok": true })))

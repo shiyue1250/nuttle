@@ -541,7 +541,7 @@ CREATE TABLE IF NOT EXISTS work_events (
   ref_id      TEXT,
   quote       TEXT NOT NULL DEFAULT '',
   msg_ts      INTEGER NOT NULL,
-  applied     INTEGER NOT NULL DEFAULT 1,      -- 0 = AI 想改但事项被人改过，只留痕
+  applied     INTEGER NOT NULL DEFAULT 1,      -- 1 = 状态真的改了；0 = AI 想改、等人核对；2 = 人看过的判断、不改状态的便条
   created     INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS work_events_item ON work_events(item_id, msg_ts);
@@ -875,6 +875,7 @@ CREATE TABLE IF NOT EXISTS agent_events (
   at      INTEGER NOT NULL,
   PRIMARY KEY (session, id)
 );
+CREATE INDEX IF NOT EXISTS idx_agent_events_me ON agent_events(session, id) WHERE kind = 'me';
 CREATE TABLE IF NOT EXISTS agent_asks (
   rid     TEXT PRIMARY KEY,
   session TEXT NOT NULL,
@@ -1326,6 +1327,19 @@ pub fn open(data: PathBuf) -> Result<App, Box<dyn std::error::Error>> {
         // 同批：AI 没生效的判断，人看过的记 applied=2（原来靠「比人最后一次改动晚」判断）。老库只迁一次：早于人最后一次改动的算看过
         "UPDATE work_events SET applied=2 WHERE by='ai' AND applied=0 AND created < (SELECT updated FROM work_items WHERE id=work_events.item_id) AND NOT EXISTS (SELECT 1 FROM settings WHERE k='work_pend_v2')",
         "INSERT OR IGNORE INTO settings (k, v) VALUES ('work_pend_v2', '1')",
+        // 你的 AI 在会话里真把状态改了的那几笔，早先也记成 2，周报、简报、项目时间线都把它们漏了；便条（前后状态一样）不动
+        "UPDATE work_events SET applied=1 WHERE by='agent' AND applied=2 AND from_status<>to_status",
+        // 它登记的那一笔早先记成人记的，事项卡上写成「你补充」
+        "UPDATE work_events SET by='agent' WHERE by='human' AND kind='note' AND from_status IS NULL AND quote LIKE '% 在 AI 会话里登记'",
+        // 记录直播时程序被关掉，那场会一直写着「记录中」；刚打开时没有哪场在记录
+        "UPDATE entities SET data=json_set(data,'$.recording',json('false')) WHERE platform IN ('weixin','douyin','wechat-miniapp') AND kind='live' AND json_extract(data,'$.recording')=1",
+        // 同一件事连着登记了两次（隔几秒到几十秒，标题一字不差）：后一条收进已忽略。现在登记时就认得出（work.rs register）
+        "UPDATE work_items SET dismissed=1 WHERE dismissed=0 AND status IN ('raised','open') AND EXISTS (SELECT 1 FROM work_items a WHERE a.id<work_items.id AND a.dismissed=0 AND a.project_id=work_items.project_id AND a.kind=work_items.kind AND a.title=work_items.title AND a.status=work_items.status AND work_items.created-a.created BETWEEN 0 AND 600)",
+        // 会话标题原来只留第一句话的前 30 个字，宽的地方也写成半句：按第一句话补到 80 个字
+        "UPDATE agent_sessions SET title=CASE WHEN length(f.x)>80 THEN substr(f.x,1,80)||'…' ELSE f.x END
+           FROM (SELECT session, MIN(id), trim(replace(replace(CASE WHEN instr(text,'[[img:')>0 THEN substr(text,1,instr(text,'[[img:')-1) ELSE text END,char(13),''),char(10),' ')) x
+                 FROM agent_events WHERE kind='me' AND session IN (SELECT id FROM agent_sessions WHERE length(title)=31 AND title LIKE '%…') GROUP BY session) f
+           WHERE f.session=agent_sessions.id AND length(title)=31 AND title LIKE '%…' AND substr(f.x,1,30)=replace(substr(title,1,30),char(10),' ')",
         // 项目合并：「目录 + AI」是挂在项目下的开发连接器，一个项目可接多个目录
         "ALTER TABLE agent_projects ADD COLUMN project_id INTEGER",
         // 先留字段、不显示：半路加的需求、金额（「这次不做」）
@@ -1333,7 +1347,7 @@ pub fn open(data: PathBuf) -> Result<App, Box<dyn std::error::Error>> {
         "ALTER TABLE work_items ADD COLUMN amount REAL",
         // 会话是为哪张卡片干的
         "ALTER TABLE agent_sessions ADD COLUMN item_id INTEGER",
-        // 知识页重做：看板点「已上线」时顺手记的花了多久（人天，0 = 不记）；评估转成的项目
+        // 知识页重做：看板标完成时顺手记的花了多久（人天，0 = 不记）；评估转成的项目
         "ALTER TABLE work_items ADD COLUMN spent REAL",
         "ALTER TABLE pieces ADD COLUMN assess_id INTEGER",
         // 看板同一列里人拖出来的顺序：有就按它排，没有照原来的自动排序
@@ -3139,6 +3153,33 @@ mod tests {
         let had = files();
         assert!(super::backup_rows(&app, "t", &[("raw", "没有这一列=1", &[])]).unwrap_err().starts_with("备份未写入，未清空任何内容："));
         assert_eq!(files(), had);
+    }
+
+    /// 重开时的订正：连着登记两次的只留先登记的；会话标题按第一句话补全，自己改过的名字不动
+    #[test]
+    fn reopening_fixes_double_items_and_cut_titles() {
+        let dir = std::env::temp_dir().join(format!("nuttle-fix-{}", std::process::id()));
+        let _rm = super::TempDir(dir.clone());
+        std::fs::remove_dir_all(&dir).ok();
+        let long = "把会话列表里每一条的标题都写完整，不要只写到一半就省略，宽的地方明明放得下；\n第二行接着说，一直说到超过八十个字为止，后面这些就不用再写进标题里了，留着省略号就行，再多几个字凑够长度";
+        {
+            let app = super::open(dir.clone()).unwrap();
+            let db = app.db();
+            for (id, title, at) in [(1, "同一件", 100), (2, "同一件", 106), (3, "同一件", 5000), (4, "另一件", 101)] {
+                db.execute("INSERT INTO work_items (id, project_id, platform, chat_id, kind, title, status, created, updated) VALUES (?1, 7, '', '', 'block', ?2, 'open', ?3, ?3)", rusqlite::params![id, title, at]).unwrap();
+            }
+            let cut: String = long.chars().take(30).collect::<String>() + "…";
+            for (id, title) in [("a", cut.as_str()), ("b", "自己起的名字")] {
+                db.execute("INSERT INTO agent_sessions (id, project, agent, title, st, created, updated) VALUES (?1, 'p', 'codex', ?2, 'idle', 0, 0)", [id, title]).unwrap();
+                db.execute("INSERT INTO agent_events (session, id, kind, text, at) VALUES (?1, 1, 'me', ?2, 0), (?1, 2, 'me', '后来的一句', 0)", [id, long]).unwrap();
+            }
+        }
+        let app = super::open(dir).unwrap();
+        let db = app.db();
+        let left: String = db.query_row("SELECT group_concat(id) FROM (SELECT id FROM work_items WHERE dismissed=0 ORDER BY id)", [], |r| r.get(0)).unwrap();
+        assert_eq!(left, "1,3,4", "隔得久的同名是另一次，不动");
+        let title = |id: &str| db.query_row("SELECT title FROM agent_sessions WHERE id=?1", [id], |r| r.get::<_, String>(0)).unwrap();
+        assert_eq!((title("a").chars().count(), title("a").contains('\n'), title("b")), (81, false, "自己起的名字".into()));
     }
 
     /// 同一线程拿着库锁又去拿（`if let … = f(&app.db())` 块里再 app.db()）：报错带位置，不再自己等自己卡死整个应用；之后库照常能用

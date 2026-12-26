@@ -28,10 +28,10 @@ function sideRender(shown) {
   const list = hold(rows.filter((r, i) => i < SIDE_PJ && r.s.length && r.p.status !== 'done' || r.pid === cur), r => r.pid);
   const need = wait.length ? `<div class="ses-g"><i class="sq wait"></i>${L(['等你', 'Needs you'])}</div>${wait.map(chat).join('')}` : '';
   const html = list.map(({ p, pid, s }) => {
-      const all = s.filter(x => !waits(x) && (!x.once || runs(x) || x.id === here || now - x.updated < 86400)), some = hold(all.filter((x, i) => i < SIDE_MAX || x.id === here), x => x.id), n = all.filter(runs).length, on = sidePid === pid, c = (agData?.crews || []).find(x => x.project === pid), nm = esc(p.name);
+      const all = s.filter(x => !waits(x) && (sesMain(x) || x.id === here)), some = hold(all.filter((x, i) => i < SIDE_MAX || x.id === here), x => x.id), n = all.filter(runs).length, on = sidePid === pid, c = (agData?.crews || []).find(x => x.project === pid), nm = esc(p.name);
       ord.push(pid, ...some.map(x => x.id));
       return `<div class="sp${on ? ' open' : ''}${cur === pid ? ' cur' : ''}" data-p="${pid}"><div class="sp-h"><button type="button" class="sp-t" aria-expanded="${on}" onclick="sidePick(${pid})" title="${nm}">${ndsIcon('folder')}${ndsIcon('folderOpen')}<span translate="no">${nm}</span>${n ? `<small title="${L([`${n} 个在跑`, `${n} running`])}"><i class="sq run"></i>${n}</small>` : ''}</button><button type="button" class="nds-icon" onclick="asOpen(${pid},null)" title="${L(['新会话', 'New chat'])}" aria-label="${L(['新会话', 'New chat'])}">${ndsIcon('add')}</button></div><div class="sp-l"><div>${
-        row(board === pid && bdMode[pid] !== 'ses', `bdMode[${pid}]='';wkGo(${pid})`, ndsIcon('board'), L(['看板', 'Board']))}${c?.n > 1 ? row(crewAt === pid, `crewOpen(${pid})`, ndsIcon('users'), L(['小组', 'Group']), crewFresh(c) ? crewDot() : '') : ''}${some.map(x => chat({ ...x, _pid: pid })).join('')}${all.length > some.length ? row(board === pid && bdMode[pid] === 'ses', `bdMode[${pid}]='ses';wkGo(${pid})`, ndsIcon('list'), L(['全部会话', 'All chats'])) : ''}</div></div></div>`;
+        row(board === pid && (bdMode[pid] !== 'ses' || all.length <= some.length), `bdMode[${pid}]='';wkGo(${pid})`, ndsIcon('board'), L(['看板', 'Board']))}${c?.n > 1 ? row(crewAt === pid, `crewOpen(${pid})`, ndsIcon('users'), L(['小组', 'Group']), crewFresh(c) ? crewDot() : '') : ''}${some.map(x => chat({ ...x, _pid: pid })).join('')}${all.length > some.length ? row(board === pid && bdMode[pid] === 'ses', `bdMode[${pid}]='ses';wkGo(${pid})`, ndsIcon('list'), L(['全部会话', 'All chats'])) : ''}</div></div></div>`;
     }).join('');
   sideOrd = ord;
   put($('sideWait'), need); shown ? putMark($('sideSes'), html) : put($('sideSes'), html);
@@ -104,7 +104,7 @@ async function agAddCustom(btn) {
   if (r) { agRender(await agLoad()); if (cpOn()) cpLoad(true); }
 }
 async function agDelCustom(id, name, el) {
-  if (await askPop(el, { title: L([`删除 ${name}？`, `Delete ${name}?`]), msg: L(['登记的项目里不再能选它；已有的会话记录留着', 'Projects can no longer use it; existing session history is kept']), input: false, danger: true, ok: L(['删除', 'Delete']) }) === null) return;
+  if (await askPop(el, { title: L([`删除 ${name}？`, `Delete ${name}?`]), msg: L(['登记的项目里不再能选它；已有的会话记录留着', 'Projects can no longer use it; existing chats are kept']), input: false, danger: true, ok: L(['删除', 'Delete']) }) === null) return;
   await postJ('/api/agent/custom/remove', { id }).catch(e => toast(e.message));
   agRender(await agLoad()); if (cpOn()) cpLoad(true);
 }
@@ -121,7 +121,7 @@ async function agRenameSession(session, title, el) {
   agRender(await agLoad());
 }
 async function agDelSession(session, el) {
-  if (await askPop(el, { title: L(['删除该会话？', 'Delete this session?']), msg: L(['对话记录一并删除，Claude Code / Codex 自身的记录不受影响', 'Its history here is deleted; Claude Code / Codex keep their own records']), input: false, danger: true, ok: L(['删除', 'Delete']) }) === null) return;
+  if (await askPop(el, { title: L(['删除该会话？', 'Delete this chat?']), msg: L(['对话记录一并删除，Claude Code / Codex 自身的记录不受影响', 'Its history here is deleted; Claude Code / Codex keep their own records']), input: false, danger: true, ok: L(['删除', 'Delete']) }) === null) return;
   await postJ('/api/agent/remove', { session }).catch(e => toast(e.message));
   if (view === 'as' && ses.sid === session) asOpen(ses.pid, null);   // 删的是正开着的：回到这个项目的新会话，不留在「无法访问」
   agRender(await agLoad());

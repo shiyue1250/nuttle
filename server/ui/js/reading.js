@@ -23,7 +23,7 @@ function rdBackLabel() {
   if (p) return '‹ ' + (p.t === 'claim' ? L([`方案 #${p.c.id}`, `Solution #${p.c.id}`]) : p.o.kind !== 'client_report' && wkHead(p.o.body) || L(WK_OUT[p.o.kind] || [p.o.kind, p.o.kind]));
   if(rdFrom==='pj'&&pjReport)return '‹ '+W('项目周报','Project report');
   return '‹ ' + (rdFrom === 'wk' && wkPage?.project?.name || rdFrom === 'kb' && kbPg?.topic?.name
-    || L({ wk: ['在做', 'Projects'], ov: ['首页', 'Home'], bot: ['Bot', 'Bot'], kb: ['知识', 'Knowledge'] }[rdFrom] || ['返回', 'Back']));
+    || L({ wk: ['项目', 'Projects'], ov: ['此刻', 'Now'], bot: ['Bot', 'Bot'], kb: ['经验', 'Experience'] }[rdFrom] || ['返回', 'Back']));
 }
 async function rdClaimsGet(ids) {
   const miss = ids.filter(i => !rdCl.has(i));
@@ -61,9 +61,9 @@ function rdClaimRender(c) {
     + ps.map(p => `<p>${esc(p)}</p>`).join('')
     + (ev.length ? `<h4>${L(['原始出处', 'Sources'])}<span class="cnt">${ev.length}</span></h4>${ev.map(rdQuote).join('')}` : `<p class="sub">${L(['暂无可用原话', 'No quotes available'])}</p>`));
   put($('wkOutBasis'), ''); $('wkOutNote').textContent = '';
-  // 从知识页直接打开的，返回就是知识页，不再放「在知识页打开」
-  put($('wkOutActs'), (rdStack.length > 1 || rdFrom !== 'kb' ? `<button onclick="rdKb(${c.topic_id},${c.id})">${L(['在知识页打开', 'Open in Knowledge'])}</button>` : '')
-    + `<button class="btn-ok" onclick="rdVerdict(${c.id},${c.verdict === 'adopt' ? 'null' : "'adopt'"})">${c.verdict === 'adopt' ? L(['✓ 已验证', '✓ Verified']) : L(['确认有效', 'Confirm'])}</button><button onclick="rdVerdict(${c.id},${c.verdict === 'reject' ? 'null' : "'reject'"})">${c.verdict === 'reject' ? L(['已标为有误', 'Marked wrong']) : L(['标为有误', 'Mark wrong'])}</button>`);
+  // 从知识页直接打开的，返回就是知识页，不再放「在知识页打开」。已被取代的不再问它对不对，主按钮去看取代它的那条
+  put($('wkOutActs'), (rdStack.length > 1 || rdFrom !== 'kb' ? `<button onclick="rdKb(${c.topic_id},${c.id})">${L(['在「经验」中打开', 'Open in Experience'])}</button>` : '')
+    + (c.superseded_by && c.verdict !== 'reject' ? `<button class="btn-ok" onclick="rdClaim(${c.superseded_by},this)">${L([`查看 #${c.superseded_by}`, `Open #${c.superseded_by}`])}</button>` : `<button class="btn-ok" onclick="rdVerdict(${c.id},${c.verdict === 'adopt' ? 'null' : "'adopt'"})">${c.verdict === 'adopt' ? L(['✓ 已验证', '✓ Verified']) : L(['确认有效', 'Confirm'])}</button><button onclick="rdVerdict(${c.id},${c.verdict === 'reject' ? 'null' : "'reject'"})">${c.verdict === 'reject' ? L(['已标为有误', 'Marked wrong']) : L(['标为有误', 'Mark wrong'])}</button>`));
 }
 // 方案详情页头的两个判断：写回后重读这一条
 async function rdVerdict(id, v) {
@@ -126,7 +126,7 @@ async function wkOutShow(o, seq) {
   $('rdBack').textContent = rdBackLabel(); $('rdBack').title = $('rdBack').textContent.slice(2);
   const rep = o.kind === 'client_report', content = wkContent(o.kind), m = o.meta || {}, cp = m.copied || [];
   $('wkOutTitle').textContent = L(WK_OUT[o.kind] || [o.kind, o.kind]);
-  const span = o.since ? `${wkDay(o.since)}–${wkDay(o.until - 1)}` : wkDay(o.until || o.created);
+  const span = o.since ? fmtSpan(o.since, o.until - 1) : wkDay(o.until || o.created);
   put($('wkOutMeta'), `<span class="num">${esc(span)}</span>`
     + (o.status === 'delivered' ? `<span class="stt on">${L(['已交付', 'Delivered'])} · ${fmtAgo(o.delivered_at)}</span>` : `<span class="num">${L(['草稿', 'Draft'])}</span>`)
     + (content ? (cp.length ? `<span class="stt warn">${L([`${cp.length} 处直接引用原话`, `${cp.length} copied passages`])}</span>` : '') : '')
@@ -142,10 +142,10 @@ async function wkOutShow(o, seq) {
   $('wkOutNote').textContent = content ? ''
     : rep ? ''
     : L(['复制、推送的文本不含原话', 'Copied or pushed text has no quotes']);
-  if (!rep && !content && !wkPushT) wkPushT = (await fetch('/api/push').then(x => x.json()).catch(() => ({}))).targets?.filter(t => t.format !== 'feishu_bitable') || [];
+  if (!rep && !content && !wkPushT) wkPushT = (await fetch('/api/push').then(x => x.json()).catch(() => ({}))).targets?.filter(t => t.format !== 'feishu_bitable');
   put($('wkOutActs'), pcResumeControl(o.project_id)+(rep ? `<button onclick="wkOutResum(this)">${L(['开头语', 'Opening line'])}</button><button onclick="$('wkOutFrame').contentWindow.print()">${L(['打印 / 保存为 PDF', 'Print / Save as PDF'])}</button><button class="pri" onclick="wkOutDownload()">${L(['下载 HTML', 'Download HTML'])}</button>`
     : content ? `<button class="pri" onclick="wkOutCopy()">${L(['复制', 'Copy'])}</button>`
-    : (wkPushT.length ? `<details class="more"><summary>${L(['推送到…', 'Push to…'])}</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">${wkPushT.map(t => `<button class="ghost" onclick="wkOutPush(this,${t.id})">${esc(t.name)}</button>`).join('')}</div></details>` : '')
+    : (wkPushT?.length ? `<details class="more"><summary>${L(['推送到…', 'Push to…'])}</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">${wkPushT.map(t => `<button class="ghost" onclick="wkOutPush(this,${t.id})">${esc(t.name)}</button>`).join('')}</div></details>` : '')
       + `<button class="pri" onclick="wkOutCopy()">${L(['复制', 'Copy'])}</button>`));
   if (seq != null && seq !== rdSeq) return;   // 等推送目标时用户已去了别处
   if (view !== 'rd') { dlgWx.open && dlgWx.close(); tab('rd'); pgTo(0, 0); }   // 小窗里会话浮层盖在页面上，同 wkGo 先收起
@@ -183,4 +183,6 @@ async function wkOutPush(btn, id) {
 }
 // 在做页
 // 并进团队项目的那份（任务 133 第 2 步）：打开时进团队看板——它的事项在那里和别人的合在一起；raw 才进本机这份（配置、笔记）
-const wkGo = (id, raw) => { bdWho = ''; const sh = !raw && id > 0 && tm?.shares?.['project:' + id]; if (sh?.parent && (tm.teams || []).some(t => t.id === sh.team && (t.projects || []).some(p => p.obj === sh.parent && p.readable))) return wkTmGo(sh.team, sh.parent); if (id === -1) { mwWk = null; mwSel = null; } wkLooseY = null; if (id !== wkCur && id > 0) put($('wkMain'), `<div class="tm-loading"><i class="tm-loading-spinner"></i>${L(['读取中…', 'Loading…'])}</div>`); wkCur = id; wkTm = null; dlgWx.open && dlgWx.close(); tab('wk'); };
+// 换项目：标题先写上名字，不让上一个项目的内容留着
+const wkHold = (name, body) => put($('wkMain'), `<div class="sub-hd" data-bar><div class="sub-hd-l"><h2 class="sub-title" translate="no">${esc(name || '')}</h2></div></div>` + (body || tmLoadingState()));
+const wkGo = (id, raw) => { bdWho = ''; const sh = !raw && id > 0 && tm?.shares?.['project:' + id]; if (sh?.parent && (tm.teams || []).some(t => t.id === sh.team && (t.projects || []).some(p => p.obj === sh.parent && p.readable))) return wkTmGo(sh.team, sh.parent); if (id === -1) { mwWk = null; mwSel = null; } wkLooseY = null; if (id !== wkCur) wkHold(id > 0 ? (pj?.projects || []).find(p => p.id === id)?.name : L(id ? ['我的周报', 'My weekly report'] : ['未归属', 'Not in a project'])); wkCur = id; wkTm = null; dlgWx.open && dlgWx.close(); tab('wk'); };

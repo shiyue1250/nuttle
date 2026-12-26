@@ -140,7 +140,7 @@ function dsDigest(d,p){
       dsNote(W('仅将已明确拒收的消息重新排队一次，不重新生成简报。地址或内容变化时停止发送。','Queue this rejected message once more without rebuilding the report. Delivery stops if the address or content changes.')),dsBtn(W('返回','Back'),'dismiss-retry')+dsBtn(W('只重发给此目标','Retry only this target'),'digest-retry',true)];
   }
   let body=dsTitle(W('资料范围预览','Scope preview'),dsFlat(W('刷新','Refresh'),'diag-refresh'))
-    +dsNote(W('预览只读本机可见的主题、在做、定期分析和其他变化。预览不调用模型、不更新知识、不发送。正式运行前会更新知识。','Preview reads visible topics, work, scheduled analyses and other local changes. It skips knowledge updates, model calls and delivery. A full run updates knowledge first.'))
+    +dsNote(W('预览只读本机可见的主题、项目、定期分析和其他变化。预览不调用模型、不更新知识、不发送。正式运行前会更新知识。','Preview reads visible topics, projects, scheduled analyses and other local changes. It skips knowledge updates, model calls and delivery. A full run updates knowledge first.'))
     +`<div class="ds-row"><b>${data.enabled?W('已开启','On'):W('已暂停','Paused')} · ${esc(mode)}</b><span class="ds-muted">${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)} · UTC${esc(data.offset)}</span></div>`;
   if(data.sourceErrors>0)body+=dsTitle(W('上次读取失败的会话','Conversations with read failures')+' · '+Number(data.sourceErrors),dsFlat(W('检查来源','Check sources'),'digest-sources'))+
     dsNote(W('下方仍显示已存内容，来源恢复前可能不完整','Stored results may be incomplete until sources recover'));
@@ -156,7 +156,7 @@ function dsDigest(d,p){
       ${dsBriefReport(r.report)}</section>`;
   }
   body+=dsTitle(W('简报去向','Delivery'),dsFlat(W('推送设置','Push settings'),'digest-targets'))+
-    dsNote(data.targets.length?W('自动发给已启用洞察的地址。确认收件人有权查看简报。','Reports go to addresses with insights enabled. Confirm that each recipient may read them.')+'\n'+data.targets.map(t=>t.name+' · '+t.format).join('\n'):W('目前仅在本机查看，未启用推送地址','Local only. No enabled push target.'));
+    dsNote(data.targets.length?W('自动发给已勾选「简报与分析」的地址。确认收件人有权查看。','Reports go to addresses with “Briefs and analyses” on. Confirm that each recipient may read them.')+'\n'+data.targets.map(t=>t.name+' · '+t.format).join('\n'):W('目前仅在本机查看，未启用推送地址','Local only. No enabled push target.'));
   if(data.deliveries.length){
     body+=dsTitle(W('投递记录','Delivery receipts'));
     body+=data.deliveries.map(m=>`<div class="ds-cell"><div class="ds-grow"><b class="ds-cut">${esc(m.title)}</b><span class="ds-meta">${esc(m.name)} · ${dsTime(m.sent||m.created)} · ${dsDeliveryStatus(m)}</span></div>${m.approval?dsFlat(W('核对重发','Review retry'),'retry:'+m.id):''}</div>`).join('');

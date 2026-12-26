@@ -604,7 +604,7 @@ pub fn source_of(d: &Value) -> Option<Src> {
 
 pub fn source(db: &Connection, p: &str, k: &str, id: &str) -> Result<Src, String> {
     if !splittable(k) {
-        return Err("聊天消息和评论不拆；群聊在「在做」里整理成事项".into());
+        return Err("聊天消息和评论不拆；群聊会整理成项目事项".into());
     }
     let data: Option<String> = db
         .query_row("SELECT data FROM entities WHERE platform=?1 AND kind=?2 AND id=?3", params![p, k, id], |r| r.get(0))

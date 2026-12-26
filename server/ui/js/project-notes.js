@@ -27,8 +27,8 @@ function ntRender() {
   put($('ntBody'), `<p class="sub nt-p">${L(['仅自己可见', 'Only visible to you'])}</p>`
     + `<textarea id="ntIn" rows="5" data-nodirty placeholder="${L(['记下想法、沟通备忘或背景信息…', 'Ideas, call notes, background…'])}" aria-label="${L(['新笔记', 'New note'])}" oninput="nt.draft[nt.pid]=this.value;$('ntAdd').disabled=!this.value.trim()||!!nt.busy[nt.pid]">${esc(d)}</textarea>`
     + `<div class="nt-act"><span class="nt-err" id="ntErr"></span><button class="mini pri" id="ntAdd" onclick="ntAdd(this)"${d.trim() && !busy ? '' : ' disabled'}>${L(['记下', 'Save'])}</button></div>`
-    + (nt.err ? `<div class="side-alert">${L(['笔记读取失败：', 'Could not load notes: '])}${esc(nt.err)} <a class="olink" onclick="ntLoad()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a></div>`
-      : nt.list ? nt.list.map(item).join('') : `<p class="sub">${L(['正在读取…', 'Loading…'])}</p>`));
+    + (nt.err ? errBar(L(['无法读取笔记', 'Couldn’t load notes']), nt.err, 'ntLoad()')
+      : nt.list ? nt.list.map(item).join('') : tmLoadingState()));
   const e = fid && $(fid); if (e) { e.focus(); e.setSelectionRange(...sel); }
 }
 async function ntAdd(btn) {

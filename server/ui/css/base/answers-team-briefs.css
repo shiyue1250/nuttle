@@ -126,7 +126,7 @@ html.fs-on>body>:not(.fs-host){content-visibility:hidden}
 @media(max-width:900px){.main:is(.at-tm,#page-tm.act){height:calc(100dvh - var(--hd-top));padding-bottom:var(--sp-3)}#page-tm .tm-corp-title>.sub{display:none}#page-tm .ts-reader{grid-template-rows:auto minmax(0,1fr)}#page-tm .ts-chat-list{max-height:100px;display:flex;overflow:auto}#page-tm .ts-chat-list .kb-t{min-width:180px;width:180px}.ts-messages .wx-msg{max-width:92%}}
 @media(min-width:701px) and (max-width:900px){.main:is(.at-tm,#page-tm.act){flex:1;height:auto;min-height:0}}
 .tm-project-hd .tm-project-switch.wk-tt{max-width:100%}
-.tm-project-hd .tm-project-switch.wk-tt>summary{width:fit-content;max-width:100%}
+.tm-project-hd .tm-project-switch.wk-tt>summary{width:fit-content}
 .tm-project-hd .tm-project-switch.wk-tt h2{flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere}
 .tm-project-switch .more-pop{width:min(360px,calc(100vw - 64px));max-width:100vw}
 .tm-project-switch .more-pop button{min-width:0;white-space:normal;text-align:left;display:grid;gap:var(--sp-1);overflow-wrap:anywhere}

@@ -17,7 +17,7 @@ function prRestoreAnchor() {
 let thCite = null;
 const thNorm = t => String(t || '').replace(/\s+/g, '');
 function thCiteHtml(c) {
-  return `<div class="th-cite"><b>${L(['本次核对的原话', 'The quote you are checking'])}</b><blockquote translate="no">${esc(c.quote || '')}</blockquote>`
+  return `<div class="th-cite"><b>${L(['本次核对的原话', 'The quote you are checking'])}</b><blockquote translate="no">${wxEmo(esc(c.quote || ''))}</blockquote>`
     + `<span class="sub" id="thCiteAt">${L(['正在原文中查找…', 'Looking for it in the source…'])}</span>`
     + `<span class="sub">${L(['原话已保存在本机', 'The quote is saved on this computer'])}</span></div>`;
 }
@@ -138,8 +138,7 @@ async function openThread(q, pre, current = () => true, unavailable) {
   if (r.focus && !q.keepScroll) setTimeout(() => { const e = document.getElementById('cm-' + r.focus); if (e) longSeek(e.querySelector('.txt') || e); }, 60);   // 滚到它自己那句：连着几十条回复的整块比列表还高
 }
 // 格式器只建一次：带参数的 toLocaleString 每次都新建一个，一千条评论光写时间就要 0.15 秒
-const thFmt = new Intl.DateTimeFormat(LANG === 'en' ? 'en' : 'zh-CN', { hour12: false, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
-const thTime = v => { const d = new Date(+v * 1000); return v && !isNaN(d) ? thFmt.format(d).replace(/:\d\d$/, '') : ''; };
+const thTime = v => fmtAt(+v);
 // 平台给的计数不一定是数字（小红书 0 赞是「赞」、大数是「1.2万」）：是数字才格式化，否则原样显示，别出 NaN
 const thNum = v => v == null || v === '' ? '—' : Number.isFinite(+v) ? Number(v).toLocaleString() : esc(String(v));
 function thValue(v, t) {
@@ -173,7 +172,7 @@ function thVidCheck(v, preview, failed) {
 let stState = null;
 // 微信转发菜单里有囤囤鼠时，转发直接进来，不再给 ZIP「导入」；入口没开或开不了才留着兜底
 const stHere = () => stState?.supported !== false && !!stState?.here;
-async function stLoad() { stState = await req('/api/share-target').catch(() => null); if (stState) renderMarket(); }
+async function stLoad() { stState = await req('/api/share-target').catch(() => stState); if (stState) renderMarket(); }
 async function stOpen() {
   const s = await req('/api/share-target').catch(e => ({ error: e.message }));
   if (s.error) { renderMarket(); return toast(s.error); }

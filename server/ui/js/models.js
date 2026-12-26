@@ -1,10 +1,11 @@
 // 设置 · 模型（方案 7.1）：设置页一行摘要；抽屉里三步——选服务商 → 填 Key → 选模型（从这家的模型列表里选，取不到就手填）。
 // 保存时顺手测一次连接：通了才关抽屉；没通，配置已存、抽屉留着把原因写出来
+let llmErr='';
 async function loadLlm() {
   useRow(); sgRow();
   const live=ndsModelSession();
   let model;
-  try { model=await req('/api/llm'); } catch (e) { if(!live())return;return put($('llmSum'), `<span class="sub">${esc(L(['无法读取模型配置：', "Couldn't load the model settings: "]) + e.message)}</span>`); }
+  try { model=await req('/api/llm'); } catch (e) { if(!live())return;llmErr=e.message;return put($('llmSum'), `<span class="sub">${errTiny(e.message, 'loadLlm()')}</span>`); }
   if(!live())return;
   const c=llmCfg=model;
   const available=await req('/api/llm/more').catch(()=>bcMore);
@@ -36,6 +37,7 @@ function llmEditVis() {
   const chat = mdCur === 'chat';
   $('mdSave').hidden = chat && !piForm;
   $('llmEditX').hidden = !(chat && (piForm || piAdding));
+  $('piAdd').hidden = !chat || !!piForm || piAdding || !piCat;
 }
 async function llmEditSet() {
   const form=piForm,live=ndsModelSession();
@@ -50,12 +52,12 @@ async function asrLoad() {
   const live=ndsModelSession();
   const [speech,v]=await Promise.all([req('/api/asr/local').catch(() => null), req('/api/asr/vocab').catch(() => null)]);
   if(!live()||mdCur!=='asr'||!$('drLlm').open)return;
-  asrL=speech;
+  asrL=speech||asrL;
   if (v && document.activeElement !== $('asrVocab') && !mdDiff('asr')) {   // 正在改的常用语不被重新读到的冲掉
     $('asrVocab').value = v.manual || ''; mdTake('asrVocab');
     $('asrVocabAuto').textContent = v.auto ? L([`另自动加入 ${v.auto} 个：${v.auto_sample.join('、')}${v.auto > v.auto_sample.length ? '…' : ''}`, `Plus ${v.auto} added automatically: ${v.auto_sample.join(', ')}${v.auto > v.auto_sample.length ? '…' : ''}`]) : '';
   }
-  if (!asrL) return;
+  if (!asrL) return put($('asrLocal'), errBar(L(['无法读取转写模型', 'Couldn’t load speech models']), '', 'asrLoad()'));
   $('asrDefaultLabel').textContent = L(['普通语音 · 回放、录音、视频', 'General audio · replays, recordings and videos']);
   $('asrLiveLabel').textContent = L(['实时转写', 'Live transcription']);
   const realtime = asrL.models.find(m => m.id === 'xasr');
@@ -127,14 +129,14 @@ async function asrSaveAll() {
 }
 // 设置行第二行：生成图片 / 生成视频 现在是什么
 function mdMoreRender() {
-  const im = imgCfg?.model ? esc(imgCfg.model) : L(['未配置', 'not set up']), vd = genCfg?.model ? esc(genCfg.model) : L(['未配置', 'not set up']);
-  put($('mdMore'), `${L(['生成图片', 'Images'])} ${im} · ${L(['生成视频', 'Video'])} ${vd}`);
+  const one = (t, c) => c ? `${L(t)} ${c.model ? esc(c.model) : L(['未配置', 'not set up'])}` : '';
+  put($('mdMore'), [one(['生成图片', 'Images'], imgCfg), one(['生成视频', 'Video'], genCfg)].filter(Boolean).join(' · ') || errTiny('', 'imgLoad();genLoad()'));
 }
 let imgCfg = null;
 async function imgLoad() {
   const live=ndsModelSession(),value=await req('/api/imggen/config').catch(()=>null);
   if(!live())return;
-  imgCfg=value;
+  imgCfg=value||imgCfg;
   mdMoreRender();
 }
 async function imgSave(btn) {
@@ -169,7 +171,7 @@ async function llmOpen(tab = 'chat') {
   if (genCfg) { $('genBase').value = genCfg.base || ''; $('genModel').value = genCfg.model || ''; $('genPrice').value = genCfg.price_per_sec ?? ''; $('genKey').value = ''; $('genKey').placeholder = genCfg.has_key ? L(['已保存', 'Saved']) : ''; }
   if (imgCfg) { $('imgBase').value = imgCfg.base_url || 'https://api.siliconflow.cn/v1'; $('imgModel').value = imgCfg.model || ''; $('imgKey').value = ''; $('imgKey').placeholder = imgCfg.has_key ? L(['已保存', 'Saved']) : ''; }
   const c = llmCfg;
-  if (!c) return toast(L(['无法读取模型配置', "Couldn't load the model settings"]));
+  if (!c) return toast(L([`无法读取模型配置：${llmErr}`, `Couldn’t load the model settings: ${llmErr}`]));
   $('asrModel').value = c.asr_model || ''; $('asrBase').value = c.asr_base_url || ''; $('asrKey').value = ''; $('asrKey').placeholder = c.asr_has_key ? L(['已保存', 'Saved']) : L(['选填，默认同对话', 'Optional; same as chat']);
   $('llmNote').className = 'dr-note'; $('llmNote').textContent = '';
   piForm = null; piAdding = false; piOpen = '';
@@ -353,7 +355,6 @@ function piRender() {
   if(!rows.length&&!piAdding&&!piForm)rows.push(`<section class="nds-pi-empty">
     <b>${W('接入对话模型','Connect a chat model')}</b>
   </section>`);
-  if (!piAdding && !piForm) rows.push(`<div><button type="button" class="btn-ok ml-add" onclick="piAdding=true;piRender()">${L(['＋ 添加模型', '+ Add a model'])}</button></div>`);
   put($('piList'), rows.join(''));
   ndsPiEdit();
   llmEditVis();

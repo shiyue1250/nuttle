@@ -1,7 +1,9 @@
-// 界面细节审计（DESIGN.md §12 P10、P11）：嵌套圆角是否同心、按钮 / 胶囊是否被挤到文字截断。
-// 用法：先开着囤囤鼠（开发版或测试包，8787），再 node server/ui-audit.mjs [平台/类型/编号]
-//   1280 与 400 宽各逐页（首页 / Bot / 知识 / 数据 / 下载 / 平台 / 设置）检查；给了编号再打开那条详情一起查。
-//   没有发现时输出 []，有就逐条列出元素路径、实际圆角、应有圆角。只查当前数据下看得见的元素。
+// 界面检查：每个页面、每个弹窗都打开一遍，量版式（圆角、被挤、被切、叠字、对不齐、要横向滚动……，逐条见下面与 ui-look.js）。
+// 用法：先开着囤囤鼠（开发版或测试包，8787），再 node server/ui-audit.mjs [平台/类型/编号]，约 12 分钟；给了编号再打开那条详情一起查。
+//   没有发现时输出 []，有就逐条列出哪类问题、哪个元素、哪些画面。只查当前数据下看得见的；没数据、没登录开不了的列在「没检查」里，不算通过。
+// node server/ui-audit.mjs only 弹窗编号,画面名：只打开 ui-look.js 里点名的几个，改完一处马上看。
+// node server/ui-audit.mjs fail [弹窗编号,画面名]：让所有读取都失败再走一遍：要写出原因，不许一直转圈、空白，也不许说成「暂无」。
+// node server/ui-audit.mjs slow [弹窗编号,画面名]：读取先压着不回，看这时的画面：不许空白，也不许先写「暂无」、读到以后又没了。
 // node server/ui-audit.mjs demo [演示号,演示号]：把演示引导逐步走到底（默认 7 套全走，约 4 分钟）。
 //   改版后某一步点不到、画面里露出真实数据，界面都不会报错，只有真走一遍才知道；改过界面就跑一次。
 // node server/ui-audit.mjs idle [页,页]：每页先进一次，再各停 20 秒，按「次数 × 耗时」列出后台请求（默认 8 页，约 4 分钟）。
@@ -27,8 +29,12 @@ for (let i = 0; i < 40 && !ws; i++) {
 }
 const sock = new WebSocket(ws);
 await new Promise(r => sock.onopen = r);
-let id = 0;
+let id = 0, failing = false, held = null;
+const asked = {};   // 读取失败时，每个接口被要了几次
 const pend = {};
+// 用 POST 但只读的几个动作放行，不然转发、复盘、流程这些画面打开就是报错，量不到东西
+const READ = new Set(['forward.list', 'forward.read', 'flowbook.get', 'load', 'recent', 'brief.open', 'brief.read', 'control.folders', 'capture.list', 'capture.inspect', 'outbox.open', 'outbox.preview']);
+const reads = q => { try { return !failing && q.method === 'POST' && READ.has(JSON.parse(q.postData || '{}').action); } catch { return false; } };
 sock.onmessage = e => {
   const m = JSON.parse(e.data);
   if (m.method === 'Fetch.requestPaused') {   // 界面语言由本脚本定，去掉「跟上应用设置」那一句
@@ -36,6 +42,9 @@ sock.onmessage = e => {
       font = new URL(q.url).pathname.match(/^\/vendor\/\w+-latin\.woff2$/)?.[0];
     if (font) return cmd('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'font/woff2' }], body: readFileSync(new URL('.' + font, import.meta.url)).toString('base64') });
     if (disk) return cmd('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: disk[1] + '; charset=utf-8' }], body: Buffer.from((disk[0] ? readFileSync(new URL(disk[0], import.meta.url), 'utf8') : src).replace('syncLang(state.ui_lang);', '')).toString('base64') });
+    if (failing && q.method === 'GET' && !/^\/api\/(state|events|usage)$/.test(new URL(q.url).pathname) && (asked[new URL(q.url).pathname] = (asked[new URL(q.url).pathname] || 0) + 1)) return cmd('Fetch.fulfillRequest', { requestId, responseCode: 500, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: btoa('{"error":"audit: read failed"}') });
+    if (held && q.method === 'GET' && !/^\/api\/(state|events|usage)$/.test(new URL(q.url).pathname)) return held.push(() => cmd('Fetch.continueRequest', { requestId, ...(q.url.includes('auto=1') && { url: q.url.replace('auto=1', 'auto=0') }) }));
+    if (reads(q)) return cmd('Fetch.continueRequest', { requestId });
     return q.method === 'GET' ? cmd('Fetch.continueRequest', { requestId, ...(q.url.includes('auto=1') && { url: q.url.replace('auto=1', 'auto=0') }) })
       : cmd('Fetch.fulfillRequest', { requestId, responseCode: 409, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: btoa('{"error":"audit"}') });
   }
@@ -139,15 +148,86 @@ if (process.argv[2] === 'idle') {
   process.exit(bad ? 1 : 0);
 }
 
+const LOOK = readFileSync(new URL('ui-look.js', import.meta.url), 'utf8');
+// 载入页面、等它就绪、装上 ui-look.js；返回一级页面清单
+async function load(w, h, lang) {
+  await ev(`localStorage.setItem('ui_lang', '${lang}')`);
+  await cmd('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+  await cmd('Page.navigate', { url: 'http://127.0.0.1:8787/' });
+  await sleep(2500);
+  let pages;   // 换语言后页面可能再载入一次，等它就绪
+  for (let i = 0; i < 40 && !pages; i++) { await sleep(250); pages = await ev("typeof PAGES === 'object' && typeof LANG === 'string' && LANG === '" + lang + "' && typeof pj === 'object' && !!pj && PAGES"); }
+  if (pages) { await ev("document.documentElement.classList.add('tauri');" + LOOK); await ev('audit.learn()'); }
+  return pages;
+}
+// 打开 VIEWS 或 OPEN 里的一个，等它静下来再跑 js；返回 { why: 没有数据 } / { bad: 打不开 } / { list }
+const visit = (kind, key, js) => ev(`(async () => {
+  audit.tidy(); await audit.calm(1500);
+  let r; try { r = await Promise.race([Promise.resolve(audit.${kind}[${JSON.stringify(key)}]()).then(x => ({ x })), new Promise(r => setTimeout(r, 20000, {}))]); } catch (e) { return { bad: e.message }; }
+  if (typeof r.x === 'string' && r.x) return { why: r.x };
+  await audit.calm();
+  if ('${kind}' === 'OPEN' && !document.getElementById(${JSON.stringify(key)})?.open) return { bad: '没有打开', tip: $('toast').textContent };
+  return { list: ${js} };
+})()`);
+const picked = process.argv[3]?.split(',');
+if (process.argv[2] === 'fail') {
+  // 先正常载入，再让读取全部失败。弹窗打开时不读数据的，没有报错也算对
+  const JUDGE = `(() => { const d = [...document.querySelectorAll('dialog[open]')].pop(), top = d || document.querySelector('.main'), t = top.innerText + $('toast').textContent, out = [];
+    if ([...top.querySelectorAll('.tm-loading-spinner')].some(e => e.checkVisibility())) out.push('一直在读取');
+    const own = [], w = document.createTreeWalker(top, NodeFilter.SHOW_TEXT);   // 界面自己写的字，不含用户的内容；项目卡是读到了才有的
+    while (w.nextNode()) { const e = w.currentNode.parentElement; if (e.checkVisibility() && !e.closest('[translate=no],.pj-cd')) own.push(w.currentNode.data); }
+    if (!t.includes('audit: read failed') && !/重试|重新读取/.test(t)) { if (t.trim().length < 12 && d?.id !== 'dlgPic') out.push('空白'); const m = own.join(' ').match(/.{0,8}(暂无|尚未(?!确认|完成)|未配置|未设置|已不在).{0,8}/); if (m) out.push('没读到却写成「' + m[0].trim() + '」'); }
+    return out; })()`;
+  let bad = 0;
+  const pages = await load(1240, 880, 'zh'), keys = await ev('({ VIEWS: Object.keys(audit.VIEWS), OPEN: Object.keys(audit.OPEN) })');
+  failing = true;
+  // 没读到就不打开的，提示里要写原因；「打开」这一步自己先读数据的，读不到就开不了
+  const say = (key, r) => {
+    const loop = Object.entries(asked).filter(([, n]) => n > 12).map(([p, n]) => `没读到就反复重取 ${p}，${n} 次`); for (const k in asked) delete asked[k];
+    if (!loop.length && (r?.why || r?.tip || r?.bad?.includes('audit: read failed'))) return;
+    const l = loop.concat(r?.why || r?.tip ? [] : r?.bad ? [r.bad] : Array.isArray(r?.list) ? r.list : ['脚本出错 ' + JSON.stringify(r)]); if (l.length) bad++; console.log(l.length ? 'FAIL' : 'PASS', key, l.join('；')); };
+  const again = async r => { if (!r?.list?.length) return r; await sleep(2500); return { list: await ev(JUDGE) }; };   // 慢一点不算，过两秒半还这样才算
+  if (!picked) for (const t of pages) say(t, await again({ list: await ev(`(async () => { audit.tidy(); tab('${t}'); await audit.calm(); return ${JUDGE}; })()`) }));
+  for (const kind of ['VIEWS', 'OPEN']) for (const key of keys[kind]) if (!picked || picked.includes(key)) say(key, await again(await visit(kind, key, JUDGE)));
+  await end();
+  process.exit(bad ? 1 : 0);
+}
+if (process.argv[2] === 'slow') {
+  const NONE = `(() => { const top = [...document.querySelectorAll('dialog[open]')].pop() || document.querySelector('.main'), out = [], w = document.createTreeWalker(top, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) { const e = w.currentNode.parentElement, t = w.currentNode.data.trim(); if (/暂无|尚未(?!确认|完成)|未配置|未设置|已不在/.test(t) && e.checkVisibility() && !e.closest('[translate=no]')) out.push(t.slice(0, 24)); }
+    return { id: top.id, none: out, blank: top.innerText.trim().length < 12 && !top.querySelector('.tm-loading,[aria-busy=true],[role=status],img') }; })()`;
+  const letGo = async () => { const l = held || []; held = null; for (const f of l) f(); await ev('audit.quick = false; audit.calm(8000)'); };
+  let bad = 0;
+  const pages = await load(1240, 880, 'zh'), keys = await ev('({ VIEWS: Object.keys(audit.VIEWS), OPEN: Object.keys(audit.OPEN) })');
+  // 压着读取打开，看一眼；放行以后再看一眼：先写了「暂无」、读到以后没了的，就是抢着写的
+  const look = async open => {
+    await ev('audit.tidy(); audit.calm(1500)'); held = []; await ev('audit.quick = true; 0');
+    const r = await ev(`Promise.race([Promise.resolve().then(() => ${open}).then(x => ({ x }), e => ({ x: e.message })), new Promise(r => setTimeout(r, 1500, {}))])`); await sleep(700);
+    const a = await ev(NONE); await letGo(); const b = await ev(NONE);
+    return { why: typeof r?.x === 'string' && r.x, at: a?.id, l: [...(a?.blank ? ['空白'] : []), ...(a?.none || []).filter(t => a.id === b?.id && !b.none.includes(t)).map(t => `先写「${t}」，读到以后没了`)] };
+  };
+  const say = (key, r) => { if (r.l.length) bad++; console.log(r.l.length ? 'FAIL' : r.why ? 'SKIP' : 'PASS', key, r.l.join('；') || r.why || ''); };
+  if (!picked) for (const t of pages) say(t, await look(`tab('${t}')`));
+  for (const kind of ['VIEWS', 'OPEN']) for (const key of keys[kind]) {
+    if (picked && !picked.includes(key)) continue;
+    const go = `audit.${kind}[${JSON.stringify(key)}]()`;
+    let r = await look(go);
+    if (r.why || kind === 'OPEN' && r.at !== key) { await ev(go); await ev('audit.calm()'); r = await look(go); }   // 要先有别的数据才开得了：正常开一遍，再压着开
+    say(key, r);
+  }
+  await end();
+  process.exit(bad ? 1 : 0);
+}
+
 const all = {};
 const add = (page, list) => { for (const o of list || []) (all[o.k + o.el] ||= { ...o, pages: [] }).pages.push(page); };
-const ref = process.argv[2];
+const only = process.argv[2] === 'only', ref = only ? '' : process.argv[2], unseen = {};
 // 表单里的控件（含用 form="…" 挂上去的）不能和函数同名：表单上的内联处理函数会先找到控件，点「保存」没反应（企业统一登录曾因此存不了）
 for (const [form] of src.matchAll(/<form\b[\s\S]*?<\/form>|<[a-z-]+\b[^>]*\bform="[^"]+"[^>]*>/g))
   for (const [tag] of form.matchAll(/<(?:button|input|select|textarea|nt-select|fieldset|output)\b[^>]*>/g))
     for (const [, n] of tag.matchAll(/\b(?:id|name)="([\w$]+)"/g)) if (src.includes(`function ${n}(`)) add('源码', [{ k: '控件与函数同名', el: '#' + n }]);
 // 宽窗口与小窗（§18 第 7 条的 1280 与 400）各走一遍
-for (const [w, h] of [[1280, 860], [400, 760]]) {
+if (!only) for (const [w, h] of [[1280, 860], [400, 760]]) {
   await cmd('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
   await cmd('Page.navigate', { url: 'http://127.0.0.1:8787/' });
   await sleep(4000);
@@ -164,38 +244,43 @@ for (const [w, h] of [[1280, 860], [400, 760]]) {
 // 全应用只用 --font 与 --mono 两套字体（DESIGN §2.1）；品牌字「Nuttle」除外
 const FONT = `(() => { const f = {}, w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (w.nextNode()) { const e = w.currentNode.parentElement; if (!w.currentNode.data.trim() || !e.getClientRects().length || e.closest('.rail-name')) continue;
-    const n = getComputedStyle(e).fontFamily; if (!/^"?(Niphra|Maple Mono)/.test(n)) f[n.slice(0, 30)] ??= e.id || e.className || e.tagName; }
+    const n = getComputedStyle(e).fontFamily; if (!/^"?(Niphra|Nuttle Mono)/.test(n)) f[n.slice(0, 30)] ??= e.id || e.className || e.tagName; }
   return Object.entries(f).map(([n, el]) => ({ k: '字体不一致', el: el + ' ' + n })); })()`;
-// 应用里不许要横向滚动才看得见的东西（鼠标滚轮滚不动）：设置页的分类曾在最小窗口里藏掉 9 个。代码块、终端除外
-const SIDE = `[...document.querySelectorAll('.app *, dialog[open] *')].filter(e => e.clientWidth > 60 && e.scrollWidth > e.clientWidth + 2 && !e.closest('pre,.xterm') && /auto|scroll/.test(getComputedStyle(e).overflowX) && e.checkVisibility()).map(e => ({ k: '要横向滚动', el: (e.id || e.className) + ' ' + e.clientWidth + '/' + e.scrollWidth }))`;
+// 应用里不许要横向滚动才看得见的东西（鼠标滚轮滚不动）：设置页的分类曾在最小窗口里藏掉 9 个。代码块、终端、成品里的表格（列多时宁可滚，不把一句话挤成一竖条）除外
+// 两端带箭头按钮的（look/small-parts.css 里 ::scroll-button 那一组）看得出还有，不算
+const SIDE = `[...document.querySelectorAll('.app *, dialog[open] *')].filter(e => e.clientWidth > 60 && e.scrollWidth > e.clientWidth + 2 && !e.closest('pre,.xterm,textarea,input') && !(e.closest('.pc-pv') && e.firstElementChild?.tagName === 'TABLE') && !/^"/.test(getComputedStyle(e, '::scroll-button(right)').content) && /auto|scroll/.test(getComputedStyle(e).overflowX) && e.checkVisibility()).map(e => ({ k: '要横向滚动', el: (e.id || e.className) + ' ' + e.clientWidth + '/' + e.scrollWidth }))`;
 // 数字、日期、价格不许折成两行：接口表的「次数」到五位数曾折成「1234 / 5」
 const WRAP = `(() => { const out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), r = document.createRange();
   while (w.nextNode()) { const n = w.currentNode, t = n.data.trim(), e = n.parentElement;
-    if (t.length < 2 || t.length > 18 || !/^[¥$+−-]?\\d[\\d.,:%/−-]*( ?[万亿KM])?$/.test(t) || !e.getClientRects().length || e.closest('pre,.xterm')) continue;
+    if (t.length < 2 || t.length > 18 || !/^[¥$+−-]?\\d[\\d\u2060\u00a0.,:%/−-]*( ?[万亿KM])?$/.test(t) || !e.getClientRects().length || e.closest('pre,.xterm')) continue;
     r.selectNodeContents(n); const l = [...r.getClientRects()];
-    if (!e.closest('.wx-bubble') && l.length > 1 && l.at(-1).top - l[0].top > l[0].height / 2) out.push({ k: '数字折行', el: (e.closest('[id]')?.id || '') + ' ' + e.tagName + '.' + e.className }); }
+    if (!e.closest('.wx-bubble,.pc-pv') && l.length > 1 && l.at(-1).top - l[0].top > l[0].height / 2) out.push({ k: '数字折行', el: (e.closest('[id]')?.id || '') + ' ' + e.tagName + '.' + e.className }); }
   return out; })()`;
 // 标题栏在真实窗口里要给右上角的窗口按钮留位置：默认大小与最小窗口、中英文各走一遍，各项不许压在一起（英文项目看板的搜索框曾盖住「来源」）
 const BAR = `(() => { const c = [...document.querySelectorAll('.win-bar,.main [data-bar]')].filter(e => e.checkVisibility()).flatMap(b => [...b.querySelectorAll('h1,h2,button,summary,input,nt-select,.num,small')]).filter(e => e.checkVisibility() && e.getClientRects().length && !e.closest('.more-pop') && getComputedStyle(e).opacity !== '0');
   const l = c.filter(e => !c.some(x => x !== e && x.contains(e))).map(e => [e.id || e.textContent.trim().slice(0, 12) || e.className, e.getBoundingClientRect()]).filter(x => x[1].width).sort((a, b) => a[1].left - b[1].left);
   return l.flatMap(([n, r], i) => l[i + 1]?.[1].left < r.right - 1 || r.right > innerWidth - 136 ? [{ k: '标题栏重叠', el: n + ' / ' + (l[i + 1]?.[0] || '窗口按钮') }] : []); })()`;
-// 不用两头全圆的胶囊，也不用带底色的小标签（DESIGN §3.2、§5）：按钮、页签、状态、计数都不套。开关、头像、图片上的字除外
+// 不用两头全圆的胶囊，也不用带底色的小标签（DESIGN §3.2、§5）：按钮、页签、状态、计数都不套。开关、头像、图片上的字、成品正文里的表格卡片除外
 const PILL = `[...document.querySelectorAll('.main *, dialog[open] *')].filter(e => { const s = getComputedStyle(e), h = e.offsetHeight, w = e.offsetWidth;
-  if (h < 12 || h > 44 || w < h + 7 || !e.checkVisibility() || e.closest('.track,svg,canvas,.lk-cv,.lk-pv,.av,.driver-popover,.bc-a')) return false;
+  if (h < 12 || h > 44 || w < h + 7 || !e.checkVisibility() || e.closest('.track,svg,canvas,.lk-cv,.lk-pv,.av,.driver-popover,.bc-a,#pcPv')) return false;
   const see = c => !/, 0\\)$/.test(c), bg = see(s.backgroundColor), line = parseFloat(s.borderTopWidth) > 0 && see(s.borderTopColor);
   return (bg || line) && (parseFloat(s.borderTopLeftRadius) >= h / 2 - 1 || bg && h <= 26 && w < 160 && e.children.length < 3 && e.textContent.trim() && !/^(BUTTON|KBD|INPUT|CODE|MARK)$/.test(e.tagName)); })
   .map(e => ({ k: '胶囊或底色标签', el: (e.closest('[id]')?.id || '') + ' ' + e.tagName + '.' + e.className + ' ' + e.textContent.trim().slice(0, 8) }))`;
 for (const lang of ['zh', 'en']) {
-  await ev(`localStorage.setItem('ui_lang', '${lang}')`);
   for (const [w, h] of [[1240, 880], [940, 620]]) {
-    await cmd('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
-    await cmd('Page.navigate', { url: 'http://127.0.0.1:8787/' });
-    await sleep(2500);
-    let pages;   // 换语言后页面可能再载入一次，等它就绪
-    for (let i = 0; i < 40 && !pages; i++) { await sleep(250); pages = await ev("typeof PAGES === 'object' && typeof LANG === 'string' && LANG === '" + lang + "' && PAGES"); }
+    const pages = await load(w, h, lang), at = t => `${t}@${w} ${lang}`;
     if (!pages) { add(`${w} ${lang}`, [{ k: '页面没打开', el: lang }]); continue; }
-    await ev("document.documentElement.classList.add('tauri')");
-    for (const t of pages) { await ev(`tab('${t}')`); await sleep(500); for (const c of [BAR, FONT, SIDE, WRAP, PILL]) add(`${t}@${w} ${lang}`, await ev(c)); }
+    if (!only) for (const t of pages) { await ev(`tab('${t}')`); await sleep(500); for (const c of [BAR, FONT, SIDE, WRAP, PILL]) add(at(t), await ev(c)); }
+    if ((lang === 'zh') !== (w === 1240)) continue;   // 里层画面与弹窗看两头：默认大小的中文、最小窗口的英文
+    if (!only) for (const t of pages) add(at(t), await ev(`(async () => { tab('${t}'); await audit.calm(); return audit.look(); })()`));
+    const keys = await ev('({ VIEWS: Object.keys(audit.VIEWS), OPEN: Object.keys(audit.OPEN) })');
+    for (const kind of ['VIEWS', 'OPEN']) for (const key of keys[kind]) {
+      if (only && !picked?.includes(key)) continue;
+      const r = await visit(kind, key, `[...audit.look(), ...${BAR}, ...${SIDE}, ...${WRAP}, ...${PILL}]`);
+      if (r?.why) unseen[key] = r.why; else add(at(key), r?.list || [{ k: '打不开', el: key + ' ' + (r?.bad || '脚本出错') }]);
+    }
+    // 新加的弹窗没写怎么打开，就等于没检查
+    if (lang === 'zh') { Object.assign(unseen, await ev('audit.SKIP')); add('源码', await ev(`[...document.querySelectorAll('dialog[id]')].filter(d => !audit.OPEN[d.id] && !audit.SKIP[d.id]).map(d => ({ k: '弹窗不在名单里', el: d.id + '：在 server/ui-look.js 的 OPEN 里写明怎么打开' }))`)); }
   }
 }
 // 回复、知识、技能三处正文的排版：编号照原文、套着的代码块不被拆开、记号不露在字面上（曾把 2. 显示成 6.，--- 和 [x] 原样露着）
@@ -210,4 +295,6 @@ add('正文排版', await ev(`(() => { const b = document.createElement('div'), 
   }
   return out; })()`));
 console.log(JSON.stringify(Object.values(all), null, 1));
+if (Object.keys(unseen).length) console.error('没检查：' + Object.entries(unseen).map(([k, w]) => `${k}（${w}）`).join('、'));
+process.exitCode = Object.keys(all).length ? 1 : 0;
 await end();

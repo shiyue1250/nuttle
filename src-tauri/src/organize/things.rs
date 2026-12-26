@@ -470,6 +470,9 @@ pub fn one(db: &Connection, id: i64) -> Result<Value, String> {
         g.0 = n;
         g.1.push(it);
     }
+    for g in groups.values_mut() {
+        g.1.sort_by_key(|x| std::cmp::Reverse((x["pinned"] == true, x["time"].as_i64())));   // 按页面上写的那个时间排
+    }
     let mentions: i64 = groups.values().map(|g| g.0).sum();
     let revision=hex::encode(version.finalize());
     let mut gs: Vec<Value> = groups.into_iter().map(|(p, (n, v))| json!({ "platform": p, "count": n, "items": v })).collect();

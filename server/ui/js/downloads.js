@@ -138,8 +138,7 @@ async function loadDownloads(){
     if(!Array.isArray(r.items))throw Error(W('下载队列暂不可用','Queue unavailable'));
   }catch(e){
     if(valid()){
-      dlMessage(e.message,true);
-      put($('dlList'),`<div class="nds-empty"><button class="ghost-pill" onclick="loadDownloads()">${W('重试','Retry')}</button></div>`);
+      put($('dlList'),dsErr(e.message,'loadDownloads()'));
     }
     return;
   }
@@ -168,7 +167,7 @@ async function loadDownloads(){
   $('dlUrlBtn').disabled=dlParsing||dlPaused===null;
   $('dlUrl').placeholder=W('粘贴视频或小红书专辑链接','Paste a video or RedNote album link');
   $('dlUrl').setAttribute('aria-label',W('媒体链接','Media link'));
-  $('dlQ').placeholder=W('搜索文件名、来源…','File or source…');
+  $('dlQ').placeholder=W('搜索文件、来源','File or source…');
   $('dlQ').setAttribute('aria-label',W('搜索下载','Search downloads'));
   if(!dlParsing)$('dlUrlBtn').textContent=W('解析链接','Read link');
   if($('dlList').querySelector('details.more[open]'))return;

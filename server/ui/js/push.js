@@ -19,11 +19,12 @@ function pushView(v) {
 }
 const hostOf = u => { try { return new URL(u).host; } catch { return u; } };
 async function loadPush() {
-  push = await req('/api/push').catch(() => null);
-  if (!push) return;
+  const got = await req('/api/push').catch(e => { if (!push) put($('pushList'), errBar(L(['无法读取推送设置', 'Couldn’t load push settings']), e.message, 'loadPush()')); });
+  if (!got) return;
+  push = got;
   const ts = push.targets;
   // 设置页第二批：行照邮箱账户 / 我的设备——头像 + 两行字 + 开关，次要操作在 ⋯
-  put($('pushList'), ts.length ? `<div class="dr-grp">${ts.map(t => `<div class="ml-row"><span class="cy-av" aria-hidden="true" translate="no">${esc(flInit(t.name))}</span>
+  put($('pushList'), ts.length ? `<div class="dr-grp">${ts.map(t => `<div class="ml-row"><span class="fl-av" style="--h:${flHue(t.name)}" aria-hidden="true" translate="no">${esc(flInit(t.name))}</span>
       <div class="ml-main"><b translate="no">${esc(t.name)}</b>
         <span class="sub">${esc(hostOf(t.url))} · ${L(PUSH_FMT[t.format] || [t.format, t.format])} · ${t.contents ? (t.platforms.length ? esc(t.platforms.map(platName).join(W('、', ', '))) : L(['全部平台', 'All platforms'])) + (t.comments ? L([' · 含评论', ' · with comments']) : '') : L(['不推新内容', 'No new content'])}${t.insights ? L([' · 含 AI 结论', ' · with AI findings']) : ''}${t.follows ? L([' · 含关注的更新', ' · with follow updates']) : ''}${t.failed ? ` · <span class="stt bad">${L(['失败', 'failed'])} ${t.failed}</span>` : ''}</span></div>
       <span class="track${t.enabled ? ' on' : ''}" role="switch" aria-checked="${t.enabled}" tabindex="0" title="${t.enabled ? '已开启，点击关闭' : '已关闭，点击开启'}"

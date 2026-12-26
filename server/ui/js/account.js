@@ -72,8 +72,10 @@ let accountRequestId = 0;
 async function renderAccount(a) {
   const id = ++accountRequestId;
   entSummaryLoad().catch(() => {});
-  a = a || await req('/api/account').catch(() => null);
-  if (!a || id !== accountRequestId) return;
+  let why = '';
+  a = a || await req('/api/account').catch(e => { why = e.message; });
+  if (id !== accountRequestId) return;
+  if (!a) { if ($('syncEntry').hidden && $('cyBox').hidden) { $('cyBox').hidden = false; cyBad(why, 'renderAccount()'); } return; }
   $('syncEntry').hidden=!!a.signed_in;
   $('cyBox').hidden=!a.signed_in;
   if (!a.signed_in) {
@@ -90,6 +92,6 @@ async function renderAccount(a) {
   $('acctBox').className = 'set-list';
   put($('acctBox'), `<div class="set-row"><span class="set-k">${L(['账号', 'Account'])}</span><span class="set-v" translate="no">${esc(a.email || '')}</span><button class="mini" onclick="acctLogout(this)">${L(['退出登录', 'Sign out'])}</button></div>
     <div class="set-row"><span class="set-k">${L(['版本', 'Plan'])}</span><span class="set-v">${L(plan)}</span></div>
-    <div class="set-row"><span class="set-k">${L(['账号安全', 'Account security'])}</span><span class="set-v sub">${L(['邮箱验证码登录', 'Email code sign-in'])}</span><button class="btn-no danger-t" onclick="acctDelete(this)">${L(['注销账号…', 'Delete account…'])}</button></div>`);
+    <div class="set-row"><span class="set-k">${L(['账号安全', 'Account security'])}</span><span class="set-v sub">${L(['邮箱验证码登录', 'Email code sign-in'])}</span><button class="btn-no danger-t" onclick="acctDelete(this)">${L(['注销账号', 'Delete account'])}</button></div>`);
   cyLoad();
 }

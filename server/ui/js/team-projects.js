@@ -62,7 +62,8 @@ async function tmHandBack(team, obj, item, anchor) {
 function tmItemRow(it, c, detail = false) {
   // 自己写「我」（同在做页）
   const e = tmEff(it), who = u => u === c.me ? L(['我', 'me']) : esc(c.nick[u] || '');
-  const meta = [e.assignee != null ? L([`派给 ${who(e.assignee)}`, `assigned to ${who(e.assignee)}`]) : esc(it.owner || ''), it.due && L([`${esc(it.due)} 前`, `due ${esc(it.due)}`]), wkSt(e.status)].filter(Boolean).join(' · ');
+  const sts = (WK_STS[it.kind] || []).filter(s => s !== e.status && tmMay('status', s, it, c));
+  const meta = [e.assignee != null ? L([`派给 ${who(e.assignee)}`, `assigned to ${who(e.assignee)}`]) : esc(it.owner || ''), it.due && L([`${fmtYmd(it.due)} 前`, `due ${fmtYmd(it.due)}`]), detail && sts.length ? '' : wkSt(e.status)].filter(Boolean).join(' · ');
   const from = it.origin !== c.lead ? `<i>${L([`来自 ${who(it.origin)}`, `from ${who(it.origin)}`])}</i>` : '';
   const wait = (it.pending || []).length ? `<i class="tm-pend">${L([`等 ${who(it.origin)} 的电脑确认`, `waiting for ${who(it.origin)}’s computer`])}</i>` : '';
   const ai = it.ai && it.ai.st !== 'done' ? `<i><i class="run-dot${it.ai.st === 'wait' ? ' warn' : ''}"></i>${L([`${esc(it.ai.by)}的 ${esc(aiNm(it.ai.agent))}${it.ai.st === 'wait' ? '在等批准' : '在跑'}`, `${esc(it.ai.by)}’s ${esc(aiNm(it.ai.agent))} ${it.ai.st === 'wait' ? 'needs approval' : 'is running'}`])}</i>` : '';
@@ -72,7 +73,6 @@ function tmItemRow(it, c, detail = false) {
   const hb = it.hand_back ? `<span class="tm-hb">${L([`${who(it.hand_back.by)} 交回：`, `${who(it.hand_back.by)} handed back: `])}${esc(it.hand_back.summary || '')}${(it.hand_back.links || []).map(l => ' ' + extLink(l, L(['链接', 'link']))).join('')}${it.hand_back.doc ? ` <a class="f-go" role="button" tabindex="0" onclick="event.stopPropagation();tmDocOpen(${jsq(it.obj)},${it.id})" onkeydown="keyAct(event,this)">${L(['打开成品', 'Open deliverable'])}</a>` : ''}</span>` : '';
   const rv = (it.reveals || []).flatMap(r => r.quotes || []).map(q => `<span class="wk-q">${W('「', '“')}${wxEmo(esc(q.text))}${W('」', '”')}</span>`).join('');
   const go = (k, extra) => `tmOp(${jsq(c.team)},${jsq(it.obj)},${it.id},'${k}'${extra ? ',' + extra : ''})`;
-  const sts = (WK_STS[it.kind] || []).filter(s => s !== e.status && tmMay('status', s, it, c));
   const fin = TM_FIN.includes(e.status);
   const menu = (sts.length ? `<div class="wk-mst"><span>${L(['状态', 'Status'])}</span><div>${sts.map(s => `<button onclick="${go('status', `{to:'${s}'}`)}">${wkSt(s)}</button>`).join('')}</div></div>` : '')
     + (tmMay('assign', '', it, c) ? `<button class="ghost" onclick="tmAssign(${jsq(c.team)},${jsq(it.obj)},${it.id},this.closest('details'))">${L(['派给…', 'Assign to…'])}</button>` : '')
@@ -104,8 +104,8 @@ function tmItemOpen(obj,id){
   tmItemState={...tmCorpContext(o.team,o.meta.obj),itemObj:obj,item:id};
   const d=tmEnsureDrawer('drTmItem',L(['事项详情','Item details'])),e=tmEff(it),c=o.ctx;
   const statuses=(WK_STS[it.kind]||[]).filter(to=>to===e.status||tmMay('status',to,it,c)),body=d.querySelector('.dbd');body.classList.add('tm-rows');
-  put(body,`<h3 translate="no">${esc(it.title)}</h3><p class="sub" translate="no">${esc(o.meta.title)}</p>${statuses.length>1?`<div class="seg-pill" role="group" aria-label="${L(['状态','Status'])}">${statuses.map(to=>`<button type="button" class="${to===e.status?'act':''}" aria-pressed="${to===e.status}" ${to===e.status?'':`onclick="tmItemStatus('${to}')"`}>${wkSt(to)}</button>`).join('')}</div>`:''}${tmItemRow(it,c,true)}${statuses.length<2?`<p class="sub">${L(['','You can read this item. Actions depend on project permissions and item status.'])}</p>`:''}<h3>${L(['操作记录','History'])}</h3>${(it.history||[]).length?`<div class="mini-list">${it.history.map(h=>`<div class="set-row"><span>${esc(h.to?wkSt(h.to):h.summary||L(['内容更新','Updated']))}</span><span class="sub">${esc(tsTime(h.at))}</span></div>`).join('')}</div>`:`<p class="sub">${L(['暂无操作记录','No changes yet'])}</p>`}${tmRunsHtml(it,c)}`);
-  put(d.querySelector('.dft'),`${tmMay('assign','',it,c)?`<button class="mini" onclick="tmItemAssign(this)">${L(['派单','Assign'])}</button>`:''}${!TM_FIN.includes(e.status)&&it.kind!=='decision'&&!c.readonly&&o.meta.authority!=='enterprise'&&tmMay('hand_back','',it,c)?`<button class="mini" onclick="tmItemAi(this)">${L(['派给 AI…','Give to AI…'])}</button>`:''}${!TM_FIN.includes(e.status)&&tmMay('hand_back','',it,c)?`<button class="mini pri" onclick="tmItemHandBack(this)">${L(['交回结果','Hand back'])}</button>`:''}`);drOpen('drTmItem');
+  put(body,`<h3 translate="no">${esc(it.title)}</h3><p class="sub" translate="no">${esc(o.meta.title)}</p>${statuses.length>1?`<div class="seg-pill" role="group" aria-label="${L(['状态','Status'])}">${statuses.map(to=>`<button type="button" class="${to===e.status?'act':''}" aria-pressed="${to===e.status}" ${to===e.status?'':`onclick="tmItemStatus('${to}')"`}>${wkSt(to)}</button>`).join('')}</div>`:''}${tmItemRow(it,c,true)}<h3>${L(['操作记录','History'])}</h3>${(it.history||[]).length?`<div class="mini-list">${it.history.map(h=>`<div class="set-row"><span>${h.to?wkSt(h.to):esc(h.summary||L(['内容更新','Updated']))}${h.by?` · <span translate="no">${esc(typeof h.by==='number'?c.nick[h.by]||'':aiBy(h.by))}</span>`:''}</span><span class="sub">${esc(tsTime(h.at))}</span></div>`).join('')}</div>`:`<p class="sub">${L(['暂无操作记录','No changes yet'])}</p>`}${tmRunsHtml(it,c)}`);
+  put(d.querySelector('.dft'),`${!TM_FIN.includes(e.status)&&tmMay('assign','',it,c)?`<button class="mini" onclick="tmItemAssign(this)">${L(['派单','Assign'])}</button>`:''}${!TM_FIN.includes(e.status)&&it.kind!=='decision'&&!c.readonly&&o.meta.authority!=='enterprise'&&tmMay('hand_back','',it,c)?`<button class="mini" onclick="tmItemAi(this)">${L(['派给 AI…','Give to AI…'])}</button>`:''}${!TM_FIN.includes(e.status)&&tmMay('hand_back','',it,c)?`<button class="mini pri" onclick="tmItemHandBack(this)">${L(['交回结果','Hand back'])}</button>`:''}`);drOpen('drTmItem');
 }
 // AI 运行记录（任务 133 第 5 步）：每轮跑完一条，谁的哪个 AI、累计用量、失败原因
 function tmRunsHtml(it, c) {
@@ -153,7 +153,7 @@ const tmItems = (items,c) => {const today=new Date().toLocaleDateString('sv'),fi
   const list=items.slice().sort((a,b)=>rank(a)-rank(b)||(rank(a)<2?a.due.localeCompare(b.due):0));
   if(!list.length)return dsNone('check',L(['暂无事项','No items yet']));
   return `<div class="tm-items">${list.map(it=>{const e=tmEff(it),late=rank(it)===0?Math.round((Date.parse(today)-Date.parse(it.due))/864e5):0;
-    return `<div class="tm-item-row" role="button" tabindex="0" title="${esc(it.title)}" onclick="tmItemOpen(${jsq(it.obj)},${it.id})" onkeydown="keyAct(event,this)"><b translate="no">${esc(it.title)}</b><span translate="no">${esc(e.assignee!=null?c.nick[e.assignee]||'—':it.owner||'—')}</span><span class="${late?'tm-late':''}">${late?L([`逾期 ${late} 天`,`${late}d late`]):esc(it.due||'')}</span><span>${it.pending?.length?L(['待确认','Pending']):wkSt(e.status)}</span></div>`;}).join('')}</div>`;};
+    return `<div class="tm-item-row" role="button" tabindex="0" title="${esc(it.title)}" onclick="tmItemOpen(${jsq(it.obj)},${it.id})" onkeydown="keyAct(event,this)"><b translate="no">${esc(it.title)}</b><span translate="no">${esc(e.assignee!=null?c.nick[e.assignee]||'—':it.owner||'—')}</span><span class="${late?'tm-late':''}">${late?L([`逾期 ${late} 天`,`${late}d late`]):fmtYmd(it.due)}</span><span>${it.pending?.length?L(['待确认','Pending']):wkSt(e.status)}</span></div>`;}).join('')}</div>`;};
 // 团队项目：团队页与在做页同一个画法；并进来的部分合在一起，每条写从谁那里来；没有原话（出示过的除外）
 // board：在项目页里打开时事项换成看板（同个人项目的 bdRender，见 wkTmPage）；团队页企业空间照旧是列表
 function tmProjectHtml(o, board) {
@@ -165,7 +165,7 @@ function tmProjectHtml(o, board) {
   tmObj = { ...o, ctx: c };
   const lead = m.sharer && m.sharer !== m.owner ? L([` · 负责人 ${tmWho(m.owner_nick, m.owner_left)}`, ` · lead ${tmWho(m.owner_nick, m.owner_left)}`]) : '';
   const corporate=m.authority==='enterprise';
-  const state=corporate?({active:['企业项目 · 服务端协作','Corporate project · server collaboration'],handoff:['等待接收移交','Handoff awaiting acceptance'],unassigned:['等待负责人接管','Awaiting a project lead'],archived:['已归档 · 只读','Archived · read-only']}[m.enterprise?.state]||['企业项目','Corporate project']):null;
+  const state=corporate?({active:['企业项目 · 服务端协作','Corporate project · server collaboration'],handoff:['等待接收移交','Handoff pending'],unassigned:['等待负责人接管','Needs a lead'],archived:['已归档 · 只读','Archived · read-only']}[m.enterprise?.state]||['企业项目','Corporate project']):null;
   const description=L([`来自 ${tmFrom(m)}${lead} · ${m.members.length} 人参与`, `from ${tmFrom(m)}${lead} · ${m.members.length} participants`]);
   const title=`<div class="tm-corp-title">${tmProjectHeading(m.title,o.team,m.obj)}${tmMineChip(m.obj)}<span class="sub" translate="no">${corporate?L(state)+' · ':''}${description}</span></div>`;
   const tools=(tm?.realm==='enterprise'?[['knowledge',['问团队知识','Ask team knowledge']],['tasks',['自动任务','Tasks']],['hosted',['AI 来源','AI sources']],['speech',['语音转写','Transcription']]].map(([panel,label])=>`<button class="ghost" onclick="tmAdminOpen('${panel}',{team:${jsq(o.team)},project:${jsq(m.obj)}})">${L(label)}</button>`).join(''):'')+(tmCorpRecords().some(x=>x.team_id===o.team&&x.object_id===m.obj)?`<button class="ghost" onclick="tmCorpPending(this,${jsq(o.team)})">${L(['操作记录','Operations'])}</button>`:'');
@@ -175,7 +175,7 @@ function tmProjectHtml(o, board) {
   const items = d.items || [], open = items.filter(i => !TM_FIN.includes(tmEff(i).status)).length;
   const ev = items.flatMap(it => (it.history || []).map(h => ({ ...h, title: it.title, item:it.id, obj:it.obj }))).sort((a, b) => b.at - a.at).slice(0, 40);
   const parts = (d.parts || []).length ? `<p class="sub tm-parts" translate="no">${L(['并进来的：', 'Added by others: '])}${d.parts.map(p => `${esc(p.title)}${W('（', ' (')}${esc(p.owner_nick)}${W('）', ')')}`).join(W('、', ', '))}</p>` : '';
-  const top = board ? `<div class="sub-hd ts-project-tabs" data-bar><div class="sub-hd-l"><h2 class="sub-title" translate="no" title="${esc(description)}">${esc(m.title)}</h2>${corporate ? `<span class="num">${L(state)}</span>` : ''}${tmMineChip(m.obj)}${tsTabSeg()}</div><div class="sub-hd-r"><span id="wkBdR"></span>${tsScopeBtn(o)}${tmMineMenu(o, 'project',tools)}</div></div><div id="tsReadHost" hidden></div><div id="tmProjectMaterials" hidden></div>` : tsProjectTabs(o,hd);
+  const top = board ? `<div class="sub-hd ts-project-tabs" data-bar><div class="sub-hd-l"><h2 class="sub-title" translate="no" title="${corporate?L(state)+' · ':''}${esc(description)}">${esc(m.title)}</h2>${corporate&&m.enterprise?.state!=='active' ? `<span class="num">${L(state)}</span>` : ''}${tmMineChip(m.obj)}${tsTabSeg()}</div><div class="sub-hd-r"><span id="wkBdR"></span>${tmMineMenu(o, 'project',tsScopeBtn(o,'ghost')+tools)}</div></div><div id="tsReadHost" hidden></div><div id="tmProjectMaterials" hidden></div>` : tsProjectTabs(o,hd);
   return top + '<div id="tmProjectWork">' + ai + (board ? parts + '<div id="wkBd"></div>' : (d.goal ? `<p class="kb-need" translate="no">${esc(d.goal)}</p>` : '') + parts
     + (items.length ?`<div class="tm-project-summary"><span class="sub">${L([`${open} 条待处理 · 共 ${items.length} 条事项`,`${open} pending · ${items.length} items`])}</span><div class="wk-bar"><i style="width:${Math.round((items.length-open)*100/items.length)}%"></i></div></div>` : '')
     + tmItems(items, c)) + `</div><div id="tmProjectActivity" hidden>`
@@ -252,8 +252,9 @@ async function tmShareProject(anchor) {
   if (id !== null) tmShare('project', +id, anchor, tmCur);
 }
 async function tmShareTopic(anchor) {
-  const k = await req('/api/kb').catch(() => null);
-  const free = (k?.topics || []).filter(x => !tm.shares?.['topic:' + x.id]);
+  let k;
+  try { k = await req('/api/kb'); } catch (e) { return toast(e.message); }
+  const free = (k.topics || []).filter(x => !tm.shares?.['topic:' + x.id]);
   if (!free.length) return toast(L(['没有可共享的知识主题', 'No topics to share']));
   const id = await askPop(anchor, { title: L(['共享哪个主题', 'Share which topic']), options: free.map(x => [x.id, x.name]), pick: true });
   if (id !== null) tmShare('topic', +id, anchor, tmCur);
@@ -268,7 +269,7 @@ async function tmInvite(anchor) {
   const t = tmTeam();
   const v = await askPop(anchor, { title: L([`邀请加入「${t.name}」`, `Invite to “${t.name}”`]), msg: L(['对方点「加入」后才占名额', 'A seat is used once they join']), placeholder: L(['对方登录囤囤鼠用的邮箱', 'The email they sign in with']), ok: L(['邀请', 'Invite']) });
   if (v === null || !v.trim()) return;
-  tmAct({ invite: { team: t.id, email: v.trim() } }, L(['已邀请，对方在「待处理」里点「加入」', 'Invited — they choose Join under To handle']));
+  tmAct({ invite: { team: t.id, email: v.trim() } }, L(['已邀请，对方在「此刻」的「等你拍板」里点「加入」', 'Invited — they choose Join in Now › Needs you']));
 }
 async function tmRespond(id, accept) {
   const r = await tmAct({ respond: { invite: id, accept } }, accept ? L(['已加入团队', 'Joined the team']) : L(['已拒绝邀请', 'Invite declined']));
@@ -407,7 +408,8 @@ async function tmTodoAsk(i, anchor) {
 }
 // 在做左列：我参与的团队项目按团队名分段（不含我自己共享出去的），点开同一套项目页、只读
 let wkTm = null;
-const wkTmGo = (team, obj) => { bdWho = ''; wkTm = team + '/' + obj; wkCur = -2; delete bdMode[TM_BD]; tab('wk'); };
+const tmPjTitle = (team, obj) => (tm?.teams || []).find(t => t.id === team)?.projects?.find(p => p.obj === obj)?.title;
+const wkTmGo = (team, obj) => { bdWho = ''; if (wkTm !== team + '/' + obj) wkHold(tmPjTitle(team, obj)); wkTm = team + '/' + obj; wkCur = -2; delete bdMode[TM_BD]; tab('wk'); };
 // 打开一个团队项目：我共享出去的回我本机那份，别人的进同一个看板
 function tmOpenProject(team, obj) {
   const src = Object.keys(tm?.shares || {}).find(k => k.startsWith('project:') && tm.shares[k].team === team && tm.shares[k].obj === obj && tm.shares[k].mode !== 'enterprise');
@@ -416,9 +418,12 @@ function tmOpenProject(team, obj) {
 async function wkTmPage() {
   const reference=wkTm,generation=teamPageGeneration,namespace=tm?.namespace;
   const [t, o] = (reference || '/').split('/');
-  const ob = await fetch(`/api/teams/object?team=${encodeURIComponent(t)}&obj=${encodeURIComponent(o)}`).then(r => r.ok ? r.json() : null).catch(() => null);
+  let why = '';
+  const ob = await req(`/api/teams/object?team=${encodeURIComponent(t)}&obj=${encodeURIComponent(o)}`).catch(e => { if (e.status !== 404) why = e.message; });
   if (view !== 'wk'||reference!==wkTm||generation!==teamPageGeneration||namespace!==tm?.namespace||teamNeedsReopen) return;
-  wkPage = { items: [] };
+  if (why && wkPage?.tm === reference) return toast(why);   // 一次没读到：看板留着
+  if (why) return wkHold(tmPjTitle(t, o), dsErr(why, 'loadWk()'));
+  wkPage = { items: [], tm: reference };
   tmObj=null;
   const board = ob?.meta?.kind === 'project' && !!ob.data;
   put($('wkMain'), ob ? tmProjectHtml(ob, board) : `<p class="sub">${L(['该团队项目已不在', 'This team project is gone'])}</p>`);
@@ -488,16 +493,17 @@ async function tmBdPartReady() {
 }
 const aiNm = a => ({ claude: 'Claude', codex: 'Codex', pi: 'Bot', antigravity: 'Antigravity' })[a] || a || 'AI';
 // 事项派给 AI（任务 133 第 4 步）：选哪个 AI 就开一个带这条事项的会话；「先不开始」只把话填进会话页。
-// t = {pid, item, title} 本机事项（AI 最多推到待验收）；{team, obj, item, ref, title} 别人的团队事项（会话开在本机并进来的那份里，做完 hand_back 等人确认）
+// t = {pid, item, title} 本机事项（AI 做完就是完成，不对再退回）；{team, obj, item, ref, title} 别人的团队事项（会话开在本机并进来的那份里，做完 hand_back 等人确认）
 async function aiGive(btn, t) {
   const pid = t.team ? await tmBdPartReady() : t.pid;
   if (!pid) return;
   const p = (pj?.projects || []).find(x => x.id === pid);
   if (!p?.dirs?.length) { toast(L(['先选工作目录，AI 在该目录中工作', 'Choose a working folder first'])); return pjAttach(pid); }
-  const ai = ((await req('/api/agent/ai').catch(() => ({}))).installed?.filter(a => a.ready !== false) || []).sort((a, b) => (({ claude: 0, codex: 1 })[a.id] ?? 2) - (({ claude: 0, codex: 1 })[b.id] ?? 2));   // Claude、Codex 在前，Claude 是主按钮
-  if (!ai.length) return toast(L(['没有可用的 AI，需检查本机 AI 或准备 Pi 执行组件', 'No AI is ready. Check installed agents or prepare Pi.']));
+  const ai = (await pjAgents()).sort((a, b) => (({ claude: 0, codex: 1 })[a.id] ?? 2) - (({ claude: 0, codex: 1 })[b.id] ?? 2));   // Claude、Codex 在前，Claude 是主按钮
+  if (!ai.length) return;
   // 开工资料（NDS 28）：原话出处与答过的决定必带；项目原则可以不带。带了什么写进开工说明，事后能查本轮实际用了哪些
-  const prep = t.team ? null : await req('/api/work/prep?item=' + t.item).catch(() => null);
+  let prep = null;
+  if (!t.team) try { prep = await req('/api/work/prep?item=' + t.item); } catch (e) { return toast(L([`无法读取开工资料：${e.message}`, `Couldn’t load the starting material: ${e.message}`])); }
   const cut = (x, n) => { x = String(x || ''); return x.length > n ? x.slice(0, n) + '…' : x; };
   const lines = prep ? [...prep.sources.map(x => [L(['原话', 'Source']), x.quote || x.ref_id]), ...prep.decisions.map(x => [L(['决定', 'Decision']) + ' #' + x.id, x.question + ' → ' + x.answer])] : [];
   const prepHtml = lines.length || prep?.rules.length ? `<div class="gv-prep"><b>${L(['开工资料', 'Starting material'])}</b>${lines.map(([k, x]) => `<p><small>${k}</small><span translate="no">${esc(cut(x, 120))}</span></p>`).join('')}
@@ -523,8 +529,8 @@ async function aiGive(btn, t) {
   const text = (t.team
     ? L([`处理团队项目里的事项「${t.title}」：get_work_project(team_project=${t.ref}) 里 id=${t.item} 的那条。做完用 hand_back(item=${t.item}, team_project=${t.ref}) 交回，我确认后它就是待验收，验收由负责人来。`,
       `Work on the team item “${t.title}”: id=${t.item} in get_work_project(team_project=${t.ref}). When done, hand_back(item=${t.item}, team_project=${t.ref}); once I confirm it is awaiting sign-off, and the lead signs off.`])
-    : L([`处理事项「${t.title}」：get_work_project(id=${pid}) 里 id=${t.item} 的那条。做完用 set_work_item 推到 delivered（待验收），验收由我来。`,
-      `Work on the item “${t.title}”: id=${t.item} in get_work_project(id=${pid}). When done, move it to delivered (awaiting sign-off) with set_work_item; I sign off.`]))
+    : L([`处理事项「${t.title}」：get_work_project(id=${pid}) 里 id=${t.item} 的那条。做完用 set_work_item 标为 delivered（完成）。`,
+      `Work on the item “${t.title}”: id=${t.item} in get_work_project(id=${pid}). When done, mark it delivered (done) with set_work_item.`]))
     + (material.length ? '\n\n' + L(['开工资料（本次按这些做）：', 'Starting material (use these this time):']) + '\n' + material.join('\n') : '');
   const titem = t.team ? { team: t.team, obj: t.obj, item: t.item } : undefined;
   if (!v) return pjAsGo(pid, text, t.team ? null : t.item, titem);

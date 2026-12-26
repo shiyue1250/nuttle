@@ -9,7 +9,7 @@ async function phLoad() {
   try { x = await req('/api/phone'); if (x?.error) throw new Error(x.error); } catch (y) { e = y.message || String(y); }
   if (seq === phSeq) { if (e) phErr = e; else { ph = x; phErr = ''; } }
   const r = ph, n = r && (r.phones || []).length;
-  put($('phSum'), !r ? `<span class="sub">${L(['读取失败', 'Failed to load'])}</span>` : phErr ? `<span class="sub">${L(['未更新', 'Not refreshed'])}</span>` : n ? esc(L([`App 已配 ${n} 部`, `App: ${n} paired`]))
+  put($('phSum'), !r ? `<span class="sub">${errTiny(phErr, 'phLoad()')}</span>` : phErr ? `<span class="sub">${L(['未更新', 'Not refreshed'])}</span>` : n ? esc(L([`App 已配 ${n} 部`, `App: ${n} paired`]))
     : r.pairing ? `<span class="sub">${L(['等手机扫码', 'Waiting for the phone'])}</span>` : `<span class="sub">${L(['未开', 'Off'])}</span>`);
   if ($('drPhone').open) phRender(r);
   return r;
@@ -27,16 +27,16 @@ function phAppBody(r) {
       <div><button class="mini" onclick="phPairCancel(this)">${L(['取消', 'Cancel'])}</button></div>`;
   }
   const os = { ios: 'iOS', android: L(['安卓', 'Android']) };
-  const rows = (r.phones || []).map(p => `<div class="ml-row"><div class="ml-main"><b>${esc(p.name)}</b><span class="sub">${esc([os[p.platform] || p.platform, p.on ? L(['在线', 'Online']) : p.seen ? L([`${fmtAgo(p.seen)}在线`, `Seen ${fmtAgo(p.seen)}`]) : '', p.code ? L([`核对码 ${p.code}`, `Code ${p.code}`]) : ''].filter(Boolean).join(' · '))}</span></div>
+  const rows = (r.phones || []).map(p => `<div class="ml-row"><div class="ml-main"><b>${esc(p.name)}</b><span class="sub">${esc([os[p.platform] || p.platform, p.on ? L(['在线', 'Online']) : p.seen ? L([fmtAgoCn(p.seen, '在线'), `Seen ${fmtAgo(p.seen)}`]) : '', p.code ? L([`核对码 ${p.code}`, `Code ${p.code}`]) : ''].filter(Boolean).join(' · '))}</span></div>
       <details class="more"><summary aria-label="${L(['更多操作', 'More'])}">⋯</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false"><button class="ghost danger-t" onclick="phRevoke(${jsq(p.id)}, ${jsq(p.name)}, this)">${L(['收回', 'Revoke'])}</button></div></details></div>`).join('');
   if (rows) return rows + `<div style="margin-top:10px"><button class="pj-add" onclick="phPair(this)">${L(['＋ 配对手机', '+ Pair a phone'])}</button></div>`;
-  return `<p class="sub" style="margin:0">${L(['用囤囤鼠 App 在手机上开会话、看进度、批准操作', 'Use the Nuttle app to start sessions, follow progress and approve actions from your phone'])}</p>
+  return `<p class="sub" style="margin:0">${L(['用囤囤鼠 App 在手机上开会话、看进度、批准操作', 'Use the Nuttle app to start chats, follow progress and approve actions from your phone'])}</p>
     <div><button class="mini pri" onclick="phPair(this)">${L(['配对手机', 'Pair a phone'])}</button></div>`;
 }
 function phRender(r) {
   clearTimeout(phT);
   const retry = `<a class="olink" role="button" tabindex="0" onclick="phLoad()" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a>`;
-  if (!r) return put($('phBody'), phErr ? `<div class="wk-err" role="alert">${L(['无法读取手机设置：', 'Couldn’t load phone settings: '])}${esc(phErr)} · ${retry}</div>` : `<span class="sub">${L(['读取中…', 'Loading…'])}</span>`);
+  if (!r) return put($('phBody'), phErr ? `<div class="wk-err" role="alert">${L(['无法读取手机设置：', 'Couldn’t load phone settings: '])}${esc(phErr)} · ${retry}</div>` : tmLoadingState());
   phT = setTimeout(phLoad, r.pairing ? 3000 : 15000);
   put($('phBody'), (phErr ? `<div class="wk-err" role="alert">${L(['未能更新：', 'Couldn’t update: '])}${esc(phErr)}${L(['，以下是上次读到的', ' — showing the last copy'])} · ${retry}</div>` : '') + phApp(r));
 }
@@ -54,7 +54,8 @@ const agSet = r => {
   if (view === 'pj' && pj) pjRender(); else if (view === 'wk' && bdPg[wkCur] && !['done', 'rp'].includes(bdMode[wkCur]) && !bdEl()?.classList.contains('drag')) bdRender(bdEl(), wkCur);
   return r;
 };
-async function agLoad() { return agSet(await req('/api/agent').catch(() => null)); }
+const agSetFrom = async () => agSet(await req('/api/agent'));
+const agLoad = () => agSetFrom().catch(() => agData);   // 没读到就留着上一份
 // 各家 AI 用它们自己的标志（图形在 shell.html 顶上）；认不出的一家写名字的头一个字
 const agMark = (id, size = 16) => {
   const k = id === 'antigravity' || /gemini/i.test(agName(id)) ? 'gemini' : id;

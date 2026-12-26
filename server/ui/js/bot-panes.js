@@ -6,39 +6,24 @@ const TK_WHEN = { group_today: ['跟进的群有新消息时', 'When followed ch
 const TK_PLAT = { group_today: 'wechat-local', qa: 'wechat-local', shares: 'wechat-local', work: 'wechat-local', mail: 'mail' };
 const tkPlatOn = id => (PLATS?.platforms || []).some(p => p.id === (catOf(id)?.id || id) && p.installed && p.enabled);
 let tkDigest=null;
-const tkDigestCtl = () => `<span style="display:flex;align-items:center;gap:8px;flex-shrink:0"><span class="sub">${tkDigest?.enabled ? L([`已开启 · ${tkDigest.time || ''}`, `On · ${tkDigest.time || ''}`]) : L(['已关闭', 'Off'])}</span><button class="ghost-pill" style="height:26px;font-size:11.5px;padding:0 9px" onclick="dlgTkHow.open&&dlgTkHow.close();tab('in');inPanel()">${L(['设置', 'Set up'])}</button></span>`;
-async function tkHow() {
-  if (view === 'bot' && btTab === 'tasks' && !dlgTkHow.open) return btAutoLoad();
-  const [m, sb, dg, ext, mail] = await Promise.all([req('/api/tasks/modes'), req('/api/subs'), req('/api/digest'), bcExt || req('/api/mcp-servers'), mb || req('/api/mailbot')].map(p => Promise.resolve(p).catch(() => null)));
-  tkDigest = dg; bcExt = ext; mb = mail;
-  if (!m) return toast(L(['读取失败', 'Could not load']));
-  if (!PLATS) await loadPlatforms().catch(() => {});
-  const seg = (cur, opts, on) => `<span class="seg">${opts.map(([v, z, e]) => `<button class="${String(cur) === String(v) ? 'act' : ''}" onclick="${on(v)}">${L([z, e])}</button>`).join('')}</span>`;
-  const DEF = { group_today: ['群的今天', 'Group today'], qa: ['群里的问答', 'Group Q&A'], shares: ['分享沉淀', 'Shared links'], kb: ['知识更新', 'Knowledge update'], digest: ['简报', 'Brief'], mail: ['邮件简报', 'Mail brief'],
-    work: ['项目跟进', 'Project tracking'], insight: ['洞察', 'Insight'] };
-  const row = (name, when, ctl) => `<div class="tk-how"><span><b>${name}</b><small>${when}</small></span>${ctl}</div>`;
-  // 邮件简报那一行带「推送到…」「立即生成」（原在邮箱 Bot 的菜单里）
-  const mailX = k => k === 'mail' && mb ? ` · <a class="olink" onclick="mbSettings(this)" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['推送到…', 'Push to…'])}</a> · <a class="olink" onclick="mbRun(this)" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['立即生成', 'Make one now'])}</a>` : '';
-  const into = $('drPjCfg').open && pjCfg.tab === 'run' ? $('pjCfgB') : null;
-  put(into || $('tkHowB'), m.modes.filter(x => TK_WHEN[x.kind] && (!TK_PLAT[x.kind] || tkPlatOn(TK_PLAT[x.kind]))).map(({ kind: k, mode: v }) => row(esc(L(DEF[k])), L(TK_WHEN[k])
-      .replace(L(['每天定时', 'Daily']), k === 'mail' && mb?.config?.time ? L([`每天 ${mb.config.time}`, `Daily at ${mb.config.time}`]) : L(['每天定时', 'Daily'])) + mailX(k),
-      k === 'digest' ? tkDigestCtl() : seg(v, [['off', '关', 'Off'], ['ask', '先询问', 'Ask'], ['auto', '自动', 'Auto']], x => `tkMode(${jsq(k)},'${x}')`))).join('')
-    // ponytail: 定时任务后端只有开 / 关，先给两档；要「先询问」得在 subs 加一档
-    + (sb?.items || []).map(s => row(`<button type="button" class="tk-how-t" title="${L(['修改', 'Edit'])}" onclick="tkNewSub(${s.id})" translate="no">${esc(s.title)}</button>`, subWhen(s),
-      seg(s.on ? 'auto' : 'off', [['off', '关', 'Off'], ['auto', '自动', 'Auto']], x => `subSet({id:${s.id},on:${x === 'auto'}})`))).join('')
-    + row(L(['同时执行上限', 'Run at most']), L(['对话中发起的任务另计', 'Tasks you start in chat are not counted']), seg(m.slots, [...new Set([1, 2, 3, 4, 6, 8, 12, m.slots])].sort((a, b) => a - b).map(n => [n, String(n), String(n)]), x => `tkSlots(${x})`))
-    + `<a class="f-go" style="display:block;text-align:left;padding-top:12px" onclick="tkNewSub()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['＋ 新建定时任务', '+ New scheduled task'])}</a>`);
-  if (!into && !dlgTkHow.open) dlgTkHow.showModal();
+const tkDigestCtl = () => `<span style="display:flex;align-items:center;gap:8px;flex-shrink:0"><span class="sub">${tkDigest?.enabled ? L([`已开启 · ${tkDigest.time || ''}`, `On · ${tkDigest.time || ''}`]) : L(['已关闭', 'Off'])}</span><button class="ghost-pill" onclick="tab('in');inPanel()">${L(['设置', 'Set up'])}</button></span>`;
+const tkWhen = k => (k === 'mail' && mb?.config?.time ? L([`每天 ${mb.config.time}`, `Daily at ${mb.config.time}`]) : L(TK_WHEN[k])) + (k === 'kb' && tkDigest && !tkDigest.enabled ? L([' · 简报已关闭', ' · briefs are off']) : '');   // 知识更新跟着简报走，简报关着它不会跑
+// 定时与自动只有 Bot 里这一页：别处要改「怎么跑」都到这里来
+function tkHow() {
+  if (view === 'bot' && btTab === 'tasks') return btAutoLoad();
+  document.querySelectorAll('dialog[open]').forEach(d => d.id && drClose(d.id));
+  tab('bot'); btTabSet('tasks');
 }
 // 定时任务的表单，新建和修改同一张：交给 Bot，或者到点在选定的项目里由选定的 AI 开一个会话去做
 let subD = null;
 async function tkNewSub(id) {
-  const [ag, sb] = await Promise.all([agData || agLoad(), id && req('/api/subs')]).catch(() => []), x = sb?.items?.find(i => i.id === id), s = x?.source || {};
-  if (!ag || id && !x) return toast(L(['读取失败', 'Could not load']));
+  let why = '';
+  const [ag, sb] = await Promise.all([agData || agSetFrom(), id && req('/api/subs')]).catch(e => { why = e.message; return []; }), x = sb?.items?.find(i => i.id === id), s = x?.source || {};
+  if (!ag || id && !x) return toast(why || L(['该定时任务已不存在', 'This scheduled task is gone']));
   agData ||= ag;
-  const at = $('drPjCfg').open ? pjCfg.pid : view === 'wk' ? wkCur : view === 'as' ? ses.pid : sidePid, c = ag.projects.find(p => p.project_id === at) || ag.projects[0];
+  const at = view === 'wk' ? wkCur : view === 'as' ? ses.pid : sidePid, c = ag.projects.find(p => p.project_id === at) || ag.projects[0];
   subD = { id, title: x?.title || '', brief: x?.brief || '', times: x?.times?.length ? [...x.times] : ['09:00'], src: s.type === 'mcp' ? s : null, model: s.model || '',
-    agent: x ? s.agent || '' : $('drPjCfg').open && c ? [localStorage.asAgent, ag.agents[0]?.id].find(a => ag.agents.some(k => k.id === a)) || '' : '', project: s.project || c?.id || '' };
+    agent: s.agent || '', project: s.project || c?.id || '' };
   subDraw(); drOpen('dlgSub'); if (!id) $('subT').focus();
 }
 function subDraw() {
@@ -62,7 +47,7 @@ function subWhen(x) {
   return `${L(['每天 ', 'Daily '])}${esc((x.times || []).join(' '))} · ${s.type === 'mcp' ? subSrc(s) : s.type === 'agent' ? esc([agShort(s.agent), p?.name].filter(Boolean).join(' · ')) : 'Bot'}${x.last?.err ? ` · <em title="${esc(x.last.err)}">${L(['上次未完成', 'Last run failed'])}</em>` : ''}`;
 }
 const subGo = (c, sid) => asOpen(agData?.projects?.find(p => p.id === c)?.project_id, sid);
-const tkMail = () => { const b = (mb?.briefs || [])[0]; if (b) mbOpen(b.id); else tab('bot'); };
+const tkMail = async () => { if (!mb) await loadBots(); const b = (mb?.briefs || [])[0]; if (b) mbOpen(b.id); else tab('bot'); };
 // 来源写服务名与能力名（生财有术「帖子查询」），不写 scys / searchTopic
 function subSrc(src) {
   const sv = (bcExt?.items || []).find(x => x.id === src.server), tl = sv?.tools?.find(x => x.name === src.tool);
@@ -126,7 +111,7 @@ function renderBots() {
   if(btTab==='chat')dsRefresh('bc');
 }
 // 右边那一栏，默认收着：k = 'tasks' 执行任务；'steps' 一次回答走了哪几步（id = 回答的编号，'0' = 正在做的这一轮）。读不到就说读不到，不当成空闲
-let tkErr = false, btCur = null, btBad = false, btTop = 0, btSide = null;   // btCur 栏里正在看的任务；btBad 只看未完成的；btTop 回列表时的滚动位置
+let tkErr = '', btCur = null, btBad = false, btTop = 0, btSide = null;   // btCur 栏里正在看的任务；btBad 只看未完成的；btTop 回列表时的滚动位置
 const btTkOn = () => btSide?.k === 'tasks';
 function btSideSet(v) { if (!v && !btSide) return; btSide = v; if (view === 'bot' && bots) renderBots(); }
 function btTkToggle() { btSideSet(btTkOn() ? null : { k: 'tasks' }); }
@@ -154,7 +139,7 @@ function btTkRender() {
   queueMicrotask(btJobsFill);
   const rows = tkFold(items.filter(c => !btBad || c.status === 'failed'));
   put(el, paneHd(L(['执行任务', 'Tasks']), rows.length, `<button type="button" class="bt" onclick="btTabSet('tasks')">${W('全部','All')}</button>`, close) + `<div class="as-pb tr-body bt-tkb">`
-    + (tkErr ? `<p>${L(['任务列表读取失败', 'Could not load tasks'])} <a class="f-go" onclick="tkRefresh()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a></p>` : rows.map(row).join('') || `<p class="sub">${L(['暂无执行任务', 'No tasks yet'])}</p>`)
+    + (tkErr ? errBar(L(['无法读取执行任务', 'Couldn’t load tasks']), tkErr, 'tkRefresh()') : rows.map(row).join('') || `<p class="sub">${L(['暂无执行任务', 'No tasks yet'])}</p>`)
     + '<div id="btJobs" class="bt-jobs" hidden></div></div>');
 }
 // 栏里的「最近委托」
@@ -351,13 +336,11 @@ function btMemRender(el) {
   const item = (v, i) => { const sel = btMemSel.has(String(v.id)); return bmRow(v, i, 'btMem', `<button type="button" class="chk-btn${sel ? ' on' : ''}" data-mem-id="${esc(v.id)}" aria-pressed="${sel}" aria-label="${L(['选择记忆','Select memory'])} ${i+1}" onclick="btMemTog(${jsq(v.id)})">${sel ? '✓' : ''}</button>`, sel); };
   const loading = s.loading || !data;
   $('btMemList').setAttribute('aria-busy', String(s.loading));
-  put($('btMemList'), s.error ? `<div class="mem-empty" role="alert">${esc(s.error)} <button class="sec-link" onclick="btMemLoad(btMem.page)">${L(['重试','Retry'])}</button></div>`
-    : loading ? `<div class="mem-empty">${L(['读取中…','Loading…'])}</div>`
+  put($('btMemList'), s.error ? dsErr(s.error, 'btMemLoad(btMem.page)')
+    : loading ? tmLoadingState()
     : list.length && `<ul class="rl-list">${list.map(item).join('')}</ul>` || (btMemQ || btMemF !== 'all' ? dsMiss(W('没有匹配的记忆','No matching memories'),"btMemQ=$('btMemQ').value='';btMemFilter('all')") :
       dsNone('book',W('暂无长期记忆','No long-term memories yet'),W('记下长期偏好或规则；AI 提议的经采用后生效','Save a lasting preference or rule; what AI suggests takes effect once adopted'),`<button type="button" class="btn-ok" onclick="$('btMemNew').focus()">${W('写一条偏好','Write a preference')}</button>`)));
-  const pages = Math.ceil(total / (data?.size || 30));
-  put($('btMemFoot'), loading || s.error ? '' : `<span role="status">${L([`共 ${total} 条`, total === 1 ? '1 memory' : `${total} memories`])}</span>
-    ${pages > 1 ? `<div class="mem-pages"><button class="mini" id="btMemPrev" onclick="btMemLoad(btMem.page-1)" ${s.page === 1 ? 'disabled' : ''}>${L(['上一页','Previous'])}</button><span>${s.page} / ${pages}</span><button class="mini" id="btMemNext" onclick="btMemLoad(btMem.page+1)" ${s.page === pages ? 'disabled' : ''}>${L(['下一页','Next'])}</button></div>` : ''}`);
+  put($('btMemFoot'), loading || s.error ? '' : pagerHtml({ total, page: s.page, per: data?.size || 30, go: 'btMemLoad(__P__)' }));
 }
 function btTabSet(k) {
   if(ndsToolPage()&&(k==='caps'||ndsCloseTools()===false))return;
@@ -369,11 +352,13 @@ function btTabSet(k) {
   if (k === 'caps') { skLoad().then(() => renderBots()); }
   if (k === 'mem') btMemLoad(btMemSession().page);
 }
+let btSchedErr = '';
 async function btAutoLoad() {
   const sample = smp, generation = teamPageGeneration;
-  const [m, sb, dg] = await Promise.all([req('/api/tasks/modes'), req('/api/subs'), req('/api/digest')].map(p => p.catch(() => null)));
-  tkDigest = dg;
-  if (!m) return;
+  let why = '';
+  const [m, sb, dg, ext, mail] = await Promise.all([req('/api/tasks/modes'), req('/api/subs'), req('/api/digest'), bcExt || req('/api/mcp-servers'), mb || req('/api/mailbot')].map(p => Promise.resolve(p).catch(e => { why = e.message; })));
+  tkDigest = dg; bcExt = ext; mb = mail; btSchedErr = m ? '' : why;
+  if (!m) return void (view === 'bot' && renderBots());
   if (!PLATS) await loadPlatforms().catch(() => {});
   if (sample !== smp || generation !== teamPageGeneration) return;
   const modes = m.modes.filter(x => TK_WHEN[x.kind] && (!TK_PLAT[x.kind] || tkPlatOn(TK_PLAT[x.kind]))), subs = sb?.items || [];
@@ -393,11 +378,11 @@ function btPaneRender() {
     const row = x => `<div class="list-nav-row${x.id === btSkId ? ' act' : ''}" role="button" tabindex="0" data-skill-id="${esc(x.id)}" onclick="btSkPick(${jsq(x.id)})" onkeydown="keyAct(event,this)" style="opacity:${x.on ? 1 : .55}"><div style="min-width:0"><div style="font-weight:700;font-size:13.5px;color:${x.id === btSkId ? 'var(--brand)' : 'var(--ink)'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap" translate="no">${esc(x.name)} <span class="mono" style="font-size:11.5px;color:var(--ink-m)">/${esc(x.cmd)}</span></div><div style="font-size:11.5px;color:var(--ink-3);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" translate="no">${x.used?.n ? L([`用过 ${x.used.n} 次`, `Used ${x.used.n}×`]) : esc(x.desc || '')}${x.edited || x.custom ? L([' · 已修改', ' · edited']) : ''}</div></div><button type="button" class="track" role="switch" aria-checked="${!!x.on}" aria-label="${esc(x.name)}" onclick="event.stopPropagation();skSet(${jsq(x.id)},${!x.on})"><span class="knob"></span></button></div>`;
     const grp = (t, list) => list.length ? `<div class="dd-grp-lbl">${t}</div>${list.map(row).join('')}` : '';
     const text = src?.text || '';
-    put(el, bar + (!sk ? `<div class="pane-box full"><div style="margin:auto;color:var(--ink-3)">${skErr ? esc(skErr) + ` <button class="sec-link" onclick="skLoad().then(()=>btPaneRender())">${L(['重试', 'Retry'])}</button>` : L(['读取中…', 'Loading…'])}</div></div>`
+    put(el, bar + (!sk ? `<div class="pane-box full"><div style="margin:auto;color:var(--ink-3)">${skErr ? dsErr(skErr, 'skLoad().then(()=>btPaneRender())') : tmLoadingState()}</div></div>`
       : `<section class="pane-split even"><div class="pane-box nds-skill-controls">
         <input id="ndsSkillFilter" class="pj-search" type="search" aria-label="${W('搜索已安装技能','Search installed skills')}" placeholder="${W('搜索已安装技能','Search installed skills')}" oninput="ndsCapTerm=this.value;ndsCapabilityFilter(this)"><div data-nds-skills class="pane-scroll" style="padding:10px;gap:4px">${grp(L(['自带', 'Built-in']), items.filter(x => x.builtin))}${grp(L(['已安装', 'Installed']), items.filter(x => !x.builtin))}<p class="nds-no-skills" id="ndsNoSkills" hidden>${W('没有匹配的技能','No matching skills')}</p></div><div class="pane-foot"><span>${L([`${items.length} 项技能`, `${items.length} skills`])}</span><span>${L([`已启用 ${on}`, `${on} on`])}</span></div></div>`
         + `<div class="pane-box">${cur ? `<div class="l2-panel-hd"><div style="min-width:0"><b translate="no">${esc(cur.name)}</b> <span class="mono" style="font-size:12px;color:var(--ink-3);margin-left:6px" translate="no">/${esc(cur.cmd)}</span></div><div style="display:flex;gap:8px">${cur.id!=='builtin:profile'&&cur.on&&resumeAllowed()&&teamPageScope?`<button type="button" class="btn-ok" onclick="ndsChatAbility(${jsq(cur.id)})">${W('在会话中使用','Use in chat')}</button>`:''}<button class="ghost-pill" style="height:28px" onclick="skOpen().then(()=>skSource(${jsq(cur.id)})).then(()=>skEditOpen())">${L(['编辑', 'Edit'])}</button>${cur.builtin || cur.src?.kind === 'bundled' ? '' : `<button class="btn-no" style="height:28px" onclick="skRemove(${jsq(cur.id)})">${L(['卸载', 'Uninstall'])}</button>`}</div></div>`
-          + `<div class="pane-scroll"><div style="font-size:12px;color:var(--ink-3)">${cur.builtin ? L(['自带', 'Built-in']) : L(['已安装', 'Installed'])}${cur.used?.n ? ' · ' + L([`用过 ${cur.used.n} 次`, `used ${cur.used.n}×`]) : ''} · <span class="num">${[...text].length} ${L(['字', 'chars'])}</span></div>${src ? (text ? `<div class="sk-md bt-sk-md" translate="no">${skMd(text)}</div>` : `<div style="color:var(--ink-3)">${L(['暂无内容，点击「编辑」填写', 'Nothing yet. Click Edit to write some'])}</div>`) : `<div style="color:var(--ink-3)">${L(['读取中…', 'Loading…'])}</div>`}</div>` : `<div style="margin:auto;color:var(--ink-3)">${L(['暂无技能', 'No skills'])}</div>`}</div></section>`));
+          + `<div class="pane-scroll"><div style="font-size:12px;color:var(--ink-3)">${cur.builtin ? L(['自带', 'Built-in']) : L(['已安装', 'Installed'])}${cur.used?.n ? ' · ' + L([`用过 ${cur.used.n} 次`, `used ${cur.used.n}×`]) : ''} · <span class="num">${[...text].length} ${L(['字', 'chars'])}</span></div>${src ? (text ? `<div class="sk-md bt-sk-md" translate="no">${skMd(text)}</div>` : `<div style="color:var(--ink-3)">${L(['暂无内容，点击「编辑」填写', 'Nothing yet. Click Edit to write some'])}</div>`) : tmLoadingState()}</div>` : `<div style="margin:auto;color:var(--ink-3)">${L(['暂无技能', 'No skills'])}</div>`}</div></section>`));
     ndsCapabilitySync();
     return;
   }
@@ -408,21 +393,21 @@ function btPaneRender() {
   if (btTkF !== 'all' && !num(btTkF)) btTkF = 'all';
   const q = btTkQ.trim().toLowerCase(), rows = all.filter(c => (btTkF === 'all' || c.status === btTkF) && (!q || (c.title + ' ' + tkRes(c)).toLowerCase().includes(q)));
   const st = c => { const s = { waiting: ['hot', L(['待确认', 'Needs you'])], failed: ['hot', L(['未完成', 'Failed'])], running: ['ok', L(['执行中', 'Running'])], queued: ['ok', L(['执行中', 'Running'])] }[c.status]; return s ? `<span class="f-st ${s[0]}">${s[1]}</span>` : ''; };
-  const A = btSched, DEF = { group_today: ['群的今天', 'Group today'], qa: ['群里的问答', 'Group Q&A'], shares: ['分享沉淀', 'Shared links'], kb: ['知识更新', 'Knowledge update'], digest: ['简报', 'Brief'], mail: ['邮件简报', 'Mail brief'], work: ['项目跟进', 'Project tracking'], insight: ['洞察', 'Insight'] };
+  const A = btSched, DEF = { group_today: ['群的今天', 'Group today'], qa: ['群里的问答', 'Group Q&A'], shares: ['分享沉淀', 'Shared links'], kb: ['知识更新', 'Knowledge update'], digest: ['简报', 'Brief'], mail: ['邮件简报', 'Mail brief'], work: ['项目跟进', 'Project tracking'], insight: ['分析', 'Analysis'] };
   const hd = (t, n, end = '') => `<h3 class="lk-h">${t}<span class="num">${n || ''}</span>${end}</h3>`, name = (t, s, my = '') => `<span class="lk-x"><b${my}>${t}</b><small>${s}</small></span>`;
   const reps = {};   // 每个定时任务最近的一份报告
   for (const c of tk?.items || []) if (tkRep(c)) reps[c.target.slice(4)] ??= c.id;
   if (!$('btAuto')) { el._h = null; put(el, '<div class="lk-pg"><div class="nw-two"><section id="btAuto"></section><section id="btRuns"></section></div></div>'); }
-  put($('btAuto'), !A ? `<p class="lk-none">${L(['读取中…', 'Loading…'])}</p>` : hd(L(['自定义定时', 'Scheduled']), A.subs.length)
-    + (A.subs.map(x => `<div class="lk-ln"><button type="button" class="lk-x" title="${L(['修改', 'Edit'])}" onclick="tkNewSub(${x.id})"><b translate="no">${esc(x.title)}</b><small>${subWhen(x)}</small></button>${x.last?.session ? `<button type="button" class="lk-more lk-hv" onclick="subGo(${jsq(x.source.project)},${jsq(x.last.session)})">${L(['上次会话', 'Last chat'])}</button>` : reps[x.id] ? `<button type="button" class="lk-more lk-hv" onclick="rpOpen(${reps[x.id]})">${L(['上次报告', 'Last report'])}</button>` : ''}<button type="button" class="lk-more lk-hv" onclick="subSet({id:${x.id},run:true})">${L(['运行', 'Run'])}</button><button type="button" class="track" role="switch" aria-checked="${!!x.on}" aria-label="${esc(x.title)}" onclick="subSet({id:${x.id},on:${!x.on}})"><span class="knob"></span></button></div>`).join('')
+  put($('btAuto'), !A ? btSchedErr ? dsErr(btSchedErr, 'btAutoLoad()') : tmLoadingState() : hd(L(['自定义定时', 'Scheduled']), A.subs.length)
+    + (A.subs.map(x => `<div class="lk-ln"><button type="button" class="lk-x" title="${L(['修改', 'Edit'])}" onclick="tkNewSub(${x.id})"><b translate="no">${esc(x.title)}</b><small>${subWhen(x)}</small></button>${x.last?.session ? `<button type="button" class="lk-more lk-hv" onclick="subGo(${jsq(x.source.project)},${jsq(x.last.session)})">${L(['上次会话', 'Last chat'])}</button>` : reps[x.id] ? `<button type="button" class="lk-more lk-hv" onclick="rpOpen(${reps[x.id]})">${L(['上次报告', 'Last report'])}</button>` : ''}<button type="button" class="lk-more lk-hv" onclick="subSet({id:${x.id},run:true})">${L(['运行', 'Run'])}</button><button type="button" class="track" role="switch" translate="no" aria-checked="${!!x.on}" aria-label="${esc(x.title)}" onclick="subSet({id:${x.id},on:${!x.on}})"><span class="knob"></span></button></div>`).join('')
       || `<p class="lk-none">${L(['暂无自定义定时', 'No scheduled tasks'])}</p>`)
-    + hd(L(['自动运行', 'Automatic']), A.modes.length)
-    + A.modes.map(({ kind: k, mode: v }) => { const t = esc(L(DEF[k] || [k, k])); return `<div class="lk-ln">${name(t, L(TK_WHEN[k]))}${k === 'digest' ? tkDigestCtl() : `<nt-select class="lk-sel" aria-label="${t}" onchange="tkMode(${jsq(k)},this.value)">${[['off', L(['关', 'Off'])], ['ask', L(['先询问', 'Ask first'])], ['auto', L(['自动', 'Auto'])]].map(([x, l]) => `<option value="${x}"${v === x ? ' selected' : ''}>${l}</option>`).join('')}</nt-select>`}</div>`; }).join(''));
+    + hd(L(['自动运行', 'Automatic']), A.modes.length, `<nt-select class="lk-sel" aria-label="${L(['同时执行上限', 'Run at most'])}" onchange="tkSlots(+this.value)">${[...new Set([1, 2, 3, 4, 6, 8, 12, A.slots])].sort((a, b) => a - b).map(n => `<option value="${n}"${n === A.slots ? ' selected' : ''}>${L([`同时 ${n} 个`, `${n} at once`])}</option>`).join('')}</nt-select>`)
+    + A.modes.map(({ kind: k, mode: v }) => { const t = esc(L(DEF[k] || [k, k])); return `<div class="lk-ln">${name(t, tkWhen(k))}${k === 'mail' && mb?.briefs?.length ? `<button type="button" class="lk-more lk-hv" onclick="tkMail()">${L(['上次简报', 'Last brief'])}</button>` : ''}${k === 'digest' ? tkDigestCtl() : `<nt-select class="lk-sel" aria-label="${t}" onchange="tkMode(${jsq(k)},this.value)">${[['off', L(['关', 'Off'])], ['ask', L(['先询问', 'Ask first'])], ['auto', L(['自动', 'Auto'])]].map(([x, l]) => `<option value="${x}"${v === x ? ' selected' : ''}>${l}</option>`).join('')}</nt-select>`}</div>`; }).join(''));
   const flt = [['waiting', L(['待确认', 'Needs you'])], ['failed', L(['未完成', 'Failed'])]].filter(([k]) => num(k));
-  putKeep($('btRuns'), hd(L(['执行记录', 'Runs']), rows.length, all.length > 8 ? `<input type="search" id="btTkIn" value="${esc(btTkQ)}" placeholder="${L(['搜索执行记录…', 'Search runs…'])}" aria-label="${L(['搜索执行记录', 'Search runs'])}" oninput="btTkQ=this.value;btPaneRender()">` : '')
+  putKeep($('btRuns'), hd(L(['执行记录', 'Runs']), tk?.more ? '' : rows.length, all.length > 8 ? `<input type="search" id="btTkIn" value="${esc(btTkQ)}" placeholder="${L(['搜索执行记录…', 'Search runs…'])}" aria-label="${L(['搜索执行记录', 'Search runs'])}" oninput="btTkQ=this.value;btPaneRender()">` : '')
     + (flt.length ? `<div class="lk-flt">${[['all', L(['全部', 'All'])], ...flt].map(([k, t]) => `<button type="button" aria-pressed="${btTkF === k}" onclick="btTkF='${k}';btPaneRender()">${t}${k === 'all' ? '' : ` <span class="num">${num(k)}</span>`}</button>`).join('')}</div>` : '')
-    + (rows.map(c => `<div class="lk-ln"><button type="button" class="lk-x" title="${esc([c.title, tkRes(c)].join('\n'))}" onclick="${tkRep(c) ? `rpOpen(${c.id})` : `tkOpen().then(()=>tkDetail(${c.id}))`}"><b translate="no">${esc(c.title)}${c.n > 1 ? `<span class="num"> ×${c.n}</span>` : ''}</b><small translate="no">${esc(tkRes(c))}</small></button>${st(c)}<time>${fuRel(c.ended || c.started || c.created, true)}</time></div>`).join('')
-      || (q ? `<p class="lk-none">${L(['未找到', 'Nothing found'])}</p>` : dsNone('timer', W('暂无执行记录', 'No runs yet'), W('每次执行的结果显示在此', 'Each run’s result appears here'), `<button type="button" class="btn-ok" onclick="tkNewSub()">${W('新建定时任务', 'Schedule a task')}</button>`))), 'btTkIn');
+    + (rows.map(c => `<div class="lk-ln"><button type="button" class="lk-x" title="${esc([c.title, tkRes(c)].join('\n'))}" onclick="${tkRep(c) ? `rpOpen(${c.id})` : `tkOpen().then(()=>tkDetail(${c.id}))`}"><b translate="no">${esc(c.title)}${c.n > 1 ? `<span class="num"> ×${c.n}</span>` : ''}</b><small translate="no">${esc(tkRes(c))}</small></button>${st(c)}<time>${fuRel(c.ended || c.started || c.created, true)}</time></div>`).join('') + (rows.length && tk?.more ? `<button type="button" class="lk-rest" onclick="tkOpen()">${L(['全部执行记录', 'All runs'])}</button>` : '')
+      || (tkErr ? dsErr(tkErr, 'tkRefresh()') : q ? `<p class="lk-none">${L(['未找到', 'Nothing found'])}</p>` : dsNone('timer', W('暂无执行记录', 'No runs yet'), W('每次执行的结果显示在此', 'Each run’s result appears here'), `<button type="button" class="btn-ok" onclick="tkNewSub()">${W('新建定时任务', 'Schedule a task')}</button>`))), 'btTkIn');
 }
 // 栏里点一条：宽窗就在这一栏里换成详情（和抽屉同一份详情、同一套按钮），‹ 回列表回到原来的位置；窄窗进原来的任务抽屉（R2-REV-03）
 async function btTkOpen(id) {
@@ -440,7 +425,7 @@ function btTkBack() {
 // 有没有用要能验证：本机记 来源 · 展示 · 点了 · 发出 · 发前改了多少字（设置「Bot 建议」一行）；一类展示 20 次以上一次没点，排到后面
 const SG_KEY = 'botSug';
 const sg = { list: [], picked: null };
-const SG_SRC = { recent: ['刚采集', 'Just captured'], today: ['等你处理', 'To do'], board: ['看板', 'Boards'], mail: ['邮件', 'Mail'], saved: ['最近存的', 'Recent saves'], general: ['通用问法', 'General'] };
+const SG_SRC = { recent: ['刚采集', 'Just captured'], today: ['等你拍板', 'Needs you'], board: ['看板', 'Boards'], mail: ['邮件', 'Mail'], saved: ['最近存的', 'Recent saves'], general: ['通用问法', 'General'] };
 const sgLev = (a, b) => { a = [...a]; b = [...b]; let p = b.map((_, j) => j).concat(b.length); for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[b.length]; };
 console.assert(sgLev('帮我起个回复', '帮我起回复吧') === 2 && sgLev('', 'ab') === 2, 'sgLev');
 function sgEvents() { const key=ndsSuggestKey();if (!key) return []; try { return JSON.parse(localStorage.getItem(key) || '[]').filter(x => x.t > Date.now() / 1000 - 30 * 86400); } catch { return []; } }
@@ -474,13 +459,13 @@ function sgBuild() {
   const re = (H?.recent_entities || []).find(x => x.title);
   if (re) out.push(['recent', L([`刚采集的「${cut(re.title)}」讲了什么？附原文出处`, `What is “${cut(re.title)}” about? Include the source link`])]);
   const g = fuGroups(F?.items || []);
-  for (const i of g.off.slice(0, 1)) out.push(['today', L([`客户说「${cut(i.title)}」还有问题，帮我理一下是哪一步出的问题`, `The client says “${cut(i.title)}” still has issues — which step broke?`])]);
+  for (const i of g.off.slice(0, 1)) out.push(['today', L([`群里说「${cut(i.title)}」还有问题，帮我理一下是哪一步出的问题`, `The chat says “${cut(i.title)}” still has issues — which step broke?`])]);
   // 已过期的不进建议（过期事项问「还差什么」没有意义，到期处理在首页「处理 ›」）
   const fresh = g.due.filter(i => i.due >= fuYmd(new Date()));
   for (const i of fresh.slice(0, 1)) out.push(['today', L([`「${cut(i.title)}」${fuDue(i.due)[0]}，还差什么`, `“${cut(i.title)}”: ${fuDue(i.due)[0]} — what's left?`])]);
   const at = (F?.at || []).flatMap(c => c.list.filter(m => !m.re).map(m => ({ ...m, name: c.name })))[0];
   if (at) out.push(['today', L([`${at.who} 在「${cut(at.name)}」@我说的事，帮我起个回复`, `Draft a reply to ${at.who}'s @mention in “${cut(at.name)}”`])]);
-  if (g.chk.length) out.push(['board', L([`AI 判的 ${g.chk.length} 条上线，帮我对一下原话`, `Check the quotes behind ${g.chk.length} AI “shipped” calls`])]);
+  if (g.chk.length) out.push(['board', L([`待核对的 ${g.chk.length} 条 AI 判断，帮我对一下原话`, `Check the quotes behind ${g.chk.length} AI calls`])]);
   if (g.stale.length) out.push(['board', L([`在做里三周没动静的 ${g.stale.length} 条，哪些可以先放下`, `Which of the ${g.stale.length} stalled items can I drop?`])]);
   const w = (M?.awaiting || []).length;
   if (w) out.push(['mail', L([`那 ${w} 封等你回的邮件，帮我起个回复`, `Draft replies to the ${w} emails awaiting me`])]);

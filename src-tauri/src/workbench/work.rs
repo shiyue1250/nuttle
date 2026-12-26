@@ -29,7 +29,7 @@ fn ie(e: impl ToString) -> String {
     e.to_string()
 }
 
-/// 需求的类别（看板「已上线」按发版说明的写法分）
+/// 需求的类别（做完的按发版说明的写法分）
 const CATS: &[&str] = &["新增", "修复", "优化", "调整"];
 
 /// AI 说的这一步要人核对：需求的上线、验收
@@ -46,23 +46,22 @@ fn statuses(kind: &str) -> &'static [&'static str] {
     }
 }
 
+/// 状态的叫法：和界面的 WK_ST 一致
 pub(crate) fn status_label(s: &str, en: bool) -> &'static str {
     match (s, en) {
-        ("raised", false) => "提出",
+        ("raised", false) => "要做",
         ("doing", false) => "在做",
-        ("delivered", false) => "已交付",
+        ("delivered" | "done", false) => "已完成",
         ("accepted", false) => "已验收",
-        ("dropped", false) => "不做了",
+        ("dropped", false) => "已取消",
         ("open", false) => "待做",
-        ("done", false) => "做完",
         ("resolved", false) => "已解决",
-        ("raised", true) => "raised",
+        ("raised", true) => "to do",
         ("doing", true) => "in progress",
-        ("delivered", true) => "delivered",
+        ("delivered" | "done", true) => "done",
         ("accepted", true) => "accepted",
         ("dropped", true) => "dropped",
         ("open", true) => "open",
-        ("done", true) => "done",
         ("resolved", true) => "resolved",
         _ => "",
     }
@@ -76,8 +75,28 @@ fn is_me(owner: &str) -> bool {
     owner == "我" || owner.eq_ignore_ascii_case("me")
 }
 
+/// 做完了、还要等提的那个人点头：只有别人提的需求才有这一步；自己记的、AI 登记的做完就是完成
+fn waits(asker: &Value) -> bool {
+    asker.as_str().is_some_and(|a| !a.is_empty() && !is_me(a))
+}
+/// 还没完的需求与卡点，口径同 waits
+pub(crate) const UNFINISHED: &str = "(kind='need' AND (status IN ('raised','doing') OR status='delivered' AND asker NOT IN ('','我','me')) OR kind='block' AND status='open')";
+/// 读经过时跳过：旧版在事项做完以后，会话每聊一轮还往卡上记一笔「AI 交回」，与这件事无关，还会把真正完成的那条挤出最近几条（现在不再记，见 agent::item_note）
+pub(crate) const OWN_EVENTS: &str = "NOT (COALESCE(kind,'')='ai_done' AND from_status=to_status AND to_status NOT IN ('raised','doing','open'))";
+
 fn day(ts: i64) -> String {
-    Local.timestamp_opt(ts, 0).single().map(|d| d.format("%m/%d").to_string()).unwrap_or_default()
+    Local.timestamp_opt(ts, 0).single().map(|d| d.format("%m-%d").to_string()).unwrap_or_default()
+}
+fn days(a: i64, b: i64, en: bool) -> String {
+    format!("{}{}{}", day(a), if en { " – " } else { " 至 " }, day(b))
+}
+
+/// 给人看的截止日：只写月日，离今天超过 300 天才带年份（同界面 core.js 的 fmtYmd）
+fn due_day(d: &str) -> String {
+    match chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d") {
+        Ok(x) if (Local::now().date_naive() - x).num_days().abs() <= 300 => x.format("%m-%d").to_string(),
+        _ => d.to_string(),
+    }
 }
 
 // ── 会话：AI 跟进开关、成员角色 ──
@@ -339,7 +358,7 @@ pub fn projects(db: &Connection) -> rusqlite::Result<Vec<Value>> {
         .collect())
 }
 
-/// 进度口径：need 中已交付 + 已验收 / need 总数（不含不做了）；卡点、等我做的单列
+/// 进度口径：need 中已完成 + 已验收 / need 总数（不含不做了）；卡点、等我做的单列
 pub fn progress(db: &Connection, project: i64) -> Value {
     let rows = store::rows(db, "SELECT kind, status, owner FROM work_items WHERE project_id=?1 AND dismissed=0", [project]).unwrap_or_default();
     let (mut need, mut accepted, mut delivered, mut doing, mut raised, mut blocked, mut mine) = (0, 0, 0, 0, 0, 0, 0);
@@ -357,7 +376,7 @@ pub fn progress(db: &Connection, project: i64) -> Value {
         if k == "block" && s == "open" {
             blocked += 1;
         }
-        // 等我做的：已交付的需求在等客户验收，卡点在等别人，都不算
+        // 等我做的：做完的不算，卡点在等别人也不算
         if is_me(o) && !FINISHED.contains(&s) && s != "delivered" && k != "decision" && k != "block" {
             mine += 1;
         }
@@ -474,7 +493,7 @@ fn items_where(db: &Connection, w: &str, p: impl rusqlite::Params, events: usize
     list.into_iter()
         .map(|mut r| {
             let id = r.get("id").and_then(Value::as_i64).unwrap_or(0);
-            let ev = store::rows(db, &format!("SELECT * FROM work_events WHERE item_id=?1 ORDER BY msg_ts DESC, id DESC LIMIT {events}"), [id])?;
+            let ev = store::rows(db, &format!("SELECT * FROM work_events WHERE item_id=?1 AND {OWN_EVENTS} ORDER BY msg_ts DESC, id DESC LIMIT {events}"), [id])?;
             r.insert("events".into(), Value::Array(ev.into_iter().map(Value::Object).collect()));
             // 交给 AI 的会话：卡片上一行灰字「AI 在做 · 等你批准」「AI 做完了 · 2 个会话」
             let (n, live, wait): (i64, i64, i64) = if !given.contains(&id) { (0, 0, 0) } else { db.query_row(
@@ -751,7 +770,7 @@ pub fn edit_item(db: &Connection, b: &Value) -> Result<(), String> {
             tx.execute("INSERT INTO work_events (item_id, from_status, to_status, by, msg_ts, created) VALUES (?1,?2,?3,'human',?4,?4)", params![id, status, s, t]).map_err(ie)?;
         }
     }
-    // 点「已上线」后顺手记的花了多久：人天，0 = 不记
+    // 标完成后顺手记的花了多久：人天，0 = 不记
     if let Some(d) = b["spent"].as_f64() {
         if !(0.0..=365.0).contains(&d) {
             return Err("花了多久要是 0～365 人天".into());
@@ -860,6 +879,13 @@ pub fn register(db: &Connection, b: &Value) -> Result<i64, String> {
         ).optional().map_err(ie)? {
             return Ok(existing);
         }
+    }
+    // 同一件事连着登记两次（AI 重复调用）：十分钟内同名、还没动过的就是那一条
+    if let Some(same) = tx.query_row(
+        "SELECT id FROM work_items WHERE project_id=?1 AND kind=?2 AND title=?3 AND status=?4 AND dismissed=0 AND updated>?5 ORDER BY id LIMIT 1",
+        params![project, kind, cut(title, 200), status, t - 600], |r| r.get::<_, i64>(0)
+    ).optional().map_err(ie)? {
+        return Ok(same);
     }
     tx.execute(
         "INSERT INTO work_items (project_id, platform, chat_id, kind, title, owner, asker, due, status, by, via, created, updated, criteria) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,'human',?10,?11,?12,?13)",
@@ -1076,8 +1102,8 @@ fn recent_sources_scope_context_and_followups() {
     assert!(matches!(follow_record(&db,&b),Err(RecordIssue::Conflict(_))));
 }
 
-/// agent 在会话里自己登记、推进事项：不带 id = 新登记一条需求（落在「要做」，可直接「在做」）；带 id = 把需求往前挪到 在做 / 待验收。
-/// 验收、放弃、往回挪归人。经过里记是谁动的（by=agent、applied=2，同 item_note：不算 AI 从聊天里判的状态，不进核对）
+/// agent 在会话里自己登记、推进事项：不带 id = 新登记一条需求（落在「要做」，可直接「在做」）；带 id = 把需求往前挪到 在做 / 完成。
+/// 验收、放弃、往回挪归人。经过里记是谁动的（by=agent；状态真的改了，applied=1）
 pub fn agent_item(db: &Connection, b: &Value, who: &str) -> Result<Value, String> {
     let to = b["status"].as_str().filter(|s| !s.is_empty());
     if to.is_some_and(|s| !["raised", "doing", "delivered"].contains(&s)) {
@@ -1085,7 +1111,11 @@ pub fn agent_item(db: &Connection, b: &Value, who: &str) -> Result<Value, String
     }
     let id = match b["id"].as_i64() {
         Some(id) => id,
-        None => register(db, &json!({ "project_id": b["project_id"], "title": b["title"], "via": "其他", "due": b["due"], "kind": if b["blocker"] == true { "block" } else { "need" }, "quote": format!("{who} 在 AI 会话里登记") }))?,
+        None => {
+            let id = register(db, &json!({ "project_id": b["project_id"], "title": b["title"], "via": "其他", "due": b["due"], "kind": if b["blocker"] == true { "block" } else { "need" }, "quote": format!("{who} 在 AI 会话里登记") }))?;
+            db.execute("UPDATE work_events SET by='agent' WHERE item_id=?1", [id]).map_err(ie)?;   // 登记这一笔是 AI 记的，不是人
+            id
+        }
     };
     let (kind, from, title): (String, String, String) = db
         .query_row("SELECT kind, status, title FROM work_items WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
@@ -1114,7 +1144,7 @@ pub fn agent_item(db: &Connection, b: &Value, who: &str) -> Result<Value, String
         let tx = db.unchecked_transaction().map_err(ie)?;
         tx.execute("UPDATE work_items SET status=?1, updated=?2 WHERE id=?3", params![to, t, id]).map_err(ie)?;
         tx.execute(
-            "INSERT INTO work_events (item_id, from_status, to_status, by, kind, quote, msg_ts, applied, created) VALUES (?1,?2,?3,'agent',?4,?5,?6,2,?6)",
+            "INSERT INTO work_events (item_id, from_status, to_status, by, kind, quote, msg_ts, applied, created) VALUES (?1,?2,?3,'agent',?4,?5,?6,1,?6)",
             params![id, from, to, if to == "delivered" { "ai_done" } else { "ai_start" }, cut(&note, 1000), t],
         )
         .map_err(ie)?;
@@ -1218,14 +1248,20 @@ pub fn project_page(db: &Connection, id: i64) -> Result<Value, String> {
     let outputs = store::rows(db, "SELECT id, kind, since, until, summary, status, delivered_at, delivered_via, created,
          trim(substr(ltrim(body, char(10,13,32)), 1, instr(ltrim(body, char(10,13,32)) || char(10), char(10)) - 1)) AS title
          FROM work_outputs WHERE project_id=?1 ORDER BY created DESC", [id]).map_err(ie)?;
-    let names: HashMap<(String, String), String> = store::rows(db, "SELECT platform, chat_id, name, enabled FROM work_convos", [])
+    // 名字 + 标成客户的人（汇报里只有他们写「客户」）
+    let names: HashMap<(String, String), (String, Vec<String>)> = store::rows(db, "SELECT platform, chat_id, name, roles FROM work_convos", [])
         .map_err(ie)?
         .into_iter()
-        .map(|r| ((r["platform"].as_str().unwrap_or("").into(), r["chat_id"].as_str().unwrap_or("").into()), r["name"].as_str().unwrap_or("").into()))
+        .map(|r| {
+            let roles: Value = serde_json::from_str(r["roles"].as_str().unwrap_or("{}")).unwrap_or_default();
+            let clients = roles.as_object().into_iter().flatten().filter(|(_, x)| x["role"] == "client").map(|(n, _)| n.clone()).collect();
+            ((r["platform"].as_str().unwrap_or("").into(), r["chat_id"].as_str().unwrap_or("").into()), (r["name"].as_str().unwrap_or("").into(), clients))
+        })
         .collect();
     let convos: Vec<Value> = p["convos"].as_array().into_iter().flatten().map(|v| {
         let k = (v["platform"].as_str().unwrap_or("").to_string(), v["chat_id"].as_str().unwrap_or("").to_string());
-        json!({ "platform": k.0, "chat_id": k.1, "name": names.get(&k).cloned().unwrap_or_default() })
+        let (name, clients) = names.get(&k).cloned().unwrap_or_default();
+        json!({ "platform": k.0, "chat_id": k.1, "name": name, "clients": clients })
     }).collect();
     let topics: Vec<Value> = p["topics"]
         .as_array()
@@ -1445,6 +1481,10 @@ fn apply(db: &Connection, p: &str, c: &str, out: &Value, msgs: &[&Msg]) -> rusql
         .iter()
         .filter_map(|r| r.get("title").and_then(Value::as_str).map(norm))
         .collect();
+    // 同一件事在两个群里都说了：这个群所在的项目里没完成的，也算已经有了
+    for id in &proj {
+        titles.extend(store::rows(&tx, "SELECT title FROM work_items WHERE project_id=?1 AND dismissed=0 AND status IN ('raised','doing','open')", [id])?.iter().filter_map(|r| r.get("title").and_then(Value::as_str).map(norm)));
+    }
     // 事项只收和你有关的：已标的同事 / 客户，加上这一批 AI 标的
     let raw: String = tx.query_row("SELECT roles FROM work_convos WHERE platform=?1 AND chat_id=?2", params![p, c], |r| r.get(0)).optional()?.unwrap_or_else(|| "{}".into());
     let known: Value = serde_json::from_str(&raw).unwrap_or_else(|_| json!({}));
@@ -1816,8 +1856,9 @@ pub fn last_week(t: i64) -> (i64, i64) {
     (at(monday - chrono::Duration::days(7)), at(monday))
 }
 
+/// 真正改了状态的经过。补充说明前后状态一样，不算：否则上周做完、这周补一句，会又列进这周的「本周完成」
 fn applied_events(db: &Connection, item: i64) -> Vec<Value> {
-    store::rows(db, "SELECT * FROM work_events WHERE item_id=?1 AND applied=1 ORDER BY msg_ts, id", [item]).unwrap_or_default().into_iter().map(Value::Object).collect()
+    store::rows(db, "SELECT * FROM work_events WHERE item_id=?1 AND applied=1 AND from_status IS NOT to_status ORDER BY msg_ts, id", [item]).unwrap_or_default().into_iter().map(Value::Object).collect()
 }
 
 fn require_week(since: i64, until: i64) -> Result<(), String> {
@@ -1827,14 +1868,43 @@ fn require_week(since: i64, until: i64) -> Result<(), String> {
     Ok(())
 }
 
-/// 仅列出本项目本周各事项最后验收的版本，未验收的更新不替代已验收版本。
+/// 这条事项在这一周做完了没有：(版本, 哪天, 周报里的那一行)。
+/// 正式验收过的认这周最后验收的那一版，没验收的更新不替代它；其余看这周最后一次做完、现在还是那个状态的，版本记 0
+fn week_done(db: &Connection, it: &Value, since: i64, until: i64, en: bool) -> Result<Option<(i64, i64, String)>, String> {
+    let (id, title) = (it["id"].as_i64().unwrap_or(0), it["title"].as_str().unwrap_or(""));
+    let signed = db.query_row("SELECT version,reviewer,reviewed_at FROM work_deliveries
+        WHERE item_id=?1 AND decision='accepted' AND reviewed_at>=?2 AND reviewed_at<?3 ORDER BY version DESC LIMIT 1",
+        params![id,since,until], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,String>(1)?, r.get::<_,i64>(2)?)))
+        .optional().map_err(ie)?;
+    if let Some((version, reviewer, at)) = signed {
+        let verb = if en { "Accepted by" } else { "验收人" };
+        return Ok(Some((version, at, format!("· {title} · {verb} {reviewer} · {} [#{id} V{version}]", day(at)))));
+    }
+    let evs = applied_events(db, id);
+    let end = evs.iter().rev().find(|e| {
+        e["msg_ts"].as_i64().is_some_and(|x| x >= since && x < until) && matches!(e["to_status"].as_str(), Some("delivered" | "accepted" | "done" | "resolved"))
+    });
+    Ok(end.filter(|e| e["to_status"] == it["status"]).map(|e| {
+        let (to, at) = (e["to_status"].as_str().unwrap_or(""), e["msg_ts"].as_i64().unwrap_or(0));
+        // 这一组就叫「本周完成」，只有另有说法的（已验收、已解决）才再写一遍
+        let tag = if matches!(to, "delivered" | "done") { String::new() } else if en { format!(": {}", status_label(to, en)) } else { format!("：{}", status_label(to, en)) };
+        (0, at, format!("· {title}{tag} {}", day(at)))
+    }))
+}
+
+/// 生成周报前让人挑的那一列：和正文「本周完成」是同一份
 pub fn weekly_choices(db: &Connection, project: i64, since: i64, until: i64) -> Result<Value, String> {
     require_week(since, until)?;
-    let rows = store::rows(db, "SELECT d.item_id, d.version, d.reviewed_at FROM work_deliveries d
-        JOIN work_items i ON i.id=d.item_id WHERE i.project_id=?1 AND i.dismissed=0
-        AND d.version=(SELECT MAX(version) FROM work_deliveries WHERE item_id=i.id AND decision='accepted' AND reviewed_at>=?2 AND reviewed_at<?3)
-        ORDER BY d.reviewed_at DESC, d.item_id", params![project, since, until]).map_err(ie)?;
-    Ok(json!(rows))
+    let items = store::rows(db, "SELECT id, title, status FROM work_items WHERE project_id=?1 AND dismissed=0 ORDER BY id", [project]).map_err(ie)?;
+    let mut out = vec![];
+    for it in items {
+        let it = Value::Object(it);
+        if let Some((version, at, _)) = week_done(db, &it, since, until, false)? {
+            out.push(json!({ "item_id": it["id"], "version": version, "at": at }));
+        }
+    }
+    out.sort_by_key(|v| std::cmp::Reverse(v["at"].as_i64().unwrap_or(0)));
+    Ok(json!(out))
 }
 
 /// 项目周报（纯文本，**不带任何原话**）。清单全部由程序从事项表出
@@ -1846,7 +1916,7 @@ fn weekly_scoped(db: &Connection, project: i64, since: i64, until: i64, summary:
     let mut remaining = HashSet::new();
     if let Some(picks) = selected {
         require_week(since, until)?;
-        if !picks.iter().all(|&(id, version)| id > 0 && version > 0 && remaining.insert((id, version))) {
+        if !picks.iter().all(|&(id, version)| id > 0 && version >= 0 && remaining.insert((id, version))) {
             return Err("周报交付选择无效，请重新选择".into());
         }
     }
@@ -1855,47 +1925,37 @@ fn weekly_scoped(db: &Connection, project: i64, since: i64, until: i64, summary:
     let items: Vec<&Value> = page["items"].as_array().map(|a| a.iter().collect()).unwrap_or_default();
     let (mut done, mut going, mut fresh, mut blocks, mut plan) = (vec![], vec![], vec![], vec![], vec![]);
     let today = Local::now().format("%Y-%m-%d").to_string();
-    // 进行中按 在做 → 已交付待验收 → 提出 排
+    // 进行中按 在做 → 等验收 → 要做 排
     let mut items = items;
     items.sort_by_key(|it| match it["status"].as_str() { Some("doing") => 0, Some("delivered") => 1, _ => 2 });
     for it in &items {
         let id = it["id"].as_i64().unwrap_or(0);
         let (kind, status, title) = (it["kind"].as_str().unwrap_or(""), it["status"].as_str().unwrap_or(""), it["title"].as_str().unwrap_or(""));
-        let evs = applied_events(db, id);
-        let in_week = |e: &&Value| e["msg_ts"].as_i64().is_some_and(|x| x >= since && x < until);
-        let accepted = db.query_row("SELECT version,reviewer,reviewed_at FROM work_deliveries
-            WHERE item_id=?1 AND decision='accepted' AND reviewed_at>=?2 AND reviewed_at<?3 ORDER BY version DESC LIMIT 1",
-            params![id,since,until], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,String>(1)?, r.get::<_,i64>(2)?)))
-            .optional().map_err(ie)?;
-        if let Some((version,reviewer,at)) = accepted {
+        if let Some((version, _, line)) = week_done(db, it, since, until, en)? {
             if selected.is_some() && !remaining.remove(&(id, version)) {
                 continue;
             }
-            let verb = if en { "Accepted by" } else { "验收人" };
-            done.push(format!("· {title} · {verb} {reviewer} · {} [#{id} V{version}]",day(at)));
-            if status=="delivered" || status=="accepted" { continue; }
-        }
-        // 本周完成：本周里最后一次变成交付 / 验收 / 做完 / 解决
-        if let Some(e) = evs.iter().filter(in_week).filter(|e| matches!(e["to_status"].as_str(), Some("delivered" | "accepted" | "done" | "resolved"))).last() {
-            let to = e["to_status"].as_str().unwrap_or("");
-            if to == status {
-                done.push(format!("· {title}：{} {}", status_label(to, en), day(e["msg_ts"].as_i64().unwrap_or(0))));
-                // 本周完成的不再列进「进行中」
+            done.push(line);
+            // 本周完成的不再列进「进行中」；正式验收以后又重新打开的照旧往下列
+            if version == 0 || matches!(status, "delivered" | "accepted") {
                 continue;
             }
         }
-        if kind == "need" && evs.first().filter(in_week).is_some() {
+        if kind == "need" && applied_events(db, id).first().and_then(|e| e["msg_ts"].as_i64()).is_some_and(|x| x >= since && x < until) {
             fresh.push(format!("· {title}"));
         }
         let due = it["due"].as_str().map(|d| match (d < today.as_str(), en) {
-            (true, false) => format!("（已逾期，原定 {d}）"),
-            (true, true) => format!(" (overdue, was due {d})"),
-            (false, false) => format!("（{d} 前）"),
-            (false, true) => format!(" (due {d})"),
+            (true, false) => format!("（已逾期，原定 {}）", due_day(d)),
+            (true, true) => format!(" (overdue, was due {})", due_day(d)),
+            (false, false) => format!("（{} 前）", due_day(d)),
+            (false, true) => format!(" (due {})", due_day(d)),
         }).unwrap_or_default();
         match (kind, status) {
             ("need", "raised" | "doing") => going.push(format!("· {title}：{}{due}", status_label(status, en))),
-            ("need", "delivered") => going.push(format!("· {title}：{}", if en { "delivered, awaiting acceptance" } else { "已交付，待验收" })),
+            ("need", "delivered") if waits(&it["asker"]) => {
+                let who = it["asker"].as_str().unwrap_or("");
+                going.push(if en { format!("· {title}: done, awaiting sign-off from {who}") } else { format!("· {title}：已完成，等{who}验收") });
+            }
             ("block", "open") => blocks.push(format!("· {title}{}", it["owner"].as_str().filter(|o| !o.is_empty()).map(|o| if en { format!(" (waiting on {o})") } else { format!("，等{o}") }).unwrap_or_default())),
             ("todo", "open") => plan.push(format!("· {title}{}{due}", it["owner"].as_str().filter(|o| !o.is_empty() && !is_me(o)).map(|o| format!(" · {o}")).unwrap_or_default())),
             _ => {}
@@ -1904,7 +1964,7 @@ fn weekly_scoped(db: &Connection, project: i64, since: i64, until: i64, summary:
     if !remaining.is_empty() {
         return Err("交付版本或周报范围已变化，请刷新后重新选择".into());
     }
-    let span = format!("{}–{}", day(since), day(until - 1));
+    let span = days(since, until - 1, en);
     let mut out = vec![if en { format!("[{name}] Weekly report {span}") } else { format!("【{name}】周报 {span}") }];
     if !summary.trim().is_empty() {
         out.push(if en { format!("In short: {}", summary.trim()) } else { format!("一句话：{}", summary.trim()) });
@@ -1942,6 +2002,7 @@ pub fn client_report(db: &Connection, project: i64, since: i64, until: i64, summ
         let data = crate::insights::ref_data(db, e["platform"].as_str()?, e["kind"].as_str()?, e["ref_id"].as_str()?)?;
         serde_json::from_str::<Value>(&data).ok()?["nickname"].as_str().map(String::from)
     };
+    let label = |s: &str| if s == "delivered" { "已交付" } else { status_label(s, false) };
     let (mut rows, mut open, mut ask) = (vec![], vec![], vec![]);
     // 给客户看：已验收 → 已交付 → 在做 → 提出
     let mut list: Vec<&Value> = page["items"].as_array().into_iter().flatten().collect();
@@ -1971,11 +2032,11 @@ pub fn client_report(db: &Connection, project: i64, since: i64, until: i64, summ
                     day(first),
                     at("delivered"),
                     if status == "accepted" { at("accepted") } else { String::new() },
-                    status_label(status, false),
+                    label(status),
                     basis
                 ));
                 if status != "accepted" {
-                    open.push(format!("<li>{}：{}</li>", esc(title), status_label(status, false)));
+                    open.push(format!("<li>{}：{}</li>", esc(title), label(status)));
                 }
             }
             "block" if status == "open" => ask.push(format!("<li>{}</li>", esc(title))),
@@ -1984,7 +2045,7 @@ pub fn client_report(db: &Connection, project: i64, since: i64, until: i64, summ
         }
     }
     let list = |v: &[String], empty: &str| if v.is_empty() { format!("<p class=\"mute\">{empty}</p>") } else { format!("<ul>{}</ul>", v.join("")) };
-    let range = if since > 0 { format!("{} – {}", day(since), day(until - 1)) } else { format!("截至 {}", day(until - 1)) };
+    let range = if since > 0 { days(since, until - 1, false) } else { format!("截至 {}", day(until - 1)) };
     Ok(format!(
         r#"<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{name} · 交付报告</title>
@@ -2017,10 +2078,10 @@ const SUMMARY: [&str; 2] = [
     "Below is this week's list generated from the tracked items. Write a one- or two-sentence summary (under 60 words) for the top of the weekly report: the most important progress and blockers this week. Use only facts in the list, add nothing; no lists or headings, reply with the summary text only.",
 ];
 /// 我的周报的开头（N03 真实生成：用周报那句提示，模型把 11/03～11/15 交付、还在等验收的 7 项写成「本周有7项进入客户验收」）。
-/// 受阻 / 等验收 / 在做 / 要做 / 待办是截至生成时还没完的，可能早就开始了；只有「本周登记…」「待办完成」才是这一周发生的
+/// 受阻 / 等验收 / 在做 / 要做 / 待办是截至生成时还没完的，可能早就开始了；只有「本周完成」才是这一周发生的
 const MINE_SUMMARY: [&str; 2] = [
-    "下面是程序从事项表生成的我的周报清单。「受阻」「等客户验收」「在做」「要做」「我的待办」是截至生成时还没完的事，大多是之前就有的，不能说成本周发生或本周进入；只有「本周登记验收」「本周登记交付」「待办完成」是这一周发生的。写一两句话（不超过 100 字）放在周报最前面：先说本周实际登记了什么（一条都没有就直说本周还没有登记验收或交付），再说现在最要紧的卡点和待验收。只用清单里的事实，不加清单里没有的事；不要列表、不要标题，只回总结正文。",
-    "Below is my weekly report list generated from the tracked items. Blocked, Awaiting sign-off, Doing, To do and My to-dos are what is still open at generation time — mostly carried over, never describe them as happening or entering this week; only Signed off this week, Delivered this week and To-dos done happened this week. Write one or two sentences (under 60 words) for the top: first what was actually recorded this week (if nothing, say plainly nothing was signed off or delivered yet), then the most pressing blocker and what awaits sign-off. Use only facts in the list; no lists or headings, reply with the summary text only.",
+    "下面是程序从事项表生成的我的周报清单。「受阻」「等客户验收」「在做」「要做」「我的待办」是截至生成时还没完的事，大多是之前就有的，不能说成本周发生或本周进入；只有「本周完成」是这一周发生的。写一两句话（不超过 100 字）放在周报最前面：先说本周实际完成了什么（一条都没有就直说本周还没有完成的事项），再说现在最要紧的卡点。只用清单里的事实，不加清单里没有的事；不要列表、不要标题，只回总结正文。",
+    "Below is my weekly report list generated from the tracked items. Blocked, Awaiting sign-off, Doing, To do and My to-dos are what is still open at generation time — mostly carried over, never describe them as happening or entering this week; only Done this week happened this week. Write one or two sentences (under 60 words) for the top: first what was actually finished this week (if nothing, say plainly nothing was finished yet), then the most pressing blocker. Use only facts in the list; no lists or headings, reply with the summary text only.",
 ];
 /// 客户交付报告的开头：写给客户看，范围是项目从开始到现在（试点实测：用周报那句提示，模型写成了「本周」）
 /// 阶段总结：内部用，回顾整件事
@@ -2155,7 +2216,7 @@ pub fn mine_data(db: &Connection, since: i64, until: i64) -> Result<Value, Strin
     let items = store::rows(
         db,
         &format!(
-            "SELECT i.id, i.kind, i.title, i.owner, i.status, i.due, i.created, COALESCE(i.project_id,0) AS pid, COALESCE(p.name,'') AS project FROM work_items i LEFT JOIN work_projects p ON p.id = i.project_id
+            "SELECT i.id, i.kind, i.title, i.owner, i.asker, i.status, i.due, i.created, COALESCE(i.project_id,0) AS pid, COALESCE(p.name,'') AS project FROM work_items i LEFT JOIN work_projects p ON p.id = i.project_id
          WHERE i.dismissed=0 AND i.kind IN ('need','todo','block') AND {ACTIVE} ORDER BY i.id"
         ),
         [],
@@ -2194,7 +2255,7 @@ pub fn mine_data(db: &Connection, since: i64, until: i64) -> Result<Value, Strin
         }
         let list = match (kind, status) {
             ("block", "open") => Some((&mut blocked, it["created"].as_i64().unwrap_or(0))),
-            ("need", "delivered") => Some((&mut waiting, evs.iter().rev().find(|e| e["to_status"] == "delivered").map(at).unwrap_or(0))),
+            ("need", "delivered") if waits(&it["asker"]) => Some((&mut waiting, evs.iter().rev().find(|e| e["to_status"] == "delivered").map(at).unwrap_or(0))),
             ("need", "doing") => Some((&mut doing, 0)),
             ("need", "raised") => Some((&mut raised, 0)),
             ("todo", "open" | "raised" | "doing") => Some((&mut todo, 0)),
@@ -2220,7 +2281,7 @@ pub fn mine_data(db: &Connection, since: i64, until: i64) -> Result<Value, Strin
     for l in [&mut waiting, &mut accepted, &mut delivered, &mut done] {
         l.sort_by_key(|v| -t(v));
     }
-    // 待办：过期的在前，再按截止日；没截止日的最后
+    // 待办：逾期的在前，再按截止日；没截止日的最后
     todo.sort_by_key(|v| (!v["late"].as_bool().unwrap_or(false), v["due"].as_str().unwrap_or("9999").to_string()));
     doing.sort_by_key(|v| v["due"].as_str().unwrap_or("9999").to_string());
     Ok(json!({
@@ -2234,50 +2295,47 @@ pub fn mine_data(db: &Connection, since: i64, until: i64) -> Result<Value, Strin
 /// 我的周报正文（纯文本，**不带任何原话**）：从 mine_data 的结构出，复制 / 推送都是这份，含全部条目
 pub fn mine_text_from(d: &Value, summary: &str, en: bool) -> String {
     let (since, until, at) = (d["since"].as_i64().unwrap_or(0), d["until"].as_i64().unwrap_or(0), d["at"].as_i64().unwrap_or(0));
-    let other = if en { "Not in a project" } else { "还没归到哪件事" };
-    let span = format!("{}–{}", day(since), day(until - 1));
-    let cut_at = Local.timestamp_opt(at, 0).single().map(|x| x.format("%m/%d %H:%M").to_string()).unwrap_or_default();
+    let other = if en { "Not in a project" } else { "未归属" };
+    let span = days(since, until - 1, en);
+    let cut_at = Local.timestamp_opt(at, 0).single().map(|x| x.format("%m-%d %H:%M").to_string()).unwrap_or_default();
     // 截止时间一律照实写：补生成以前的周时，受阻 / 等验收 / 在做 / 待办是生成那一刻的状态，不说成周末
     let mut out = vec![if en { format!("[My weekly report] {span} (open items as of {cut_at})") } else { format!("【我的周报】{span}（未完事项截至 {cut_at}）") }];
     if !summary.trim().is_empty() {
         out.push(if en { format!("In short: {}", summary.trim()) } else { format!("一句话：{}", summary.trim()) });
     }
     let pj = |v: &Value| v["project"].as_str().filter(|s| !s.is_empty()).unwrap_or(other).to_string();
-    let due = |v: &Value| v["due"].as_str().map(|x| if en { format!(" (due {x})") } else { format!("（{x} 前）") }).unwrap_or_default();
-    let groups: [(&str, &str, &str); 8] = [
-        ("blocked", "受阻", "Blocked"),
-        ("waiting", "等客户验收", "Awaiting sign-off"),
-        ("doing", "在做", "Doing"),
-        ("raised", "要做", "To do"),
-        ("todo", "我的待办", "My to-dos"),
-        ("accepted", "本周登记验收（按登记时间，含补登记）", "Signed off this week (by record time)"),
-        ("delivered", "本周登记交付", "Delivered this week"),
-        ("done", "待办完成", "To-dos done"),
+    let due = |v: &Value| v["due"].as_str().map(|x| if en { format!(" (due {})", due_day(x)) } else { format!("（{} 前）", due_day(x)) }).unwrap_or_default();
+    let groups: [(&[&str], &str, &str); 6] = [
+        (&["blocked"], "受阻", "Blocked"),
+        (&["waiting"], "等客户验收", "Awaiting sign-off"),
+        (&["doing"], "在做", "Doing"),
+        (&["raised"], "要做", "To do"),
+        (&["todo"], "我的待办", "My to-dos"),
+        (&["accepted", "delivered", "done"], "本周完成", "Done this week"),
     ];
     let mut any = false;
-    for (k, zh, enl) in groups {
-        let l = d[k].as_array().cloned().unwrap_or_default();
+    for (keys, zh, enl) in groups {
+        let l: Vec<(&str, &Value)> = keys.iter().flat_map(|k| d[k].as_array().into_iter().flatten().map(move |v| (*k, v))).collect();
         if l.is_empty() {
             continue;
         }
         any = true;
         let lines: Vec<String> = l
             .iter()
-            .map(|v| {
+            .map(|&(k, v)| {
                 let title = v["title"].as_str().unwrap_or("");
                 let extra = match k {
-                    "waiting" => format!("：{} {}", if en { "delivered" } else { "交付" }, day(v["t"].as_i64().unwrap_or(0))),
-                    "accepted" | "delivered" | "done" => format!(" {}", day(v["t"].as_i64().unwrap_or(0))),
+                    "waiting" => if en { format!(": done {}", day(v["t"].as_i64().unwrap_or(0))) } else { format!("：{} 完成", day(v["t"].as_i64().unwrap_or(0))) },
+                    "accepted" => format!("{}{} {}", if en { ": " } else { "：" }, status_label("accepted", en), day(v["t"].as_i64().unwrap_or(0))),
+                    "delivered" | "done" => format!(" {}", day(v["t"].as_i64().unwrap_or(0))),
                     "doing" => if v["due"].is_string() { due(v) } else if en { " (no date)".into() } else { "（未排期）".into() },
                     _ => due(v),
                 };
-                let late = if v["late"] == true { if en { "Overdue · " } else { "过期 " } } else { "" };
+                let late = if v["late"] == true { if en { "Overdue · " } else { "逾期 " } } else { "" };
                 format!("· {late}{title}{extra} · {}", pj(v))
             })
             .collect();
-        let name = if en { enl.split(" (").next().unwrap_or(enl).to_string() } else { zh.split('（').next().unwrap_or(zh).to_string() };
-        let note = if en { enl.split_once(" (").map(|x| format!(" ({}", x.1)).unwrap_or_default() } else { zh.split_once('（').map(|x| format!("（{}", x.1)).unwrap_or_default() };
-        out.push(if en { format!("\n{name} ({}){note}\n{}", l.len(), lines.join("\n")) } else { format!("\n{name}（{}）{note}\n{}", l.len(), lines.join("\n")) });
+        out.push(if en { format!("\n{enl} ({})\n{}", l.len(), lines.join("\n")) } else { format!("\n{zh}（{}）\n{}", l.len(), lines.join("\n")) });
     }
     if !any {
         out.push(if en { "\nNothing recorded this week".into() } else { "\n这一周没有记录".into() });
@@ -2311,7 +2369,7 @@ pub fn mine_followup(db: &Connection, id: i64) -> Result<Value, String> {
         total += 1;
         let st: Option<String> = db.query_row("SELECT status FROM work_items WHERE title=?1 AND dismissed=0 ORDER BY id DESC LIMIT 1", [t], |r| r.get(0)).optional().map_err(ie)?;
         match st.as_deref() {
-            Some("accepted" | "done") => fin += 1,
+            Some("accepted" | "delivered" | "done") => fin += 1,
             s => left.push(json!({ "title": t, "status": s })),
         }
     }
@@ -2334,14 +2392,14 @@ pub fn recap_text(db: &Connection, project: i64, summary: &str, en: bool) -> Res
         let at = |s: &str| evs.iter().rev().find(|e| e["to_status"] == s).and_then(|e| e["msg_ts"].as_i64()).map(day).unwrap_or_default();
         match (kind, status) {
             ("need", "accepted") => delivered.push(format!("· {title}：{} {}", status_label("accepted", en), at("accepted"))),
-            ("need", "delivered") => delivered.push(format!("· {title}：{} {}", status_label("delivered", en), at("delivered"))),
+            ("need", "delivered") => delivered.push(format!("· {title} {}", at("delivered"))),
             ("block", "resolved") => solved.push(format!("· {title}")),
             ("decision", _) => decided.push(format!("· {title}")),
             (_, s) if !FINISHED.contains(&s) && s != "delivered" => left.push(format!("· {title}：{}", status_label(s, en))),
             _ => {}
         }
     }
-    let span = if last > 0 { format!("{}–{}", day(first), day(last)) } else { String::new() };
+    let span = if last > 0 { days(first, last, en) } else { String::new() };
     let name = p["name"].as_str().unwrap_or("");
     let mut out = vec![if en { format!("[{name}] Recap {span}") } else { format!("【{name}】阶段总结 {span}") }];
     if let Some(g) = p["goal"].as_str().filter(|g| !g.is_empty()) {
@@ -2350,7 +2408,7 @@ pub fn recap_text(db: &Connection, project: i64, summary: &str, en: bool) -> Res
     if !summary.trim().is_empty() {
         out.push(if en { format!("In short: {}", summary.trim()) } else { format!("一句话：{}", summary.trim()) });
     }
-    for (zh, enl, list) in [("交付了", "Delivered", delivered), ("解决的卡点", "Blockers solved", solved), ("定下的事", "Decisions", decided), ("还剩", "Still open", left)] {
+    for (zh, enl, list) in [("完成", "Done", delivered), ("解决的卡点", "Blockers solved", solved), ("定下的事", "Decisions", decided), ("还剩", "Still open", left)] {
         if !list.is_empty() {
             out.push(format!("\n{}（{}）\n{}", if en { enl } else { zh }, list.len(), list.join("\n")));
         }
@@ -2588,7 +2646,7 @@ fn material(db: &Connection, topics: &[i64], en: bool) -> Result<(String, HashMa
         }
     }
     if idx.is_empty() {
-        return Err("所选分类尚无方案，请先前往知识页更新".into());
+        return Err("关联的主题暂无方案，需先更新知识".into());
     }
     Ok((out.join("\n\n"), idx, quotes))
 }
@@ -2889,7 +2947,18 @@ mod tests {
         assert_eq!(super::agent_item(&db, &serde_json::json!({ "id": id, "status": "doing", "note": "开始找词" }), "Claude Code").unwrap()["status"], "doing");
         assert!(super::agent_item(&db, &serde_json::json!({ "id": id, "status": "raised" }), "Claude Code").is_err());
         assert!(super::agent_item(&db, &serde_json::json!({ "id": id, "status": "accepted" }), "Claude Code").is_err());
+        // AI 做完的进「本周完成」，不算在等谁验收；挑哪些列入和正文是同一份
+        super::agent_item(&db, &serde_json::json!({ "id": id, "status": "delivered", "note": "找到 20 个词" }), "Claude Code").unwrap();
+        let (t, week) = (super::now(), 7 * 86400);
+        let d = super::mine_data(&db, t - week, t + 10).unwrap();
+        assert_eq!((d["delivered"].as_array().unwrap().len(), d["waiting"].as_array().unwrap().len(), d["projects"][0]["open"].as_i64()), (1, 0, Some(0)), "{d}");
+        let w = super::weekly_text(&db, p5, t - week, t + 10, "", false).unwrap();
+        assert!(w.contains("本周完成（1）\n· 找词 ") && !w.contains("进行中"), "{w}");
+        db.execute("UPDATE work_items SET asker='王总' WHERE id=?1", [id]).unwrap();
+        assert_eq!(super::mine_data(&db, t - week, t + 10).unwrap()["waiting"].as_array().unwrap().len(), 1, "客户提的，做完还要等他点头");
+        assert!(super::weekly_text(&db, p5, t + 20, t + 30, "", false).unwrap().contains("· 找词：已完成，等王总验收"));
         assert_eq!(db.query_row("SELECT quote FROM work_events WHERE item_id=?1 AND kind='ai_start'", [id], |r| r.get::<_, String>(0)).unwrap(), "Claude Code：开始找词");
+        assert_eq!(db.query_row("SELECT COUNT(*) FROM work_events WHERE item_id=?1 AND by='human'", [id], |r| r.get::<_, i64>(0)).unwrap(), 0, "登记、开始、做完都是 AI 记的");
     }
     use super::*;
     use std::sync::Arc;
@@ -2984,6 +3053,7 @@ mod tests {
         save_project(&db, &json!({ "id": pid, "add_convo": { "platform": PLATFORM, "chat_id": "g" } })).unwrap();
         assert!(register(&db, &json!({ "project_id": pid, "title": " " })).is_err() && register(&db, &json!({ "project_id": pid, "title": "x", "via": "微信" })).is_err());
         let nid = register(&db, &json!({ "project_id": pid, "title": "按标注调整分类", "via": "电话", "due": "2026-11-20" })).unwrap();
+        assert_eq!(register(&db, &json!({ "project_id": pid, "title": "按标注调整分类" })).unwrap(), nid, "连着登记两次还是那一条");
         let it = &items_where(&db, "id=?1", [nid], 5).unwrap()[0];
         assert_eq!((it["via"].as_str(), it["chat_id"].as_str(), it["status"].as_str(), it["by"].as_str(), it["project_id"].as_i64()), (Some("电话"), Some("g"), Some("raised"), Some("human"), Some(pid)), "{it}");
         assert!(edit_item(&db, &json!({ "id": nid, "cat": "改名" })).is_err());
@@ -3150,8 +3220,12 @@ mod tests {
         let omit = deliver("excluded", project, until-1);
         let foreign = deliver("elsewhere", other, since);
         let future = deliver("following", project, until);
+        let plain = register(&db,&json!({"project_id":project,"kind":"need","title":"finished"})).unwrap();
+        db.execute("UPDATE work_items SET status='delivered' WHERE id=?1",[plain]).unwrap();
+        db.execute("INSERT INTO work_events(item_id,from_status,to_status,by,msg_ts,created) VALUES (?1,'doing','delivered','agent',?2,?2)",params![plain,since+60]).unwrap();
         let choices = weekly_choices(&db, project, since, until).unwrap();
-        assert_eq!(choices.as_array().unwrap().len(), 2);
+        assert_eq!(choices.as_array().unwrap().len(), 3);
+        assert!(choices.as_array().unwrap().iter().any(|c| c["item_id"]==plain && c["version"]==0));
         assert_eq!(choices[0]["item_id"], omit);
         assert!(!choices.to_string().contains("private"));
         assert!(weekly_choices(&db, project, since+1, until).is_err());
@@ -3160,7 +3234,8 @@ mod tests {
             assert!(render(&invalid).is_err());
         }
         let report = render(&[(keep,1)]).unwrap();
-        assert!(report.contains("included") && !report.contains("excluded") && !report.contains("private"));
+        assert!(report.contains("included") && !report.contains("excluded") && !report.contains("finished") && !report.contains("private"));
+        assert!(render(&[(plain,0)]).unwrap().contains("本周完成（1）\n· finished "));
         assert!(!render(&[]).unwrap().contains("included"));
         db.execute("INSERT INTO work_outputs(project_id,kind,since,until,body,meta,created) VALUES (?1,'weekly',?2,?3,?4,?5,?2)",
             params![project,since,until,report,json!({"weekly_selection":[[keep,1]]}).to_string()]).unwrap();
@@ -3200,11 +3275,17 @@ mod tests {
         confirm_all(&db);
         let w = weekly_text(&db, pid, since, until, "导出已验收", false).unwrap();
         assert!(w.starts_with("【某客户 FDE】周报") && w.contains("本周完成（2）") && w.contains("· 导出 Excel：已验收") && w.contains("一句话：导出已验收"), "{w}");
-        assert!(w.contains("· 导出 PDF：已交付") && !w.contains("导出 PDF：已交付，待验收") && w.contains("发文档（已逾期，原定 2020-01-01）"), "{w}");
+        assert!(w.contains("· 导出 PDF ") && !w.contains("导出 PDF：已完成，等") && w.contains("发文档（已逾期，原定 2020-01-01）"), "{w}");
         assert!(!w.contains("导出能用了") && !w.contains("报价压一压"), "周报不带原话：{w}");
+        // 做完以后再补一句说明：不算又完成一次，不进下一周的「本周完成」
+        db.execute("INSERT INTO work_events (item_id, from_status, to_status, by, kind, quote, msg_ts, created) SELECT id,status,status,'human','note','补一句',?1,?1 FROM work_items WHERE title='导出 PDF'", [until + 60]).unwrap();
+        let next = week_done(&db, &json!({ "id": db.query_row("SELECT id FROM work_items WHERE title='导出 PDF'", [], |r| r.get::<_, i64>(0)).unwrap(), "title": "导出 PDF", "status": "delivered" }), until, until + 7 * 86400, false).unwrap();
+        assert!(next.is_none(), "{next:?}");
         let h = client_report(&db, pid, 0, now() + 1, "").unwrap();
         assert!(h.contains("导出 Excel") && h.contains("王某") && h.contains("「导出能用了」"), "客户自己的确认原话作验收依据");
         assert!(!h.contains("内部压价") && !h.contains("报价压一压"), "内部会话的事项与原话不出现");
+        let page = project_page(&db, pid).unwrap();
+        assert_eq!((&page["convos"][0]["clients"], &page["convos"][1]["clients"]), (&json!(["王某"]), &json!([])), "标成客户的才算客户");
     }
 
     /// TC-WK-04：对着假的 OpenAI 兼容服务整理一次；第二次只看新进来的；失败不推进
@@ -3331,7 +3412,7 @@ mod tests {
         let d = mine_data(&db, since, until).unwrap();
         assert_eq!((d["accepted"].as_array().unwrap().len(), d["todo"][0]["late"].as_bool()), (1, Some(true)), "{d}");
         let m = mine_text_from(&d, "", false);
-        assert!(m.starts_with("【我的周报】") && m.lines().next().unwrap().contains("（未完事项截至 ") && m.contains("本周登记验收（1）（按登记时间，含补登记）\n· 导出 Excel ") && m.contains("我的待办（1）\n· 过期 发部署文档（2020-01-01 前） · 某客户 FDE"), "{m}");
+        assert!(m.starts_with("【我的周报】") && m.lines().next().unwrap().contains("（未完事项截至 ") && m.contains("本周完成（1）\n· 导出 Excel：已验收 ") && m.contains("我的待办（1）\n· 逾期 发部署文档（2020-01-01 前） · 某客户 FDE"), "{m}");
         assert!(!m.contains("王某的事") && !m.contains("导出能用了"), "只含我的、不带原话：{m}");
         // 快照：存下后事项再变，改开头语也只从快照出，不拿今天的状态改写那一周
         db.execute("INSERT INTO work_outputs (project_id, kind, since, until, body, meta, created) VALUES (0,'mine',?1,?2,'',?3,1)", params![since, until, json!({ "mine": d }).to_string()]).unwrap();
@@ -3339,10 +3420,10 @@ mod tests {
         db.execute("UPDATE work_items SET status='doing' WHERE title='导出 Excel'", []).unwrap();
         resummarize(&db, oid, "改过").unwrap();
         let b = output(&db, oid).unwrap()["body"].as_str().unwrap().to_string();
-        assert!(b.contains("一句话：改过") && b.contains("本周登记验收（1）") && !b.contains("在做（"), "{b}");
+        assert!(b.contains("一句话：改过") && b.contains("本周完成（1）") && !b.contains("在做（"), "{b}");
         db.execute("UPDATE work_items SET status='accepted' WHERE title='导出 Excel'", []).unwrap();
         let r = recap_text(&db, pid, "", false).unwrap();
-        assert!(r.contains("目标：上线") && r.contains("交付了（1）") && r.contains("定下的事（1）\n· 就用方案 B") && r.contains("还剩（2）") && !r.contains("导出能用了"), "{r}");
+        assert!(r.contains("目标：上线") && r.contains("完成（1）") && r.contains("定下的事（1）\n· 就用方案 B") && r.contains("还剩（2）") && !r.contains("导出能用了"), "{r}");
         let l = list_for_agent(&db).unwrap();
         assert_eq!((l[0]["chats"][0].as_str(), l[0]["waiting_on_me"][0]["title"].as_str()), (Some("群"), Some("发部署文档")), "{l}");
         let g = project_for_agent(&db, pid).unwrap();
@@ -3528,7 +3609,7 @@ mod tests {
         let pid = save_project(&db, &json!({ "name": "某客户" })).unwrap();
         save_project(&db, &json!({ "id": pid, "add_convo": { "platform": PLATFORM, "chat_id": "g" } })).unwrap();
         let b = backlog_text(&db, pid, false).unwrap();
-        assert!(b.starts_with("【某客户】需求池") && b.contains("提出（1）\n· 导出 Excel · 王某") && b.contains("在做（1）\n· 按部门筛选") && b.contains("提到 1 次"), "{b}");
+        assert!(b.starts_with("【某客户】需求池") && b.contains("要做（1）\n· 导出 Excel · 王某") && b.contains("在做（1）\n· 按部门筛选") && b.contains("提到 1 次"), "{b}");
     }
 
     #[test]

@@ -1,5 +1,6 @@
 // ── 囤囤鼠 Bot 对话：时间线 = 原有产出 + 对话（新的在下）；工具调用只显示一行「已查：…」；会改动数据的就地批准 ──
 let bc = null, bcBusy = false, bcExt = null, bcLlm = null, bcMore = null, bcRemote = false, bcRemoteT = 0;
+let bcErr = '', bcGen = 0;   // 对话没读到的原因；一次没读到，已经画着的对话留着
 let bcLimit = 200;   // 往上翻到头时可以再取更早的（对话记录一直留在本机）
 let bcOlder = false;   // 「新对话」之前的记录默认不显示，点「更早的对话」才带出来
 async function bcEarlier() { const at = feedAt($('bcFeed'), 1); if (!bcOlder) bcOlder = true; else bcLimit += 400; await bcLoad(); renderBots(); feedTo($('bcFeed'), at); }
@@ -7,10 +8,11 @@ let bcPend = null;
 // quick：定时看后端忙完没有，只取对话（插件、模型不会自己变）
 async function bcLoad(quick) {
   const sample = smp, generation = teamPageGeneration;
-  const data = await Promise.all(['/api/bot/chat?limit=' + bcLimit, ...(quick && bcMore ? [] : ['/api/mcp-servers', '/api/llm', '/api/llm/more'])].map(u => req(u).catch(() => null)));
+  let why = '';
+  const data = await Promise.all(['/api/bot/chat?limit=' + bcLimit, ...(quick && bcMore ? [] : ['/api/mcp-servers', '/api/llm', '/api/llm/more'])].map((u, i) => req(u).catch(e => { if (!i) why = e.message; return null; })));
   if (smp !== sample || generation !== teamPageGeneration) return;
-  bc = data[0];
-  if (data.length > 1) [, bcExt, bcLlm, bcMore] = data;
+  bc = data[0] || (bcGen === generation ? bc : null); bcGen = generation; bcErr = why;
+  if (data.length > 1) { bcExt = data[1] || bcExt; bcLlm = data[2] || bcLlm; bcMore = data[3] || bcMore; }
   // 别处发起的（另一个窗口、手机、接口）：界面只看不管，每 3 秒问一次，后端忙完就关掉「正在囤…」；自己发的由发送流程开关
   // 自己刚发、后端还没存下的那句：这次取回来的记录里没有就补上（从首页「交给 Bot」过来时，进页面的取数会把先画的这句盖掉）
   if (bcPend && bc?.items && !bc.items.some(x => x.role === 'user' && x.at >= bcPend.at - 2 && x.msg?.content === bcPend.msg.content)) bc.items.push(bcPend);
@@ -129,7 +131,7 @@ function bcHtml() {
     const g = days.get(d); g.at = Math.max(g.at, at); g.list.push(c);
   }
   for (const [d, g] of days) {
-    const kinds = Object.entries(g.list.reduce((m, c) => (m[L([c.kind_name || c.kind, c.kind_name_en || c.kind])] = (m[L([c.kind_name || c.kind, c.kind_name_en || c.kind])] || 0) + 1, m), {})).map(([k, n]) => n > 1 ? `${k} ${n} ${L(['次', 'x'])}` : k).join(W('、', ', '));
+    const kinds = Object.entries(g.list.reduce((m, c) => (m[L([c.kind_name || c.kind, c.kind_name_en || c.kind])] = (m[L([c.kind_name || c.kind, c.kind_name_en || c.kind])] || 0) + 1, m), {})).map(([k, n]) => n > 1 ? L([`${k} ${n} 次`, `${k} ×${n}`]) : k).join(W('、', ', '));
     const bad = g.list.filter(c => c.status === 'failed').length;
     sys.push({ at: g.at, html: `<details class="bt-sys"><summary>${fuRel(d).replace(/\d$/,'$& ')}${L(['自动执行 ', ' ran ']) }<b>${g.list.length}</b>${L([' 项：', ' tasks: '])}${esc(kinds)}${bad ? `<span class="bt-bad">${L([`，${bad} 项未完成`, `, ${bad} failed`])}</span>` : ''} <span class="f-go">${L(['查看 ›', 'View ›'])}</span></summary>`
       + `<div>${g.list.map(c => `<a onclick="tkOpen().then(()=>tkDetail(${c.id}))" translate="no" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(c.title)}<span>${esc(tkRes(c))}</span></a>`).join('')}</div></details>` });
@@ -200,9 +202,9 @@ function bcHtml() {
   if (sgg.length) out.push(sgg.length > 3
     ? `<div class="v6-pick">${sgg.map(q => { const [n, ...w] = q.split(' · '); return `<button onclick="bcAsk(${esc(JSON.stringify(n))})"><span translate="no">${esc(n)}</span><span class="v6-r">${esc(w.join(' · '))}</span><span class="v6-ch">›</span></button>`; }).join('')}</div>`
     : `<div class="bc-ex">${sgg.map(q => `<button class="mini" onclick="bcAsk(${esc(JSON.stringify(q))})">${esc(q)}</button>`).join('')}</div>`);
-  return `<div class="bc-feed" id="bcFeed" onscroll="bcDownFit()">${(bc?.items || []).length >= bcLimit || (!bcOlder && (bc?.items || []).some(m => m.id <= (bc.since || 0))) ? `<button type="button" class="mini bc-earlier" onclick="bcEarlier()">${L(['更早的对话', 'Earlier messages'])}</button>` : ''}${out.join('') || (bcBusy ? '' : ndsWelcome(ready))}
+  return `<div class="bc-feed" id="bcFeed" onscroll="bcDownFit()">${(bc?.items || []).length >= bcLimit || (!bcOlder && (bc?.items || []).some(m => m.id <= (bc.since || 0))) ? `<button type="button" class="mini bc-earlier" onclick="bcEarlier()">${L(['更早的对话', 'Earlier messages'])}</button>` : ''}${!bc && bcErr ? dsErr(bcErr, 'bcLoad().then(renderBots)') : out.join('') || (bcBusy ? '' : ndsWelcome(ready))}
       ${bcBusy ? bm(`<div class="bc-a" id="bcLive" translate="no">${bcMd(bcRun()?.stream_text || '')}</div>`, null, { foot: `<span id="bcSteps">${bcStepsHtml()}</span>` }) : ''}</div>
-    <div class="as-foot"><div id="bcPlan">${planBar(bcRun()?.plan, true)}</div><div class="bc-ap" id="bcAp">${bcApHtml()}</div>${bcPrefHtml()}${chatIn({ k: 'bc', tx: 'bcIn', file: 'bcFile', clipOff: bcBusy, fresh: !out.length, ph: bcBusy ? L(['追加一句', 'Add a note']) : L(['问囤囤鼠', 'Ask Nuttle']), att: bcAttHtml(), tools: ready ? bcModelMenu() + bcUse() : `<button type="button" class="bc-tl" onclick="llmOpen()">${L(['连接模型','Connect model'])}</button>`, busy: bcBusy, send: 'bcAsk()', stop: 'bcStop()', draft: bcBusy ? localStorage[CHAT.bc.dk()] : chatDraft(CHAT.bc.dk()) })}</div>`;
+    <div class="as-foot"><div id="bcPlan">${planBar(bcRun()?.plan, true)}</div><div class="bc-ap" id="bcAp">${bcApHtml()}</div>${bcPrefHtml()}${chatIn({ k: 'bc', tx: 'bcIn', file: 'bcFile', clipOff: bcBusy, fresh: !out.length, ph: bcBusy ? L(['追加一句', 'Add a note']) : L(['问囤囤鼠', 'Ask Nuttle']), att: bcAttHtml(), tools: ready ? bcModelMenu() + bcUse() : !bcLlm ? '' : `<button type="button" class="bc-tl" onclick="llmOpen()">${L(['连接模型','Connect model'])}</button>`, busy: bcBusy, send: 'bcAsk()', stop: 'bcStop()', draft: bcBusy ? localStorage[CHAT.bc.dk()] : chatDraft(CHAT.bc.dk()) })}</div>`;
 }
 // Bot model and reasoning share one compact picker. Configuration remains in Settings.
 let bcModelBusy=false;
@@ -576,14 +578,14 @@ async function bcVideo(file, checkScope) {
     const cut = await shotCut(url, () => {});
     checkScope();
     const n = cut.list.length, pick = n <= 8 ? cut.list : Array.from({ length: 8 }, (_, i) => cut.list[Math.floor(i * n / 8)]);
-    let said = '';
+    let said = '', bad = '';
     if (await asrGate(L(['只发画面', 'Send frames only'])) === 'ready') {
       const wav = await tpWav(url).catch(() => null);
       checkScope();
-      if (wav) said = (await req('/api/asr/transcribe', { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: wav }).catch(() => ({}))).text || '';
+      if (wav) said = (await req('/api/asr/transcribe', { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: wav }).catch(e => { bad = e.message; return {}; })).text || '';
     }
     const head = L([`【视频：${file.name}，${fmtDur(cut.dur)}，${n} 个镜头，附 ${pick.length} 张关键帧（按时间先后）】`, `[Video: ${file.name}, ${fmtDur(cut.dur)}, ${n} shots, ${pick.length} keyframes in order]`]);
-    return { frames: pick.map(s => s.img), text: head + (said ? L([`\n台词：${said}`, `\nSpeech: ${said}`]) : L(['\n（无台词或未配置语音转写）', '\n(no speech, or speech-to-text not set up)'])) };
+    return { frames: pick.map(s => s.img), text: head + (said ? L([`\n台词：${said}`, `\nSpeech: ${said}`]) : bad ? L([`\n（语音转写失败：${bad}）`, `\n(speech-to-text failed: ${bad})`]) : L(['\n（无台词或未配置语音转写）', '\n(no speech, or speech-to-text not set up)'])) };
   } finally { URL.revokeObjectURL(url); }
 }
 async function bcDecide(ok, btn) {

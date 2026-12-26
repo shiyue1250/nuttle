@@ -66,8 +66,8 @@
 #epFilters #epAge{width:111px}
 #page-ep #epFilters #kw{width:clamp(160px,19vw,330px)}
 #epFilters #epExports{min-width:34px;min-height:34px;display:grid;place-items:center}
-#epBox>.l2-panel-hd{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:16px 20px;border-bottom:1px solid var(--line)}
-#epSeg{min-width:max-content}
+#epBox>.l2-panel-hd{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:16px 14px;border-bottom:1px solid var(--line)}
+#epSeg{min-width:max-content;margin-left:-12px}
 #epSeg button{font-size:var(--nds-ui);padding-inline:12px}
 #epBox #viewEp{min-height:0;overflow:auto}
 #viewEp table{table-layout:fixed;width:100%;min-width:710px}
@@ -78,7 +78,7 @@
 #viewEp th:nth-child(6){width:84px}
 #viewEp th:nth-child(7){width:132px}
 #page-ep #viewEp th{color:var(--ink-m);font-size:var(--nds-small)}
-#page-ep #epBody td{line-height:1.55;vertical-align:middle;overflow-wrap:anywhere}
+#page-ep #epBody td{height:64px;box-sizing:border-box;line-height:1.55;vertical-align:middle;overflow-wrap:anywhere}
 #page-ep #viewEp :is(th,td):nth-child(3){padding-inline:6px;overflow-wrap:normal}   /* 六位数也写得下一行 */
 #epBody :is(.mono,time,small){font-size:var(--nds-small);color:var(--ink-m)}
 #epBody td small,#epBody td .ell{display:block}

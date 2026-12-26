@@ -1,8 +1,12 @@
 // 首页：今天新增 + 各平台最近囤到的（按市场目录归到平台）+ 下载 + Agent 最近读取
-const KIND = { mail: ['邮件', 'emails'], favorite: ['收藏', 'favorites'], comment: ['评论', 'comments'], chat: ['聊天记录', 'chats'], message: ['消息', 'messages'], video: ['视频', 'videos'], product: ['商品', 'products'], variation: ['变体', 'variations'],
-  note: ['笔记', 'notes'], post: ['帖子', 'posts'], article: ['文章', 'articles'], doc: ['文档', 'docs'], live: ['直播', 'lives'], 'media.video': ['视频', 'videos'], 'media.image': ['图片', 'images'], 'media.audio': ['音频', 'audio'],
-  live_comment: ['直播评论', 'live comments'], live_member: ['直播观众', 'live viewers'], live_speech: ['直播原话', 'live transcripts'], topic: ['帖子', 'topics'], page: ['网页', 'pages'], link: ['链接', 'links'], file: ['文件', 'files'], movie: ['影视', 'titles'], listing: ['商品', 'listings'] };
-const kindName = k => L(KIND[k] || (/[/.]/.test(k) ? ['内容', 'items'] : [k, k]));   // 没登记类型的旧规则拿接口路径当类型：不露路径
+const KIND = { mail: ['邮件', 'Email'], favorite: ['收藏', 'Favorite'], comment: ['评论', 'Comments'], chat: ['聊天记录', 'Chat'], message: ['消息', 'Messages'], video: ['视频', 'Video'], product: ['商品', 'Product'], variation: ['变体', 'Variation'],
+  note: ['笔记', 'Note'], post: ['帖子', 'Post'], article: ['文章', 'Article'], doc: ['文档', 'Doc'], live: ['直播', 'Live'], 'media.video': ['视频', 'Video'], 'media.image': ['图片', 'Image'], 'media.audio': ['音频', 'Audio'],
+  live_comment: ['直播评论', 'Live comments'], live_member: ['直播观众', 'Live viewers'], live_speech: ['直播原话', 'Live transcript'], topic: ['帖子', 'Topic'], page: ['网页', 'Page'], link: ['链接', 'Link'], file: ['文件', 'File'], movie: ['影视', 'Title'], listing: ['商品', 'Listing'] };
+const kindName = k => L(KIND[k] || (/[/.]/.test(k) ? ['内容', 'Item'] : [k, k]));   // 没登记类型的旧规则拿接口路径当类型：不露路径
+// 谁写的：库里存的是接入程序自报的名字（codex-mcp-client），换成人认得的；没报名字的写 AI，自己起名的脚本照原样
+const aiBy = b => { const s = (b || '').replace(/^(agent|builtin):/, '');
+  return s === 'human' ? L(['你', 'you']) : s === 'program' ? L(['囤囤鼠', 'Nuttle']) : s === 'nuttle-bot' ? L(['囤囤鼠 Bot', 'Nuttle Bot']) : /^(rmcp|unknown|nuttle-device)?$/.test(s) ? 'AI'
+    : [[/codex/i, 'Codex'], [/claude/i, 'Claude Code'], [/gemini|antigravity/i, 'Gemini'], [/cursor/i, 'Cursor']].find(([re]) => re.test(s))?.[1] || s; };
 const byName = b => b === '本机的 AI' ? L([b, 'AI on this computer']) : b || '';   // 库里存的称呼
 // 「平台 · 类型」：视频号、公众号按应用叫（appOf），不笼统叫「微信」；企业微信的直播叫企业微信
 const srcKind = (p, k) => (k === 'live' && p === 'wechat-miniapp' ? L(['企业微信', 'WeCom']) : ['weixin', 'weixin-mp'].includes(p) ? appOf(p, k).name : platName(p)) + ' · ' + kindName(k);
@@ -90,7 +94,7 @@ function appOf(platform, kind) {
 }
 // 应用图标：品牌色圆角方块 + 白色标志（或一个字）；cls 定尺寸
 const appIco = (a, cls = '') => `<i class="app-ic ${cls}" style="--c:${a.c}" aria-hidden="true" translate="no">${a.g ? `<svg viewBox="0 0 24 24"><path d="${BRAND[a.g]}"/></svg>` : esc(a.t || [...a.name][0] || '·')}</i>`;
-const fwDay = i => { const d = new Date((home.flow.day0 + i * 86400) * 1000); return `${d.getMonth() + 1}/${d.getDate()}`; };
+const fwDay = i => fmtDay(home.flow.day0 + i * 86400);
 // 14 根柱：cols[i] = [[值, 颜色, 说明], …]，同一天的从下往上叠；高度按 14 天里最多的那天，线性
 function fwBars(cols) {
   const tot = cols.map(c => c.reduce((a, x) => a + x[0], 0)), max = Math.max(1, ...tot);

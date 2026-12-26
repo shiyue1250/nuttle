@@ -106,15 +106,11 @@ function renderDiscover() {
     if (hits > seen.hits) { seen.delta = hits - seen.hits; seen.at = Date.now(); }
     seen.hits = hits; discSeen.set(p.host, seen);
     const fresh = Date.now() - seen.at < 15000;
-    const clock = last ? new Date(last * 1000).toLocaleTimeString([], { hour12: false }) : '';
-    return `<tr><td><div class="${p.enabled ? '' : 'muted'}" translate="no">${esc(p.label || p.host)}</div><div class="muted mono" style="font-size:var(--fs-xs)">${esc(p.host)}</div>
-      <div class="muted" style="font-size:var(--fs-xs);margin-top:2px">${hits ? `已采 ${hits} 条 · 最近 ${clock}` : '暂无数据，刷新该网页'}${fresh ? ` <span class="stt on">+${seen.delta} 新</span>` : ''}</div></td>
-      <td style="width:1%"><div class="acts">
-        <button class="mini" onclick="openIfaces(${jsq(p.host)})">${W(`接口 ${eps.length}${off ? ` · 关 ${off}` : ''}`, `${eps.length} endpoints${off ? ` · ${off} off` : ''}`)}</button>
-        <button class="mini danger" onclick="delPlatform(${jsq(p.host)})">移除</button></div></td>
-      <td style="width:1%;padding-left:0"><span class="track${p.enabled ? ' on' : ''}" style="display:inline-block;cursor:pointer;vertical-align:middle"
-        title="${p.enabled ? '发现中，点击暂停' : '已暂停，点击继续'}" onclick="togglePlatform(${jsq(p.host)}, ${p.enabled ? 'false' : 'true'})"><span class="knob"></span></span></td></tr>`;
-  }).concat(gs.map(g => `<tr><td><div translate="no">${esc(g.title || g.hosts[0])}</div><div class="muted mono" style="font-size:var(--fs-xs)">${esc(g.hosts.join('  '))}</div></td>
+    return `<tr><td><div class="${p.enabled ? '' : 'muted'}" translate="no">${esc(p.label || p.host)}</div>
+      <div class="muted" style="font-size:var(--fs-xs);margin-top:2px">${p.label && p.label !== p.host ? `<span class="mono" translate="no">${esc(p.host)}</span> · ` : ''}${hits ? W(`已采 ${hits} 条 · `, `${hits} captured · `) + fmtAgo(last) : W('暂无数据，刷新该网页', 'No data yet — reload the page')}${fresh ? ` <span class="stt on">+${seen.delta} 新</span>` : ''}</div></td>
+      <td style="width:1%"><button type="button" role="switch" aria-checked="${!!p.enabled}" class="track" aria-label="${esc(W('采集 ', 'Capture ') + (p.label || p.host))}" title="${p.enabled ? '发现中，点击暂停' : '已暂停，点击继续'}" onclick="togglePlatform(${jsq(p.host)}, ${!p.enabled})"><span class="knob"></span></button></td>
+      <td style="width:1%"><div class="acts"><button class="mini" style="min-width:84px" onclick="openIfaces(${jsq(p.host)})">${W(`接口 ${eps.length}${off ? ` · 关 ${off}` : ''}`, `${eps.length} endpoints${off ? ` · ${off} off` : ''}`)}</button>${wkMore(`<button class="ghost danger-t" onclick="delPlatform(${jsq(p.host)})">${W('移除', 'Remove')}</button>`)}</div></td></tr>`;
+  }).concat(gs.map(g => `<tr><td><div translate="no">${esc(g.title || g.hosts[0])}</div><div class="muted mono" style="font-size:var(--fs-xs);margin-top:2px">${esc(g.hosts.join('  '))}</div></td>
       <td colspan="2" class="r"><button class="mini" onclick="adoptSite(${jsq(g.rule)},${jsq(g.title)})">开始发现</button></td></tr>`));
   // 扩展断开时即使已有自己加的网站也要提示，否则「开着的网站」整段消失却看不出原因
   const offNote = '浏览器扩展未连接';

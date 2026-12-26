@@ -14,8 +14,10 @@ async function viewMedia(path, host) {
 const mdShown = () => media.filter(m => !$('mdKind').value || m.kind === $('mdKind').value);
 function renderMedia() {
   const list = mdShown();
-  $('mdTitle').textContent = L(['媒体文件', 'Media files']) + ` · ${list.length}`; $('mdPath').textContent = mediaPath;
-  $('mdBody').innerHTML = list.length ? list.slice(0, 500).map(m => `
+  $('mdTitle').textContent = L(['媒体文件', 'Media files']) + (list.length ? ` · ${list.length}` : ''); $('mdPath').textContent = mediaPath;
+  $('mdTbl').hidden = $('mdAll').hidden = $('mdDl').hidden = !list.length; $('mdKind').hidden = !media.length;
+  put($('mdNone'), list.length ? '' : dsNone('tiles', L(['暂无图片或视频', 'No images or videos'])));
+  $('mdBody').innerHTML = list.map(m => `
     <tr>
       <td><input type="checkbox" ${mdSel.has(m.url) ? 'checked' : ''}
              onchange="this.checked ? mdSel.add(${jsq(m.url)}) : mdSel.delete(${jsq(m.url)});mdSync()"></td>
@@ -24,11 +26,10 @@ function renderMedia() {
                     style="width:44px;height:44px;object-fit:cover;border-radius:6px;background:var(--bg)"
                     onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'chip w',textContent:'图片'}))">`
             : '<span class="chip m" style="margin:0">视频</span>'}</td>
-      <td><a href="${esc(m.url)}" onclick="event.preventDefault();openUrl(this.href)" class="mono ell" style="display:block;max-width:560px;color:var(--fg)"
+      <td style="width:100%;max-width:0"><a href="${esc(m.url)}" onclick="event.preventDefault();openUrl(this.href)" class="mono ell" style="display:block;max-width:none;color:var(--fg)"
              title="${esc(m.url)}">${esc(m.url)}</a></td>
       <td class="r muted">${m.n}</td>
-    </tr>`).join('')
-    : `<tr><td colspan="4" class="empty">未找到图片或视频</td></tr>`;
+    </tr>`).join('');
   mdSync();
 }
 // 全选按钮跟着现状写「全选 / 全不选」，一个没选时「下载选中」不能点

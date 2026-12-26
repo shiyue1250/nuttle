@@ -226,7 +226,7 @@ async function caseRelationLoad(d,seq){
   try {
     const pg=await req('/api/work/project?id='+d.pid);
     if(!abilityLive(d)||seq!==d.seq||!host.isConnected||pg.project?.id!==d.pid)return;
-    host.innerHTML=`<label>${esc(pg.project.name)}<nt-select id="caseTask"><option value="">${L(['不关联事项','No item'])}</option>${pg.items.filter(i=>i.project_id===d.pid&&!wkFin(i.status)).map(i=>`<option value="${i.id}">#${i.id} ${esc(i.title)}</option>`).join('')}</nt-select></label>`;
+    host.innerHTML=`<label>${esc(pg.project.name)}<nt-select id="caseTask"><option value="">${L(['不关联事项','No item'])}</option>${pg.items.filter(i=>i.project_id===d.pid&&!FU_DONE.includes(i.status)).map(i=>`<option value="${i.id}">#${i.id} ${esc(i.title)}</option>`).join('')}</nt-select></label>`;
     if(d.practice.id)caseSaved(d);
   }catch(err){if(abilityLive(d))$('abilityAlert').textContent=err.message;}
 }
@@ -251,7 +251,7 @@ async function caseCommit() {
     if(d.pid){
       const pg=await req('/api/work/project?id='+d.pid);
       if(!abilityLive(d))return;
-      if(pg.project?.id!==d.pid || task&&!pg.items.some(i=>i.id===task&&i.project_id===d.pid&&!wkFin(i.status))) throw Error(L(['项目或事项已不可用','Project or item unavailable']));
+      if(pg.project?.id!==d.pid || task&&!pg.items.some(i=>i.id===task&&i.project_id===d.pid&&!FU_DONE.includes(i.status))) throw Error(L(['项目或事项已不可用','Project or item unavailable']));
     }
     if(!d.practice.id){
       if(d.practice.pending)throw Error(L(['上次写入结果未确认，先查看成品库','Check the previous save in Pieces first']));

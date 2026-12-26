@@ -1,5 +1,5 @@
 // 任务抽屉：一张表，表头固定 任务 · 类型 · 怎么来的 · 时间 · 结果 · 状态；每行同高同六格，没结果写「—」。
-// 同一天同样结果的例行任务后端并成一行（tasks::page 的 FOLD）：卡上 n = 次数、tokens = 合计，「结果」前写「N 次 ·」，时间是最近一次
+// 同一天同样结果的例行任务后端并成一行（tasks::page 的 FOLD）：卡上 n = 次数、tokens = 合计，标题后写「×N」，时间是最近一次
 // 在跑 / 排队 / 等你在前，其余新到旧；一页条数按抽屉高度算满，底部页码，不滚动加载。点一行在抽屉里换成详情
 const TK_PL = { running: ['执行中', 'Running', 'run'], queued: ['排队中', 'Queued', ''], waiting: ['待确认', 'Needs you', 'wait'], failed: ['未完成', 'Failed', 'bad'], dropped: ['已取消', 'Cancelled', 'done'], done: ['完成', 'Done', 'done'] };
 const tkPl = c => { const s = TK_PL[c.status] || ['', '', '']; return `<span class="tk-pl ${s[2]}">${L([s[0], s[1]])}</span>`; };
@@ -8,44 +8,43 @@ const tkFrom = c => L(c.origin === 'chat' ? ['你问的', 'You asked'] : c.origi
 const tkPlain = s => String(s || '').replace(/!?\[([^\]]*)\]\([^)]*\)?/g, '$1').replace(/\|[\s:|-]*-{3,}[\s:|-]*/g, ' ').replace(/\s*\|\s*/g, ' · ').replace(/(^|\s)(#{1,6}|>)(?=\s)/g, '$1').replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').replace(/^[\s·]+|[\s·]+$/g, '');
 const tkRes = c => c.status === 'waiting' ? tkPlain(c.question) || L(['等你决定', 'Waiting for you']) : ['done', 'failed'].includes(c.status) ? tkPlain(c.summary) || '—' : '—';
 // 同一天同样结果的例行任务并成一行（规则同 tasks::page 的 FOLD）：留最近一次，n = 次数。Bot 页任务栏用；抽屉由后端并
-const tkFold = list => { const m = new Map(); for (const c of list) { const k = ['done', 'failed'].includes(c.status) && c.origin !== 'chat' ? [c.status, c.kind, c.target, c.title, c.summary, new Date(c.created * 1000).toDateString()].join('\x1f') : 'id' + c.id; const g = m.get(k); if (g) g.n++; else m.set(k, { ...c, n: 1 }); } return [...m.values()]; };
+const tkFold = list => { const m = new Map(); for (const c of list) { const k = ['done', 'failed'].includes(c.status) && c.origin !== 'chat' ? [c.status, c.kind, c.target, c.title, c.summary, new Date(c.created * 1000).toDateString()].join('\x1f') : 'id' + c.id; const g = m.get(k); if (g) g.n++; else m.set(k, { ...c, n: 1 }); } const at = c => c.ended || c.started || c.created; return [...m.values()].sort((a, b) => at(b) - at(a)); };   // 按写出来的那个时间排
 // 定时任务做好的一次 = 一份报告
 const tkRep = c => c?.status === 'done' && c.origin === 'chat' && String(c.target || '').startsWith('sub:');
 let tkPg = 1, tkPer = 12, tkTotal = 0, tkCur = null;
 async function tkOpen() {
   tkCur = null; tkPg = 1;
+  put($('tkBody'), tmLoadingState());
   drOpen('drTask');
   await tkDrawer();
 }
 async function tkDrawer() {
   if (tkCur) return tkDetail(tkCur);
   const body = $('tkBody');
-  // 一页放多少：抽屉正文高度减去上下留白和页码一行，每条 60
-  tkPer = Math.max(5, Math.floor((body.clientHeight - 96) / 60));
-  const l = await tkReq(`/api/tasks?offset=${(tkPg - 1) * tkPer}&limit=${tkPer}`).catch(() => null);
-  if (!l) return put(body, `<div class="side-alert">${L(['任务列表读取失败', 'Could not load tasks'])} <a class="olink" onclick="tkDrawer()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a></div>`);
+  // 一页放多少：弹窗最高能到的高度减去标题、上下留白和页码一行，每条 60（弹窗跟着内容长，不能拿它现在的高度算）
+  tkPer = Math.max(5, Math.floor((parseFloat(getComputedStyle($('drTask')).maxHeight) || innerHeight * .84) / 60 - 3));
+  let why = '';
+  const l = await tkReq(`/api/tasks?offset=${(tkPg - 1) * tkPer}&limit=${tkPer}`).catch(e => { why = e.message; });
+  if (!l) return put(body, errBar(L(['无法读取执行记录', 'Couldn’t load runs']), why, 'tkDrawer()'));
   tkTotal = l.total; tk = { ...(tk || {}), page: l.items };
-  const pages = Math.max(1, Math.ceil(tkTotal / tkPer)), a = (tkPg - 1) * tkPer;
-  const nums = [...new Set([1, tkPg - 1, tkPg, tkPg + 1, pages])].filter(n => n >= 1 && n <= pages).sort((x, y) => x - y);
-  put($('tkHd'), `<b style="flex:1">${L(['任务', 'Tasks'])}</b><a class="f-go" onclick="tkHow()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['自动任务 ›', 'Automatic tasks ›'])}</a><button class="ghost-pill dr-x" aria-label="${L(['关闭', 'Close'])}" title="${L(['关闭', 'Close'])}" onclick="drClose('drTask')">✕</button>`);
-  put(body, (l.items.length ? l.items.map(c => `<div class="tk-tr" role="button" tabindex="0" onclick="tkDetail(${c.id})" onkeydown="keyAct(event,this)"><div><b translate="no">${esc(c.title)}</b><small translate="no">${c.n > 1 ? L([`${c.n} 次 · `, `${c.n}× · `]) : ''}${esc(tkRes(c))}</small></div>`
+  put($('tkHd'), `<b style="flex:1">${L(['执行记录', 'Runs'])}</b><a class="f-go" onclick="tkHow()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['定时与自动 ›', 'Schedules ›'])}</a><button class="ghost-pill dr-x" aria-label="${L(['关闭', 'Close'])}" title="${L(['关闭', 'Close'])}" onclick="drClose('drTask')">✕</button>`);
+  put(body, (l.items.length ? l.items.map(c => `<div class="tk-tr" role="button" tabindex="0" onclick="tkDetail(${c.id})" onkeydown="keyAct(event,this)"><div><b translate="no">${esc(c.title)}${c.n > 1 ? `<span class="num"> ×${c.n}</span>` : ''}</b><small translate="no">${esc(tkRes(c))}</small></div>`
       + `<span class="tk-tm">${fuRel(c.ended || c.started || c.created, true)}</span>${c.status === 'done' ? '' : tkPl(c)}</div>`).join('')
-      : `<div class="nds-empty">${ndsIcon('timer')}<span>${L(['暂无任务', 'No tasks yet'])}</span></div>`)
-    + `<div class="tk-pg"><span class="grow">${tkTotal ? L([`第 ${a + 1}–${a + l.items.length} 条，共 ${tkTotal} 条`, `${a + 1}–${a + l.items.length} of ${tkTotal}`]) : ''}</span>`
-    + (pages > 1 ? `<button class="ghost mini" ${tkPg === 1 ? 'disabled' : ''} onclick="tkPg--;tkDrawer()">‹</button>${nums.map((n, i) => (i && n - nums[i - 1] > 1 ? '<span>…</span>' : '') + `<button class="ghost mini${n === tkPg ? ' act' : ''}" onclick="tkPg=${n};tkDrawer()">${n}</button>`).join('')}<button class="ghost mini" ${tkPg === pages ? 'disabled' : ''} onclick="tkPg++;tkDrawer()">›</button>` : '') + '</div>');
+      : `<div class="nds-empty">${ndsIcon('timer')}<span>${L(['暂无执行记录', 'No runs yet'])}</span></div>`)
+    + `<div class="pager">${pagerHtml({ total: tkTotal, page: tkPg, per: tkPer, go: 'tkPg=__P__;tkDrawer()' })}</div>`);
 }
 // 任务详情：标题 + 状态；类型 · 怎么来的 · 时间 · 用时；结果一段；结果下按状态给按钮；经过几步带时间
 async function tkDetail(id) {
   tkCur = id;
   const c = (tk?.page || []).find(x => x.id === id) || (tk?.items || []).find(x => x.id === id);
   if (!c) { tkCur = null; return tkDrawer(); }
-  put($('tkHd'), `<a class="f-go" style="flex:1;text-align:left" onclick="tkCur=null;tkDrawer()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['‹ 任务', '‹ Tasks'])}</a><button class="ghost-pill dr-x" aria-label="${L(['关闭', 'Close'])}" title="${L(['关闭', 'Close'])}" onclick="drClose('drTask')">✕</button>`);
+  put($('tkHd'), `<a class="f-go" style="flex:1;text-align:left" onclick="tkCur=null;tkDrawer()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['‹ 执行记录', '‹ Runs'])}</a><button class="ghost-pill dr-x" aria-label="${L(['关闭', 'Close'])}" title="${L(['关闭', 'Close'])}" onclick="drClose('drTask')">✕</button>`);
   put($('tkBody'), tkDetailHtml(c, "drClose('drTask');"));
 }
 // 详情正文抽屉和 Bot 任务栏共用一份；leave = 去别处之前要先做的（抽屉先关，栏里不用）
 function tkDetailHtml(c, leave) {
   const id = c.id;
-  const t = s => s ? new Date(s * 1000).toTimeString().slice(0, 8) : '';
+  const t = s => !s ? '' : fuDay0(new Date(s * 1000)) === fuDay0(new Date(c.created * 1000)) ? new Date(s * 1000).toTimeString().slice(0, 8) : fuRel(s, true);   // 隔天才结束的写上日子
   const dur = c.started && c.ended ? Math.max(1, c.ended - c.started) : 0;
   const go = tkResultGo(c, leave);
   const acts = { running: `<button class="mini" onclick="tkCancel(${id},this)">${L(['停止', 'Stop'])}</button>`, queued: `<button class="mini" onclick="tkCancel(${id},this)">${L(['取消', 'Cancel'])}</button>`,

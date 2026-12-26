@@ -4,7 +4,9 @@ const flPf = x => x.source === 'wechat' ? ['wechat', L(['微', 'W']), L(['微信
   : x.source === 'telegram' ? ['telegram','T','Telegram'] : x.source === 'keyword' ? ['keyword', '#', L(['关键词', 'Keywords'])] : [x.platform, catOf(x.platform)?.letter || x.platform.slice(0, 1).toUpperCase(), platName(x.platform)];
 const flHue = t => [...String(t)].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 360, 7);
 // 头像首字：跳过「【」「@」、emoji 等符号，取第一个字 / 字母 / 数字（原来群名「【龙华区】」显示成「【」）
-const flInit = t => ([...String(t || '')].find(c => /[\p{L}\p{N}]/u.test(c)) || '?').toUpperCase();
+// 名字里只有看不见的字符：写「空白昵称」，不留一截空白
+const flNick = t => /[^\s\u3164\u115f\u1160\uffa0\u200b-\u200f\u2060\ufeff\u{e0000}-\u{e0fff}]/u.test(t || '') ? esc(t) : `<i class="sub">${L(['空白昵称', 'Blank name'])}</i>`;
+const flInit = t => ([...String(t || '')].find(c => /[\p{L}\p{N}]/u.test(c) && !/[\u3164\u115f\u1160\uffa0]/.test(c)) || '?').toUpperCase();
 function flRow(x) {
   const [, letter] = flPf(x), name = x.name || x.id;
   const av = x.source === 'keyword' ? '#' : flInit(name);
@@ -16,7 +18,7 @@ function flRow(x) {
       <div class="fl-l1"><span class="fl-name" translate="no">${esc(name)}</span>${x._dev && flTab !== 'dev:' + x._dev ? `<span class="fl-devtag" title="${esc(x._devName)}" translate="no">${esc(x._tag)}${x._on ? '' : L([' · 不在线', ' · offline'])}</span>` : ''}<span class="fl-time">${x.last_time ? fmtAgo(x.last_time) : ''}</span></div>
       <div class="fl-l2"><span class="fl-sum" translate="no">${x._gone ? L(['所有电脑均无法读取', 'Not on any computer']) : x._dev && !x._on ? L(['该电脑离线，暂无动态', 'That computer is offline']) : x.missing ? L(['待读取', 'Not read yet']) : wxEmo(esc(x.summary || (x.source === 'keyword' ? L(['暂无内容', 'Nothing yet']) : '')))}</span>${hit ? `<span class="fl-hit" translate="no">${L(['命中', 'Hit'])} ${esc(hit)}</span>` : ''}${x.unread > 0 ? `<b class="fl-badge">${x.unread > 99 ? '99+' : x.unread}</b>` : ''}</div>
     </div>
-    <button class="fl-x" title="${x.source === 'feishu' ? L(['在飞书设置中取消', 'Unfollow in Feishu settings']) : L(['取消关注', 'Unfollow'])}" aria-label="${L(['取消关注', 'Unfollow'])}" onclick="event.stopPropagation();flUnfollow(${jsq(x.source)},${jsq(x.id)})">×</button></div>`;
+    <button class="fl-x" title="${x.source === 'feishu' ? L(['在飞书设置中取消', 'Unfollow in Feishu settings']) : L(['取消关注', 'Unfollow'])}" aria-label="${L(['取消关注', 'Unfollow'])}" onclick="event.stopPropagation();flUnfollow(${jsq(x.source)},${jsq(x.id)})">✕</button></div>`;
 }
 let follows = null, flChats = [], flSel = new Set(), flTab = '';
 // 关注跨电脑：本机读不到的关注会话去问别的电脑；只在打开关注页、点刷新时问，不轮询
@@ -65,7 +67,7 @@ function loadFollows() {
   flAt = Date.now();
   return flP = req('/api/follows').catch(() => null).then(v => {
     if (sample !== smp || generation !== teamPageGeneration) return;
-    follows = v;
+    if (v) follows = v;
     renderFollows();
     if (!flRemote) flRemoteLoad(false);
   }).finally(() => { flP = null; });
@@ -190,12 +192,12 @@ async function flPick() {
   if (!follows?.wechat_enabled) return toast(L(['先开启微信本机数据', 'Turn on WeChat local data first']), { label: L(['去开启', 'Turn on']), run: () => pfGo('weixin') });
   const r = await req('/api/wechat-local/chats').catch(e => ({ error: e.message }));
   if (r.error) return toast(r.error);
-  flChats = r.chats || []; flSel = new Set(follows.wechat || []);
+  flChats = (r.chats || []).filter(c => !c.sys); flSel = new Set(follows.wechat || []);
   $('flSearch').value = '';
   flPickRender();
   dlgFollow.showModal();
 }
-const flPickShown = () => { const kw = $('flSearch').value.trim().toLowerCase(); return [kw, flChats.filter(c => !kw || (c.name || '').toLowerCase().includes(kw)).slice(0, 200)]; };
+const flPickShown = () => { const kw = $('flSearch').value.trim().toLowerCase(); return [kw, flChats.filter(c => !kw || (c.name || '').toLowerCase().includes(kw))]; };
 // 批量选——勾「全选」选中当前列出的（搜索结果）全部，再勾一次全部取消；单个勾选只刷新这一行，不重画列表（不跳滚动位置）
 function flPickHead() {
   const [kw, list] = flPickShown();

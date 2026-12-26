@@ -123,16 +123,16 @@ function rpShow() {
   // 旧的在左、新的在右
   put($('rpNav'), many ? step(1, L(['上一次', 'Previous']), rp.i < rp.list.length - 1) + `<span class="num">${rp.list.length - rp.i} / ${rp.list.length}</span>` + step(-1, L(['下一次', 'Next']), rp.i > 0) : '');
   $('rpFt').hidden = !c;
-  put($('rpBody'), c ? rpHtml(rpParse(c.result_ref?.text || c.summary)) : rp.miss ? `<div class="empty">${L(['这份报告已不在记录里', 'This report is no longer on record'])}</div>` : `<div class="empty">${L(['读取中…', 'Loading…'])}</div>`);
+  put($('rpBody'), c ? rpHtml(rpParse(c.result_ref?.text || c.summary)) : rp.miss ? `<div class="empty">${L(['这份报告已不在记录里', 'This report is no longer on record'])}</div>` : tmLoadingState());
 }
 function rpGo(d) { rp.i -= -d; rp.id = rp.list[rp.i].id; rpShow(); $('rpBody').scrollTop = 0; }
 const rpText = () => { const c = rp.list[rp.i]; return c.result_ref?.text || c.summary; };
-async function rpCopy(btn) { try { await navigator.clipboard.writeText(rpText()); okMark(btn, W('已复制', 'Copied')); } catch (e) { toast(e.message); } }
+async function rpTextCopy(btn) { try { await navigator.clipboard.writeText(rpText()); okMark(btn, W('已复制', 'Copied')); } catch (e) { toast(e.message); } }
 async function rpKeep(btn) {
-  const c = rp.list[rp.i], d = new Date((c.ended || c.created) * 1000);
+  const c = rp.list[rp.i];
   btn.disabled = true;
   try {
-    const r = await postJ('/api/pieces', { kind: 'report', title: `${rpName(c.title)[0]} ${d.getMonth() + 1}-${String(d.getDate()).padStart(2, '0')}`, body: rpText() });
+    const r = await postJ('/api/pieces', { kind: 'report', title: `${rpName(c.title)[0]} ${fmtDay(c.ended || c.created)}`.replaceAll('\u2060', ''), body: rpText() });
     toast(W('已存入成品', 'Saved to pieces') + ' #' + r.id, { label: W('打开', 'Open'), run: () => { drClose('drRep'); pcGo(r.id); } });
   } catch (e) { toast(e.message); } finally { btn.disabled = false; }
 }

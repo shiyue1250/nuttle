@@ -260,6 +260,7 @@ pub fn convert(db: &Connection, b: &Value) -> Result<Value, String> {
     let t = now();
     tx.execute("INSERT INTO work_projects (name, goal, created, updated) VALUES (?1, ?2, ?3, ?3)", params![crate::insights::cut(name, 40), a["conclusion"].as_str().unwrap_or(""), t]).map_err(ie)?;
     let pid = tx.last_insert_rowid();
+    let en = crate::store::setting(&tx, "ui_lang", "zh") == "en";   // 这里写下的标题和说明跟着界面语言
     let add = |kind: &str, title: &str, owner: &str, quote: &str| -> Result<(), String> {
         tx.execute(
             "INSERT INTO work_items (project_id, platform, chat_id, kind, title, owner, asker, status, by, via, created, updated) VALUES (?1, ?2, '', ?3, ?4, ?5, '', ?6, 'human', '其他', ?7, ?7)",
@@ -272,7 +273,8 @@ pub fn convert(db: &Connection, b: &Value) -> Result<Value, String> {
     };
     for i in &pick {
         let pt = &pts[*i];
-        add("need", pt["point"].as_str().unwrap_or(""), "我", &format!("评估里估 {}", pt["effort"].as_str().unwrap_or("")))?;
+        let effort = pt["effort"].as_str().unwrap_or("");
+        add("need", pt["point"].as_str().unwrap_or(""), "我", &if en { format!("Estimate in the assessment: {effort}") } else { format!("评估里估 {effort}") })?;
     }
     let qs: Vec<&str> = if let Some(edited)=b.get("questions") {
         let invalid="请核对问题和长度 / Check questions and length";
@@ -285,10 +287,11 @@ pub fn convert(db: &Connection, b: &Value) -> Result<Value, String> {
     };
     if !qs.is_empty() {
         let list = qs.iter().enumerate().map(|(i, q)| format!("{}. {q}", i + 1)).collect::<Vec<_>>().join("\n");
-        add("todo", &format!("向客户确认评估中的 {} 个问题", qs.len()), "我", &format!("从评估转来\n{list}"))?;
+        let title = if en { format!("Confirm {} open questions with the client", qs.len()) } else { format!("向客户确认评估中的 {} 个问题", qs.len()) };
+        add("todo", &title, "我", &format!("{}\n{list}", if en { "From the assessment" } else { "从评估转来" }))?;
     }
     tx.execute("UPDATE pieces SET project_id=?1, updated=?2 WHERE id=?3", params![pid, t, id]).map_err(ie)?;
-    tx.execute("INSERT INTO pieces (kind, title, body, project_id, assess_id, created, updated) VALUES ('case', ?1, '', ?2, ?3, ?4, ?4)", params![format!("案例：{name}"), pid, id, t]).map_err(ie)?;
+    tx.execute("INSERT INTO pieces (kind, title, body, project_id, assess_id, created, updated) VALUES ('case', ?1, '', ?2, ?3, ?4, ?4)", params![if en { format!("Case: {name}") } else { format!("案例：{name}") }, pid, id, t]).map_err(ie)?;
     let case = tx.last_insert_rowid();
     tx.commit().map_err(ie)?;
     crate::bot_memory::seed_project(db, pid);
@@ -443,7 +446,7 @@ pub async fn ask(app: &crate::store::Shared, text: &str, topic: Option<i64>, for
     tokio::spawn(async move {
         // 评估作为一个任务进 Bot 任务表（离开这页也在跑，做好了通知）
         let title = format!("评估：{}", crate::insights::cut(&t, 30));
-        let r = crate::tasks::track(&a, "assess", "ui", "know", &title, crate::bot_chat::send(&a, &format!("/评估 {t}"), &[], false), |_| "评估已完成，结果在知识页".to_string()).await;
+        let r = crate::tasks::track(&a, "assess", "ui", "know", &title, crate::bot_chat::send(&a, &format!("/评估 {t}"), &[], false), |_| "评估已完成".to_string()).await;
         let mut g = ASSESSING.lock().unwrap_or_else(|e| e.into_inner());
         *g = match r {
             Err(e) => Some(json!({ "at": now(), "text": t, "error": e })),

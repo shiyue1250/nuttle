@@ -37,11 +37,11 @@ function ndsWorkflowOverview(d){
     return `<button type="button" class="wf-item" data-w="ndsResume:${n}"><i>${n+1}</i><span>${esc(r.plan.name)}<small>${esc(r.plan.goal)} · ${steps.length} ${W('步','steps')}</small></span>${ndsIcon('next')}</button>`;
   }).join('');
   return [
-    wfPane(`<h2>${W('流程与版本','Workflows and versions')} · ${versions.length}</h2>
+    wfPane(`<h2>${W('流程与版本','Workflows and versions')}${versions.length?' · '+versions.length:''}</h2>
       ${b.draft?`<button type="button" class="wf-item act" data-w="tab:edit">${ndsIcon('edit')}<span>${esc(b.draft.name)}<small>${W('继续编辑草案','Continue editing draft')}</small></span>${ndsIcon('next')}</button>`:''}
       ${rows||`<div class="nds-empty">${ndsIcon('layers')}<strong>${W('暂无已保存的版本','No saved versions')}</strong><span>${W('导入一份方法，核对每步交付后保存','Import instructions and review each output before saving')}</span></div>`}`,
       btn(W('查看市场示例','Explore examples'),'tab:market')+btn(W('导入技能','Import skill'),'tab:import',!versions.length)),
-    wfPane(`<h2>${W('本组试跑记录','Group run history')} · ${runs.length}</h2>${hist||`<div class="nds-empty">${ndsIcon('timer')}<span>${W('选择已保存的版本，先制定试跑计划','Choose a saved version to plan your first run')}</span></div>`}`,btn(W('管理工作组','Manage groups'),'tab:groups'))
+    wfPane(`<h2>${W('本组试跑记录','Group run history')}${runs.length?' · '+runs.length:''}</h2>${hist||`<div class="nds-empty">${ndsIcon('timer')}<span>${W('选择已保存的版本，先制定试跑计划','Choose a saved version to plan your first run')}</span></div>`}`,btn(W('管理工作组','Manage groups'),'tab:groups'))
   ];
 }
 function ndsWorkflowNav(d){
@@ -90,10 +90,8 @@ async function ndsPreviewMaterial(t,cur){
   if(!live()){ndsTeamRevoke();return;}
   host.textContent=W('正在读取资料…','Loading material…');
   try{
-    const res=await fetch('/api/teams/object?'+new URLSearchParams({team:t.id,obj:cur.obj}),{signal:state.controller.signal});
-    if(!res.ok)throw Error();
-    const o=await res.json();if(!live())return;
-    if(!o?.meta?.readable||o.team!==t.id||o.meta.obj!==cur.obj||o.meta.kind!==cur.kind||o.meta.ver!==cur.ver||(cur.updated!=null&&o.meta.updated!==cur.updated)||(o.meta.scope_project||null)!==(cur.scope_project||null))throw Error();
+    const o=await req('/api/teams/object?'+new URLSearchParams({team:t.id,obj:cur.obj}),{signal:state.controller.signal});if(!live())return;
+    if(!o?.meta?.readable||o.team!==t.id||o.meta.obj!==cur.obj||o.meta.kind!==cur.kind||o.meta.ver!==cur.ver||(cur.updated!=null&&o.meta.updated!==cur.updated)||(o.meta.scope_project||null)!==(cur.scope_project||null))throw Error(W('资料已变更，需重新读取','The material changed. Reload it.'));
     const data=o.data;
     if(!data){host.textContent=W('等待其他成员的设备上线同步','Waiting for another member’s device to sync');return;}
     const text=x=>typeof x==='string'?x.trim():'';
@@ -109,12 +107,8 @@ async function ndsPreviewMaterial(t,cur){
     const clean=lines.map(text).filter(Boolean);
     host.innerHTML=clean.length?clean.map(s=>`<p translate="no">${esc(s)}</p>`).join(''):esc(W('打开资料查看完整内容','Open the material for full details'));
     if($('tmStudio')){state.meta=o.meta;tmDocReferences(state,cur);}
-  }catch{
-    if(!live())return;
-    host.textContent=W('无法预览。刷新团队资料，核对访问范围。','Preview unavailable. Refresh to check access.');
-    const retry=document.createElement('button');
-    retry.className='nds-link';retry.textContent=W('重新读取','Retry');
-    retry.onclick=()=>{if(live()){ndsTeamRevoke();tmLoad();}};host.append(retry);
+  }catch(e){
+    if(live())host.innerHTML=dsErr(e.message,'ndsTeamRevoke();tmLoad()');
   }
 }
 function ndsReaderSetup(){

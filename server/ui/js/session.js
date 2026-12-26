@@ -13,20 +13,23 @@ function asOpen(pid, sid) {
   if (!resumePending && !same) feedTo($('asFeed'), old?.y);
 }
 // 换会话 / 换项目：手头有会话清单就立刻按新的画（对话区先空着，记录到了再填），不让上一个会话的画面留着
-function asNow() { if ((ses.ag ||= agData) && pj && (!ses.sid || ses.ag.sessions.some(s => s.id === ses.sid))) asRender(); else put($('asMain'), ''); }
+function asNow() { if ((ses.ag ||= agData) && pj && (!ses.sid || ses.ag.sessions.some(s => s.id === ses.sid))) asRender(); else put($('asMain'), tmLoadingState()); }
 function asBack() { ses.pid > 0 ? wkGo(ses.pid) : tab('pj'); }
 function piIdentityChanged(){ses.previous=null;sdkReset();const current=ses.ag?.sessions?.find(s=>s.id===ses.sid);if(current?.agent==='pi'||(!ses.sid&&ses.agent==='pi')){clearTimeout(ses.t);ses.sid=null;ses.hist=null;ses.ag=null;ses.imgs=[];if($('asMain'))put($('asMain'),'');}pjAi=null;}
 async function asLoad() {
   const sample = smp, generation=teamPageGeneration, sid = ses.sid, at = crewHere();
   clearTimeout(ses.t);
   if (view !== 'as') { ses.xt?.close(); return; }
+  if (!$('asMain').firstElementChild) asNow();   // 直接落在这一页（重新载入）：先写「读取中」，没读到时换成原因
   if (ses.crew) crewLoad();   // 和会话清单同时取，不排队
-  const [ag, h] = await Promise.all([req('/api/agent' + (ses.sid ? '?sid=' + ses.sid : '')).catch(() => null), ses.sid ? req('/api/agent/session?id=' + ses.sid + '&limit=' + (ses.lim || 400)).catch(() => null) : null]);
+  let why = '';
+  const bad = e => { why = e.message; }, [ag, h] = await Promise.all([req('/api/agent' + (ses.sid ? '?sid=' + ses.sid : '')).catch(bad), ses.sid ? req('/api/agent/session?id=' + ses.sid + '&limit=' + (ses.lim || 400)).catch(bad) : null]);
   await asSettled();
+  if (!ag && view === 'as' && at === crewHere()) ses.t = setTimeout(asLoad, 10000);   // 这一次没读到：画面留着，过会儿再取
   if (!ag || view !== 'as'||generation!==teamPageGeneration || sample !== smp || at !== crewHere()) return;   // 取的路上换了会话：这份是上一个会话的，不用
   ses.ag = agSet(ag);
   const first = !ses.hist;
-  ses.hist = h;
+  ses.hist = h || (sid && ses.hist) || null; ses.bad = why;
   if (!pj) await req('/api/projects').then(r => { if (sample === smp && generation === teamPageGeneration) pj = r; }).catch(() => {});
   if (view !== 'as' || generation !== teamPageGeneration || sample !== smp || at !== crewHere()) return;
   asRender();
@@ -51,9 +54,9 @@ function asRender() {
     return put($('asMain'), dsNone('lock', $('asTitle').textContent));
   }
   if (ses.mode === 'term' && !s?.term) ses.mode = 'chat';   // 终端退出了：回到聊天
-  $('asTitle').textContent = $('asTitle').title = ses.crew ? L(['小组', 'Group']) : s ? s.title : L(['新会话', 'New session']);
+  $('asTitle').textContent = $('asTitle').title = ses.crew ? L(['小组', 'Group']) : s ? s.title : L(['新会话', 'New chat']);
   const gid = ses.crew || (crew.sid === ses.sid && crew.groups[crew.g]?.project) || ses.pid, grp = (ses.ag.crews || []).find(x => x.project === gid);
-  put($('asMks'), ses.crew || s && grp?.n > 1 ? `<button type="button" id="asCrew" aria-pressed="${!!ses.crew}" onclick="${ses.crew ? 'crewBack()' : `crewOpen(${gid})`}" title="${ses.crew ? L(['回到会话', 'Back to chat']) : L(['小组', 'Group'])}" aria-label="${ses.crew ? L(['回到会话', 'Back to chat']) : L(['小组', 'Group'])}">${[...new Set(ss.map(x => x.agent))].slice(0, 3).map(a => `<i>${agMark(a, 14)}</i>`).join('')}<span>${L(['小组', 'Group'])}</span>${!ses.crew && grp && crewFresh(grp) ? crewDot() : ''}</button>` : '');
+  put($('asMks'), ses.crew || s && grp?.n > 1 ? `<button type="button" id="asCrew" aria-pressed="${!!ses.crew}" onclick="${ses.crew ? 'crewBack()' : `crewOpen(${gid})`}" title="${ses.crew ? L(['回到会话', 'Back to chat']) : L(['小组', 'Group'])}" aria-label="${ses.crew ? L(['回到会话', 'Back to chat']) : L(['小组', 'Group'])}">${[...new Set(crew.groups[crew.g]?.project === gid ? crew.groups[crew.g].members.map(x => x.agent) : grp?.agents || [])].slice(0, 3).map(a => `<i>${agMark(a, 14)}</i>`).join('')}<span>${L(['小组', 'Group'])}</span>${!ses.crew && grp && crewFresh(grp) ? crewDot() : ''}</button>` : '');
   const it = (run, t, cls = '') => `<button type="button" class="ghost${cls}" onclick="${run}">${t}</button>`, rule = ses.pid != null ? it(`pjRuleOpen(${ses.pid})`, W('项目规则', 'Project rules')) : '', D = `this.closest('details')`;
   put($('asR'), (s && !ses.crew && ses.mode !== 'chat' ? `<button type="button" onclick="ses.mode='chat';asRender()">${L(['回到聊天', 'Back to chat'])}</button>` : '')
     + (ses.crew ? (ses.pane ? '' : `<button type="button" onclick="asPaneGo({k:'mem'})">${ndsIcon('users')}${L(['成员', 'Members'])}<span class="num">${crew.groups[0]?.members.length || ''}</span></button>`) + agMore(rule) : s ? agMore(it(`agRenameSession(${jsq(s.id)}, ${jsq(s.title)}, ${D})`, W('改名', 'Rename')) + rule
@@ -67,7 +70,7 @@ function asRender() {
   if (ses.mode === 'log' && s) {
     const canTerm = s.resumable && (s.agent === 'claude' || s.agent === 'codex');
     const rows = (ses.hist?.events || []).filter(e => e.kind === 'term' || (e.kind === 'tool' && /^(Bash|exec|shell|command|PowerShell)/i.test(e.tool?.name || '')));
-    const hm = x => new Date(x * 1000).toTimeString().slice(0, 8);
+    const hm = thTime;
     return put($('asMain'), `<div class="bc-feed"><pre class="as-log" translate="no">${rows.length ? rows.map(e => e.kind === 'term' ? `${hm(e.tool?.start || e.at)}　${L(['在终端里工作', 'Worked in the terminal'])}${(e.tool?.files || []).length ? ' · ' + e.tool.files.map(f => f.split(/[\\/]/).pop()).join(W('、', ', ')) : ''}` : `${hm(e.at)}　${e.tool?.ok === false ? '✗ ' : ''}${e.tool?.sum || e.tool?.name || ''}`).map(esc).join('\n') : esc(L(['本会话暂无命令记录', 'No commands in this chat yet']))}</pre></div>
       <div class="as-foot"><div class="as-line"><span>${L(['只读执行记录', 'Read-only run record'])}</span><button type="button" class="bt" onclick="asTerm()"${canTerm ? '' : ' disabled'} title="${canTerm ? '' : L(['发送首条消息后才能打开', 'Say something in chat first'])}">${L(['打开实时终端（高级）', 'Open live terminal (advanced)'])}</button></div></div>`);
   }
@@ -86,7 +89,7 @@ function asRender() {
   if (!s&&!ses.crew&&!c.agents.length)return put($('asMain'),dsNone('bot',L(['没有可用的 AI','No AI is ready']),L(['安装 Claude Code 或 Codex，或准备 Pi 执行组件','Install Claude Code or Codex, or prepare Pi']),`<button class="btn-ok" onclick="pjAiOpen(true)">${L(['检查本机 AI','Check agents'])}</button>`));
   if (!c.agents.includes(ses.agent)) ses.agent = [localStorage.asAgent, 'pi', c.agents[0]].find(x => c.agents.includes(x));   // 上次选的那家
   const a = s?.agent || ses.agent, asks = s ? ses.ag.asks.filter(x => x.session === s.id) : [], ask = asks[0], evs = ses.hist?.events || [];
-  const feed = ses.crew ? crewFeed() : s ? (evs.length >= (ses.lim || 400) ? `<button type="button" class="mini bc-earlier" onclick="ses.lim=(ses.lim||400)+400;asLoad()">${L(['更早的对话', 'Earlier messages'])}</button>` : '') + asFeed(evs, s.st === 'running' || !!ses.sending, s.bg, a) : asNewHtml(p, conns, c);
+  const feed = ses.crew ? crewFeed() : s ? (evs.length >= (ses.lim || 400) ? `<button type="button" class="mini bc-earlier" onclick="ses.lim=(ses.lim||400)+400;asLoad()">${L(['更早的对话', 'Earlier messages'])}</button>` : '') + (f => !ses.hist && ses.bad ? dsErr(ses.bad, 'asLoad()') : f || (ses.hist ? '' : tmLoadingState()))(asFeed(evs, s.st === 'running' || !!ses.sending, s.bg, a)) : asNewHtml(p, conns, c);
   const body = f => `<div class="bc-feed" id="asFeed" onscroll="feedFit(this)">${feed}</div><div class="as-foot${ask ? ' ask' : ''}">${f}</div>`;
   if (s?.term) return put($('asMain'), body(`<div class="as-line"><span>${L(['终端仍在运行，退出后可在此继续对话', 'The terminal is still open; come back here when it exits'])}</span><button type="button" class="bt pri" onclick="asTerm()">${L(['回到终端', 'Back to terminal'])}</button></div>`));
   const busy = !!s && (s.st === 'running' || s.st === 'waiting');
@@ -154,15 +157,16 @@ function asSteps(id) {
     return `<div class="${x.ok === false ? 'bad' : ''}"><i aria-hidden="true">${x.ok === false ? '✗' : '✓'}</i><b translate="no">${esc(name)}</b><span translate="no">${esc(sum)}</span></div>`;
   }).join('') };
 }
-// 旁边看一份成品：正文用成品页「预览」同一套转换；要改就整页打开
+// 旁边看一份成品：正文用成品页「预览」同一套转换；要改就整页打开。会话有了新内容就再取一遍（AI 可能刚改过它），取到之前照旧摆着
 function asPiece(id) {
+  const at = ses.hist?.events?.at(-1)?.id;
   let d = asPiece.d;
-  if (d?.id !== id) {
-    d = asPiece.d = { id };
-    Promise.all([req('/api/pieces/one?id=' + id), req(`/api/pieces/export?id=${id}&fmt=wechat&pv=1`)]).then(([c, x]) => Object.assign(d, { c, x }), e => { d.err = e.message; if (asPiece.d === d) asPiece.d = { ...d, id: null }; }).finally(() => ses.pane?.id === id && view === 'as' && asPane());
+  if (d?.id !== id || d.at !== at && !d.busy) {
+    d = asPiece.d = { ...(d?.id === id && d), id, at, busy: true, err: '' };
+    Promise.all([req('/api/pieces/one?id=' + id), req(`/api/pieces/export?id=${id}&fmt=wechat&pv=1`)]).then(([c, x]) => Object.assign(d, { c, x }), e => { d.err = e.message; }).finally(() => { d.busy = false; if (ses.pane?.id === id && view === 'as') asPane(); });
   }
   return { t: d.c?.title || L(['成品', 'Output']), act: `<button type="button" class="bt" onclick="pcGo(${id})">${L(['整页打开', 'Open full page'])}</button>`,
-    h: d.c ? pcKitView(d.c) + `<div class="pc-pv" translate="no">${d.x.text}</div>` : `<p class="sub">${d.err ? esc(d.err) : L(['读取中…', 'Loading…'])}</p>` };
+    h: d.c ? pcKitView(d.c) + `<div class="pc-pv" translate="no">${d.x.text}</div>` : d.err ? dsErr(d.err, 'asPiece.d=null;asPane()') : tmLoadingState() };
 }
 // 输入框里只有一个模型按钮：模型、思考强度、权限都在这一处；用量在它右边。没选过显示电脑上的默认；已有会话改了下一句生效，新会话随第一句带上
 function asMdl(s) {
@@ -322,7 +326,7 @@ const asScopeChip = () => { const n = asScopeList().filter(x => x.on).length; re
 async function asScopeEdit(btn) {
   const list = asScopeList();
   const rows = list.map((x, i) => `<label class="ds-check"><input type="checkbox" data-as-scope="${i}"${x.on ? ' checked' : ''}> <span translate="no">${esc(x.ref)}</span></label>`).join('');
-  const v = await askPop(btn, { title: W('资料范围','Source scope'), html: (rows || `<p class="sub">${W('暂无资料','No sources yet')}</p>`) + `<p class="sub">${W('勾选的资料随本会话后续消息一起发；调整只影响本会话','Checked sources go with this session’s next messages')}</p>`, placeholder: W('添加 nuttle: 引用或网址','Add a nuttle: reference or URL'), ok: W('保存','Save') });
+  const v = await askPop(btn, { title: W('资料范围','Source scope'), html: (rows || `<p class="sub">${W('暂无资料','No sources yet')}</p>`) + `<p class="sub">${W('勾选的资料随本会话后续消息一起发；调整只影响本会话','Checked sources go with this chat’s next messages')}</p>`, placeholder: W('添加 nuttle: 引用或网址','Add a nuttle: reference or URL'), ok: W('保存','Save') });
   if (v === null) return;
   const next = list.map((x, i) => ({ ...x, on: !!document.querySelector(`[data-as-scope="${i}"]`)?.checked }));
   const add = String(v || '').trim();
@@ -449,8 +453,8 @@ function pjAsHtml(pid) {
   if (!p) return '';
   const has = (p.dirs || []).length, ss = p.recent || [];
   // 标题 + 一个明确的「＋ 新会话」；下面每行点开就是那个会话。没目录时新会话不可用，写清先接目录（含义不明）
-  return `<aside class="pj-as"><div class="me-ch"><h3>${L(['AI 会话', 'AI sessions'])}</h3><span class="sub">${p.sessions?.n || 0}</span><span class="grow"></span><button class="mini" onclick="pjAsGo(${pid})"${has ? '' : ` disabled title="${L(['先接一个工作目录', 'Attach a working folder first'])}"`}>${L(['＋ 新会话', '+ New session'])}</button></div>`
-    + (has ? ss.map(s => asRowHtml(s, pid)).join('') || `<p class="sub" style="padding:4px 16px 14px;margin:0">${L(['暂无会话', 'No sessions yet'])}</p>`
+  return `<aside class="pj-as"><div class="me-ch"><h3>${L(['AI 会话', 'AI chats'])}</h3><span class="sub">${p.sessions?.n || 0}</span><span class="grow"></span><button class="mini" onclick="pjAsGo(${pid})"${has ? '' : ` disabled title="${L(['先接一个工作目录', 'Attach a working folder first'])}"`}>${L(['＋ 新会话', '+ New chat'])}</button></div>`
+    + (has ? ss.map(s => asRowHtml(s, pid)).join('') || `<p class="sub" style="padding:4px 16px 14px;margin:0">${L(['暂无会话', 'No chats yet'])}</p>`
       : `<p class="sub" style="padding:4px 16px 8px;margin:0">${L(['先接一个工作目录', 'Attach a working folder first'])}</p><p style="margin:0 16px 14px"><button class="pj-add" onclick="pjAttach(${pid})">${L(['＋ 选择目录', '+ Pick a folder'])}</button></p>`) + `</aside>`;
 }
 // 项目页头常驻的三项（建完项目后这三项就看不到了，藏得太深）：工作目录 / 绑定群聊 / 关联知识，只带数量、不列名字；点开就是各自的管理
@@ -466,25 +470,29 @@ const pjTriRow = (name, small, btns, link) => `<div class="ai-row"><div class="l
 // 一行一份；成品带类型和编号，周报 / 交付报告带起止日
 const pjOutRow = (t, sub, stt, go, oid) => `<button type="button" class="lk-ln wk-or"${oid ? ` data-oid="${oid}"` : ''} onclick="${go}"><span class="lk-x"><b translate="no">${esc(t)}</b><small>${sub.filter(Boolean).join(' · ')}</small></span>${stt}</button>`;
 const pjPcRow = p => pjOutRow(p.title || L(['未命名', 'Untitled']), [L(PC_KIND[p.kind] || PC_KIND.other), '#' + p.id, fmtAgo(p.updated)], PC_DOC.has(p.kind) ? '' : `<span class="stt ${{ ready: 'warn', published: 'on' }[p.status] || ''}">${L(PC_ST[p.status] || PC_ST.draft)}</span>`, `pcGo(${p.id})`);
-const pjRpRow = o => { const n = L(WK_OUT[o.kind] || [o.kind, o.kind]), t = (o.kind !== 'client_report' && o.title) || n; return pjOutRow(t, [t === n ? '' : n, o.since ? `${wkDay(o.since)}–${wkDay(o.until - 1)}` : '', fmtAgo(o.created)], `<span class="stt ${o.status === 'delivered' ? 'on' : ''}">${o.status === 'delivered' ? L(['已交付', 'Delivered']) : L(['草稿', 'Draft'])}</span>`, `wkOutOpen(${o.id})`, o.id); };
-function pjOutList(pid) { const pg = bdPg[pid], o = pg?.outputs || [], ps = [...(pg?.pieces || [])].sort((a, b) => b.id - a.id), n = o.length + ps.length; pjTriDlg(L([`「${pg.project.name}」的成品`, `Deliverables of “${pg.project.name}”`]), L([`${n} 份`, `${n} items`]), `<div class="pj-outs" onclick="if(event.target.closest('.wk-or'))dlgPjCv.close()">${ps.map(pjPcRow).join('')}${o.map(pjRpRow).join('')}</div>`); }
+const pjRpRow = o => { const n = L(WK_OUT[o.kind] || [o.kind, o.kind]), t = (o.kind !== 'client_report' && o.title) || n; return pjOutRow(t, [t === n ? '' : n, o.since ? fmtSpan(o.since, o.until - 1) : '', fmtAgo(o.created)], `<span class="stt ${o.status === 'delivered' ? 'on' : ''}">${o.status === 'delivered' ? L(['已交付', 'Delivered']) : L(['草稿', 'Draft'])}</span>`, `wkOutOpen(${o.id})`, o.id); };
+function pjOutList(pid) { const pg = bdPg[pid], o = pg?.outputs || [], ps = [...(pg?.pieces || [])].sort((a, b) => b.id - a.id), n = o.length + ps.length; pjTriDlg(pjDlgT(L(['成品', 'Deliverables']), pg.project.name), L([`${n} 份`, `${n} items`]), `<div class="pj-outs" onclick="if(event.target.closest('.wk-or'))dlgPjCv.close()">${ps.map(pjPcRow).join('')}${o.map(pjRpRow).join('')}</div>`); }
+// 项目的弹窗标题一律「做什么 · 项目名」
+const pjDlgT = (t, name) => [t, name].filter(Boolean).join(' · ');
 function pjTriDlg(title, hint, body) { $('pjCvT').textContent = title; $('pjCvH').textContent = hint; put($('pjCvB'), body); if (!dlgPjCv.open) { dlgPjCv.showModal(); document.activeElement?.blur(); } }
 function pjDirOpen(pid, keep) {
   const p = (pj?.projects || []).find(x => x.id === pid), dirs = p?.dirs || [];
   if (!p || !dirs.length) { dlgPjCv.close(); return keep ? null : pjAttach(pid); }   // 没接目录：直接去选
   const again = `.then(()=>loadPj()).then(()=>dlgPjCv.open&&pjDirOpen(${pid},1))`;
-  pjTriDlg(L([`「${p.name}」的工作目录`, `Folders of “${p.name}”`]), '',
+  pjTriDlg(pjDlgT(L(['工作目录', 'Folders']), p.name), '',
     `<div class="ai-list">${dirs.map(d => pjTriRow(d.dir.split(/[\\/]/).filter(Boolean).pop() || d.dir, d.dir, `<button class="mini" onclick="pjDirSwap(${pid},${jsq(d.id)},this)${again}">${L(['换目录', 'Change'])}</button><button class="mini" onclick="pjDirDel(${jsq(d.id)},${jsq(pjShort(d.dir))},this)${again}">${L(['移除', 'Remove'])}</button>`)).join('')}</div>`
     + `<div class="ai-ft"><a class="f-go" style="min-width:0" onclick="dlgPjCv.close();pjAttach(${pid})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['＋ 再接一个目录', '+ Attach another folder'])}</a></div>`);
 }
 async function pjKbSet(pid, b) { const r = await post('/api/work/projects', { id: pid, ...b }); if (r.error) return toast('✗ ' + r.error); wkPjs = null; if (view === 'wk') await loadWk(); if (dlgPjCv.open) pjKbOpen(pid); }
-function pjKbOpen(pid) {
+async function pjKbOpen(pid) {
+  let why = '';
+  wkKbT ||= (await req('/api/kb').catch(e => { why = e.message; }))?.topics;
   const p = (pj?.projects || []).find(x => x.id === pid), tp = bdPg[pid]?.topics || [], free = (wkKbT || []).filter(t => !tp.some(x => x.id === t.id));
   if (!p) return dlgPjCv.close();
-  pjTriDlg(L([`「${p.name}」的关联知识`, `Knowledge of “${p.name}”`]), '',
+  pjTriDlg(pjDlgT(L(['关联知识', 'Knowledge']), p.name), '',
     (tp.length ? `<div class="ai-list">${tp.map(t => pjTriRow(t.name, L([`当前方案 ${t.current}`, `${t.current} current`]), `<button class="mini" onclick="pjKbSet(${pid},{remove_topic:${t.id}})">${L(['取消关联', 'Remove'])}</button>`, `dlgPjCv.close();wkKbGo(${t.id})`)).join('')}</div>` : '')
     + (free.length ? `<p class="sub" style="margin:${tp.length ? 14 : 0}px 0 8px">${L(['可以关联的主题', 'Topics you can link'])}</p><div class="ai-list">${free.map(t => pjTriRow(t.name, t.short_rule || '', `<button class="mini" onclick="pjKbSet(${pid},{add_topic:${t.id}})">${L(['关联', 'Link'])}</button>`)).join('')}</div>`
-      : tp.length ? '' : `<p class="sub">${L(['知识页暂无主题', 'No knowledge topics yet'])}</p>`) + '<div style="height:14px"></div>');
+      : why ? errBar(L(['无法读取主题', 'Couldn’t load topics']), why, `pjKbOpen(${pid})`) : tp.length ? '' : dsNone('book', L(['暂无主题', 'No topics yet']))));
 }
 // 关联直播间：按平台 + 主播关联，这个主播录过的、以后录的直播都列在项目里；点一场打开它的详情（总结页签）
 const LV_PLAT = { weixin: ['视频号', 'Channels'], 'wechat-miniapp': ['企业微信', 'WeCom'], douyin: ['抖音', 'Douyin'] };
@@ -495,10 +503,10 @@ function pjLvOpen(pid) {
   if (!p) return dlgPjCv.close();
   const free = (pg.live_anchors || []).filter(a => !on.some(x => key(x) === key(a)));
   const arg = x => esc(JSON.stringify({ platform: x.platform, author: x.author }));
-  pjTriDlg(L([`「${p.name}」的直播间`, `Live rooms of “${p.name}”`]), '',
+  pjTriDlg(pjDlgT(L(['直播间', 'Live rooms']), p.name), '',
     (on.length ? `<div class="ai-list">${on.map(x => pjTriRow(x.author, `${lvPlat(x.platform)} · ${L([`${x.lives.length} 场`, `${x.lives.length} lives`])}`, `<button class="mini" onclick="pjLvSet(${pid},{remove_live:${arg(x)}})">${L(['取消关联', 'Remove'])}</button>`)).join('')}</div>` : '')
     + (free.length ? `<p class="sub" style="margin:${on.length ? 14 : 0}px 0 8px">${L(['录过直播的主播', 'Streamers you recorded'])}</p><div class="ai-list">${free.map(a => pjTriRow(a.author, `${lvPlat(a.platform)} · ${L([`${a.n} 场`, `${a.n} lives`])} · ${fmtAgo(a.last)}`, `<button class="mini" onclick="pjLvSet(${pid},{add_live:${arg(a)}})">${L(['关联', 'Link'])}</button>`)).join('')}</div>`
-      : on.length ? '' : `<p class="sub">${L(['暂无已录的直播。在直播间点击「开始记录」后，主播显示在此处', 'No recorded lives yet'])}</p>`) + '<div style="height:14px"></div>');
+      : on.length ? '' : dsNone('circlePlay', L(['暂无录过的直播', 'No recorded lives yet']), L(['在直播间点「开始记录」后出现', 'Choose “Start recording” in a live room first']))));
 }
 // 项目页的「直播间」：每个主播一组，一行一场（标题、日期、时长），点开是这场的总结
 function wkLivesHtml(pid, lives) {
@@ -512,7 +520,7 @@ function pjLvGo(key,id){return mdvReport({key,id});}
 function wkStartHtml(pid, kbFree) {
   const row = (act, t, d) => `<button class="wk-go" onclick="${act}"><b>${t}</b><span>${d}</span><i aria-hidden="true">›</i></button>`;
   return `<div class="wk-start"><p class="sub">${L(['从一处开始', 'Start with one'])}</p>`
-    + row(`pjAttach(${pid})`, L(['工作目录', 'Working folder']), L(['AI 在该文件夹中工作，会话记在该项目下', 'The AI works inside it; sessions are kept under this project']))
+    + row(`pjAttach(${pid})`, L(['工作目录', 'Working folder']), L(['AI 在该文件夹中工作，会话记在该项目下', 'The AI works inside it; chats are kept under this project']))
     + row(`pjGrpOpen(${pid})`, L(['绑定群聊', 'Link chats']), L(['群聊需求自动整理为事项，每周生成一份周报', 'Requests in the chat become items, with a weekly report']))
     + row(`pjLvOpen(${pid})`, L(['关联直播间', 'Link live rooms']), L(['该主播已录和以后录的直播、总结均归到此处', 'Recorded lives and summaries of this streamer gather here']))
     + (kbFree.length ? `<details class="more wk-go-m"><summary class="wk-go"><b>${L(['关联知识', 'Link knowledge'])}</b><span>${L(['把主题里的方案写成图文、口播或分镜', 'Turn a topic into posts, scripts or storyboards'])}</span><i aria-hidden="true">›</i></summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">${kbFree.map(t => `<button class="ghost" onclick="wkPjSave({add_topic:${t.id}})" translate="no">${esc(t.name)}</button>`).join('')}</div></details>` : '')

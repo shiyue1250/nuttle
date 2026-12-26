@@ -61,7 +61,7 @@ fn cut(s: &str, n: usize) -> String {
 /// 预置的 ACP：编号、名字、命令、参数。启动参数取自 openbot 源码里实际在用的（读；只取事实）
 const ACP_PRESETS: [(&str, &str, &str, &[&str]); 12] = [
     // Google 的 Gemini：Gemini CLI 已不再给个人账号（含 AI Pro / Ultra 套餐）用，换成 Antigravity CLI（agy），用 Google 账号登录
-    ("antigravity", "Gemini（Antigravity）", "agy", &["acp"]),
+    ("antigravity", "Gemini (Antigravity)", "agy", &["acp"]),
     ("grok", "Grok", "grok", &["--no-auto-update", "agent", "stdio"]),
     ("opencode", "OpenCode", "opencode", &["acp"]),
     ("cursor", "Cursor", "cursor-agent", &["acp"]),
@@ -919,7 +919,7 @@ pub(crate) fn emit(app: &Shared, session: &str, kind: &str, text: Option<&str>, 
     if kind == "done" {
         add_acorn(app);
         state_soon(app);
-        item_note(app, session, "ai_done");
+        item_note(&app.db(), session, "ai_done");
         crate::crew::reply_back(&app.db(), session, id);
     }
     // 团队事项的运行记录（任务 133 第 4、5 步）：谁的哪个 AI、用量、失败原因；读用量要读文件，放到别的线程
@@ -1011,7 +1011,7 @@ fn desk_note(app: &Shared, who: &str, kind: &str, sum: &str) {
     };
     let title = format!("{who} {what}");
     let body = format!("{}
-{}", cut(sum, 120), if en { "Answer it under Needs you on Nuttle's home page." } else { "在囤囤鼠首页「等你拍板」里答" });
+{}", cut(sum, 120), if en { "Answer it in Nuttle: Now › Needs you." } else { "在囤囤鼠「此刻」的「等你拍板」里答" });
     if let Err(e) = crate::win::notify(title, body) {
         crate::elog!("[nuttle] 项目会话等你答的通知没弹出来：{e}");
     }
@@ -1338,7 +1338,7 @@ pub async fn open(app: &Shared, project: &str, agent: &str, text: &str, cid: Opt
                 Some(pick.0.unwrap_or_else(|| crate::llm::more_view(&tx)["bot"].as_str().unwrap_or("").to_owned()))
             } else { pick.0 };
             tx.execute("INSERT INTO agent_sessions (id, project, agent, title, st, created, updated, model, effort) VALUES (?1, ?2, ?3, ?4, 'running', ?5, ?5, ?6, ?7)",
-                params![id, project, agent, cut(split_imgs(&text).0.trim(), 30), now(), model, pick.1]).map_err(|e| ("bad", e.to_string()))?;
+                params![id, project, agent, cut(&split_imgs(&text).0.split_whitespace().collect::<Vec<_>>().join(" "), 80), now(), model, pick.1]).map_err(|e| ("bad", e.to_string()))?;
             if agent == "pi" {
                 let ns = crate::bot_memory::namespace(&tx).map_err(|e| ("bad", e))?;
                 tx.execute("INSERT INTO agent_pi_sessions(session,namespace,created) VALUES(?1,?2,?3)", params![id, ns, now()]).map_err(|e| ("bad", e.to_string()))?;
@@ -2747,7 +2747,7 @@ pub async fn view(app: &Shared, open: &str) -> Value {
         .unwrap_or_default();
     let mut sessions: Vec<Value> = db
         .prepare("SELECT s.id, s.project, s.agent, s.title, s.st, s.updated, s.last, s.native IS NOT NULL, (SELECT COUNT(*) FROM agent_asks a WHERE a.session = s.id AND a.result IS NULL), s.model, s.effort, \
-            CASE WHEN s.updated BETWEEN ?2 - 7 * 86400 AND ?2 - 86400 THEN (SELECT COUNT(*) FROM (SELECT 1 FROM agent_events e WHERE e.session = s.id AND e.kind = 'me' LIMIT 2)) END \
+            CASE WHEN s.updated < ?2 - 86400 THEN (SELECT COUNT(*) FROM (SELECT 1 FROM agent_events e WHERE e.session = s.id AND e.kind = 'me' LIMIT 2)) END \
             FROM agent_sessions s WHERE s.agent!='pi' OR EXISTS(SELECT 1 FROM agent_pi_sessions owner WHERE owner.session=s.id AND owner.namespace=?1) ORDER BY s.id=?3 DESC, s.updated DESC LIMIT 200")
         .and_then(|mut s| s.query_map(params![namespace, now(), open], |r| Ok(json!({ "id": r.get::<_, String>(0)?, "project": r.get::<_, String>(1)?, "agent": r.get::<_, String>(2)?, "title": r.get::<_, String>(3)?, "st": r.get::<_, String>(4)?, "updated": r.get::<_, i64>(5)?, "last": r.get::<_, String>(6)?, "resumable": r.get::<_, bool>(7)?, "asks": r.get::<_, i64>(8)?, "model": r.get::<_, Option<String>>(9)?, "effort": r.get::<_, Option<String>>(10)?, "once": r.get::<_, Option<i64>>(11)?.map(|n| n == 1), "term": crate::term::open_now(&r.get::<_, String>(0)?) })))?.collect())
         .unwrap_or_default();
@@ -3013,7 +3013,7 @@ pub fn save_imgs(data: &std::path::Path, imgs: &[Value]) -> Result<String, Fail>
 pub fn set_item(app: &Shared, session: &str, item: i64) {
     if !pi::visible(&app.db(),session){return}
     let _ = app.db().execute("UPDATE agent_sessions SET item_id=?1 WHERE id=?2", params![item, session]);
-    item_note(app, session, "ai_start");
+    item_note(&app.db(), session, "ai_start");
 }
 
 /// 认领（2026-12-20 用户：同一项目多个会话要能交接、不撞车）：把会话挂到这张卡片上（卡片上的「AI 在做」就是它）。
@@ -3092,30 +3092,38 @@ async fn store_deps(app: &Shared) -> Vec<(String, String)> {
             let who: String = session.as_ref().and_then(|s| db.query_row("SELECT title FROM agent_sessions WHERE id=?1", [s], |r| r.get(0)).ok()).unwrap_or_default();
             let _ = db.execute("INSERT INTO work_events (item_id, from_status, to_status, by, kind, ref_id, quote, msg_ts, applied, created) VALUES (?1, ?2, ?2, 'agent', 'ai_wake', ?3, ?4, ?5, 2, ?5)", params![id, st, deps, who, t]);
             let Some(session) = session else {
-                out.push((String::new(), format!("#{id}「{title}」等的上游已交付，还没有会话在做：在看板上把它交给一个会话")));
+                out.push((String::new(), format!("#{id}「{title}」等的上游已完成，还没有会话在做：在看板上把它交给一个会话")));
                 continue;
             };
             if quiet { continue }
             if let Ok(g) = db.query_row("SELECT project_id FROM work_items WHERE id=?1", [id], |r| r.get::<_, i64>(0)) {
-                crate::crew::note(db, g, "nuttle", &session, &format!("#{} 交付了，叫它接着做 #{id}「{title}」", deps.replace(',', " #")));
+                crate::crew::note(db, g, "nuttle", &session, &format!("#{} 已完成，叫它接着做 #{id}「{title}」", deps.replace(',', " #")));
             }
-            out.push((session, format!("[Nuttle 自动接力：你认领的 #{id}「{title}」等的上游已交付]\n{}\n请先 get_work_project 看交付说明和交接页，再继续 #{id}。", ups.join("\n"))));
+            out.push((session, format!("[Nuttle 自动接力：你认领的 #{id}「{title}」等的上游已完成]\n{}\n请先 get_work_project 看交付说明和交接页，再继续 #{id}。", ups.join("\n"))));
         }
         out
     }).await
 }
 
-/// 卡片的经过里记一笔（不改状态，上线由人点「记成已上线」；by=agent、applied=2，不算 AI 判的状态、不进核对）：ai_start 你交给 AI（会话标题），ai_done AI 做完了（它最后一段话）
-fn item_note(app: &Shared, session: &str, kind: &str) {
-    let db = app.db();
+/// 卡片的经过里记一笔（不改状态；by=agent、applied=2，不算 AI 判的状态、不进核对）：ai_start 你交给 AI（会话标题），ai_done AI 交回了（它最后一段话）。
+/// 事项做完以后会话再聊什么都与它无关，不记；没做完的，同一个会话接连交回只留最后一次
+fn item_note(db: &Connection, session: &str, kind: &str) {
     let Ok(Some(item)) = db.query_row("SELECT item_id FROM agent_sessions WHERE id=?1", [session], |r| r.get::<_, Option<i64>>(0)) else { return };
     let quote: String = if kind == "ai_done" {
         db.query_row("SELECT COALESCE(text,'') FROM agent_events WHERE session=?1 AND kind='text' ORDER BY id DESC LIMIT 1", [session], |r| r.get(0)).unwrap_or_default()
     } else {
         db.query_row("SELECT title FROM agent_sessions WHERE id=?1", [session], |r| r.get(0)).unwrap_or_default()
     };
-    let st: String = db.query_row("SELECT status FROM work_items WHERE id=?1", [item], |r| r.get(0)).unwrap_or_default();
+    let Ok(st) = db.query_row("SELECT status FROM work_items WHERE id=?1", [item], |r| r.get::<_, String>(0)) else { return };
     let t = now();
+    if kind == "ai_done" {
+        if !matches!(st.as_str(), "raised" | "doing" | "open") { return }
+        let n = db.execute(
+            "UPDATE work_events SET quote=?1, msg_ts=?2, created=?2 WHERE id=(SELECT MAX(id) FROM work_events WHERE item_id=?3) AND kind='ai_done' AND from_status=to_status AND ref_id=?4",
+            params![cut(&quote, 1000), t, item, session],
+        );
+        if n.is_ok_and(|n| n > 0) { return }
+    }
     let _ = db.execute(
         "INSERT INTO work_events (item_id, from_status, to_status, by, kind, ref_id, quote, msg_ts, applied, created) VALUES (?1, ?2, ?2, 'agent', ?3, ?4, ?5, ?6, 2, ?6)",
         params![item, st, kind, session, cut(&quote, 1000), t],
@@ -3223,6 +3231,29 @@ mod tests {
         claim_item(&app, "s2", 5, false).unwrap();
         assert!(claim_item(&app, "s3", 5, false).is_err());
         claim_item(&app, "s3", 5, true).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// 交回：没做完的只留最后一次；做完以后会话再聊什么都不记
+    #[test]
+    fn reports_stop_when_the_item_is_done() {
+        let dir = std::env::temp_dir().join(format!("nuttle-agent-{}", hex8()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let app: Shared = std::sync::Arc::new(crate::store::open(dir.clone()).unwrap());
+        let db = app.db();
+        db.execute("INSERT INTO agent_sessions (id, project, agent, title, st, created, updated, item_id) VALUES ('s', 'p', 'codex', 's', 'idle', 0, 0, 1)", []).unwrap();
+        db.execute("INSERT INTO work_items (id, platform, chat_id, kind, title, status, created, updated) VALUES (1, 'x', 'c', 'need', 't', 'doing', 0, 0)", []).unwrap();
+        let say = |t: &str| { db.execute("INSERT INTO agent_events (session,id,kind,text,at) SELECT 's',COALESCE(MAX(id),0)+1,'text',?1,1 FROM agent_events", [t]).unwrap(); item_note(&db, "s", "ai_done"); };
+        let notes = || crate::store::rows(&db, "SELECT quote FROM work_events WHERE item_id=1 AND kind='ai_done'", []).unwrap().iter().map(|r| r["quote"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        say("第一轮");
+        say("第二轮");
+        assert_eq!(notes(), ["第二轮"], "接连交回只留最后一次");
+        db.execute("UPDATE work_items SET status='delivered'", []).unwrap();
+        say("聊别的");
+        assert_eq!(notes(), ["第二轮"], "做完以后不再往这张卡上记");
+        db.execute("INSERT INTO work_events (item_id, from_status, to_status, by, kind, quote, msg_ts, applied, created) VALUES (1, 'delivered', 'delivered', 'agent', 'ai_done', '旧版记的', 9, 2, 9)", []).unwrap();
+        assert_eq!(crate::store::count(&db, &format!("SELECT COUNT(*) FROM work_events WHERE item_id=1 AND {}", crate::work::OWN_EVENTS), []).unwrap(), 1, "旧版记下的无关记录读经过时跳过");
+        drop(db);
         let _ = std::fs::remove_dir_all(dir);
     }
 

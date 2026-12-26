@@ -153,13 +153,13 @@ function fuHero() {
   const wait = items.filter(i => mine(i) && open(i) && i.kind === 'todo' && wkMe(i.owner) && days(i.created) >= 7).sort((a, b) => a.created - b.created)[0];
   const x = off || late || wait;
   if (!x) return null;
-  const why = off ? L([`${x.asker} ${fuMd(fuPend(x).msg_ts)} 说仍有问题`, `${x.asker} said on ${fuMd(fuPend(x).msg_ts)} it still has issues`])
-    : late ? L([`截止 ${x.due.slice(5)} · 已过 ${days(new Date(x.due + 'T00:00:00') / 1000)} 天`, `due ${x.due.slice(5)} · ${days(new Date(x.due + 'T00:00:00') / 1000)}d overdue`])
+  const why = off ? L([`${fuMd(fuPend(x).msg_ts)} 群里说仍有问题`, `said in chat on ${fuMd(fuPend(x).msg_ts)}: still has issues`])
+    : late ? L([`截止 ${fmtYmd(x.due)} · 已过 ${days(new Date(x.due + 'T00:00:00') / 1000)} 天`, `due ${fmtYmd(x.due)} · ${days(new Date(x.due + 'T00:00:00') / 1000)}d overdue`])
     : L([`${x.asker} 提出，已等 ${days(x.created)} 天`, `asked by ${x.asker}, waiting ${days(x.created)}d`]);
   return { x, why, cls: off ? 'warn' : 'hot', pn: ps.find(p => p.id === x.project_id)?.name || '' };
 }
 function todoHtml() {
-  const groups = [[L(['伙伴提的需求', 'From partners']), ptRows()], [L(['待决定', 'To decide']), todoRows()], [L(['交回的结果', 'Handed back']), devRows(true), true], [L(['来自其他设备', 'From your other devices']), devRows(false)], ...tmTodoGroups(), [L(['提醒', 'Reminders']), remindRows()]].filter(g => g[1].length);
+  const groups = [[L(['伙伴提的需求', 'From partners']), ptRows()], [L(['待决定', 'To decide']), todoRows()], [L(['交回的结果', 'Handed back']), devRows(true), true], [L(['来自其他设备', 'From your other devices']), devRows(false)], ...tmTodoGroups()].filter(g => g[1].length);
   const n = groups.reduce((k, g) => k + g[1].length, 0);
   const head = groups.length > 1;
   // 团队的组（第三项 true）只有一组也写组名：行里不再重复团队名
@@ -172,6 +172,8 @@ function todoRows() {
   const AGK = { question: ['有问题待回答', 'has a question'], plan: ['计划等待批准', 'plan awaits approval'] };
   return [
     ...(home.agent_asks || []).map(a => tdRow({ ic: 'ai', t: esc(a.sum), s: esc(a.who + ' · ' + L(AGK[a.kind] || ['等你批准', 'needs your approval'])), go: `asOpen(${a.project_id ?? 'null'},${jsq(a.session)})` })),
+    ...nwJobs().list.map(j => tdRow({ ic: 'ai', t: esc(j.title), s: dsWord(j.state), go: `dsJobGo({id:${jsq(j.id)},room:${jsq(j.room)}})` })),
+    ...(nwJobs().pending ? [tdRow({ ic: 'ask', t: L([`${nwJobs().pending} 个接单请求`, `${nwJobs().pending} job requests`]), go: 'dsJobGo()' })] : []),
     ...(home.approvals || []).filter(a => !fromDevice(a)).map(a => {
       if (a.action === 'pi_native') return tdRow({ic:'ai',t:L(['批准工具：','Approve tool: '])+esc(a.payload?.toolName||''),s:esc(a.payload?.reason||''),go:`apAsk(${a.id},this)`});
       if (a.action === 'pi_script') return tdRow({ic:'ai',t:L(['批准脚本：','Approve script: '])+esc(a.payload?.script || ''),s:esc((a.payload?.inputs || []).map(x=>x.name).join(W('、', ', '))),go:`apAsk(${a.id},this)`});
@@ -226,9 +228,9 @@ function srcIssues() {
     push: x => [L([`推送「${x.name}」未送达`, `Pushes to “${x.name}” are not arriving`]), `drOpen('drPush')`], partner: x => [L([`伙伴「${x.name}」的留言未收取`, `Notes from ${x.name} are not coming in`]), 'ptOpen()'] };
   for (const x of home?.down || []) if (at[x.k]) {
     const [t, go, pf] = at[x.k](x);
-    out.push({ pf, t, s: (x.since ? L([`${fmtAgo(x.since)}起：`, `Since ${fmtAgo(x.since)}: `]) : '') + oneLang(x.err), go });
+    out.push({ pf, t, s: (x.since ? L([fmtAgoCn(x.since, '起：'), `Since ${fmtAgo(x.since)}: `]) : '') + oneLang(x.err), go });
   }
-  for (const m of (home?.down || []).filter(x => x.k === 'mail')) out.push({ pf: 'mail', t: m.name, s: m.refused ? L(['登录被拒绝，更新授权码后恢复', 'Sign-in refused; update the app password']) : L([`${fmtAgo(m.since)}起连接失败，持续自动重试`, `Cannot connect since ${fmtAgo(m.since)}; still retrying`]), go: 'mlOpen()' });
+  for (const m of (home?.down || []).filter(x => x.k === 'mail')) out.push({ pf: 'mail', t: m.name, s: m.refused ? L(['登录被拒绝，更新授权码后恢复', 'Sign-in refused; update the app password']) : L([fmtAgoCn(m.since, '起连接失败，持续自动重试'), `Cannot connect since ${fmtAgo(m.since)}; still retrying`]), go: 'mlOpen()' });
   return out;
 }
 // 采集中断：按首页「近 14 天每天新囤」（第 0 天 = 13 天前，第 13 天 = 今天）判断——前 10 天里至少 5 天有新内容，

@@ -36,7 +36,7 @@ function railPopRender() {
   const ent = entState?.connections || [], cur = ent.find(c => c.selected);
   put($('railPop'), (cur || $('indSw').hidden || !$('indMenu').innerHTML ? '' : `<div class="dd-grp-lbl">${L(['工作台', 'Workspace'])}</div><div class="rp-ind" onclick="if(event.target.closest('button')){${close}}">${$('indMenu').innerHTML}</div>`)
     + `<div class="dd-grp-lbl">${L(['空间', 'Space'])}</div>
-      <button class="dd-opt" onclick="${close}tab('tm');setTimeout(() => { const d = document.querySelector('#tmHd details.tm-pick'); if (d) d.open = true; }, 400)"><span>${cur ? L(['切换空间', 'Switch space']) : L(['企业空间', 'Company space'])}</span><span class="dd-opt-sub" translate="no">${esc(cur ? cur.email : ent.length ? L([`${ent.length} 个`, `${ent.length}`]) : '')}</span></button>
+      <button class="dd-opt" onclick="${close}tab('tm');setTimeout(() => { const d = document.querySelector('#tmHd details.tm-pick'); if (d) d.open = true; }, 400)"><span>${cur ? L(['切换空间', 'Switch space']) : L(['企业空间', 'Company space'])}</span><span class="dd-opt-sub" translate="no">${esc(cur ? cur.email : ent.length ? L([`${ent.length} 个`, `${ent.length}`]) : '')}</span></button><hr>
       <button class="dd-opt" onclick="${close}gpMenu()"><span>${L(['引导与示例', 'Guide and demos'])}</span></button>`
     + (cur ? '' : `<button class="dd-opt" onclick="${close}focusMode(true)"><span>${L(['小窗', 'Mini window'])}</span><span class="dd-opt-sub">F8</span></button>`));
 }

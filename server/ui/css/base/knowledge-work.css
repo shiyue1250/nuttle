@@ -386,7 +386,7 @@ mark.th-cited{background:color-mix(in srgb,var(--accent) 22%,transparent);color:
 /* 项目看板页：切换项目就在大标题上，左上那个显示同一个项目名的下拉不再出现 */
 
 .kb-hd .wk-tt{position:relative;flex:none;max-width:60%}
-.kb-hd .wk-tt>summary{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:2px 6px;margin-left:-6px;border:0;background:none;border-radius:8px;font-size:inherit}
+.kb-hd .wk-tt>summary{display:inline-flex;align-items:center;gap:6px;max-width:calc(100% + 6px);padding:2px 6px;margin-left:-6px;border:0;background:none;border-radius:8px;font-size:inherit}
 .kb-hd .wk-tt>summary:hover,.kb-hd .wk-tt[open]>summary{background:var(--panel2)}
 .kb-hd .wk-tt h2{flex:none;margin:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}   /* .kb-hd h2 原是 flex:1，放进 summary 里会被拉开又截断 */
 .wk-tt .more-pop{left:0;right:auto;width:280px;max-height:60vh;overflow:auto}
@@ -415,5 +415,3 @@ mark.th-cited{background:color-mix(in srgb,var(--accent) 22%,transparent);color:
 /* 聚焦「最近结论」：级别、类别和采纳 / 驳回一行，标题一行、点开看全部 */
 
 .focus .hf-top button.mini{padding:2px 10px}
-/* 首页关注：没新动静的会话只留一行（同聚焦模式），有新消息的才带摘要 */
-.fl-card .fl-item:not(.unread):not(.miss):not(.hit) .fl-l2{display:none}

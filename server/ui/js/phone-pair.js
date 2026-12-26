@@ -21,6 +21,6 @@ async function ptPull(btn) {
   const r = await postJ('/api/partners/pull', {}).catch(e => { toast(e.message); return null; });
   btn.disabled = false;
   if (!r) return;
-  toast(r.new ? L([`${r.new} 条新需求，在首页「待处理」`, `${r.new} new requests, in To do`]) : L(['没有新需求', 'No new requests']));
+  toast(r.new ? L([`${r.new} 条新需求，在「此刻」的「等你拍板」`, `${r.new} new request${r.new === 1 ? '' : 's'}, in Now › Needs you`]) : L(['没有新需求', 'No new requests']));
   if (r.new) loadHome();
 }

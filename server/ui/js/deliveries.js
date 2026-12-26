@@ -4,10 +4,10 @@ function dvActive(d) {
 }
 async function dvOpen(id,pid,version=0,seed=null) {
   if(!resumeAllowed() || !(id>0 && pid>0)) return;
-  const d=dvCurrent={id,pid,seed,generation:teamPageGeneration,scope:teamPageScope?.namespace,locked:!!version};
+  const d=dvCurrent={id,pid,seed,generation:teamPageGeneration,scope:teamPageScope?.namespace,locked:version||0};
   $('dvTitle').textContent=L([`事项 #${id} · 交付与验收`,`Item #${id} · Deliveries & review`]);
   $('dvClose').setAttribute('aria-label',L(['关闭','Close']));
-  put($('dvPanel'),L(['正在读取…','Loading…']));$('dvError').textContent='';
+  put($('dvPanel'),tmLoadingState());$('dvError').textContent='';
   $('deliverySheet').showModal();
   try {
     const [r,links,live]=await Promise.all([postJ('/api/work/item',{id,project_id:pid,delivery:'list'}),dvSources(d),dvItem(d)]);
@@ -16,8 +16,9 @@ async function dvOpen(id,pid,version=0,seed=null) {
     if(!Array.isArray(d.rows) || version && !d.rows.some(v=>v.version===version && v.decision==='accepted')) throw Error(L(['无法核对该版本','This version could not be verified']));
     dvRender(d,seed&&d.rows[0]?.decision!=='review'?0:version || d.rows[0]?.version || 0);
     if(seed&&d.rows[0]?.decision==='review')$('dvError').textContent=W('已有版本待验收，需先核对该版本','The previous version is still in review');
-  } catch(err) {if(dvActive(d)) { put($('dvPanel'),''); $('dvError').textContent=err.message; }}
+  } catch(err) {if(dvActive(d)) put($('dvPanel'),`<div class="dv-scroll">${errBar('',err.message,'dvReopen()')}</div>`);}
 }
+const dvReopen=()=>{const d=dvCurrent;$('deliverySheet').close();dvOpen(d.id,d.pid,d.locked,d.seed);};
 function dvRender(d,version) {
   if(!dvActive(d))return;
   const latest=d.rows[0], item=d.rows.find(v=>v.version===version);
@@ -29,7 +30,7 @@ function dvRender(d,version) {
   const open=(item?.checks||[]).filter(c=>c.state!=='pass').length;
   $('deliverySheet').classList.toggle('wide',!!item?.checks?.length);
   const button=(n,label)=>`<button type="button" class="${version===n?'act':''}" aria-pressed="${version===n}" onclick="dvRender(dvCurrent,${n})">${label}</button>`;
-  const when=t=>esc(new Date(t*1000).toLocaleString());
+  const when=fmtAt;
   const tabs=d.locked?'':d.rows.map(v=>button(v.version,`V${v.version} · ${state[v.decision]}`)).join('')+
     (latest?.decision!=='review'?button(0,L([`撰写 V${next}`,`Write V${next}`])):'');
   $('dvError').textContent='';
@@ -59,7 +60,7 @@ function dvChecks(item,canReview){
       const hint=c.carried?L(['沿用上一版的回执','Carried over from the previous version']):r?(r.by==='independent'?L(['独立检查','Independent']):L(['仅有执行方自检','Self-check only'])):L(['暂无回执','No receipt yet']);
       return `<button type="button" class="dv-ck${i===d.sel?' on':''}" onclick="dvCurrent.sel=${i};dvRender(dvCurrent,${item.version})">${ndsIcon(icon(c))}<span class="grow"><b translate="no">${esc(c.name)}</b><small>${hint}</small></span><span class="tg ${tone(c)}">${L(dvCheckName[c.state]||dvCheckName.unknown)}</span>${ndsIcon('next')}</button>`;}).join('')}`;
   const c=cs[d.sel], r=(c.receipts||[]).at(-1), ind=[...(c.receipts||[])].reverse().find(x=>x.by==='independent');
-  const when=t=>t?esc(new Date(t*1000).toLocaleString(L(['zh-CN','en-US']),{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})):'';
+  const when=fmtAt;
   const row=(k,v)=>`<div class="dv-kv"><span>${k}</span><b>${v}</b></div>`;
   const note=c.state==='pass'?['check',L(['已计入通过','Counted as passed']),c.carried?L(['上一版已验证，这一版未改动这一项','Verified in the previous version and unchanged here']):L(['独立检查已给出通过回执','An independent check has passed this item'])]
     :c.state==='fail'?['alert',L(['修正后须重新核对','Must be re-checked after the fix']),L(['只退回这一项，其余已通过的检查保留','Only this item goes back; passed checks are kept.'])]

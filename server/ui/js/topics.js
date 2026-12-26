@@ -14,18 +14,19 @@ async function knChanges(topic) {
 }
 // 更新：攒多了先选怎么跑（每项写估的 token；单价读不到不编）
 async function knUpdate() {
-  const p = await req('/api/kb/plan').catch(() => null);
-  if (!p || !p.big) return kbCompile();
-  const tok = n => n >= 10000 ? L([`约 ${Math.round(n / 10000)} 万 token`, `~${Math.round(n / 1000)}k tokens`]) : L([`约 ${n} token`, `~${n} tokens`]);
+  let p;
+  try { p = await req('/api/kb/plan'); } catch (e) { return toast(e.message); }   // 不知道要跑多少，就不直接开跑
+  if (!p?.big) return kbCompile();
+  const tok = n => n >= 10000 ? L([`约 ${Math.round(n / 10000)} 万 token`, `~${useN(n)} tokens`]) : L([`约 ${n} token`, `~${n} tokens`]);
   const [cap, week, all] = p.options;
-  const opt = (id, t, s, c) => `<label class="me-row" style="cursor:pointer;align-items:center"><input type="radio" name="knMode" value="${id}"${id === 'cap' ? ' checked' : ''}><div class="lb"><b>${t}</b><small>${s}</small></div><span class="mono sub">${c}</span></label>`;
+  const opt = (id, t, s, c) => `<label class="me-row" style="cursor:pointer;align-items:center"><input type="radio" name="knMode" value="${id}"${id === 'cap' ? ' checked' : ''}><div class="lb"><b>${t}</b><small>${s}</small></div><span class="sub num">${c}</span></label>`;
   const big = p.n >= 1000, n = (big ? Math.round(p.n / 100) * 100 : p.n).toLocaleString();
   $('knUpT').textContent = L([`待更新${big ? '约' : ''} ${n} 条`, `${big ? 'About ' : ''}${n} items waiting`]);
   put($('knUpB'), `<p class="sub" style="margin:0 0 8px" translate="no">${esc(p.model)}</p>`
     + opt('cap', L([`分几天更新，每天最多 3,000 条`, 'Spread over days, up to 3,000 a day']), L([`约 ${cap.days} 天完成`, `about ${cap.days} days`]), L(['每天', 'per day ']) + tok(cap.tokens_per_day))
     + opt('week', L(['只更新最近 7 天', 'Only the last 7 days']), L([`跳过更早的 ${week.skip_days} 天`, `skip the earlier ${week.skip_days} days`]), tok(week.tokens))
-    + opt('all', L(['立即全部更新', 'Run it all now']), L(['约几十分钟', 'tens of minutes']), tok(all.tokens))
-    + `<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="mini" onclick="dlgKnUp.close()">${L(['取消', 'Cancel'])}</button><button class="mini pri" onclick="knUpGo(this)">${L(['开始', 'Start'])}</button></div>`);
+    + opt('all', L(['立即全部更新', 'Run it all now']), L(['约几十分钟', 'tens of minutes']), tok(all.tokens)));
+  put($('knUpF'), `<button class="mini" onclick="dlgKnUp.close()">${L(['取消', 'Cancel'])}</button><button class="mini pri" onclick="knUpGo(this)">${L(['开始', 'Start'])}</button>`);
   dlgKnUp.showModal();
 }
 async function knUpGo(btn) {
@@ -38,7 +39,7 @@ async function knUpGo(btn) {
   loadKb(); knLoad();
 }
 
-// 看板点「已上线」后：这条大概花了多久？点一下就行（攒起来是项目的实际人天，下次评估拿它校准）；不点下次也不再问
+// 看板标完成以后：这条大概花了多久？点一下就行（攒起来是项目的实际人天，下次评估拿它校准）；不点下次也不再问
 async function fuSpent(id, d) {
   const r = await post('/api/work/item', { id, spent: d });
   if (r.error) return toast('✗ ' + r.error);
@@ -57,8 +58,9 @@ async function knAskIn(topic, text) {
 async function loadKb() {
   clearTimeout(kbT);
   if (!tm) await tmFetch();
-  kb = await req('/api/kb').catch(() => null);
-  if (!kb) return;
+  const r = await req('/api/kb').catch(() => null);
+  if (!r) return;
+  kb = r;
   if (!kb.topics.some(t => t.id === kbSel)) { kbSel = kb.topics[0]?.id ?? null; kbPg = null; }
   renderKb();
   if (kbView === 'shares') shLoad(1);
@@ -77,7 +79,7 @@ function renderKb() {
     // 失败只说一句、不标红：现有方案照常可看
     : r.status === 'failed' ? `<span class="sub">${L(['上次更新未完成', 'The last update didn’t finish'])}${r.error ? W('（', ' (') + esc(knErr(r.error)) + W('）', ')') : ''}${L(['，现有内容可正常查看', '; existing content is still available'])}</span>`
     // 只合并一个主题的那次：写把几条并成几条
-    : r.stage === 'merge' ? `<span>${L([`${fmtAgo(r.finished || r.created)}合并：${r.claims_changed} 条合并为 ${r.merged} 条`, `Merged ${fmtAgo(r.finished || r.created)}: ${r.claims_changed} into ${r.merged}`])}</span>`
+    : r.stage === 'merge' ? `<span>${L([fmtAgoCn(r.finished || r.created, `合并：${r.claims_changed} 条合并为 ${r.merged} 条`), `Merged ${fmtAgo(r.finished || r.created)}: ${r.claims_changed} into ${r.merged}`])}</span>`
     // 只留「多久前编译」；归进几条、新增几条这些明细放进悬停
     : `<span title="${esc(L([`归入 ${r.linked} 条，新方案 ${r.claims_new}，更新 ${r.claims_changed}${r.dropped ? `，另有 ${r.dropped} 条方案的原话与原文不符，已丢弃` : ''}`,
       `${r.linked} filed, ${r.claims_new} new, ${r.claims_changed} updated${r.dropped ? `, ${r.dropped} dropped (quotes didn't match the source)` : ''}`]))}">${L([`更新于 ${fmtAgo(r.finished || r.created)}`, `Updated ${fmtAgo(r.finished || r.created)}`])}${r.status === 'stopped' ? L([' · 中途停止', ' · stopped']) : ''}</span>`;
@@ -113,7 +115,7 @@ async function loadKbTopic() {
   if(!pg){
     if(view==='kb'&&kn.v==='topics'){
       const el=$('kbReview');el.hidden=false;
-      el.innerHTML=`<div class="nds-empty"><p>${W('无法读取该主题','Unable to load this topic')}</p><button class="ghost-pill" onclick="loadKbTopic()">${W('重试','Retry')}</button></div>`;
+      el.innerHTML=dsErr(W('无法读取该主题','Unable to load this topic'),'loadKbTopic()');
     }
     return;
   }
@@ -128,7 +130,7 @@ function kbClaim(c) {
   const ask = (home?.kb_conflicts || []).some(x => x.id === c.id), ev = c.evidence || [];
   const stale = c.status === 'current' && Date.now() / 1000 - (c.last_support_at || c.valid_from) > 14 * 86400;   // 可能过时：两周没人再提
   const tag = c.verdict === 'adopt' ? `<b class="ok">${L(['已确认', 'Confirmed'])}</b>` : c.verdict === 'reject' ? `<b>${L(['已标记有误', 'Marked wrong'])}</b>` : ask ? `<span class="warn">${L(['有分歧', 'Conflicting'])}</span>` : '';
-  const menu = (c.verdict !== 'adopt' ? `<button class="ghost" onclick="kbVerdict(${c.id},'adopt')">${L(['确认', 'Confirm'])}</button>` : '')
+  const menu = (c.verdict !== 'adopt' && c.status === 'current' ? `<button class="ghost" onclick="kbVerdict(${c.id},'adopt')">${L(['确认', 'Confirm'])}</button>` : '')
     + (c.verdict !== 'reject' ? `<button class="ghost" onclick="kbVerdict(${c.id},'reject')">${L(['标记有误', 'This is wrong'])}</button>` : '')
     + (c.verdict ? `<button class="ghost" onclick="kbVerdict(${c.id},null)">${L(['撤销', 'Undo'])}</button>` : '');
   return `<div class="kb-r${c.verdict === 'reject' ? ' rejected' : ''}" id="kbc-${c.id}" data-oid="kbc-${c.id}" role="button" tabindex="0" onclick="kbOpen(${c.id})" onkeydown="keyAct(event,this)"><div class="kb-rt" translate="no">${esc(c.title)}</div>`
@@ -165,7 +167,7 @@ function kbRows() {
     : q ? L([`匹配 ${list.length} 条`, `${list.length} match`]) : '';
   put($('kbRows'), (kbF === 'items' ? list.map((i, k) => `<div class="kb-it" onclick="openThread({platform:${jsq(i.platform)},kind:${jsq(i.kind)},id:${jsq(i.id)}})">
       <button class="tt" id="kbi-${k}" translate="no">${esc(i.title || i.id)}</button><span class="k">${esc(platName(i.platform))}${i.by === 'human' ? ' · ' + L(['手动归入', 'by you']) : ''} · ${esc(fmtAgo(i.time))}</span>
-      <button class="fl-x" title="${esc(L(['移出主题（AI 不再归入）', 'Remove (AI won’t refile it)']))}" onclick="event.stopPropagation();kbUnlink(${p.topic.id},${jsq(i.platform)},${jsq(i.kind)},${jsq(i.id)})">×</button></div>`).join('')
+      <button class="fl-x" title="${esc(L(['移出主题（AI 不再归入）', 'Remove (AI won’t refile it)']))}" onclick="event.stopPropagation();kbUnlink(${p.topic.id},${jsq(i.platform)},${jsq(i.kind)},${jsq(i.id)})">✕</button></div>`).join('')
     : list.map(kbClaim).join('')) || `<div class="kb-none-r sub">${q ? L(['没有匹配的内容，可更换关键词', 'No match — try another word']) : L(['暂无', 'None yet'])}</div>`);
   // 短列表补足高度：标题区能滚走、筛选条贴顶（宽屏 #kbMain 自己滚，窄屏整页滚）
   const sc = kbSc(), vh = sc === $('kbMain') ? sc.clientHeight : innerHeight;

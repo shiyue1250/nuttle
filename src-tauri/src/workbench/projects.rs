@@ -191,7 +191,6 @@ pub fn session_tokens(agent: &str, native: &str) -> u64 {
 pub struct ItemAi {
     sessions: Vec<store::Obj>,
     stamps: HashMap<String, Vec<i64>>,
-    deploy: Option<i64>,
 }
 
 pub fn item_ai_rows(db: &Connection, item: i64) -> ItemAi {
@@ -207,8 +206,7 @@ pub fn item_ai_rows(db: &Connection, item: i64) -> ItemAi {
         .filter_map(|s| s["id"].as_str())
         .map(|id| (id.to_string(), db.prepare("SELECT at FROM agent_events WHERE session=?1 ORDER BY id").and_then(|mut st| st.query_map([id], |r| r.get(0))?.collect()).unwrap_or_default()))
         .collect();
-    let deploy = db.query_row("SELECT MAX(msg_ts) FROM work_events WHERE item_id=?1 AND by='human' AND to_status='delivered'", [item], |r| r.get(0)).ok().flatten();
-    ItemAi { sessions, stamps, deploy }
+    ItemAi { sessions, stamps }
 }
 
 /// 用时：会话事件相邻隔不到 5 分钟算 AI 在跑（只算 AI 在跑的时间，开着没人理的不算）；用量：Claude 读本机会话记录的 usage（输入 + 写缓存 + 输出，不含缓存读），Codex 取最后的累计数；
@@ -242,7 +240,7 @@ pub fn item_ai(r: ItemAi) -> Value {
     }
     commits.sort_by_key(|c| c["at"].as_i64());
     let sessions: Vec<Value> = r.sessions.iter().map(|s| json!({ "id": s["id"], "title": s["title"], "agent": crate::agent::label(s["agent"].as_str().unwrap_or("")), "st": s["st"], "asks": s["asks"], "updated": s["updated"] })).collect();
-    json!({ "sessions": sessions, "secs": secs, "tokens": tokens, "commits": commits, "deploy": r.deploy })
+    json!({ "sessions": sessions, "secs": secs, "tokens": tokens, "commits": commits })
 }
 
 /// 上线后「发给客户」：按卡片原话和 AI 做了什么起草一句发到群里的话（只复制，不替你发）
@@ -251,7 +249,7 @@ pub async fn draft(app: &crate::store::Shared, item: i64) -> Result<String, Stri
         let db = app.db();
         let (title, asker): (String, String) = db.query_row("SELECT title, asker FROM work_items WHERE id=?1", [item], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| "该事项已删除".to_string())?;
         let quotes: Vec<String> = db
-            .prepare("SELECT quote FROM work_events WHERE item_id=?1 AND quote<>'' AND COALESCE(kind,'') NOT IN ('ai_start') ORDER BY msg_ts")
+            .prepare(&format!("SELECT quote FROM work_events WHERE item_id=?1 AND quote<>'' AND COALESCE(kind,'') NOT IN ('ai_start') AND {} ORDER BY msg_ts", crate::work::OWN_EVENTS))
             .and_then(|mut s| s.query_map([item], |r| r.get(0))?.collect())
             .unwrap_or_default();
         (crate::llm::bot_cfg(&db)?, format!("需求：{title}\n提出人：{asker}\n经过（群里原话、AI 交回的话，按时间）：\n{}", quotes.iter().map(|q| format!("- {}", crate::insights::cut(q, 300))).collect::<Vec<_>>().join("\n")))

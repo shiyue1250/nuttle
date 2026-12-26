@@ -80,7 +80,7 @@ pub fn prompt(id: i64, en: bool) -> String {
     if en {
         format!("Use nuttle to process insight job #{id}: call get_insight_job to read the instructions, read all the data page by page with get_insight_data, analyze it as instructed, then submit with submit_insight_result.")
     } else {
-        format!("用 nuttle 处理洞察任务 #{id}：先 get_insight_job 读任务说明，再用 get_insight_data 分页读完数据，按说明分析后用 submit_insight_result 交回。")
+        format!("用 nuttle 处理分析任务 #{id}：先 get_insight_job 读任务说明，再用 get_insight_data 分页读完数据，按说明分析后用 submit_insight_result 交回。")
     }
 }
 
@@ -1527,7 +1527,7 @@ mod tests {
         let id = insert_brief(&db, "每日简报", "一句", "program", &[
             json!({ "title": "48 tok/s", "tag": "部署", "evidence": q, "src": { "type": "claim", "id": 7 } }),
             json!({ "title": "值得看", "tag": "其他值得看的", "evidence": q, "src": { "type": "other", "ref": { "platform": "weixin", "kind": "video", "id": "v1" } } }),
-            json!({ "title": "导出 Excel", "tag": "在做 · x", "evidence": [], "src": { "type": "work", "id": 1 } }),
+            json!({ "title": "导出 Excel", "tag": "项目 · x", "evidence": [], "src": { "type": "work", "id": 1 } }),
         ]).unwrap();
         let claim = || db.query_row("SELECT verdict FROM kb_claims WHERE id=7", [], |r| r.get::<_, Option<String>>(0)).unwrap();
         let removed = || db.query_row("SELECT removed FROM kb_links WHERE topic_id=0", [], |r| r.get::<_, i64>(0)).unwrap();

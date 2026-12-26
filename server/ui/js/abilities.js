@@ -17,9 +17,9 @@ function abilityStart(k,title,asPage=false) {
   if(!asPage)ndsLibraryReset();
   $('abilityClose').setAttribute('aria-label',L(['关闭','Close']));
   $('abilityAlert').textContent='';
-  $('abilityContent').textContent=L(['正在读取…','Loading…']);
+  $('abilityContent').innerHTML=tmLoadingState();
   if(asPage){
-    $('abilityContent').innerHTML=`<div class="nds-skillspace"><div class="nds-empty" role="status">${W('正在读取技能…','Loading skills…')}</div></div>`;
+    $('abilityContent').innerHTML=`<div class="nds-skillspace">${tmLoadingState(['正在读取技能…','Loading skills…'])}</div>`;
     ndsLibraryTitle(d);
   }
   ndsShowTool($('abilityPanel'),asPage);
@@ -53,9 +53,7 @@ async function abilityOpen(k,inspectId) {
       else $('abilityAlert').textContent=L(['原技能已移除，需重新选择','Skill removed. Choose again.']);
     }
   }catch(e){if(abilityLive(d)){
-    $('abilityAlert').textContent=e.message;
-    $('abilityContent').innerHTML=`<div class="nds-skillspace"><div class="nds-empty"><strong>${W('技能读取失败','Could not load skills')}</strong>
-      <button class="btn-ok" onclick="abilityOpen('${k}')">${W('重试','Retry')}</button></div></div>`;
+    $('abilityContent').innerHTML=`<div class="nds-skillspace">${dsErr(e.message,`abilityOpen('${k}')`)}</div>`;
   }}
 }
 // Only link an explicit dispatch receipt to the original user turn. Never infer from the task title.
@@ -186,8 +184,7 @@ async function abilityInspect(i) {
       $('abilityPanel').close();abilityRefresh(d.k);
     };
   }catch(e){if(abilityLive(d)&&seq===d.seq){
-    $('abilityAlert').textContent=e.message;
-    if($('ndsSkillView'))$('ndsSkillView').innerHTML=`<div class="nds-empty"><button type="button" class="nds-link" onclick="ndsLibraryReturn()">‹ ${W('全部技能','Skill list')}</button><strong>${W('说明读取失败','Could not read instructions')}</strong><button type="button" class="btn-ok" onclick="abilityInspect(${i})">${W('重试','Retry')}</button></div>`;
+    if($('ndsSkillView'))$('ndsSkillView').innerHTML=`<button type="button" class="nds-link" onclick="ndsLibraryReturn()">‹ ${W('全部技能','Skill list')}</button>${dsErr(e.message,`abilityInspect(${i})`)}`;
   }}
 }
 async function abilityPrepare(k,text) {

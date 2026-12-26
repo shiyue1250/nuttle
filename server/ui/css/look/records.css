@@ -41,6 +41,8 @@
 .dl-hd[hidden],.pr-hd[hidden],#prTabs[hidden]{display:none}
 @media(max-width:640px){.lk-rd,#ndsDetail article.lk-rd{padding:20px 20px 32px}#ndsDetail .nds-ractions,.nds-ractions{padding-inline:20px}}
 .lk-rd:focus-visible{outline:none}
+/* 列表里有滚动条、上下两条没有：都留出那一条，右边才对得齐 */
+#page-dl :is(.dl-head,#dlList,#dlFoot){overflow:hidden;scrollbar-gutter:stable}#page-dl #dlList{overflow:auto}
 #page-dl .dl-head{padding:26px max(34px,calc((100% - 1080px)/2)) 12px;gap:12px;border:0}#page-dl #dlList .dl-row{gap:14px;min-height:68px;margin-inline:max(34px,calc((100% - 1080px)/2));padding:10px 0}#page-dl #dlStatus:empty+#dlQueue{display:none}#page-dl #dlFoot{padding:10px max(34px,calc((100% - 1080px)/2));min-height:52px}
 #page-dl #dlSeg{flex-wrap:nowrap;gap:2px;margin-left:-11px;padding:0;border-radius:0;background:none}#page-dl #dlSeg button{height:32px;border-radius:8px;font-size:13.5px}#page-dl #dlSeg button:hover{background:var(--fill)}#page-dl #dlSeg button.act{background:var(--fill);color:var(--ink);font-weight:600;box-shadow:none}
 #page-dl .dl-cv{border-radius:8px}#page-dl .dl-ops .ghost-pill{height:32px;min-height:0;border-radius:8px;font-size:13.5px}.nds-state{padding:0;border-radius:0;background:none}.nds-state:last-child{margin-right:0}

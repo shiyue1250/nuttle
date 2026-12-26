@@ -1,7 +1,7 @@
 async function loadWk() {
   const aiGeneration=teamPageGeneration, cur0 = wkCur, pg0 = cur0 > 0 ? fetch('/api/work/project?id=' + cur0).then(x => x.json()).catch(() => null) : null;   // 项目页和项目清单一起取
   if (!tm) await tmFetch();
-  if (!wkKbT) wkKbT = (await fetch('/api/kb').then(x => x.json()).catch(() => ({}))).topics || [];
+  if (!wkKbT) wkKbT = (await fetch('/api/kb').then(x => x.json()).catch(() => ({}))).topics;
   // 本机 AI 检测慢（每家 --version，见 loadPj），不等它
   req('/api/agent/ai').then(x=>{if(aiGeneration===teamPageGeneration)pjAi=x}).catch(()=>{if(aiGeneration===teamPageGeneration)pjAi=null});
   const [r] = await Promise.all([wkPjsLoad(), req('/api/projects').then(x => pj = x).catch(() => {})]);
@@ -23,7 +23,7 @@ async function loadWk() {
 }
 const wkItemsHtml = (items, move) => ['need', 'todo', 'block', 'decision'].map(k => { const l = items.filter(i => i.kind === k); return l.length ? `<div class="wk-sec">${L(WK_KIND[k])} ${l.length}</div><div class="kb-items" style="padding:4px 8px">${l.map(it => wkItem(it, true, move)).join('')}</div>` : ''; }).join('')
   || `<p class="sub">${L(['暂无事项', 'No items yet'])}</p>`;
-// 未归属页（W06）：默认未完，已结束可切过去看；过期在前。未归属不等于有问题，个人待办可以一直不归，不催
+// 未归属页（W06）：默认未完，已结束可切过去看；逾期在前。未归属不等于有问题，个人待办可以一直不归，不催
 let wkLooseTab = 'open', wkLooseY = null;
 function wkLoosePage() {
   wkPage = { items: wkLoose };
@@ -65,7 +65,7 @@ function wkPageRender() {
     // 页头只留一个主按钮：挂了会话是「出周报」，只挂知识分类是「出稿」（菜单里四种）；其余交付物和设置进 ⋯
     + (convos.length || items.length ? `<button class="mini pri" onclick="wkOut(${p.id},'weekly')">${L(['生成周报', 'Weekly report'])}</button>`
       : topics.length ? `<details class="more wk-out-m"><summary>${L(['生成文稿', 'Write'])}</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">${['post', 'script', 'storyboard', 'selection'].map(k => `<button class="ghost" onclick="wkCreate(this.closest('details'),'${k}')">${L(WK_OUT[k])}</button>`).join('')}</div></details>` : '')
-    + (bare || smp ? '' : `<button class="mini" onclick="pjCfgOpen(${p.id})">${L(['项目配置与关联', 'Setup & links'])}</button>`)
+    + (bare || smp ? '' : `<button class="mini" onclick="pjCfgOpen(${p.id})">${L(['项目配置', 'Setup'])}</button>`)
     + `<button class="mini" onclick="fuReg(this,${p.id})">${L(['＋ 记需求', '+ Request'])}</button>`
     + (smp ? `<button class="mini" onclick="ntOpen(${p.id})">${L(['笔记', 'Notes'])}</button>` : '')
     + wkMore((convos.length || items.length ? `<button class="ghost" onclick="wkOut(${p.id},'client_report')">${L(['生成客户交付报告', 'Delivery report'])}</button>` : '')
@@ -87,19 +87,19 @@ function wkPageRender() {
     + (bare || (!topics.length && pjp?.dirs?.length) ? '' : `<div class="kb-h">${L(['关联知识', 'Knowledge'])}</div><div class="kb-items">`
     + topics.map(t => `<div class="kb-it" onclick="wkKbGo(${t.id})" role="button" tabindex="0" onkeydown="keyAct(event,this)"><span class="tt" translate="no">${esc(t.name)}</span><span class="k">${L([`当前方案 ${t.current}`, `${t.current} current`])}</span><button class="ghost mini" onclick="event.stopPropagation();wkPjSave({remove_topic:${t.id}})">${L(['取消关联', 'Remove'])}</button></div>`).join('')
     + (kbFree.length ? `<div class="kb-it" style="cursor:default"><details class="more"><summary>${L(['＋ 关联知识', '+ Add a topic'])}</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false">${kbFree.map(t => `<button class="ghost" onclick="wkPjSave({add_topic:${t.id}})" translate="no">${esc(t.name)}</button>`).join('')}</div></details></div>`
-      : topics.length ? '' : `<p class="sub" style="padding:10px 16px;margin:0">${L(['知识页暂无主题', 'No knowledge topics yet'])}</p>`) + '</div>') + wkLivesHtml(p.id, wkPage.lives || []));
+      : topics.length ? '' : `<p class="sub" style="padding:10px 16px;margin:0">${L(['暂无主题', 'No topics yet'])}</p>`) + '</div>') + wkLivesHtml(p.id, wkPage.lives || []));
   obFill();   // 页头下的「相关」（原来只放了占位、没填）
   wkHeroFill(outputs[0]);
 }
 // 在做页的视觉主体：用户打开一件事，要知道「推进到哪了、能交出去什么」——答案就是最新那份交付物。
 // 第三阶段：不再是渐隐的正文缩略图，改成清楚的入口——类型 · 时间 · 状态一行 → 标题 → 节选（原段落、截断处「…」）→「阅读全文」
 const wkHead = b => (b || '').split('\n').map(x => x.trim()).find(Boolean) || '';
-const wkWhen = o => o.since ? `<span>${wkDay(o.since)}–${wkDay(o.until - 1)}</span>` : `<span title="${esc(new Date(o.created * 1000).toLocaleString())}">${fmtAgo(o.created)}</span>`;
+const wkWhen = o => o.since ? `<span>${fmtSpan(o.since, o.until - 1)}</span>` : `<span title="${fmtAt(o.created)}">${fmtAgo(o.created)}</span>`;
 const wkHeroHtml = (outs, empty) => !outs.length ? `<div class="wk-hero empty"><p>${empty}</p></div>`
   : `<div class="kb-h">${L(['最新交付物', 'Latest deliverable'])}</div><article id="wkHero" class="wk-hero">`
   + `<div class="wk-hero-m"><span>${L(WK_OUT[outs[0].kind] || [outs[0].kind, outs[0].kind])}</span><i>·</i>${wkWhen(outs[0])}<i>·</i>`
   + (outs[0].status === 'delivered' ? `<span class="stt on">${L(['已交付', 'Delivered'])}</span>` : `<span>${L(['草稿', 'Draft'])}</span>`) + '</div>'
-  + `<div class="wk-hero-b"><p class="sub">${L(['正在读取…', 'Loading…'])}</p></div>`
+  + `<div class="wk-hero-b">${tmLoadingState()}</div>`
   + `<div class="wk-hero-a"><button data-oid="${outs[0].id}" onclick="wkOutOpen(${outs[0].id})">${L(['阅读全文', 'Read in full'])}</button><span class="grow"></span><span class="sub" id="wkHeroN"></span></div></article>`;
 // 节选：有开头语用开头语；否则正文前一两段，共约 200 字，超出处写「…」
 function wkExcerpt(r) {
@@ -121,9 +121,9 @@ function wkExcerpt(r) {
 }
 async function wkHeroFill(o) {
   if (!o) return;
-  const r = await fetch('/api/work/output?id=' + o.id).then(x => x.json()).catch(() => null), b = document.querySelector('#wkHero .wk-hero-b');
+  const r = await req('/api/work/output?id=' + o.id).catch(e => ({ error: e.message })), b = document.querySelector('#wkHero .wk-hero-b');
   if (!b || wkPage?.outputs?.[0]?.id !== o.id) return;   // 读回来时已换了一件事
-  if (!r || r.error) return put(b, `<p class="sub">${L(['正文读取失败，可点击「阅读全文」重试', 'Could not load; open it to retry'])}</p>`);
+  if (r.error) return put(b, errBar('', r.error, 'wkHeroFill(wkPage.outputs[0])'));
   const x = r.kind === 'client_report' ? { lb: L(['开头语', 'Opening line']), ps: r.summary ? [r.summary] : [] } : wkExcerpt(r);
   put(b, `<h3 translate="no">${esc(r.kind === 'client_report' ? L(WK_OUT.client_report) : wkHead(r.body))}</h3>`
     + (x.ps.length ? `<span class="lb">${x.lb}</span>${x.ps.map(p => `<p translate="no">${esc(p)}</p>`).join('')}` : r.kind === 'client_report' ? `<p class="sub">${L(['网页报告，点「阅读全文」预览', 'HTML report — open to preview'])}</p>` : ''));
@@ -134,7 +134,7 @@ async function wkHeroFill(o) {
 const wkOutRow = o => {
   const n = L(WK_OUT[o.kind] || [o.kind, o.kind]), t = o.kind !== 'client_report' && o.title;
   return `<div class="kb-it wk-or" role="button" tabindex="0" data-oid="${o.id}" onclick="wkOutOpen(${o.id})" onkeydown="keyAct(event,this)"><div class="rt"><b translate="no">${esc(t || n)}</b>`
-    + `<span>${t ? n + ' · ' : ''}${o.since ? `${wkDay(o.since)}–${wkDay(o.until - 1)} · ` : ''}${o.status === 'delivered' ? L(['已交付', 'Delivered']) : L(['草稿', 'Draft'])} · ${fmtAgo(o.created)}</span></div><i class="go" aria-hidden="true">›</i></div>`;
+    + `<span>${t ? n + ' · ' : ''}${o.since ? `${fmtSpan(o.since, o.until - 1)} · ` : ''}${o.status === 'delivered' ? L(['已交付', 'Delivered']) : L(['草稿', 'Draft'])} · ${fmtAgo(o.created)}</span></div><i class="go" aria-hidden="true">›</i></div>`;
 };
 let wkKbT = null;
 const wkKbGo = id => { kbSel = id; kbPg = null; tab('kb'); };

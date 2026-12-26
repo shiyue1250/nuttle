@@ -21,7 +21,7 @@ async function tsRequest(url, body, options = {}) {
   } catch(e) { if (e.name === 'AbortError' && !options.signal?.aborted) throw new Error(L(['读取超时，可重新读取', 'Request timed out. Retry to read again.'])); throw e; }
   finally { clearTimeout(timeout); options.signal?.removeEventListener('abort',cancel); }
 }
-const tsTime = n => Number.isFinite(+n) && +n > 0 ? new Date(+n * 1000).toLocaleString(LANG === 'en' ? 'en-US' : 'zh-CN') : L(['未知', 'Unknown']);
+const tsTime = n => fmtAt(+n) || L(['未知', 'Unknown']);
 const tsMineProject = o => Object.entries(tm?.shares || {}).find(([k,v]) => k.startsWith('project:') && v.team === o.team && (v.parent || v.obj) === o.meta.obj)?.[0].split(':')[1];
 const tsStatus = (g, offline = false) => !g ? L(['未共享', 'Not shared']) : g.state === 'revoked' ? L(['已撤销', 'Revoked']) : g.read_source === 'local' ? L(g.state === 'paused' ? ['本机 · 共享已暂停','Local · sharing paused'] : ['本机来源','Local source']) : g.waiting_key ? L(['等待来源钥匙', 'Waiting for source key']) : g.state === 'paused' ? L(['已暂停', 'Paused']) : offline ? L(['无法更新', 'Update unavailable']) : g.downloading ? L(['正在补齐', 'Loading history']) : !g.heartbeat || Date.now()/1000 - g.heartbeat > 45 ? L(['来源离线', 'Source offline']) : L(['同步正常', 'Syncing']);
 function tsScopeFrame(body, foot = '') {
@@ -51,7 +51,7 @@ async function tsScopeOpen(project) {
     }).catch(e=>{if(tsScope===opened&&seq===tsScopeSeq&&$('drTmSources').open&&!opened.draft)$('tsScopeError').textContent=e.message;});
   } catch(e) {
     if (seq !== tsScopeSeq || !$('drTmSources').open) return;
-    tsScopeFrame(`<p class="tm-warn" role="alert">${esc(e.message)}</p>`, `<button onclick="tsScopeReopen()">${L(['重新读取', 'Retry'])}</button>`);
+    tsScopeFrame(errBar(L(['无法读取共享范围', 'Couldn’t load the sharing scope']), e.message, 'tsScopeReopen()'));
   }
 }
 function tsScopeReopen(){if(tsScope)return tsScopeOpen(tsScope.target)}
@@ -67,8 +67,8 @@ function tsScopeList() {
   const d = tsScope.directory;
   const writable=tm?.realm!=='enterprise'||tm.enterprise_writable;
   const failed=[...new Set((d.bound||[]).map(b=>b.local?.last_error).filter(Boolean))],common=d.offline?d.error:failed.length===1?failed[0]:'';
-  tsScopeFrame(`<h3 translate="no">${esc(tsScope.title)}</h3>`
-    + (tm?.realm==='enterprise'&&d.team?`<button class="mini" onclick="tsScopeHosted()">${L(['企业 AI 来源设置','Enterprise AI sources'])}</button>`:'')
+  $('tsScopeTitle').textContent = pjDlgT(L(['共享范围', 'Sharing scope']), tsScope.title);
+  tsScopeFrame((tm?.realm==='enterprise'&&d.team?`<button class="mini" onclick="tsScopeHosted()">${L(['企业 AI 来源设置','Enterprise AI sources'])}</button>`:'')
     + (writable&&d.team&&d.obj?`<div class="kb-h">${L(['关联资料','Related materials'])}</div><button class="mini" onclick="tsScopeMaterials()">${L(['选择项目资料…','Choose project materials…'])}</button>`:'')
     + (d.offline||common ? `<p class="tm-warn" role="status">${esc(tr(common) || L(['无法更新，显示本机记录', 'Could not update; showing local records']))}</p>` : '')
     + `<div class="kb-h">${L(['已绑定群聊', 'Linked chats'])} ${tmTip(['项目协作已共享，群消息要逐个开启','Project collaboration is shared; chat messages are shared one chat at a time'])}</div>`
@@ -158,11 +158,11 @@ async function tsScopeSetState(index, state, button) {
   try { await tsRequest('/api/teams/sources', {state:{id:local.id, version:local.version, state, confirm:true}}); if (tsScope === current && $('drTmSources').open) tsScopeReopen(); }
   catch(e) { if (tsScope === current && $('drTmSources').open) { $('tsScopeError').textContent = e.message; button.disabled = false; } }
 }
-function tmLoadingState(label){return `<div class="tm-loading" role="status" aria-live="polite" aria-busy="true"><span class="tm-loading-spinner" aria-hidden="true"></span><span>${esc(L(label))}</span></div>`;}
-const tsTabSeg = () => `<span class="seg"><button class="act" id="tsWorkTab" onclick="tsProjectTab('work')">${L(['事项', 'Items'])}</button><button id="tsChatTab" onclick="tsProjectTab('chats')">${L(['群聊', 'Chats'])}</button><button id="tsMaterialTab" onclick="tsProjectTab('materials')">${L(['资料','Materials'])}</button><button id="tsActivityTab" onclick="tsProjectTab('activity')">${L(['动态','Activity'])}</button></span>`;
-function tsScopeBtn(o) {
+function tmLoadingState(label=['读取中…','Loading…']){return `<div class="tm-loading" role="status" aria-live="polite" aria-busy="true"><span class="tm-loading-spinner" aria-hidden="true"></span><span>${esc(L(label))}</span></div>`;}
+const tsTabSeg = () => `<span class="seg"><button class="act" id="tsWorkTab" onclick="tsProjectTab('work')">${L(['事项', 'Items'])}</button><button id="tsChatTab" onclick="tsProjectTab('chats')">${L(['群聊', 'Groups'])}</button><button id="tsMaterialTab" onclick="tsProjectTab('materials')">${L(['资料','Materials'])}</button><button id="tsActivityTab" onclick="tsProjectTab('activity')">${L(['动态','Activity'])}</button></span>`;
+function tsScopeBtn(o, cls = 'mini') {
   const project = tsMineProject(o);
-  return o.meta.authority==='enterprise'?`<button class="mini" onclick="tsCorpScope(${jsq(o.team)},${jsq(o.meta.obj)})">${L(['共享范围','Sharing scope'])}</button>`:project ? `<button class="mini" onclick="tsScopeOpen(${+project})">${L(['共享范围', 'Sharing scope'])}</button>` : '';
+  return o.meta.authority==='enterprise'?`<button class="${cls}" onclick="tsCorpScope(${jsq(o.team)},${jsq(o.meta.obj)})">${L(['共享范围','Sharing scope'])}</button>`:project ? `<button class="${cls}" onclick="tsScopeOpen(${+project})">${L(['共享范围', 'Sharing scope'])}</button>` : '';
 }
 function tsProjectTabs(o,heading='') {
   return `<div class="ts-project-tabs">${heading}${tsTabSeg()}<span class="grow"></span>${tsScopeBtn(o)}</div><div id="tsReadHost" hidden></div><div id="tmProjectMaterials" hidden></div>`;
@@ -208,7 +208,7 @@ async function tsReadLoad(quiet = false, reuseDirectory = quiet) {
     const key = JSON.stringify([state.source, messages?.list, messages?.page, messages?.total, messages?.high_water_seq, tsStatus(messages?.grant || grant, messages?.offline || dir.offline), dir.grants.map(g => [g.id,g.version,g.meta?.name,g.waiting_key,g.media,tsStatus(g,dir.offline)])]);
     if (!quiet || key !== state.renderKey) { state.messages = messages; state.renderKey = key; tsReadDraw(); }
     if(cachedDirectory)tsReadRefreshDirectory(state);
-  } catch(e) { if (seq === tsReadSeq && tsReadLive(state)) { state.messages = null; state.renderKey = null; tsReleaseMedia(); put($('tsReadHost'), `<p class="tm-warn" role="alert">${esc(e.message)}</p><button onclick="tsReadLoad()">${L(['重新读取', 'Retry'])}</button>`); } }
+  } catch(e) { if (seq === tsReadSeq && tsReadLive(state)) { state.messages = null; state.renderKey = null; tsReleaseMedia(); put($('tsReadHost'), dsErr(e.message, 'tsReadLoad()')); } }
   finally { if(tsReadTask===task){tsReadTask=null;tsReading=false;if(tsReadPending){tsReadPending=false;tsReadLoad(true);}} }
 }
 function tsReadRefreshDirectory(state){
@@ -246,7 +246,7 @@ function tsReadDraw() {
     + ((m?.offline || dir.offline) ? `<p class="tm-warn">${L(['以下为已同步历史，最新消息暂未更新', 'Showing synced history. New messages are not yet available.'])}</p>` : '')
     + (g.state === 'paused' ? `<p class="sub">${L(['已暂停新增，历史仍可阅读', 'Updates paused. History remains readable.'])}</p>` : '')
     + `<div id="tsMessageList" class="ts-messages wx-convo" onscroll="if(tsRead)tsRead.stickToEnd=this.scrollHeight-this.clientHeight-this.scrollTop<40">${g.waiting_key ? `<p class="sub">${L(['等待来源电脑上线递交共享钥匙', 'Waiting for the source computer to deliver the sharing key'])}</p>` : !m?.list?.length ? `<p class="sub">${L(['授权范围内暂无已同步消息', 'No messages have synced within this scope yet'])}</p>` : tsChatMessages(m.list,g)}</div>
-    <div class="ts-read-foot"><span class="sub">${g.state==='paused'?L(['已暂停新增','Updates paused']):m?.read_source==='local'||g.read_source==='local'?L(['本机实时读取','Reading local messages']):m?.offline||dir.offline?L(['已同步历史','Synced history']):L(['自动同步中 · 约5秒检查','Syncing · checked about every 5s'])}${m ? ` · ${m.total} ${L(['条消息', 'messages'])}` : ''}</span><span class="grow"></span>${m && m.page > 1 ? `<button class="mini" onclick="tsReadPage(${m.page-1})">${L(['上一页', 'Previous'])}</button>` : ''}${m && m.page*50 < m.total ? `<button class="mini" onclick="tsReadPage(${m.page+1})">${L(['下一页', 'Next'])}</button>` : ''}<button class="mini" onclick="tsReadLatest()">${L(['最新消息', 'Latest'])}</button></div></section></div>`);
+    <div class="ts-read-foot"><span class="sub">${m ? L([`${m.total} 条消息`, `${m.total} messages`]) : ''}</span><span class="grow"></span>${m && m.page > 1 ? `<button class="mini" onclick="tsReadPage(${m.page-1})">${L(['上一页', 'Previous'])}</button>` : ''}${m && m.page*50 < m.total ? `<button class="mini" onclick="tsReadPage(${m.page+1})">${L(['下一页', 'Next'])}</button>` : ''}<button class="mini" onclick="tsReadLatest()">${L(['最新消息', 'Latest'])}</button></div></section></div>`);
   for(const el of document.querySelectorAll('#tsMessageList .ts-media[data-media-id]'))if(kept.has(el.dataset.mediaId)){const nodes=kept.get(el.dataset.mediaId);if(!nodes.every(node=>el.contains(node)))el.append(...nodes);}
   const visibleUrls=new Set([...document.querySelectorAll('#tsMessageList .ts-media img,#tsMessageList .ts-media video,#tsMessageList .ts-media audio')].map(node=>node.src));
   for(const url of tsObjectUrls)if(!visibleUrls.has(url)){if(picList.includes(url)){$('dlgPic').close();$('picImg').src='';picList=[];}URL.revokeObjectURL(url);tsObjectUrls.delete(url);}

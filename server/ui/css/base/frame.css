@@ -345,20 +345,16 @@ body:is(.at-pr,#page-pr.act) #subData .pr-hd{display:flex}
 .pg-btn.act,.pg-btn.act:hover{background:var(--brand-soft);color:var(--brand);border-color:transparent}
 .pg-dots{color:var(--ink-3);padding:0 2px}
 nt-select.pg-size{font-size:12px}
-#catalogChoices{max-height:48vh;overflow:auto;margin:16px 0}#catalogChoices input{flex:none;margin:0;align-self:start;translate:0 4px}
-#catalogChoices label{display:flex;align-items:baseline;gap:12px;padding:14px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+#catalogChoices input{flex:none;margin:0;align-self:start;translate:0 4px}
+#catalogChoices label{display:flex;align-items:baseline;gap:12px;padding:14px 0;border-bottom:1px solid var(--line);cursor:pointer}
 #catalogChoices small{display:block;margin-top:4px;line-height:1.55}
 #catalogChoices small:not(.danger-t){color:var(--ink-2)}
 
 .catalog-tools[hidden]{display:none}
 .catalog-tools{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 14px}
 .catalog-tools .pj-search{flex:1;min-width:160px;max-width:440px}
-.catalog-tools nt-select,.pr-review nt-select{background:var(--surface);border:1px solid var(--line);border-radius:10px;height:34px;color:var(--ink);padding:0 10px}
+.catalog-tools nt-select{background:var(--surface);border:1px solid var(--line);border-radius:10px;height:34px;color:var(--ink);padding:0 10px}
 #cardFollow .catalog-tools{padding:12px 0;margin:0}#cardFollow .catalog-tools label{display:inline-flex;align-items:center;gap:6px}dialog.drawer .fl-item::before{display:none}dialog.drawer .fl-list{margin-inline:0}
-.pr-review{width:min(520px,92vw);padding:22px;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--ink)}
-.pr-review .dhd{display:flex;justify-content:space-between;align-items:center;padding:0 0 10px}
-.pr-review .row{justify-content:flex-end}
-#prPreview{max-height:42vh;overflow:auto;margin:12px 0}
 #prPreview>div{display:grid;gap:4px;padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 #prPreview small{color:var(--ink-3)}
 #prResult{color:var(--danger)}
@@ -419,7 +415,6 @@ nt-select.pg-size{font-size:12px}
 .cd:focus-visible{border-color:var(--brand)}
 .cd[hidden]{display:none}
 
-.cfg-tabs{margin:12px 24px 0;align-self:flex-start}
 .cfg-row{flex-wrap:nowrap;padding-inline:0}
 .cfg-row .set-k{width:9em}
 .cfg-v{flex:1;min-width:0;font-size:13px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -528,7 +523,7 @@ h1>.pf-back{font-size:13px;vertical-align:middle}
 .pr-tt{border-radius:0}
 @container(max-width:720px){.pj-t{min-width:0}.pj-t th:nth-child(8),.pj-t td.res{display:none}.pj-t th:first-child{width:auto}.pj-t th:nth-child(n+3):nth-child(-n+7){width:46px}.pj-t th:last-child{width:44px}}
 /* 统计数字、日期、计数不用等宽字体（等宽只留给代码、编号、命令），只对齐数位 */
-.pj-ch .n,.mw-nav b,.mw-kpi b,.mw-sec h4 .n,.mw-h .t,.kn-big b,.rp-n b,.cd-tl time,.fu-cnt b,.fu-nums .r b,.bt-day,.tk-tm,.tk-pg button,.fw-n b,.ib-rk,.ib-kpi b,.fc-kpi b,.sb-tb td.n,.sb-tb td.t,.sk-seg button small,.lv-seg button{font-family:var(--font);font-variant-numeric:tabular-nums;letter-spacing:normal}
+.pj-ch .n,.mw-nav b,.mw-kpi b,.mw-sec h4 .n,.mw-h .t,.kn-big b,.rp-n b,.cd-tl time,.fu-cnt b,.fu-nums .r b,.bt-day,.tk-tm,.fw-n b,.ib-rk,.ib-kpi b,.fc-kpi b,.sb-tb td.n,.sb-tb td.t,.sk-seg button small,.lv-seg button{font-family:var(--font);font-variant-numeric:tabular-nums;letter-spacing:normal}
 
 /* ══════════ v19 第三轮（截图意见）══════════ */
 

@@ -24,7 +24,7 @@ async function useGet(draw) {
   useData = await req('/api/ai-usage'); draw();
   if (useData.pending) setTimeout(() => req('/api/ai-usage').then(d => { useData = d; draw(); }).catch(() => {}), 6000);
 }
-const useRow = () => useGet(useRowDraw).catch(() => put($('useSum'), `<span class="sub">${L(['读取失败', 'Failed to load'])}</span>`));
+const useRow = () => useGet(useRowDraw).catch(e => put($('useSum'), `<span class="sub">${errTiny(e.message, 'useRow()')}</span>`));
 function useRowDraw() {
   const ag = useData.agents || [], tot = ag.reduce((s, a) => s + useTok(a.tokens?.week), 0), own = ag.find(a => a.own);
   put($('useAis'), ag.map(a => [a, aiQuota(a.id)]).filter(x => x[1].length).map(([a, q]) => `<div class="set-row"><span class="set-k" translate="no">${agMark(a.id, 16)}${esc(a.name)}</span><span class="set-v num">${q.map(w => `${esc(ndsWindowLabel(w.label))} <b${w.pct >= 90 ? ' class="bad"' : ''}>${Math.round(w.pct)}%</b>`).join(' · ')}</span></div>`).join(''));
@@ -34,11 +34,12 @@ function useRowDraw() {
 }
 async function useOpen() {
   drOpen('drUse');
-  if (!useData) { put($('useBody'), `<p class="sub">${L(['读取中…', 'Loading…'])}</p>`); useData = await req('/api/ai-usage').catch(() => null); }
+  if (!useData) { put($('useBody'), tmLoadingState()); useData = await req('/api/ai-usage').catch(() => null); }
   if (useData) useRender();
   // 打开时才等各家额度（起进程），读完刷新
-  const d = await req('/api/ai-usage?probe=1').catch(() => null);
-  if (d) { useData = d; useRender(); } else if (!useData) put($('useBody'), `<div class="side-alert">${L(['用量读取失败', 'Could not load usage'])} <a class="olink" onclick="useOpen()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a></div>`);
+  let why = '';
+  const d = await req('/api/ai-usage?probe=1').catch(e => { why = e.message; });
+  if (d) { useData = d; useRender(); } else if (!useData) put($('useBody'), errBar(L(['无法读取用量', 'Couldn’t load usage']), why, 'useOpen()'));
 }
 function useRender() {
   const ag = useData?.agents || [], wk = useSpan === 'week', k = wk ? 'week' : 'today';

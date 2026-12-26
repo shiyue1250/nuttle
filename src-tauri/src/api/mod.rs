@@ -645,6 +645,79 @@ fn every_ui_part_is_listed() {
     }
 }
 
+/// 全部脚本拼成一页，顶层名字共用一个作用域：两个文件重名，const 会让整页打不开，function 会悄悄盖掉另一个，按钮点了没反应。
+/// 日期都走 core.js 的 fmtDay / fmtAt / fmtSpan / fmtAgo，写法才一致、行尾不断开；要自己拼的只有 own_dates 这几个文件
+#[cfg(test)]
+#[test]
+fn ui_scripts_share_one_scope() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../server/ui/js");
+    let own_dates = ["core.js", "shell.js", "project-setup.js", "publish.js", "me.js"];
+    let mut seen = std::collections::HashMap::<String, String>::new();
+    for p in std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()) {
+        let file = p.file_name().unwrap().to_string_lossy().into_owned();
+        for (i, line) in std::fs::read_to_string(&p).unwrap().lines().enumerate() {
+            let at = format!("{file}:{}", i + 1);
+            // 只看顶格写的声明；一行声明几个的，只看第一个
+            let l = line.strip_prefix("async ").unwrap_or(line);
+            let rest = ["function ", "function* ", "const ", "let ", "var ", "class "].iter().find_map(|k| l.strip_prefix(*k)).unwrap_or("");
+            let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '$')).collect();
+            if !name.is_empty() {
+                if let Some(first) = seen.insert(name.clone(), at.clone()) {
+                    panic!("`{name}` is declared in both {first} and {at}");
+                }
+            }
+            let own = line.replace("toLocaleDateString('sv')", "");   // 'sv' 是给程序用的 2026-12-26，不显示
+            assert!(own_dates.contains(&file.as_str()) || !own.contains("toLocaleDateString(") && !own.contains("toLocaleTimeString("), "{at}: use fmtDay / fmtAt / fmtSpan / fmtAgo from core.js");
+        }
+    }
+}
+
+/// 给人看的话里写「设置 → 组 → 项」的，设置页上要真有这一组、这一项；改过名的页面，旧名字不许再出现
+#[cfg(test)]
+#[test]
+fn messages_point_to_real_places() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let read = |p: &str| std::fs::read_to_string(root.join(p)).unwrap();
+    let settings = read("server/ui/js/settings.js");
+    let groups = settings.split("const SC_IN").next().unwrap();
+    let rows = read("server/ui/html/pages.html") + &settings + &read("server/ui/js/account.js") + &read("server/ui/js/account-devices.js");
+    let old = ["平台 → ", "数据 → ", "洞察 → ", "知识 → ", "囤囤鼠首页", "「插件」页", "「数据」页", "「平台」页", "AI 与用量", "采集与下载", "手机与设备", "推送与导出"];
+    let mut todo: Vec<_> = ["server/ui/js", "server/ui/html", "server/i18n-en.js", "server/i18n-en-err.json", "src-tauri/src", "registry/platforms", "registry/recipes", "registry/catalog.json"].iter().map(|p| root.join(p)).collect();
+    let (mut bad, mut seen) = (vec![], 0);
+    while let Some(p) = todo.pop() {
+        if p.is_dir() {
+            todo.extend(std::fs::read_dir(&p).unwrap().map(|e| e.unwrap().path()));
+            continue;
+        }
+        let file = p.to_string_lossy().replace('\\', "/");
+        let text = matches!(p.extension().and_then(|x| x.to_str()), Some("js" | "html" | "json" | "rs" | "md"));
+        if !text || file.contains("fixture") || file.ends_with("src/api/mod.rs") {
+            continue;
+        }
+        for (i, line) in std::fs::read_to_string(&p).unwrap().lines().enumerate() {
+            let line = line.split(" //").next().unwrap();
+            if line.trim_start().starts_with("//") {
+                continue;
+            }
+            bad.extend(old.iter().filter(|o| line.contains(*o)).map(|o| format!("{file}:{}: 旧名字 {o}", i + 1)));
+            for (at, mark) in line.match_indices("设置 → ") {
+                let path = line[at + mark.len()..].split(|c: char| "」”\"'`<，。；、（）()\\".contains(c)).next().unwrap();
+                let (group, item) = path.split_once(" → ").map_or((path.trim(), ""), |(g, r)| (g.trim(), r.split(" → ").next().unwrap().trim()));
+                // 别的软件自己的设置：系统设置、网页邮箱、GitHub、各家 AI 的 MCP 设置
+                if ["系统", "网页版：", "GitHub "].iter().any(|x| line[..at].ends_with(*x)) || group.starts_with("MCP") || group.starts_with("POP3") {
+                    continue;
+                }
+                seen += 1;
+                if !groups.contains(&format!("'{group}'")) || !rows.contains(item) {
+                    bad.push(format!("{file}:{}: 设置里没有 {path}", i + 1));
+                }
+            }
+        }
+    }
+    assert!(seen > 20, "只找到 {seen} 处，匹配规则可能失效");
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
 /// 浏览器那道闸：囤囤鼠扩展放行并回跨源头；别人的扩展、别的网站、非本机 Host 都拒；命令行（不带 Origin）照常
 #[cfg(test)]
 #[tokio::test]

@@ -134,9 +134,12 @@ function wxHow(){
 async function wxLoad(){
   const rev=++wxRevision;
   const previous=wxStatus;
-  const s=await fetch('/api/wechat-local').then(r=>r.ok?r.json():null).catch(()=>null);
+  let why='';
+  const s=await req('/api/wechat-local').catch(e=>{why=e.message;});
   if(rev!==wxRevision)return;
-  wxStatus=s?.error?null:s;
+  if(!s&&previous){toast(L([`微信设置读取失败：${why}`,`Couldn’t load the WeChat settings: ${why}`]));return previous;}   // 一次没读到：列表和正在看的会话留着
+  wxStatus=s||null;
+  if(!s)$('wxMissing').querySelector('strong').textContent=why;
   const enabled=!!wxStatus?.chats;
   if(!enabled||wxIdentity(previous)!==wxIdentity(wxStatus)){
     ++wxRequest;wxPicked.clear();wxChatData=[];wxListError=false;
@@ -156,6 +159,7 @@ async function wxLoad(){
     if(forwardDesk?.room?.platform==='wechat-local')ffClose();
     if(meetingBoard?.room?.platform==='wechat-local')meetClose();
     if(wxShown()||!$('wxConvoView').hidden)wxBack();
+    $('wxOff').hidden=false;   // wxBack 在还没读到时整块收着，这里已经有结果
     $('wxFavBtn').hidden=!wxStatus?.favorites;
     $('wxKeyBar').hidden=true;wxBad=false;
   }else if(enabled){
@@ -171,7 +175,7 @@ async function wxChats(refresh,keep){   // keep：后台来的更新，已加载
   const r=await fetch('/api/wechat-local/chats?refresh='+(refresh?1:0)).then(x=>x.ok?x.json():null).catch(()=>null);
   if(seq!==wxRequest||identity!==wxIdentity(wxStatus))return;
   wxListError=!Array.isArray(r?.chats);
-  wxChatData=wxListError?[]:r.chats;
+  if(!wxListError)wxChatData=r.chats;
   if(!wxListError&&wxBad){await wxLoad();if(!wxStatus?.chats||seq!==wxRequest)return;}
   const ids=new Set(wxChatData.map(c=>c.username));
   for(const name of wxPicked)if(!ids.has(name))wxPicked.delete(name);
@@ -202,7 +206,7 @@ function wxChatFilter(reset=true){
       </button>
     </div>`;
   }).join('')+(list.length<matches.length?`<button type="button" class="nds-link wx-browse-more" onclick="wxMaximum+=100;wxChatFilter(false)">${W('显示更多','Show more')}</button>`:'')||
-    dsNone(q&&!wxListError&&!wxBad?'search':'talks',none,'',`<button type="button" class="ghost-pill" onclick="${action}">${header}</button>`));
+    wxListError?dsErr(none,action):dsNone(q&&!wxBad?'search':'talks',none,'',`<button type="button" class="ghost-pill" onclick="${action}">${header}</button>`));
   box.scrollTop=reset?0:top;
   wxLocalPanel();
 }
@@ -259,7 +263,7 @@ async function wxPaste() {
   const hex = el.value.trim();
   if (!hex) { el.focus(); return; }
   wxPasting = true;
-  $('wxKeyBar').innerHTML = `<span class="sub">${L(['读取中…', 'Reading…'])}</span>`;
+  $('wxKeyBar').innerHTML = `<span class="sub">${L(['读取中…', 'Loading…'])}</span>`;
   const r = await post('/api/wechat-local/passphrase', { hex });
   if (r.error) {
     wxPasting = false;
@@ -297,7 +301,8 @@ async function wxFavRead() {
 }
 // 查看收藏：数据页切到「微信收藏」这个来源
 async function wxFavView() {
-  const ss = (await fetch('/api/products?size=1').then(r => r.json()).catch(() => ({}))).sources || [];
+  let ss;
+  try { ss = (await req('/api/products?size=1')).sources || []; } catch (e) { return toast(e.message); }
   sideOpen(ss.find(s => s.platform === 'wechat-local' && s.entity === 'favorite')?.name ?? null);
 }
 async function wxSync() {
@@ -310,8 +315,8 @@ async function wxSync() {
 // 会话列表：默认走缓存秒开；refresh=true 才重新解密刷新
 // 点会话 → 切到对话框视图，读该会话消息成气泡
 let wxFrom = 'list';
-// 会话列表的时间：同微信——今天只写几点，今年写月 / 日，更早写年 / 月 / 日
-const wxShortT = t => { const d = new Date(t * 1000), n = new Date(); return d.toDateString() === n.toDateString() ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : d.getFullYear() === n.getFullYear() ? `${d.getMonth() + 1}/${d.getDate()}` : `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`; };
+// 会话列表的时间：今天只写几点，其余写日子
+const wxShortT = t => new Date(t * 1000).toDateString() === new Date().toDateString() ? fmtAt(t).slice(-5) : fmtDay(t);
 let wxRemote = null;
 function wxOpenConvo(u, name, from) {
   wxConvoU = u;
@@ -386,7 +391,7 @@ async function wxVoiceText(b, id) {
   b.disabled = true; b.textContent = L(['转写中…', 'Transcribing…']);
   const r = await post('/api/wechat-local/voice', { id });
   // 转过的有缓存、不用转写设置；没缓存又没设转写才问
-  if (r.error) { b.disabled = false; b.textContent = L(['转文字', 'Transcribe']); return await asrReady() ? toast('✗ ' + r.error) : asrGate(L(['取消', 'Cancel'])); }
+  if (r.error) { b.disabled = false; b.textContent = L(['转文字', 'Transcribe']); return await asrReady().catch(() => true) ? toast('✗ ' + r.error) : asrGate(L(['取消', 'Cancel'])); }
   const t = document.createElement('span'); t.className = 'wx-vtext'; t.textContent = r.text || L(['（未识别到内容）', '(nothing recognized)']); b.replaceWith(t);
 }
 // 解不出 HEVC 画面：提示条给「安装 HEVC 扩展」，一次会话只提一次。点了问：商店装（免费版），商店装不上就直接装官网托管的安装包

@@ -14,7 +14,7 @@ async function wxConvoLoad(refresh, quiet) {
     // 有缓存时应用忙也可能慢一两秒，只写「加载中」；超过 6 秒才是真在解密（1.5 秒就说「第一次打开」会误报）
     const say = t => { if (wxConvoU === u) $('wxConvoMsgs').innerHTML = `<div class="empty">${t}</div>`; };
     wxConvoT = setTimeout(() => {
-      say(L(['正在读取…', 'Loading…']));
+      say(L(['读取中…', 'Loading…']));
       wxConvoT = setTimeout(() => say(L(['首次打开需解密，约 1 分钟…', 'First open: decrypting, about a minute…'])), 4500);
     }, 600);
   }
@@ -26,7 +26,7 @@ async function wxConvoLoad(refresh, quiet) {
   if (!r || r.error) {
     const why = oneLang(r?.error) || L(['读取失败', 'Couldn’t load']);
     if (quiet) $('wxHdSub').textContent = why;
-    else $('wxConvoMsgs').innerHTML = `<div class="empty">${esc(why)} <button class="mini" onclick="wxConvoLoad(true)">${L(['重试', 'Retry'])}</button></div>`;
+    else $('wxConvoMsgs').innerHTML = dsErr(why, 'wxConvoLoad(true)');
     return;
   }
   const box = $('wxConvoMsgs'), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
@@ -81,9 +81,9 @@ const gtMsg = t => put($('wxToday'), `<div class="gt"><div class="gt-empty">${t}
 let gtT = 0;
 async function gtLoad(auto) {
   const u = wxConvoU, my = ++gtSeq, on = () => my === gtSeq && u === wxConvoU;
-  const get = a => fetch(`/api/wechat-local/today?username=${encodeURIComponent(u)}&auto=${a}`).then(x => x.json()).catch(() => null);
+  const get = a => fetch(`/api/wechat-local/today?username=${encodeURIComponent(u)}&auto=${a}`).then(x => x.json()).catch(e => ({ error: e.message }));
   clearTimeout(gtT);
-  if (gtData?.u !== u) { gtData = null; gtMsg(L(['读取中…', 'Loading…'])); }
+  if (gtData?.u !== u) { gtData = null; put($('wxToday'), tmLoadingState()); }
   let r = await get(0) || {};
   if (!on()) return;
   if (auto && r.stale) {
@@ -111,16 +111,16 @@ async function gtRun() {
 }
 function gtRender() {
   const d = gtData, now = d.now_total || 0, ts = d.topics || [];
-  if (d.error) return gtMsg('✗ ' + esc(d.error));
+  if (d.error) return put($('wxToday'), dsErr(oneLang(d.error), 'gtLoad(0)'));
   if (d.running && !d.date) return gtMsg(L(['正在整理今天的消息，约半分钟…', 'Sorting today’s messages, about half a minute…']));
   if (!now && !ts.length) return gtMsg(L(['今日暂无消息', 'No messages today']));
-  const hd = sub => `<div class="gt-hd"><b>${L(['今天聊了什么', 'What was discussed today'])}</b><span class="sub">${sub}</span>`;
-  if (!d.date) return put($('wxToday'), `<div class="gt">${hd(L([`${now} 条`, `${now} messages`]))}</div>
+  const hd = (sub, end = '') => `<div class="gt-hd"><b>${L(['今天聊了什么', 'What was discussed today'])}</b><span class="grow"></span>${end}<span class="sub">${sub}</span></div>`;
+  if (!d.date) return put($('wxToday'), `<div class="gt">${hd(L([`${now} 条`, `${now} messages`]))}
     <div style="margin-top:var(--sp-2)"><button class="mini pri" onclick="gtRun()">${L(['整理今天', 'Sort today'])}</button></div></div>`);
   const all = d.total || 1, more = now - (d.total || 0), o = d.other || {};
   const pct = n => `${L([`${n} 条`, `${n}`])} · ${Math.round(n * 100 / all)}%`;
-  put($('wxToday'), `<div class="gt-wrap"><div class="gt">${hd(L([`${d.total} 条 · ${d.speakers} 人发言`, `${d.total} messages · ${d.speakers} people`]))}<span class="grow"></span>
-    ${d.running ? `<span class="sub">${L(['整理中', 'Sorting'])}</span>` : more > 0 ? `<span class="sub">${L([`之后又有 ${more} 条`, `${more} more since`])}</span><button class="mini" onclick="gtRun()">${L(['重新整理', 'Sort again'])}</button>` : ''}</div>
+  const sub = L([`${d.total} 条 · ${d.speakers} 人发言`, `${d.total} messages · ${d.speakers} people`]) + (d.running || more > 0 ? ' · ' + (d.running ? L(['整理中', 'Sorting']) : L([`之后又有 ${more} 条`, `${more} more since`])) : '');
+  put($('wxToday'), `<div class="gt-wrap"><div class="gt">${hd(sub, !d.running && more > 0 ? `<button class="mini" onclick="gtRun()">${L(['重新整理', 'Sort again'])}</button>` : '')}
     <div class="gt-bar">${ts.map((x, i) => `<i class="gt-c${i}" style="flex:${x.count}"></i>`).join('')}${o.count ? `<i class="gt-cx" style="flex:${o.count}"></i>` : ''}</div>
     ${ts.map((x, i) => `<div class="gt-t" role="button" tabindex="0" onclick="gtOpen(${i})" onkeydown="keyAct(event,this)"><i class="d gt-c${i}"></i><b translate="no">${esc(x.title || '')}</b><span class="n">${pct(x.count)}</span><p translate="no">${esc(x.summary || '')}</p></div>`).join('')}
     ${o.count ? `<div class="gt-t other"><i class="d gt-cx"></i><b>${L(['其他', 'Other'])}</b><span class="n">${pct(o.count)}</span><p translate="no">${esc(o.summary || '')}</p></div>` : ''}</div>
@@ -141,7 +141,7 @@ function gtPeople(d) {
     const sum = [L([`今天 ${p.count} 条`, `${p.count} today`]), ...['share', 'answer', 'view'].filter(by).map(k => L([`${by(k)} 段${GT_K[k][0]}`, `${by(k)} ${GT_K[k][1].toLowerCase()}`]))].join(' · ');
     return `<div class="gt-p"><div class="gt-who"><span class="av" translate="no">${flInit(p.name)}</span><div><b translate="no">${esc(p.name)}</b><span class="sub">${sum}</span></div>
       ${wkMore(`<button class="ghost" onclick="wxFollowPerson(${jsq(p.name)},${jsq((p.key || '').startsWith('id:') ? p.key.slice(3) : '')})">${L(['取消关注', 'Unfollow'])}</button>`)}</div>
-      ${real.map(({ x, si }) => `<div class="gt-s" role="button" tabindex="0" onclick="gtSeg(${pi},${si})" onkeydown="keyAct(event,this)"><time>${esc(thTime(x.ts).split(' ').pop())}</time><div translate="no"><span class="gt-k ${x.kind}">${L(GT_K[x.kind])}</span>${esc(x.title)}</div></div>`).join('')}
+      ${real.map(({ x, si }) => `<div class="gt-s" role="button" tabindex="0" onclick="gtSeg(${pi},${si})" onkeydown="keyAct(event,this)"><time>${esc(thTime(x.ts).slice(-5))}</time><div translate="no"><span class="gt-k ${x.kind}">${L(GT_K[x.kind])}</span>${esc(x.title)}</div></div>`).join('')}
       ${chat.length ? `<div class="gt-fold" role="button" tabindex="0" onclick="gtSeg(${pi},-1)">${L([`闲聊 ${chat.length} 段已折叠`, `${chat.length} chat segment${chat.length > 1 ? 's' : ''} folded`])}</div>` : ''}</div>`;
   }).join('');
   const note = pend.length ? `<div class="gt-empty"><span translate="no">${esc(pend.map(k => k.startsWith('id:') ? ((follows?.authors || []).find(a => a.author_id === k.slice(3))?.author || k.slice(3)) : k).join('、'))}</span> ${L(['刚关注，整理后出现', 'just followed — sort again to include them'])}</div>${d.running ? '' : `<button class="mini" onclick="gtRun()">${L(['重新整理', 'Sort again'])}</button>`}` : '';
@@ -188,9 +188,9 @@ async function gtPick() {
 }
 function gtPickRender() {
   const kw = $('gtPickQ').value.trim().toLowerCase();
-  const list = gtMembers.filter(m => !kw || m.name.toLowerCase().includes(kw)).slice(0, 300);
+  const list = gtMembers.filter(m => !kw || m.name.toLowerCase().includes(kw));
   put($('gtPickList'), list.length ? list.map(m => `<label><input type="checkbox" value="${esc(gtKey(m.name, m.id))}"${gtSel.has(gtKey(m.name, m.id)) ? ' checked' : ''} onchange="this.checked ? gtSel.add(this.value) : gtSel.delete(this.value)">
-      <span translate="no">${esc(m.name)}</span><span class="sub">${L([`${m.count} 条`, `${m.count}`])}</span></label>`).join('')
+      <span translate="no">${flNick(m.name)}</span><span class="sub">${L([`${m.count} 条`, `${m.count}`])}</span></label>`).join('')
     : gtMembers.length ? dsMiss(L(['没有匹配的成员', 'No matching members']), "$('gtPickQ').value='';gtPickRender()") : dsNone('users', L(['暂无成员', 'No members yet'])));
 }
 async function gtPickSave() {
@@ -214,7 +214,7 @@ function gtDrawer(title, lead, msgs) {
   gtDr = msgs;
   $('gtTitle').textContent = title;
   put($('gtBody'), `${lead ? `<p translate="no">${esc(lead)}</p>` : ''}<div class="kb-h">${L([`原话 ${msgs.length} 条`, `${msgs.length} messages`])}</div>
-    <div class="kb-ev">${msgs.map((m, j) => `<a onclick="gtJump(${j})" translate="no" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(m.from ? m.from + '：' : '')}${wxEmo(esc(m.text || ''))} <i>${esc(thTime(m.ts).split(' ').pop())}</i></a>`).join('')}</div>`);
+    <div class="kb-ev">${msgs.map((m, j) => `<a onclick="gtJump(${j})" translate="no" role="button" tabindex="0" onkeydown="keyAct(event,this)">${esc(m.from ? m.from + '：' : '')}${wxEmo(esc(m.text || ''))} <i>${esc(thTime(m.ts).slice(-5))}</i></a>`).join('')}</div>`);
   drOpen('drGt');
 }
 function gtJump(j) {

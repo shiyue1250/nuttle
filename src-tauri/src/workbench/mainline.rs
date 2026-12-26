@@ -259,7 +259,7 @@ pub async fn dispatch(app: &Shared, ids: &[i64], project: Option<&str>, agent: O
     let session = crate::agent::open(app, &pid, &agent, &text, None, (None, None)).await.map_err(|(_, e)| e)?;
     set_next(vec![]);
     Ok(json!({ "session": session, "project": pname, "agent": crate::agent::label(&agent), "items": items.len(),
-        "hint": "告诉用户已交给谁、在哪个项目，做完它会交回到待处理并附一句给客户的回复" }))
+        "hint": "告诉用户已交给谁、在哪个项目，做完会交回到「此刻」的「等你拍板」，并附一句给客户的回复" }))
 }
 
 #[cfg(test)]

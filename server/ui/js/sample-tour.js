@@ -53,7 +53,7 @@ function gpTodo() {
   const ok = [(p.dirs || []).length, (bdPg[p.id]?.convos || p.convos || []).length, (bdPg[p.id]?.topics || []).length, p.sessions?.n], t = [L(['工作目录', 'Folder']), L(['绑定群聊', 'Chats']), L(['关联知识', 'Knowledge']), L(['发出首条指令', 'First instruction'])];
   if (ok[0] && ok[3]) return void (el.hidden = true, guideSet({ gp_first: 0 }));   // 目录接上、话也说了：用起来了，清单收起
   const go = [`pjDirOpen(${p.id})`, `pjCvOpen(${p.id})`, `pjKbOpen(${p.id})`, `asOpen(${p.id},null)`];
-  put(el, `<b>${L(['开始使用', 'Get started'])}</b>${t.map((x, i) => ok[i] ? `<span class="ok">☑ ${x}</span>` : `<a class="f-go" onclick="${go[i]}" role="button" tabindex="0" onkeydown="keyAct(event,this)">☐ ${x}</a>`).join('')}<span class="grow"></span><button class="mini" onclick="navigator.clipboard.writeText(GP_ASK).then(()=>toast(L(['已复制','Copied'])))">${L(['复制示例指令', 'Copy the sample instruction'])}</button><button class="mini" aria-label="${L(['关闭', 'Close'])}" onclick="guideSet({gp_first:0});$('gpTodo').hidden=true">×</button>`);
+  put(el, `<b>${L(['开始使用', 'Get started'])}</b>${t.map((x, i) => ok[i] ? `<span class="ok">☑ ${x}</span>` : `<a class="f-go" onclick="${go[i]}" role="button" tabindex="0" onkeydown="keyAct(event,this)">☐ ${x}</a>`).join('')}<span class="grow"></span><button class="mini" onclick="navigator.clipboard.writeText(GP_ASK).then(()=>toast(L(['已复制','Copied'])))">${L(['复制示例指令', 'Copy the sample instruction'])}</button><button class="mini" aria-label="${L(['关闭', 'Close'])}" onclick="guideSet({gp_first:0});$('gpTodo').hidden=true">✕</button>`);
   el.hidden = false;
 }
 const gpOpen = id => !!$(id)?.open;
@@ -97,18 +97,18 @@ const GP = {
     { read: 1, dwell: 3400, spot: gpOne('#wkBd'), t: L(['群聊自动整理为看板', 'From chat to board']), d: L(['近 4 日的 24 条群聊已整理成 6 项，1 项待核对', 'The assistant grouped 24 messages from four days into six items. One needs your review.']) },
     { spot: gpOne('.bd-chk'), t: L(['核对 AI 判断', 'Check a suggested update']), d: L(['AI 判断样盒已达标。核对群聊原话后再更新状态。', 'AI thinks the sample meets the criteria. Check the original message before changing the status.']),
       acts: [{ el: gpOne('.bd-chk'), until: () => gpOpen('dlgFuChk') && !!document.querySelector('#fuChkB .kr') }], done: () => gpOpen('dlgFuChk') && !!document.querySelector('#fuChkB .kr') },
-    { dwell: 2000, spot: gpOne('#fuChkB .kr'), t: L(['对照原话确认', 'Confirm against the source']), d: L(['核对老陈的原话并确认上线，事项将移入待验收，窗口关闭', 'Read Chen’s message and confirm the launch. The item moves to review and the window closes.']),
+    { dwell: 2000, spot: gpOne('#fuChkB .kr'), t: L(['对照原话确认', 'Confirm against the source']), d: L(['核对老陈的原话并确认完成，事项移入「完成」，窗口关闭', 'Read Chen’s message and confirm it is done. The item moves to Done and the window closes.']),
       acts: [{ el: gpOne('#fuChkB .kr .a button[data-confirm-state="delivered"]'), wait: 450, until: () => !!document.querySelector('#fuChkB .kr.done') },
              { el: gpOne('#dlgFuChk .dft button'), wait: 350 }],
       done: () => !gpOpen('dlgFuChk') && smp.items[2]?.status === 'delivered' && !document.querySelector('.bd-chk') },
-    { spot: gpOne('#wkBdR details.more'), t: L(['接入知识规则', 'Link project rules']), d: L(['在「项目配置与关联」关联规则主题，AI 执行时会核对红线', 'Link existing knowledge topics from project settings. The assistant checks these rules during the task.']),
+    { spot: gpOne('#wkBdR details.more'), t: L(['接入知识规则', 'Link project rules']), d: L(['在「项目配置」关联规则主题，AI 执行时会核对红线', 'Link existing knowledge topics from project settings. The assistant checks these rules during the task.']),
       acts: [{ el: gpOne('#wkBdR details.more>summary'), wait: 350, until: () => !!document.querySelector('#wkBdR details.more[open]') }, { el: gpOne('#wkBdR button[onclick^="pjCfgOpen(' + SMP_PID + ')"]'), wait: 500, until: () => gpOpen('drPjCfg') && !!document.querySelector('#pjCfgB button[onclick*="pjKbOpen"]') }, { el: gpOne('#pjCfgB button[onclick*="pjKbOpen"]') }], done: () => gpOpen('dlgPjCv') && !!document.querySelector('#pjCvB button[onclick*="add_topic"]') },
     { dwell: 1600, spot: gpOne('#pjCvB'), t: L(['关联两条规则主题', 'Add two topics']), d: L(['接入包装合规规范与 45% 毛利红线，随后自动关闭窗口', 'Add packaging requirements and the 45% minimum gross margin. The window closes when both are linked.']),
       acts: [{ el: gpOne('#pjCvB button[onclick*="add_topic"]'), wait: 500, until: () => smp.st.topics.length >= 1 && !!document.querySelector('#pjCvB button[onclick*="remove_topic"]') },
              { el: gpOne('#pjCvB button[onclick*="add_topic"]'), wait: 450, until: () => smp.st.topics.length >= 2 && !document.querySelector('#pjCvB button[onclick*="add_topic"]') },
              { el: gpOne('#dlgPjCv .dr-x'), wait: 300, until: () => !gpOpen('dlgPjCv') }],
       done: () => smp.st.topics.length >= 2 && !gpOpen('dlgPjCv') },
-    { spot: gpOne('#navNew'), t: L(['打开 AI 会话', 'Open an AI session']), d: L(['已关联目录、群聊与知识。进入项目会话梳理需求。', 'With the folder, chat and topics in place, ask the assistant to review the requirements.']),
+    { spot: gpOne('#navNew'), t: L(['打开 AI 会话', 'Open an AI chat']), d: L(['已关联目录、群聊与知识。进入项目会话梳理需求。', 'With the folder, chat and topics in place, ask the assistant to review the requirements.']),
       acts: [{ el: gpOne('#navNew'), wait: 300 }], done: () => view === 'as' && ses.pid === SMP_PID && !!document.querySelector('#asMdl') },
     { read: 1, dwell: 2800, spot: gpOne('.nw-ai'), t: L(['可选多类执行引擎', 'Choose a local engine']), d: L(['此处展示示例引擎。实际可用的引擎取决于本机配置。', 'These are sample engines. Your local setup determines which engines are available.']), leave: () => gpType('asTx', smp.turns[0].content) },
     { spot: () => smp.st.busy || smp.st.turn >= 1 ? $('asFeed') : document.querySelector('#asMain .bc-in'), keep: () => smp.st.turn === 0 && gpType('asTx', smp.turns[0].content), t: L(['发出首条指令', 'Send the first request']), d: L(['先让 AI 梳理需求、风险和计划，确认后再改文件', 'Ask for the requirements, risks and a plan. File changes will wait for your approval.']),
@@ -120,11 +120,11 @@ const GP = {
       acts: [{ pre: () => { smp.st.piece = true; pc.want = SMP_PC; }, el: () => $('navPc'), wait: 300 }], done: () => view === 'pc' && !!document.querySelector('#pcView .pc-rd') },
     { fin: 1, spot: () => document.querySelector('#pcView .pc-rd') || $('pcView'), t: L(['演示完成 · 最终交付', 'Review the final delivery']), d: '' },
   ] },
-  g2: { t: L(['群聊跟进与周报', 'Group follow-up and weekly reports']), d: L(['关注业务群，在首页集中处理 @我、核对进展并一键生成周报', 'Follow work groups, review mentions and updates on Home, then prepare a weekly report.']), sample: 1, entryPage: 'ov', allowedPages: ['ov', 'wx', 'pj', 'wk'],
+  g2: { t: L(['群聊跟进与周报', 'Group follow-up and weekly reports']), d: L(['关注业务群，在「此刻」集中处理 @我、核对进展并一键生成周报', 'Follow work groups, review mentions and updates in Now, then prepare a weekly report.']), sample: 1, entryPage: 'ov', allowedPages: ['ov', 'wx', 'pj', 'wk'],
     hasReal: () => (follows?.wechat || []).length > 0 || (fuData?.projects || []).some(p => !p.sample && (p.convos || []).length > 0),
     finish: {
       fresh: { d: L(['周报已生成，可复制发送。现在可以关注首个业务群。', 'The report is ready to copy. You can now follow a group of your own.']), primaryText: L(['关注我的第一个群', 'Follow my first group']), primaryRun: 'gpFollowFirst()', secondaryText: L(['退出演示', 'Leave demo']), secondaryRun: 'smpOff(true)' },
-      veteran: { d: L(['周报可复制发送。返回「等你处理」或查看自己的周报。', 'The report is ready to copy. Return to Home or open your own weekly report.']), primaryText: L(['回到「等你处理」', 'Back to pending items']), primaryRun: 'gpG2Back(0)', secondaryText: L(['打开我的周报', 'Open my weekly report']), secondaryRun: 'gpG2Back(1)' },
+      veteran: { d: L(['周报可复制发送。可返回「此刻」，或查看自己的周报。', 'The report is ready to copy. Return to Now or open your own weekly report.']), primaryText: L(['返回「此刻」', 'Back to Now']), primaryRun: 'gpG2Back(0)', secondaryText: L(['打开我的周报', 'Open my weekly report']), secondaryRun: 'gpG2Back(1)' },
     },
     steps: [
     { spot: gpOne('#nwWx .lk-more'), t: L(['关注业务群聊', 'Follow work groups']), d: L(['用虚构品牌「青禾生活」演示群聊跟进和周报。点击「下一步」。', 'Use Next to see how Qinghe, a fictional brand, tracks group conversations and reports progress.']),
@@ -135,9 +135,9 @@ const GP = {
       acts: [{ el: gpOne('#flPickList input[value="sample:wx-qinghe-618@chatroom"]'), wait: 380 }, { el: gpOne('#flPickList input[value="sample:wx-qinghe-service@chatroom"]'), wait: 420 }, { el: gpOne('#dlgFollow .dft button.pri'), wait: 300 }],
       done: () => !gpOpen('dlgFollow') && document.querySelectorAll('#flBody .fl-item').length >= 2 },
     { read: 1, dwell: 3000, spot: gpOne('#cardFollow'), t: L(['集中查看群动态', 'Catch up on group activity']), d: L(['已关注群聊的最新消息与未读数集中呈现，无需逐个打开微信会话', 'See the latest messages and unread counts for every followed group in one place']) },
-    { spot: gpOne('#nwNodL .lk-h button'), t: L(['打开首页「等你拍板」', 'See what needs your attention']), d: L(['系统自动跨群汇总今日要处理的事项、到期需求与 @提及', 'Home collects today’s tasks, deadlines and mentions across groups']),
+    { spot: gpOne('#nwNodL .lk-h button'), t: L(['打开「等你拍板」', 'Open “Needs you”']), d: L(['系统自动跨群汇总今日要处理的事项、到期需求与 @提及', 'It collects today’s tasks, deadlines and mentions across groups']),
       acts: [{ el: gpOne('#drFollowMgr .dhd button'), wait: 300, until: () => !gpOpen('drFollowMgr') }, { el: gpOne('#nwNodL .lk-h button'), wait: 300 }], done: () => nw.sub === 'today' && document.querySelectorAll('#scToday .td-box .rw').length >= 3 },
-    { read: 1, dwell: 3600, spot: gpOne('#scToday .td-box'), t: L(['今日待办一目了然', 'Review today’s priorities']), d: L(['两群的到期需求、2 条未回复的 @我、1 条过期提醒已排序', 'Due items from both groups, two unanswered mentions and one overdue reminder are sorted by urgency']) },
+    { read: 1, dwell: 3600, spot: gpOne('#scToday .td-box'), t: L(['今日待办一目了然', 'Review today’s priorities']), d: L(['两群的到期需求、2 条未回复的 @我、1 条逾期提醒已排序', 'Due items from both groups, two unanswered mentions and one overdue reminder are sorted by urgency']) },
     { spot: () => [...document.querySelectorAll('#scToday .td-box .rw')].find(r => r.innerText.includes('华东区那两家大客户')), t: L(['直达群聊原话', 'Open the original message']), d: L(['点击任一 @提及，直接打开该群并定位到对应原话', 'Choose a mention to open its group and jump to the exact message']),
       acts: [{ el: () => [...document.querySelectorAll('#scToday .td-box .rw')].find(r => r.innerText.includes('华东区那两家大客户')), wait: 350 }],
       done: () => view === 'wx' && !$('wxConvoView').hidden && document.querySelectorAll('#wxConvoMsgs .wx-msg').length >= 20 && !!document.querySelector('#wkPanel .fu-hd') },
@@ -147,7 +147,7 @@ const GP = {
       acts: [{ el: gpOne(`#scR .td-tabs button[onclick="tdGo('judge')"]`), wait: 280 }], done: () => tdTab === 'judge' && !!document.querySelector('#scToday .td-judge .rw') },
     { spot: gpOne('#scToday .td-judge .rw'), t: L(['打开核对弹窗', 'Open the review']), d: L(['AI 依据老陈群中发言判断样盒已达标，点击对照原话核实', 'Chen’s message suggests that the sample box is ready. Check the original wording.']),
       acts: [{ el: gpOne('#scToday .td-judge .rw'), until: () => gpOpen('dlgFuChk') && !!document.querySelector('#fuChkB .kr') }], done: () => gpOpen('dlgFuChk') && !!document.querySelector('#fuChkB .kr') },
-    { dwell: 2000, spot: gpOne('#fuChkB .kr'), t: L(['对照原话确认', 'Confirm against the source']), d: L(['确认老陈的 2.0mm 样盒达标，事项将转入待验收', 'Confirm that Chen’s 2.0 mm sample meets the criteria. The item moves to review and the window closes.']),
+    { dwell: 2000, spot: gpOne('#fuChkB .kr'), t: L(['对照原话确认', 'Confirm against the source']), d: L(['确认老陈的 2.0mm 样盒达标，事项移入「完成」', 'Confirm that Chen’s 2.0 mm sample meets the criteria. The item moves to Done and the window closes.']),
       acts: [{ el: gpOne('#fuChkB .kr .a button[data-confirm-state="delivered"]'), wait: 450, until: () => !!document.querySelector('#fuChkB .kr.done') },
              { el: gpOne('#dlgFuChk .dft button'), wait: 320 }],
       done: () => !gpOpen('dlgFuChk') && smp.st.confirmed.includes('item-03') },
@@ -156,7 +156,7 @@ const GP = {
     { dwell: 2400, spot: gpOne('#scToday .td-box'), t: L(['前往我的周报', 'Go to my weekly report']), d: L(['查看跨群跟进后，打开「我的周报」自动汇总本周全部进展', 'After reviewing the groups, open your weekly report to collect this week’s progress']),
       acts: [{ el: () => $('navPj'), wait: 320, until: () => view === 'pj' && !!document.querySelector('#pjHd .more>summary') }, { el: gpOne('#pjHd .more>summary'), wait: 280, until: () => document.querySelector('#pjHd .more').open }, { el: gpOne('#pjHd .more-pop [onclick="wkGo(-1)"]'), wait: 320 }],
       done: () => view === 'wk' && wkCur === -1 && !!document.querySelector('#mwBody .mw-kpi') },
-    { dwell: 2600, spot: gpOne('#wkMain [data-bar] button.pri[onclick^="mwGen"]'), t: L(['一键生成本周周报', 'Generate the weekly report']), d: L(['本周验收、交付、在做与对方卡点已实时算好，点击生成正式周报', 'Review approvals, deliveries, ongoing work and delays, then generate the report']),
+    { dwell: 2600, spot: gpOne('#wkMain [data-bar] button.pri[onclick^="mwGen"]'), t: L(['一键生成本周周报', 'Generate the weekly report']), d: L(['本周完成、在做与对方卡点已实时算好，点击生成正式周报', 'Review finished and ongoing work and delays, then generate the report']),
       acts: [{ el: gpOne('#wkMain [data-bar] button.pri[onclick^="mwGen"]'), wait: 400 }],
       done: () => !!smp.st.weekly && !!document.querySelector('#wkMain [data-bar] button.pri[onclick="mwCopy()"]') && !!document.querySelector('#mwBody .mw-one:not(.prog)') },
     { fin: 1, spot: gpOne('#mwBody'), scrollTo: gpOne('#mwBody .mw-one'), t: L(['演示完成 · 周报已就绪', 'Weekly report ready']), d: '' },
@@ -166,7 +166,7 @@ const GP = {
     hasReal: () => (state?.platforms || []).some(p => p.enabled) || (state?.stats?.raw || 0) > 0,
     finish: {
       fresh: { d: L(['选品报告已附数据出处。现在可以连接常用选品平台。', 'The report includes all its sources. You can now connect a platform you use.']), primaryText: L(['连接我的选品平台', 'Connect my platform']), primaryRun: 'gpG3Connect()', secondaryText: L(['退出演示', 'Leave demo']), secondaryRun: 'smpOff(true)' },
-      veteran: { d: L(['选品报告已附数据出处。可前往数据页或让 Bot 继续分析。', 'The report includes all its sources. Continue in your own data or ask Bot another question.']), primaryText: L(['打开我的数据页', 'Open my data']), primaryRun: 'gpG3Back(0)', secondaryText: L(['打开 Bot 提问', 'Ask Bot']), secondaryRun: 'gpG3Back(1)' },
+      veteran: { d: L(['选品报告已附数据出处。可前往「刚记下」或让 Bot 继续分析。', 'The report includes all its sources. Continue in Captured or ask Bot another question.']), primaryText: L(['打开「刚记下」', 'Open Captured']), primaryRun: 'gpG3Back(0)', secondaryText: L(['打开 Bot 提问', 'Ask Bot']), secondaryRun: 'gpG3Back(1)' },
     },
     steps: [
     { dwell: 2200, spot: gpOne('#mkBody'), t: L(['从亚马逊开始', 'Start with Amazon']), d: L(['用虚构品牌「青禾出海线」演示跨境选品。点击「下一步」。', 'Use Next to follow Qinghe’s fictional export team as it chooses a product.']) },
@@ -208,7 +208,7 @@ const GP = {
     hasReal: () => (state?.stats?.raw || 0) > 0 || (kb?.topics || []).length > 0 || (pc?.items || []).length > 0,
     finish: {
       fresh: { d: L(['图文已附原文出处。连接内容平台可开始积累知识。', 'The article links to its sources. Connect a platform to start your own knowledge base.']), primaryText: L(['连接内容平台', 'Connect a content platform']), primaryRun: 'gpG4Connect()', secondaryText: L(['退出演示', 'Leave demo']), secondaryRun: 'smpOff(true)' },
-      veteran: { d: L(['图文已附原文出处。可前往知识页或成品页继续整理。', 'The article links to its sources. Continue in your knowledge base or your saved piece.']), primaryText: L(['打开我的知识页', 'Open my knowledge base']), primaryRun: 'gpG4Back(0)', secondaryText: L(['打开我的成品页', 'Open my pieces']), secondaryRun: 'gpG4Back(1)' },
+      veteran: { d: L(['图文已附原文出处。可前往「经验」或「成品」继续整理。', 'The article links to its sources. Continue in Experience or Pieces.']), primaryText: L(['打开「经验」', 'Open Experience']), primaryRun: 'gpG4Back(0)', secondaryText: L(['打开「成品」', 'Open Pieces']), secondaryRun: 'gpG4Back(1)' },
     },
     steps: [
     { dwell: 2200, spot: gpOne('#prList .pr-it'), t: L(['查看已记录的直播', 'View a captured livestream']), d: L(['用虚构品牌「青禾生活」演示。点击「下一步」查看直播详情。', 'Explore a sample from the fictional Qinghe brand. Choose Next to open the stream details.']),
@@ -220,10 +220,10 @@ const GP = {
     { dwell: 1800, spot: gpOne('#thTabs button[data-t="sum"]'), t: L(['查看直播结构化总结', 'Read the stream summary']), d: L(['点击「总结」页签，查看基于口播与评论整理的要点时间线', 'Open Summary to see the main points from the transcript and comments in time order']),
       acts: [{ el: gpOne('#thTabs button[data-t="sum"]'), until: () => !!document.querySelector('#thTabs button[data-t="sum"].act') && !!document.querySelector('#thList .lv-sum') }],
       done: () => !!document.querySelector('#thTabs button[data-t="sum"].act') && !!document.querySelector('#thList .lv-sum') },
-    { dwell: 2800, spot: gpOne('#thList .lv-sum'), t: L(['前往知识页看沉淀结果', 'Find the saved knowledge']), d: L(['直播和文章已归入对应主题。点击「下一步」前往知识页。', 'The stream and article are grouped by topic. Choose Next to close the details and open Knowledge.']),
+    { dwell: 2800, spot: gpOne('#thList .lv-sum'), t: L(['前往「经验」看沉淀结果', 'Find the saved knowledge']), d: L(['直播和文章已归入对应主题。点击「下一步」前往「经验」。', 'The stream and article are grouped by topic. Choose Next to close the details and open Experience.']),
       acts: [{ el: gpOne('#dlgThread .dhd > .dr-x'), wait: 260, until: () => !gpOpen('dlgThread') }, { el: () => $('navPc'), wait: 350, until: () => view === 'pc' && !!$('pcGBody') }, { el: gpOne('#pcView .seg-pill button:nth-child(2)'), wait: 350 }],
       done: () => view === 'kb' && kn.v === 'home' && !!document.querySelector('#knView .pane-box') },
-    { read: 1, dwell: 3000, spot: gpOne('#knView .pane-box'), t: L(['知识页：项目经验', 'Review what you know']), d: L(['「项目经验」记录做过的事，「主题」归纳直播、文章和群聊要点', 'Project experience is saved separately from Topics, where streams, articles and chats are grouped by subject']) },
+    { read: 1, dwell: 3000, spot: gpOne('#knView .pane-box'), t: L(['项目经验', 'Project experience']), d: L(['「项目经验」记录做过的事，「主题」归纳直播、文章和群聊要点', 'Project experience is saved separately from Topics, where streams, articles and chats are grouped by subject']) },
     { dwell: 1600, spot: gpKnSeg(0), t: L(['进入主题查看提炼方案', 'Explore a topic']), d: L(['在「主题」中打开「冷泡茶饮私域复购打法」查看在用方案', 'Under Topics, choose “冷泡茶饮私域复购打法” to see how the team encourages repeat orders']),
       acts: [{ el: gpKnSeg(0), wait: 400, until: () => !!gp4Topic() }, { el: gp4Topic, wait: 350 }], done: () => kn.v === 'topics' && document.querySelectorAll('#kbRows .kb-r').length >= 3 },
     { dwell: 1800, spot: () => $('kbSumB'), t: L(['展开主题全局摘要', 'Expand the topic summary']), d: L(['点击「AI 摘要」查看共识，下方列出在用方案', 'Open the AI summary to see the current consensus. The list below shows methods in use.']),
@@ -233,7 +233,7 @@ const GP = {
     { dwell: 3200, spot: gpOne('#wkOutDoc'), t: L(['每条结论均可溯源原话', 'Trace a conclusion to the original']), d: L(['方案下方照录直播与文章原话，点击「查看原文」可直达原记录', 'Read the exact words from the stream and article. Use the source link to see the full record.']),
       acts: [{ el: () => $('rdBack'), wait: 300, until: () => view === 'kb' && kn.v === 'topics' }, { el: gpOne('#kbBack button.pf-back'), wait: 300, until: () => kn.v === 'home' }, { el: gpKnSeg(3), wait: 300 }],
       done: () => view === 'kb' && kn.v === 'home' && !!document.querySelector('#knView form.kn-ask textarea[name="q"]'), leave: gp4FillAsk },
-    { dwell: 1800, spot: gpOne('#knView form.kn-ask'), keep: () => { if (!smp.st.knAsked) gp4FillAsk(); }, t: L(['在知识库中直接提问', 'Ask from Knowledge']), d: L(['问题已填入。点击「下一步」，按在用方案生成操作步骤。', 'The question is ready at the top. Choose Next to get steps based on current methods.']),
+    { dwell: 1800, spot: gpOne('#knView form.kn-ask'), keep: () => { if (!smp.st.knAsked) gp4FillAsk(); }, t: L(['直接提问', 'Ask a question']), d: L(['问题已填入。点击「下一步」，按在用方案生成操作步骤。', 'The question is ready at the top. Choose Next to get steps based on current methods.']),
       acts: [{ el: gpOne('#knView form.kn-ask button.pri'), wait: 350 }], done: () => kn.v === 'answer' && document.querySelectorAll('#knView .kn-steps li').length >= 3 },
     { dwell: 3400, spot: gpOne('#knView .kn-ans'), t: L(['按在用方案输出执行步骤', 'Review the suggested steps']), d: L(['答复引用在用方案并标明分歧和出处。下一步由 Bot 成稿。', 'The answer cites active methods, disagreements and quote numbers. Choose Next to draft with Bot.']),
       acts: [{ el: () => $('navWk'), wait: 350 }], done: () => view === 'bot' && !!$('bcIn'), leave: () => gpType('bcIn', smp.d.bot_conversation.user_prompt) },
@@ -274,12 +274,12 @@ const GP = {
       acts: [{ el: gpP1FirstCite, until: () => gpOpen('dlgThread') && !!document.querySelector('#thArt .th-art') }], done: () => gpOpen('dlgThread') && !!document.querySelector('#thArt .th-art') },
     { autoScroll: 1, spot: () => $('thMain'), scrollTo: () => $('thMain'), t: L(['核验全文与留言后关闭', 'Check the article and comments']), d: L(['左侧是长文全文，右侧是读者留言，核验后关闭弹窗回到对话', 'The full article is on the left and reader comments are on the right. Close the details to return to the chat.']),
       acts: [{ el: gpOne('#dlgThread .dhd > .dr-x'), wait: 1500 }], done: () => !gpOpen('dlgThread') },
-    { dwell: 1800, spot: gpOne('#btTabs [data-bt-tab="caps"]'), t: L(['查看可用能力与技能', 'Review available skills and tools']), d: L(['打开「能力」查看已安装的技能、外部服务与插件', 'Open Abilities to see installed skills, external services and plugins']),
+    { dwell: 1800, spot: gpOne('#btTabs [data-bt-tab="caps"]'), t: L(['查看可用能力与技能', 'Review available skills and tools']), d: L(['打开「能力中心」查看已安装的技能、外部服务与插件', 'Open Capabilities to see installed skills, external services and plugins']),
       acts: [{ el: gpOne('#btTabs [data-bt-tab="caps"]') }], done: () => btTab === 'caps' && !!gpP1SkillRow() },
     { dwell: 1800, spot: gpP1SkillRow, t: L(['查看技能详情', 'Inspect a skill']), d: L(['选择定价测算技能，查看用法与调用次数', 'Select the pricing skill to see how to use it and how often it ran']),
       acts: [{ el: gpP1SkillRow, until: () => btSkSrc?.id === 'custom:coldbrew-pricing' && !!document.querySelector('#btPane .bt-sk-md'), wait: 1400 }],
       done: () => !!gpP1SkillRow()?.classList.contains('act') && !!document.querySelector('#btPane .bt-sk-md') },
-    { dwell: 2000, spot: gpOne('#btTabs [data-bt-tab="tasks"]'), t: L(['查看执行任务记录', 'View task history']), d: L(['打开「任务」查看定时汇总和群聊巡检等执行记录', 'Open Tasks to review scheduled summaries, group checks and other background work']),
+    { dwell: 2000, spot: gpOne('#btTabs [data-bt-tab="tasks"]'), t: L(['查看执行任务记录', 'View task history']), d: L(['打开「定时与自动」查看定时汇总和群聊巡检等执行记录', 'Open Schedules to review scheduled summaries, group checks and other background work']),
       acts: [{ el: gpOne('#btTabs [data-bt-tab="tasks"]') }], done: gpP1TaskList },
     { dwell: 2400, spot: () => $('btRuns'), t: L(['核对记录，返回对话', 'Review tasks and return to chat']), d: L(['核对任务状态与结果后，点击「对话」返回上一条回答', 'Check each task’s status and result, then select Chat to return to the reply']),
       acts: [{ el: gpOne('#btTabs [data-bt-tab="chat"]'), wait: 300 }], done: () => btTab === 'chat' && !!gpP1LastReply() },
@@ -288,7 +288,7 @@ const GP = {
   p5: { t: L(['双向接通外部 MCP 与本机 AI', 'Use MCP with external services and local AI']), d: L(['接入外部服务，并连接 Claude Code 和 Codex', 'Connect an external service, Claude Code and Codex.']), group: 'single', here: [L(['体验双向 MCP 示例', 'Try the two-way MCP demo']), L(['接外部服务并接入 Claude Code / Codex', 'Connect a service and try Claude Code or Codex.'])], sample: 1, entryPage: 'sc', allowedPages: ['sc'],
     hasReal: () => !!(state?.use?.mcp || (ext?.items || []).length),
     finish: {
-      fresh: { d: L(['已演示外部服务和本机 MCP 配置。现在可接入你的 AI。', 'You’ve seen an external service and local MCP settings. Now you can connect your own AI client.']), primaryText: L(['配置囤囤鼠 MCP', 'Configure Nuttle MCP']), primaryRun: "gpP5Go('mcp')", secondaryText: L(['添加外部服务', 'Add external service']), secondaryRun: "gpP5Go('ext')" },
+      fresh: { d: L(['已演示外部服务和本机 MCP 配置。现在可接入你的 AI。', 'You’ve seen an external service and local MCP settings. Now you can connect your own AI client.']), primaryText: L(['让外部 AI 读取资料', 'Let other AI read your data']), primaryRun: "gpP5Go('mcp')", secondaryText: L(['添加外部服务', 'Add external service']), secondaryRun: "gpP5Go('ext')" },
       veteran: { d: L(['已演示双向 MCP 接入和读取记录。可返回 AI 设置。', 'You’ve tried both connections and checked the access log. Return to your own AI settings.']), primaryText: L(['回到 AI 设置', 'Back to AI settings']), primaryRun: "gpP5Go('back')", secondaryText: L(['打开囤囤鼠 MCP', 'Open Nuttle MCP']), secondaryRun: "gpP5Go('mcp')" },
     },
     steps: [
@@ -305,14 +305,14 @@ const GP = {
     { dwell: 2000, spot: gpOne('#rowMcp button[onclick*="drMcp"]'), t: L(['打开囤囤鼠 MCP', 'Open Nuttle MCP']), d: L(['点击囤囤鼠 MCP 的「管理」，供外部 AI 读取本机数据', 'Choose Manage next to Nuttle MCP to see how other AI clients can access local data']),
       acts: [{ el: gpOne('#rowMcp button[onclick*="drMcp"]'), until: () => gpOpen('drMcp') && !!document.querySelector('#platSeg button[data-p="claude-code"].act') }],
       done: () => gpOpen('drMcp') && !!document.querySelector('#platSeg button[data-p="claude-code"].act') },
-    { dwell: 2200, spot: () => $('platAct'), t: L(['一键添加到 Claude Code', 'Add Nuttle to Claude Code']), d: L(['本机 claude 命令将写入用户配置，新会话可读取数据', 'See how the local Claude command updates your settings for future sessions']),
+    { dwell: 2200, spot: () => $('platAct'), t: L(['一键添加到 Claude Code', 'Add Nuttle to Claude Code']), d: L(['本机 claude 命令将写入用户配置，新会话可读取数据', 'See how the local Claude command updates your settings for new chats']),
       acts: [{ el: () => $('platAct'), wait: 650 }], done: () => !!smp.st.claudeAdded },
     { dwell: 2000, spot: gpOne('#platSeg button[data-p="codex"]'), t: L(['切换查看 Codex 配置', 'Switch to Codex']), d: L(['可接入多个客户端。切到 Codex 查看 TOML 配置。', 'Select Codex to inspect the TOML settings for that client.']),
       acts: [{ el: gpOne('#platSeg button[data-p="codex"]'), wait: 350 }], done: () => !!document.querySelector('#platSeg button[data-p="codex"].act') && ($('snipCode')?.textContent || '').includes('[mcp_servers.nuttle]') },
     { read: 1, dwell: 2400, spot: gpOne('#drMcp .snip'), t: L(['核对本机接入地址片段', 'Check the local address']), d: L(['各客户端经本机地址接入，AI 读到的内容会送往你所选的模型', 'Clients connect locally. Data they read can be sent to the model you choose.']) },
     { dwell: 1800, spot: gpOne('#drMcp button[onclick="showUsage()"]'), t: L(['查看 AI 可用工具清单', 'Review available tools']), d: L(['点击「可用工具」，查看外部 AI 可调用的本机工具', 'Open the tools list to see what an external AI client can call through MCP']),
       acts: [{ el: gpOne('#drMcp button[onclick="showUsage()"]'), until: () => gpOpen('dlgUsage') && !!document.querySelector('#usageBody table.tools') }], done: () => gpOpen('dlgUsage') && !!document.querySelector('#usageBody table.tools') },
-    { autoScroll: 1, spot: () => $('usageBody'), scrollTo: gpOne('#dlgUsage .usage'), t: L(['浏览工具分组后关闭', 'Inspect tool groups']), d: L(['工具按读数据、知识和在做分组。关闭清单返回 MCP 面板。', 'Browse data, knowledge and work tools, then close the list to return to MCP.']),
+    { autoScroll: 1, spot: () => $('usageBody'), scrollTo: gpOne('#dlgUsage .usage'), t: L(['浏览工具分组后关闭', 'Inspect tool groups']), d: L(['工具按读数据、知识、项目等分组。关闭清单返回 MCP 面板。', 'Tools are grouped by data, knowledge, projects and more. Close the list to return to MCP.']),
       acts: [{ el: gpOne('#dlgUsage .dhd .dr-x'), wait: 300 }], done: () => !gpOpen('dlgUsage') },
     { dwell: 1800, spot: gpOne('#drMcp details.dr-fold:last-of-type > summary'), scrollTo: gpP5LogFold, t: L(['展开 AI 读取记录', 'Expand the access log']), d: L(['展开「AI 读取记录」，核对外部 AI 的每次读取', 'Every MCP read by an external AI client is logged. Expand the log to check it.']),
       acts: [{ el: gpOne('#drMcp details.dr-fold:last-of-type > summary'), wait: 450 }], done: () => !!gpP5LogFold()?.open && !!document.querySelector('#agentBody .it') },
@@ -324,9 +324,9 @@ const GP = {
   p3: { t: L(['客户需求评估与转项目', 'Turn a client brief into a project']), d: L(['查看示例：贴入客户需求，自动对照经验评估，勾选后建立项目', 'Compare a request with past work, select the scope and create a project.']), group: 'single', here: [L(['体验需求评估转项目示例', 'Try the assessment demo']), L(['粘贴客户需求出人天评估并一键建项目', 'Estimate effort in person-days and create a project from the brief.'])], sample: 1, entryPage: 'kb', allowedPages: ['kb', 'wk'],
     hasReal: () => !!(kn?.d && ((kn.d.assess_open || 0) > 0 || (kn.d.cases || 0) > 0 || (kn.d.abilities || []).length > 0)),
     finish: {
-      fresh: { get d() { return gp?.hadLlm ? L(['在知识页贴入需求，可对照过往经验评估并创建项目', 'Paste a brief in Knowledge to compare it with past work and start a project']) : L(['连接对话模型后，可在知识页贴入需求进行评估', 'Connect a chat model, then paste a brief in Knowledge to assess it']); },
-        get primaryText() { return gp?.hadLlm ? L(['去知识页贴需求', 'Paste my brief']) : L(['接模型', 'Connect model']); }, get primaryRun() { return gp?.hadLlm ? "gpP3Go('ask')" : "gpP3Go('llm')"; }, secondaryText: L(['退出演示', 'Leave demo']), secondaryRun: 'smpOff(true)' },
-      veteran: { d: L(['已演示需求评估、对照案例和转成项目。可返回知识页。', 'You’ve reviewed a brief, compared cases and created a sample project. Return to your knowledge base.']), primaryText: L(['回到我的知识', 'Back to my knowledge base']), primaryRun: "gpP3Go('back')", secondaryText: L(['看评估和案例', 'View assessments and cases']), secondaryRun: "gpP3Go('records')" },
+      fresh: { get d() { return gp?.hadLlm ? L(['贴入需求，可对照过往经验评估并创建项目', 'Paste a brief to compare it with past work and start a project']) : L(['连接对话模型后，可贴入需求进行评估', 'Connect a chat model, then paste a brief to assess it']); },
+        get primaryText() { return gp?.hadLlm ? L(['去贴需求', 'Paste my brief']) : L(['接模型', 'Connect model']); }, get primaryRun() { return gp?.hadLlm ? "gpP3Go('ask')" : "gpP3Go('llm')"; }, secondaryText: L(['退出演示', 'Leave demo']), secondaryRun: 'smpOff(true)' },
+      veteran: { d: L(['已演示需求评估、对照案例和转为项目。可返回「经验」。', 'You’ve reviewed a brief, compared cases and created a sample project. Return to Experience.']), primaryText: L(['回到「经验」', 'Back to Experience']), primaryRun: "gpP3Go('back')", secondaryText: L(['看评估和案例', 'View assessments and cases']), secondaryRun: "gpP3Go('records')" },
     },
     steps: [
     { read: 1, dwell: 2400, spot: gpOne('#knView .pane-box.full .pane-scroll'), t: L(['已有项目经验与案例积累', 'Review past work']), d: L(['列出 6 项过往能力及验证状态，供评估参考', 'Review six capabilities from earlier projects and see how well each has been verified']) },
@@ -334,7 +334,7 @@ const GP = {
       acts: [{ el: gpOne('#knView a.f-go[onclick="knRecords()"]'), until: () => !!document.querySelector('#knView table.pj-tb tbody tr') }], done: () => !!document.querySelector('#knView table.pj-tb tbody tr') },
     { dwell: 2200, spot: gpOne('#knView table.pj-tb tbody tr:first-child'), t: L(['打开一篇已验证案例', 'Open a verified case']), d: L(['转成项目后，评估和案例合为一行。打开可对比预估和实际人天。', 'After conversion, the assessment and case share a row. Open it to compare estimated and actual person-days.']),
       acts: [{ el: gpOne('#knView table.pj-tb tbody tr:first-child'), until: () => !!document.querySelector('#knView .kn-rd .kn-body') }], done: () => !!document.querySelector('#knView .kn-rd .kn-body') },
-    { autoScroll: 1, spot: gpOne('#knView .kn-rd'), scrollTo: gpOne('#knView .kn-rd'), t: L(['浏览案例后返回首页', 'Read the case and return']), d: L(['案例列出需求、做法、效果和原话。返回首页贴入新需求。', 'Review the client’s request, solution, outcome and quotes. Return to the start to paste a new brief.']),
+    { autoScroll: 1, spot: gpOne('#knView .kn-rd'), scrollTo: gpOne('#knView .kn-rd'), t: L(['浏览案例后返回', 'Read the case and return']), d: L(['案例列出需求、做法、效果和原话。返回后贴入新需求。', 'Review the client’s request, solution, outcome and quotes. Return to the start to paste a new brief.']),
       acts: [{ el: gpOne('#kbBack button.pf-back'), until: () => kn.v === 'home' }, { el: gpKnSeg(3), until: () => !!document.querySelector('#knView form.kn-ask textarea[name="q"]') }], done: () => !!document.querySelector('#knView form.kn-ask textarea[name="q"]'), leave: gpP3FillReq },
     { dwell: 2200, spot: gpOne('#knView form.kn-ask'), t: L(['粘贴客户需求并提交', 'Submit a client request']), d: L(['在顶部贴入客户原话并提问，模型会识别新需求并发起评估', 'Paste the client’s words at the top. The model distinguishes a question from a new brief.']), keep: gpP3FillReq,
       acts: [{ pre: gpP3FillReq, el: gpOne('#knView form.kn-ask button.pri'), until: () => !!document.querySelector('#knView .kn-busy') }], done: () => !!document.querySelector('#knView .kn-busy') },
@@ -557,7 +557,7 @@ HTMLDialogElement.prototype.showModal = function () {
   else { this.show(); this.style.zIndex = 1000 + document.querySelectorAll('dialog[open]').length; }
   for (const b of this.querySelectorAll('.dbd,.th,#thMain,#thLeft,#thList')) b.scrollTop = 0;
 };
-// 帮助按钮的菜单：进行中的引导在最上面；本页导览；黄金路径
+// 帮助按钮的菜单：进行中的引导在最上面；本页导览；完整示例；单页示例
 function gpHide(restore = false) {
   if ($('gpMenu').hidden) return;
   $('gpMenu').hidden = true;
@@ -569,9 +569,9 @@ function gpMenu() {
   const done = state?.guide?.gp_done || [], tour = (TOURS[view] || []).some(([el]) => { const e = document.querySelector(el); return e && (e.offsetParent || e.closest('.sc-grp')); });   // 一步都指不到的页不给「本页导览」；vis() 会切设置的分组，这里不能用
   const btn = ([id, x]) => `<button onclick="gpStart('${id}')"><b>${x.t}${done.includes(id) ? ' ✓' : ''}</b><small>${x.d}</small></button>`, all = Object.entries(GP);
   const here = all.filter(([, x]) => x.group === 'single' && x.entryPage === view).map(([id, x]) => [id, { t: x.here[0], d: x.here[1] }]);
-  put(m, `<button onclick="gpHide();drOpen('drGuide')"><b>${W('上手清单','Getting started')}</b><small>${esc(gdNote||W('查看引导','View guide'))}</small></button><h4>${L(['我', 'Me'])}</h4><button onclick="gpHide();nwSubGo('me')"><b>${L(['我的 AI 画像', 'My AI portrait'])}</b></button>` + (tour || here.length ? `<h4>${L(['本页', 'This page'])}</h4>${tour ? `<button onclick="gpHide();pageTour(view)"><b>${L(['本页导览', 'Tour this page'])}</b></button>` : ''}${here.map(btn).join('')}` : '')
-    + `<h4>${L(['黄金路径', 'Guided projects'])}</h4>` + all.filter(([, x]) => x.group !== 'single').map(btn).join('')
-    + `<h4>${L(['单页玩法', 'Quick demos'])}</h4>` + all.filter(([, x]) => x.group === 'single').map(btn).join(''));
+  put(m, `<button onclick="gpHide();drOpen('drGuide')"><b>${W('上手清单','Getting started')}</b><small>${esc(gdNote||W('查看引导','View guide'))}</small></button><h4>${L(['我', 'Me'])}</h4><button onclick="gpHide();nwSubGo('me')"><b>${L(['我的 AI 画像', 'My AI profile'])}</b></button>` + (tour || here.length ? `<h4>${L(['本页', 'This page'])}</h4>${tour ? `<button onclick="gpHide();pageTour(view)"><b>${L(['本页导览', 'Tour this page'])}</b></button>` : ''}${here.map(btn).join('')}` : '')
+    + `<h4>${L(['完整示例', 'Guided projects'])}</h4>` + all.filter(([, x]) => x.group !== 'single').map(btn).join('')
+    + `<h4>${L(['单页示例', 'Quick demos'])}</h4>` + all.filter(([, x]) => x.group === 'single').map(btn).join(''));
   m.hidden = false;
   $('ndsSpace').setAttribute('aria-expanded', 'true');
   placeMenu(m, $('ndsSpace'));

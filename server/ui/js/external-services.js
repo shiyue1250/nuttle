@@ -14,7 +14,7 @@ async function extLoad() {
   try { r = await req('/api/mcp-servers'); } catch (x) { e = x.message || String(x); }
   if (seq === extSeq) { if (r && !r.error) { ext = r; extErr = ''; } else extErr = e || r?.error || L(['读取失败', 'Failed']); }
   const l = ext?.items || [];
-  put($('extSum'), !ext ? `<span class="sub">${L(['读取失败', 'Failed to load'])}</span>` : extErr ? esc(l.map(x => x.name).join(W('、', ', '))) + ` <span class="sub">${L(['（未更新）', ' (not refreshed)'])}</span>`
+  put($('extSum'), !ext ? `<span class="sub">${errTiny(extErr, 'extLoad()')}</span>` : extErr ? esc(l.map(x => x.name).join(W('、', ', '))) + ` <span class="sub">${L(['（未更新）', ' (not refreshed)'])}</span>`
     : !l.length ? `<span class="sub">${L(['未接入', 'None'])}</span>`
     : esc(l.map(x => x.name).join(W('、', ', '))) + (l.some(x => x.need_auth) ? ` <span class="sub" style="color:var(--danger)">${L(['· 需要重新授权', '· Sign-in needed'])}</span>` : l.some(x => x.last && !x.last.ok) ? ` <span class="sub" style="color:var(--danger)">${L(['· 连接失败', '· Connection failed'])}</span>` : ''));
   scAiDemoSync();

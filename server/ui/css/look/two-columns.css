@@ -27,10 +27,11 @@
 .nds-ractions .more-pop nt-select{width:100%;max-width:none;height:36px;--select-height:36px;--select-line:transparent;--select-bg:transparent}
 /* 今天：话题一条条，右边是人、问答、分享 */
 #wxToday{padding:4px 34px 32px}#page-wx #wxToday .gt,#wxToday .gt{padding:0;border:0;border-radius:0;background:none;box-shadow:none}#wxToday .gt-wrap{grid-template-columns:minmax(0,1fr) 280px;gap:36px;max-width:1000px;margin-inline:auto}#wxToday .gt-hd b{font-size:14.5px;font-weight:600}#wxToday .gt-t b{font-size:14px;font-weight:600}#wxToday .gt-t p{white-space:normal;color:var(--ink-2);font-size:14px;line-height:1.65}
+#wxToday .gt-k{margin-right:8px;padding:0;border-radius:0;background:none;color:var(--ink-m);font-size:12.5px;vertical-align:0}
 @media(max-width:1180px){#wxToday .gt-wrap{grid-template-columns:minmax(0,1fr)}}
 /* 读入聊天 */
 #wxView #wxListView:not([hidden]){gap:0;grid-template-columns:minmax(0,1fr) 340px}#wxListView :is(#wxLocalList,.wx-locals>section){border:0;border-radius:0;background:none;box-shadow:none}#wxListView #wxLocalList{border-right:1px solid var(--line)}#wxListView .wx-locals{gap:8px}
-@media not all and (min-width:980px) and (min-height:535px){.lk-two{grid-template-columns:minmax(0,1fr)}.lk-two>aside{border-right:0}.wx-view.convo #wxSide{display:none}.wx-nm{padding-inline:max(20px,calc((100% - 680px)/2))}#wxMsgTools,#page-wx #wxMsgTools{padding-inline:20px}#wxView #wxListView:not([hidden]){grid-template-columns:minmax(0,1fr)}}
+@media not all and (min-width:980px) and (min-height:535px){.lk-two{grid-template-columns:minmax(0,1fr)}.lk-two>aside{border-right:0}.wx-view.convo #wxSide{display:none}.wx-nm,#wxMsgBox>.wx-convo,#page-wx #wxConvoMsgs{padding-inline:max(20px,calc((100% - 680px)/2))}#wxMsgTools,#page-wx #wxMsgTools{padding-inline:20px}#wxView #wxListView:not([hidden]){grid-template-columns:minmax(0,1fr)}}
 #dlgWx :is(#wxTabs,#wxSide,#wxFind,.wx-c){display:none}#dlgWx .lk-two{grid-template-columns:minmax(0,1fr)}
 @media(min-width:1180px){#page-wx .wx-view.wk-open #wxConvoView{padding-right:320px}#page-wx .wx-view.wk-open #wkSide{width:320px;box-shadow:none}}
 /* 合并转发里选群：平铺的行 */

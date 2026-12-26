@@ -15,20 +15,20 @@ async function dcLoad(tab = dcCur?.tab) {
   cur.tab = tab;
   const r = await req('/api/decisions?status=' + tab).catch(e => ({ error: e.message }));
   if (dcCur !== cur || cur.tab !== tab) return;
-  if (r.error) { toast(r.error); return; }
-  cur.list = r.list; cur.counts = r.counts;
+  if (r.error) { cur.err = r.error; cur.list ? toast(r.error) : dcRender(); return; }
+  cur.err = ''; cur.list = r.list; cur.counts = r.counts;
   if (!cur.list.some(x => x.id === cur.sel)) cur.sel = cur.list[0]?.id ?? null;
   dcRender();
 }
 function dcRender() {
   if (!dcCur) return;
   const { tab, list, counts } = dcCur, d = (list || []).find(x => x.id === dcCur.sel);
-  put($('dcHd'), esc(L(['等你拍板', 'Your calls'])));
+  put($('dcHd'), esc(L(['等你决定', 'Your calls'])));
   const seg = [['open', L(['待处理', 'To handle'])], ['deferred', L(['暂缓', 'Deferred'])], ['done', L(['已处理', 'Handled'])]];
   const st = x => x.status === 'answered' ? ['n', L(['已决定', 'Decided'])] : x.status === 'cancelled' ? ['g', L(['无需决定', 'Dropped'])] : x.status === 'deferred' && (x.remind_at || 0) > Date.now() / 1000 ? ['w', L(['已暂缓', 'Deferred'])] : ['w', L(['待决定', 'To decide'])];
-  const rows = !list ? `<p class="sub">${L(['正在读取…', 'Loading…'])}</p>` : list.length ? list.map(x => `<button type="button" class="dc-row${x.id === dcCur.sel ? ' on' : ''}" onclick="dcCur.sel=${x.id};dcCur.note='';dcRender()"><b translate="no">${esc(x.question)}</b><small>${esc([x.project, x.blocked?.length ? L([`挡住 ${x.blocked.length} 件`, `blocks ${x.blocked.length}`]) : ''].filter(Boolean).join(' · '))}</small><span class="tg ${st(x)[0]}">${st(x)[1]}</span></button>`).join('')
+  const rows = !list ? dcCur.err ? errBar('', dcCur.err, 'dcLoad()') : tmLoadingState() : list.length ? list.map(x => `<button type="button" class="dc-row${x.id === dcCur.sel ? ' on' : ''}" onclick="dcCur.sel=${x.id};dcCur.note='';dcRender()"><b translate="no">${esc(x.question)}</b><small>${esc([x.project, x.blocked?.length ? L([`挡住 ${x.blocked.length} 件`, `blocks ${x.blocked.length}`]) : ''].filter(Boolean).join(' · '))}</small><span class="tg ${st(x)[0]}">${st(x)[1]}</span></button>`).join('')
     : `<div class="nds-empty">${ndsIcon(tab === 'deferred' ? 'clock' : 'check')}<span>${tab === 'open' ? L(['暂无待决定的事', 'Nothing needs your call']) : tab === 'deferred' ? L(['没有暂缓的决定', 'Nothing deferred']) : L(['近 30 天没有处理过的决定', 'Nothing handled in 30 days'])}</span></div>`;
-  const left = `<div class="dc-l"><div class="seg">${seg.map(([k, t]) => `<button class="${tab === k ? 'act' : ''}" onclick="dcCur.list=null;dcRender();dcLoad('${k}')">${t}${counts ? ' ' + counts[k] : ''}</button>`).join('')}</div><div class="dc-list">${rows}</div></div>`;
+  const left = `<div class="dc-l"><div class="seg">${seg.map(([k, t]) => `<button class="${tab === k ? 'act' : ''}" onclick="dcCur.list=null;dcRender();dcLoad('${k}')">${t}${counts?.[k] ? ' ' + counts[k] : ''}</button>`).join('')}</div><div class="dc-list">${rows}</div></div>`;
   put($('dcBody'), `<div class="dc-two${d ? '' : ' one'}">${left}${d ? `<div class="dc-r">${dcDetail(d, st(d))}</div>` : ''}</div>`);
 }
 function dcDetail(d, st) {
@@ -41,9 +41,9 @@ function dcDetail(d, st) {
     <div class="dc-top"><span class="sub">${esc(d.project || L(['个人', 'Personal']))}</span><span class="tg ${st[0]}">${st[1]}</span></div>
     <h3 translate="no">${esc(d.question)}</h3>
     ${done && d.answer ? `<div class="dv-note n">${ndsIcon('check')}<span><b translate="no">${esc(d.answer)}</b><small>${esc([d.note, d.answered_at ? fuRel(d.answered_at, true) : ''].filter(Boolean).join(' · '))}</small></span></div>` : ''}
-    ${d.status === 'deferred' && d.remind_at ? `<p class="sub">${L(['到点提醒：', 'Reminder: '])}${esc(new Date(d.remind_at * 1000).toLocaleString())}</p>` : ''}
+    ${d.status === 'deferred' && d.remind_at ? `<p class="sub">${L(['到点提醒：', 'Reminder: '])}${fmtAt(d.remind_at)}</p>` : ''}
     ${d.premise ? `<div class="dc-sec"><small>${L(['依据', 'Premise'])}</small><p translate="no">${esc(d.premise)}</p></div>` : ''}
-    ${refs.length ? `<div class="dc-sec"><small>${L(['原话', 'In their words'])}</small>${refs.map(r => `<q translate="no">${esc(r.text)}</q>${r.ref ? `<button class="nds-link" onclick="dcRef(${jsq(r.ref)})">${L(['查看原文 ↗', 'Open source ↗'])}</button>` : ''}`).join('')}</div>` : ''}
+    ${refs.length ? `<div class="dc-sec"><small>${L(['原话', 'In their words'])}</small>${refs.map(r => `<q translate="no">${wxEmo(esc(r.text))}</q>${r.ref ? `<button class="nds-link" onclick="dcRef(${jsq(r.ref)})">${L(['查看原文 ↗', 'Open source ↗'])}</button>` : ''}`).join('')}</div>` : ''}
     ${d.blocked?.length ? `<div class="dc-sec"><small>${L([`影响的工作 · ${d.blocked.length} 件`, `Affected work · ${d.blocked.length}`])}</small>${d.blocked.map((i, n) => `<div class="dc-item"><span class="num">${n + 1}</span><span class="grow" translate="no">${esc(i.title)}</span><span class="sub" translate="no">${esc(i.owner || '')}</span><span class="tg g">${wkSt(i.status)}</span></div>`).join('')}</div>` : ''}
     ${d.suggestion ? `<div class="dc-sec dc-sug"><small>${L(['AI 的建议', 'AI suggests'])}</small><p translate="no">${esc(d.suggestion)}</p></div>` : ''}
     ${done ? '' : `<div class="dc-sec"><small>${L(['补充一句（可留空）', 'Add a note (optional)'])}</small><input id="dcNote" maxlength="1000" value="${esc(dcCur.note)}" oninput="dcCur.note=this.value"></div>

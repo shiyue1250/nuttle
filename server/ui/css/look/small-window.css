@@ -1,5 +1,7 @@
 /* ── 新版外观 · 小窗（窗口窄于 640px）── */
 @media(max-width:640px){
+/* 消息右边放不下悬停的编号，改放在消息右上角 */
+.wx-msg>.ref.hov.hov,.wc-m>div>.ref.hov.hov{inset:-12px 0 auto auto;margin:0;background:var(--surface)}
 :root[data-nds] #focus{--mini-space:16px;background:var(--surface)}html:not(.tauri) .fc-hd{padding-right:var(--mini-space)}
 #focus .fc-hd{height:44px;gap:4px;padding:0 10px 0 var(--mini-space);background:none}#focus .fc-hd img{width:24px;height:24px;margin-right:6px;border-radius:6px}
 /* Windows：标题和窗口按钮在同一行 */
@@ -8,10 +10,11 @@
 #focus .cap-pill i{width:8px;height:8px;border-radius:0;background:var(--brand);box-shadow:none}#focus .cap-pill.off i{background:var(--line-2)}
 #focus .fc-hd .more>summary{width:32px;height:30px;padding:0;border:0;border-radius:8px;background:none}#focus .fc-hd .more:is(:hover,[open])>summary{background:var(--fill)}
 #fcWideB{display:flex;align-items:center}#fcWideB>kbd{margin-left:auto;padding:0;border:0;background:none;color:var(--ink-m);font-size:12px}
+/* 右边空白 16px = 滚动条 10 + 6：内容右边和搜索框、底下的会话框对齐 */
 /* 一页：平时是动态；在找原话时换成结果，底下是引用到的会话，引用了才有草稿 */
 #focus.sub #ndsMeet,#focus.finding #fcBody:not([hidden]),#focus:not(.finding) #ndsMeetHits,#focus:not(.finding,.noting) #ndsMeet footer,#focus:not(.noting) #ndsMeet footer>:not(:first-child),#focus.noting:not(.finding) :is(#ndsMeet footer>:not(:last-child),#ndsMeetAsk){display:none}
 #focus:not(.finding) #ndsMeet{flex:none}#focus:not(.finding) .nds-meet-scroll{overflow:visible;padding-bottom:0}
-#focus #fcBody:not([hidden]){display:block;padding:4px var(--mini-space) 28px}#fcBody>.lk-h:first-child{margin-top:8px}#fcBody .lk-ln{min-height:50px}
+#focus #fcBody:not([hidden]){display:block;padding:4px 6px 28px var(--mini-space);scrollbar-gutter:stable}#focus.finding .nds-meet-scroll{padding-right:6px;scrollbar-gutter:stable}#fcBody>.lk-h:first-child{margin-top:8px}#fcBody .lk-ln{min-height:50px}
 .fc-cv{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:6px;background:var(--fill);object-fit:cover}.fc-cv>*{width:20px;height:20px}
 .lk-ln.fc-dl{display:flex;gap:14px}.fc-dl>svg{flex:none;width:26px;height:26px}
 #focus #fcBody .fc-sub{gap:6px;margin:-6px 0 12px -8px}.fc-sub>b{font-size:15px;font-weight:600}

@@ -554,7 +554,7 @@ fn flow_prompt(app: &Shared, f: Flow, en: bool) -> String {
     format!(
         "\n\n## 本次任务：按标准流程{}\n\n用户这条消息以 /{} 开头，按下面的配方做。先用 load_tools 加载所需工具，再按配方调用；工具目录提供完整函数名。\n\
          **最后必须调用 nuttle__{} 交结果**；它会校验，不通过会列出全部问题，改好再交一次。不要用 write_piece，也不要只在回复里写结论。交成功后用两三句话告诉用户结论和成品编号。\n\n\
-         ### 已有能力（知识 → 事物，标了成熟度或有案例的）\n{}\n\n### 已有案例（引用写 piece:<编号>）\n{}\n\n### 配方\n{md}",
+         ### 已有能力（「经验」的事物，标了成熟度或有案例的）\n{}\n\n### 已有案例（引用写 piece:<编号>）\n{}\n\n### 配方\n{md}",
         if f == Flow::Assess { "评估需求" } else { "整理案例" },
         if f == Flow::Assess { "评估" } else { "案例" },
         f.submit(),
@@ -1041,7 +1041,7 @@ pub async fn dispatch_files(app:&Shared,text:&str,ids:&[String],en:bool)->Result
     let v:Value=serde_json::from_str(&result).map_err(|_|result.clone())?;
     if let Some(e)=v["error"].as_str(){return Err(e.into())}
     let source=put(app,"user",&json!({"role":"user","content":format!("{}\n📎 {}",text,labels.join("、"))}),None)?;
-    put(app,"assistant",&json!({"role":"assistant","dispatch":{"source":source,"tasks":[v["task_id"]],"length":text.encode_utf16().count()},"content":if en{"File task queued. If a script is needed, review and approve the exact operation in Home → To decide."}else{"已交办文件任务。若需要运行脚本，请在首页待处理中查看具体操作并批准。"}}),None)?;
+    put(app,"assistant",&json!({"role":"assistant","dispatch":{"source":source,"tasks":[v["task_id"]],"length":text.encode_utf16().count()},"content":if en{"File task queued. If a script is needed, review and approve the exact operation in Now › Needs you."}else{"已交办文件任务。若需要运行脚本，请在「此刻」的「等你拍板」中查看具体操作并批准。"}}),None)?;
     Ok(v)
 }
 

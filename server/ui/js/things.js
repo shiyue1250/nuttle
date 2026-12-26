@@ -1,6 +1,6 @@
 // ── 知识：分类 = 不变的需求；看过的内容、群里聊的编成方案，新的取代旧的，每条挂原文 ──
 let kb = null, kbSel = null, kbPg = null, kbT;
-const kbDate = t => t ? new Date(t * 1000).toLocaleDateString(LANG === 'en' ? 'en' : 'zh-CN', { month: 'numeric', day: 'numeric' }) : '';
+const kbDate = t => t ? fmtDay(t) : '';
 // 知识页「主题 / 分享」
 let kbView = 'topics';
 function kbViewSet(v) {
@@ -29,10 +29,6 @@ function tgBegin(){
   $('tgMain').scrollTop=0;$('tgFoot').replaceChildren();
   return tg.step;
 }
-function tgMessage(msg,action=''){
-  put($('tgMain'),`<div role="status"><h2>${esc(msg)}</h2>${action}</div>`);
-}
-const tgRetry=()=>`<button type="button" class="ghost-pill" onclick="tgLoad()">${W('重新读取','Retry')}</button>`;
 const tgNewButton=(c='ghost-pill')=>smp?'':`<button type="button" class="${c}" id="tgFrom" onclick="tgCreate()">${ndsIcon('add')}${W('从记录建立','Create from record')}</button>`;
 function tgAll(){
   const pending=(home?.things_pending||[]).map(x=>({...x,pending:true}));
@@ -48,7 +44,7 @@ async function tgLoad(id) {
   if(tg.gen!==teamPageGeneration||tg.sample!==smp)tg=tgInitial();
   if(!tgContext())return;
   const token=++tg.seq,step=tgBegin();
-  tgMessage(W('正在读取…','Loading…'));
+  put($('tgMain'),tmLoadingState());
   try{
     const list=await req('/api/things');
     if(!tgLive(step)||token!==tg.seq)return;
@@ -62,7 +58,7 @@ async function tgLoad(id) {
       put($('tgMain'),dsNone('layers',W('暂无事物','No things yet'),W('从已有记录建立工具、模型、产品或作品，更新经验时也会识别','Name a tool, model, product or work from a saved record; updating knowledge also finds them'),tgNewButton('btn-ok')));
     }else await tgOpen(item.id);
   }catch(e){
-    if(tgLive(step)){$('tgList').replaceChildren();tgMessage(e.message,tgRetry());}
+    if(tgLive(step)){$('tgList').replaceChildren();put($('tgMain'),dsErr(e.message,'tgLoad()'));}
   }
 }
 const tgPlain = () => (home?.things_pending || []).filter(p => p.new && !(p.aliases || []).some(a => a !== p.name));
@@ -77,8 +73,8 @@ async function tgConfirmPlain(btn) {
 function tgList(){
   const list=$('tgList'),top=list.scrollTop,all=tgAll(),plain=tgPlain();
   const filters=all.some(tgMine)||all.length>6;
-  put(list,`<div class="brief-line"><h3>${W('事物、技能与能力','Things & abilities')}</h3><span class="review-tag">${all.length}${W(' 项',' items')}</span></div>
-    ${filters?`<div class="brief-line tg-filter">${all.length>6?`<input id="tgFind" class="pj-search" type="search" value="${esc(tg.query)}" placeholder="${W('搜索名称、别名','Name or alias')}" oninput="tg.query=this.value;tgRows()">`:''}
+  if(kn.v==='things'){$('kbN').textContent=all.length||'';put($('kbAdd'),all.length?tgNewButton():'');}   // 一条都没有时按钮在空态里
+  put(list,`${filters?`<div class="brief-line tg-filter">${all.length>6?`<input id="tgFind" class="pj-search" type="search" value="${esc(tg.query)}" placeholder="${W('搜索名称、别名','Name or alias')}" oninput="tg.query=this.value;tgRows()">`:''}
     ${all.some(tgMine)?`<label><input type="checkbox" onchange="tg.mine=this.checked;tgRows()" ${tg.mine?'checked':''}>${W('只看我们的能力','Our abilities only')}</label>`:''}</div>`:''}
     <div id="tgRows"></div>${plain.length?`<button type="button" class="nds-link" onclick="tgConfirmPlain(this)">${W('批量确认单个写法','Confirm simple names')} · ${plain.length}</button>`:''}`);
   if(all.length<=6)tg.query='';
@@ -88,7 +84,7 @@ function tgList(){
 function tgRows(){
   const q=knNameKey(tg.query);
   const rows=tgAll().filter(t=>(!tg.mine||tgMine(t))&&(!q||knNameKey([t.name,...t.aliases||[]].join(' ')).includes(q)));
-  put($('tgRows'),rows.map(t=>`<button type="button" class="review-link" aria-pressed="${t.id===tg.cur}" onclick="tgOpen(${t.id})"><b translate="no">${esc(t.name)}</b><small>${esc([tgLabel(t),...(t.aliases||[]).filter(a=>a!==t.name)].join(' · '))}</small></button>`).join('')||(q||tg.mine?`<p>${W('没有匹配条目','No matching items')}</p>`:''));
+  put($('tgRows'),rows.map(t=>`<button type="button" class="review-link" translate="no" aria-pressed="${t.id===tg.cur}" onclick="tgOpen(${t.id})" title="${esc([t.name,...(t.aliases||[]).filter(a=>a!==t.name)].join(' · '))}"><b translate="no">${esc(t.name)}</b><small>${esc([tgLabel(t),...(t.aliases||[]).filter(a=>a!==t.name)].join(' · '))}</small></button>`).join('')||(q||tg.mine?`<p>${W('没有匹配条目','No matching items')}</p>`:''));
 }
 function tgOriginal(x){
   const where=[x.author||platName(x.platform),x.time?fmtAgo(x.time):''].filter(Boolean).join(' · ');
@@ -108,7 +104,7 @@ function tgCard(t,tag,compare=false){
   </section>`;
 }
 function tgHeader(title){
-  return `<div class="brief-line"><h2>${esc(title)}</h2>${tgNewButton()}</div>`;
+  return `<h2>${esc(title)}</h2>`;
 }
 function tgDetails(t){
   const {id}=t,confirmed=t.state==='confirmed',known=t.aliases.filter(a=>a.confirmed),others=t.aliases.filter(a=>!a.confirmed);
@@ -123,8 +119,8 @@ function tgDetails(t){
       <label>${W('我们的能力','Our ability')}<nt-select onchange="tgMat(${id},+this.value)">
       ${TG_MAT.map((x,n)=>`<option value="${n}" ${(t.maturity||0)===n?'selected':''}>${esc(n?L(x):W('未设','Unset'))}</option>`).join('')}</nt-select></label>
       <button type="button" class="nds-link" onclick="tgAdd(this,${id})">${ndsIcon('add')}${W('添加别名','Add alias')}</button></div>
-    <div class="tg-alias">${known.map(x=>`<span class="review-tag" translate="no">${esc(x.alias)}${known.length>1?`<button type="button" aria-label="${esc(W('移除别名 ','Remove alias ')+x.alias)}" onclick="tgRemove(${id},${jsq(x.alias)})">×</button>`:''}</span>`).join('')}</div>`:'';
-  const links=t.cases?.map(c=>`<button type="button" class="review-link" onclick="pcGo(${c.id})">${esc(c.title)} ↗</button>`).join('')||'';
+    <div class="tg-alias">${known.map(x=>`<span class="review-tag" translate="no">${esc(x.alias)}${known.length>1?`<button type="button" aria-label="${esc(W('移除别名 ','Remove alias ')+x.alias)}" onclick="tgRemove(${id},${jsq(x.alias)})">✕</button>`:''}</span>`).join('')}</div>`:'';
+  const links=t.cases?.map(c=>`<button type="button" class="review-link" translate="no" onclick="pcGo(${c.id})">${esc(c.title)} ↗</button>`).join('')||'';
   put($('tgMain'),tgHeader(t.name)+ask+mat+
     (confirmed?`<section class="brief-block"><h3>${W('相关原话','Source records')}<small>${t.mentions}</small></h3>${refs.map(g=>
       `<details open><summary>${esc(platName(g.platform))} · ${g.count}${g.count>g.items.length?W('（最近 ',' (latest ')+g.items.length+')':''}</summary>${g.items.map(tgOriginal).join('')}</details>`).join('')||`<p>${W('尚未找到提及','No references found yet')}</p>`}</section>`:'')+
@@ -136,8 +132,8 @@ async function tgOpen(id,into=null){
   const step=tgBegin();if(!step)return;
   tg.cur=id;tgList();
   const known=tgAll().find(y=>y.id===id);
-  if(known)put($('tgMain'),tgHeader(known.name)+`<p role="status">${W('正在读取…','Loading…')}</p>`);
-  else tgMessage(W('正在读取…','Loading…'));
+  if(known)put($('tgMain'),tgHeader(known.name)+tmLoadingState());
+  else put($('tgMain'),tmLoadingState());
   const same=tg.list.find(x=>x.id!==id&&knNameKey(x.name)===knNameKey(known?.name));
   const twin=into===false?null:into??same?.id;
   try{
@@ -148,7 +144,7 @@ async function tgOpen(id,into=null){
     tg.current=me;tg.other=other;
     if(other)return tgCompare();
     tgDetails(me);
-  }catch(e){if(tgLive(step))tgMessage(e.message,tgRetry());}
+  }catch(e){if(tgLive(step))put($('tgMain'),dsErr(e.message,'tgLoad()'));}
 }
 function tgCompare(preview=false){
   const a=tg.current,b=tg.other;
@@ -190,7 +186,7 @@ function tgGo(id){tab('kb');knView('things');tgLoad(id);}
 function tgCreate(){
   if(smp||!tgContext())return;
   const s=tgBegin();
-  tg.cur=null;tgList();
+  tg.cur=null;tgList();put($('kbAdd'),'');
   put($('tgMain'),`<h2>${W('从原话建立事物','Create from a source')}</h2>
     <label class="review-field">${W('已有记录','Existing record')}
       <input type="search" id="tgQuery" placeholder="${W('查找原话、标题…','Search original text or titles…')}"></label>
@@ -222,7 +218,7 @@ function tgCreate(){
       const data=await ndsOriginals(query,'','');
       if(!tgLive(s)||stamp!==seq)return;
       rows=(data||[]).filter(x=>!!x.platform&&x.kind&&x.id&&ndsOriginalText(x));
-      put($('tgRecords'),rows.map(x=>`<button type="button" class="review-link"><b>${esc(ndsOriginalText(x).slice(0,100))}</b><small>${esc(x.author||platName(x.platform))}</small></button>`).join('')||`<p>${W('没有匹配的记录','No matching records')}</p>`);
+      put($('tgRecords'),rows.map(x=>`<button type="button" class="review-link" translate="no"><b>${esc(ndsOriginalText(x).slice(0,100))}</b><small>${esc(x.author||platName(x.platform))}</small></button>`).join('')||`<p>${W('没有匹配的记录','No matching records')}</p>`);
       $('tgRecords').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>pick(i));
       if(rows.length)pick(0);
     }catch(e){if(tgLive(s)&&seq===stamp)put($('tgRecords'),esc(e.message));}
@@ -256,7 +252,7 @@ async function tgMat(id, m) {
   tgLoad(id);
 }
 // 统一对象层：三类对象关联到同一批原文就互相列出（共同几条），在做挂着的主题也算
-const OB_T = { topic: ['主题', 'Topic'], project: ['在做', 'Project'], thing: ['事物', 'Thing'], chat: ['会话', 'Chat'] };
+const OB_T = { topic: ['主题', 'Topic'], project: ['项目', 'Project'], thing: ['事物', 'Thing'], chat: ['会话', 'Chat'] };
 const obRel = r => `<div class="ob-rel" data-ref="${esc(r)}"></div><div class="ob-sh" data-ref="${esc(r)}"></div>`;
 // 一起用：主题 / 在做 / 群的今天分享成链接，随对象更新；可选允许评论，评论在这一行下面列出
 let obShares = null;
@@ -272,7 +268,7 @@ async function obShare(r, anchor) {
   obShares = null; document.querySelectorAll('.ob-sh').forEach(e => delete e.dataset.done); obShFill();
 }
 async function obShFill() {
-  obShares ||= (await req('/api/share-links').catch(() => null))?.items || [];
+  if (!(obShares ||= (await req('/api/share-links').catch(() => null))?.items)) return;
   for (const el of document.querySelectorAll('.ob-sh:not([data-done])')) {
     el.dataset.done = '1';
     const sh = obShares.find(x => x.obj === el.dataset.ref && !x.expired);

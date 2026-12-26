@@ -33,7 +33,7 @@ pub const KINDS: &[Kind] = &[
     Kind { id: "work", name: "项目跟进", name_en: "Project tracking", bot: "", heavy: false },
     Kind { id: "gen", name: "生成预检", name_en: "Generation check", bot: "", heavy: false },
     Kind { id: "todo", name: "待处理", name_en: "To-do", bot: "", heavy: false },
-    Kind { id: "insight", name: "洞察", name_en: "Insight", bot: "", heavy: false },
+    Kind { id: "insight", name: "分析", name_en: "Analysis", bot: "", heavy: false },
     Kind { id: "assess", name: "需求评估", name_en: "Assessment", bot: "", heavy: false },
     Kind { id: "custom", name: "自定义任务", name_en: "Custom task", bot: "", heavy: false },
     Kind { id: "memory", name: "历史摘要", name_en: "History summary", bot: "", heavy: false },
@@ -268,6 +268,13 @@ pub fn finish(db: &Connection, id: i64, status: &str, summary: &str, question: O
         "UPDATE bot_tasks SET status = ?2, summary = ?3, question = ?4, result_ref = COALESCE(?5, result_ref), tokens = tokens + ?6, ended = CASE WHEN ?2 = 'waiting' THEN NULL ELSE ?7 END WHERE id = ?1",
         params![id, status, cut(summary, SUMMARY_MAX), question, result_ref.map(Value::to_string), tokens, now()],
     );
+    // 定时任务后来的一次做完了：之前停下来问的那次不用再答，不一直排在最前面
+    if status == "done" {
+        let _ = db.execute(
+            "UPDATE bot_tasks SET status = 'dropped', summary = '后来的一次已完成', ended = ?2 WHERE status = 'waiting' AND id < ?1 AND target LIKE 'sub:%' AND target = (SELECT target FROM bot_tasks WHERE id = ?1)",
+            params![id, now()],
+        );
+    }
     CANCELS.lock().unwrap_or_else(|e| e.into_inner()).as_mut().map(|m| m.remove(&id));
 }
 
@@ -488,7 +495,7 @@ pub async fn answer(app: &Shared, id: i64, text: &str) -> Result<(), (u16, Strin
         let m = match text.trim() {
             "auto" | "自动" | "自动做" | "以后都自动" => "auto",
             "off" | "不用" => "off",
-            _ => return Err((400, "请选「自动做」或「不用」".into())),
+            _ => return Err((400, "请选「以后自动做」或「不用」".into())),
         };
         set_mode(&app.db(), &json!({ "kind": kind_id, "mode": m })).map_err(|e| (400, e))?;
         finish(&app.db(), id, "done", if m == "auto" { "以后自动做" } else { "以后不做" }, None, None);
@@ -835,6 +842,13 @@ mod tests {
         let old = insert(&db, "custom", "chat", "sub:5", "每日简讯", "", "done").unwrap();
         db.execute("UPDATE bot_tasks SET summary = '- [旧格式](https://x.com/9) — 一句' WHERE id = ?1", [old]).unwrap();
         assert_eq!(told(&db, "sub:5"), "\n\n以前报告过的（不要再报）：\n- 旧格式 https://x.com/9\n- 工具 https://t.co/a\n- 2027 年[激励]上线 https://x.com/1");
+        // 后来的一次做完了：之前停下来问的那次收掉；别的定时、对话里派的不动
+        let ask = |t: &str| insert(&db, "custom", "chat", t, "每日简讯", "", "waiting").unwrap();
+        let (same, other, chat) = (ask("sub:5"), ask("sub:6"), ask(""));
+        let run = insert(&db, "custom", "chat", "sub:5", "每日简讯", "", "running").unwrap();
+        finish(&db, run, "done", "新增 1 条", None, None);
+        let st = |id: i64| card(&db, id).unwrap()["status"].as_str().unwrap_or("").to_string();
+        assert_eq!([st(same), st(other), st(chat)], ["dropped", "waiting", "waiting"]);
     }
 
     /// 抽屉分页：同一天同样结果的例行任务并成一行、带次数与合计 token；结果不同的、对话里派的、没完成的各占一行

@@ -47,7 +47,7 @@ async function reportEnter(run=0){
     </footer></div><aside id="outSide"></aside></div>`);
     reportForm(d);reportPreview(d);
   }catch(e){
-    if(reportLive(d))el.lastElementChild.innerHTML=`<div role="alert">${esc(e.message)}</div>${pubButton(W('重试','Retry'),'reportEnter('+d.run+')')}`;
+    if(reportLive(d))el.lastElementChild.outerHTML=dsErr(e.message,'reportEnter('+d.run+')');
   }
 }
 function reportBack(){
@@ -85,7 +85,7 @@ function reportForm(d){
     ${reportScope(v.source).map((text,i)=>`<label class="out-radio"><input type="radio" name="out-scope" value="${i}" ${v.scope===i?'checked':''} onchange="reportEdit('scope',${i})">${esc(text)}</label>`).join('')}
     </section><section><h3>${W('触发条件','Trigger')}</h3>
       <nt-select id="outTrigger" aria-label="${W('触发条件','Trigger')}" onchange="reportEdit('when',+this.value)">${reportOptions(when,v.when)}</nt-select>
-      ${v.when!==0?`<p>${v.source==='brief'?W('仅发送保存后新生成的非空简报','Only new, nonempty briefs will be sent'):W('按触发时的在做事项重新统计','Recount active tasks when triggered')}</p>`:''}
+      ${v.when!==0?`<p>${v.source==='brief'?W('仅发送保存后新生成的非空简报','Only new, nonempty briefs will be sent'):W('按触发时的项目事项重新统计','Recount project items when triggered')}</p>`:''}
       ${plan?.enabled&&plan.spec.when?`<div class="out-line"><small>${esc(when[plan.spec.when])} · ${W('已启用','Active')}</small>
         ${pubButton(W('暂停计划','Pause schedule'),"reportAsk('pause')",'nds-link')}</div>`:plan&&!plan.enabled?`<p>${esc(oneLang(plan.issue)||W('计划已暂停','Schedule paused'))}</p>`:''}
     </section>`;
@@ -180,7 +180,7 @@ function reportAsk(action,id){
   const body=$('ndsActionBody'),tools=$('ndsActionTools');
   let message=save?W('保存后不会立即发送','Saving does not send now'):remote?
     W('确认后会向以下目标真实发送一次','This sends to the following destinations'):W('将在所选目录新建文件，已有文件不会被替换','A new file will be created');
-  if(save&&v.when)message+=v.source==='brief'?W('之后只投递新生成的非空简报','Only new nonempty briefs will be delivered'):W('之后将自动发送当时的在做统计','Future triggers will deliver current task totals');
+  if(save&&v.when)message+=v.source==='brief'?W('。之后只投递新生成的非空简报','. Only new nonempty briefs will be delivered'):W('。之后将自动发送当时的项目统计','. Future triggers will deliver current project totals');
   if(permit)message=target.blocked?W('允许此目标接收简报。已暂停的计划需重新保存。','Allow this destination. Paused schedules stay paused.'):
     W('相关简报计划将暂停。其他推送订阅保持不变。','Pauses affected brief schedules. Other subscriptions stay active.');
   if(pause)message=W('将停止该计划的后续投递','Future deliveries for this schedule will stop');

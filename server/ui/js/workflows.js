@@ -64,7 +64,7 @@ async function wfOpen(k,seed){
   d.model=m?.model||null;d.loaded=true;d.people=(roster?.members||[]).filter(t=>t.enabled);
   if($('wfRoster'))$('wfRoster').innerHTML=wfRoster(d);
   d.skillList=(s?.items||[]).filter(x=>x.on&&x.id!=='builtin:profile');
-  if($('wfModel'))$('wfModel').textContent=d.model||W('未配置个人模型','No personal model');
+  if($('wfModel'))$('wfModel').textContent=d.model||(m?W('未配置个人模型','No personal model'):W('无法读取模型','Couldn’t load the model'));
   if(d.page==='groups'&&$('wfRuleList'))$('wfRuleList').innerHTML=wfRuleList(d);
   if(d.page==='edit'&&$('wfSkills'))$('wfSkills').innerHTML=wfSkillOptions(d,d.book.draft.steps[d.sel]);
 }
@@ -159,7 +159,7 @@ function wfRoster(d){
   if(!v||d.mode!=='C')return '';
   const people=d.people||[];
   const heading=`<h3>${W('指定协作成员','Assigned collaborators')}</h3>`;
-  if(!d.loaded)return heading+`<p class="sub">${W('正在读取…','Loading…')}</p>`;
+  if(!d.loaded)return heading+tmLoadingState();
   const options=wfRoles(v).map(role=>{
     const picked=d.bots.get(role),m=people.find(x=>x.id===picked);
     return `<label>${esc(role)}
@@ -223,12 +223,12 @@ function wfRuleList(d){
 }
 function wfGroupPane(d){
   const b=d.book,g=wfGroup(b),btn=wfButton,versions=wfVersions(b,g);
-  const options=b.groups.map((t,i)=>`<button class="wf-item ${t===g?'act':''}" data-w="group:${i}"><i>${i+1}</i><span>${esc(ndsGroupName(t))}<small>${t.roles.length} ${W('个角色','roles')} · ${wfVersions(b,t).length} ${W('个版本','versions')}</small></span></button>`).join('');
+  const options=b.groups.map((t,i)=>`<button class="wf-item ${t===g?'act':''}" data-w="group:${i}"><i>${i+1}</i><span>${esc(ndsGroupName(t))}<small>${[[t.roles.length,W('个角色','roles')],[wfVersions(b,t).length,W('个版本','versions')]].filter(x=>x[0]).map(x=>x.join(' ')).join(' · ')}</small></span></button>`).join('');
   const left=wfPane(`<h2>${W('会话内的工作组','Groups in this chat')} ${tmTip(['切换工作组会保留各组的流程草案，清空未提交的资料和分工；工作组不授予访问权限','Switching keeps each group’s workflow drafts and clears unsubmitted inputs and assignments; groups grant no access'])}</h2>${options}
     <label>${W('新组名称','New group name')}<input id="wfGroupName" maxlength="60"></label>`,btn(W('新建工作组','Create group'),'createGroup',!b.draft));
   const right=wfPane(`<h2>${esc(ndsGroupName(g))}</h2><h3>${W('流程版本','Workflow versions')}</h3>
     ${versions.slice().reverse().map(({v,n})=>`<article><b>V${n+1} · ${esc(v.name)}</b><p class="sub">${esc(v.goal)}</p><div class="wf-row">${btn(W('查看步骤','View steps'),'readVersion:'+n)}${btn(W('试跑','Plan'),'use:'+n)}${btn(W('编辑副本','Edit copy'),'version:'+n)}${btn(W('换组复用','Reuse in group'),'copy:'+n,false,b.groups.length<2)}</div></article>`).join('')||`<p>${W('暂无已保存的版本','No saved versions')}</p>`}
-    <h3>${W('角色与负责人','Roles and owners')} · ${g.roles.length}</h3>
+    <h3>${W('角色与负责人','Roles and owners')}${g.roles.length?' · '+g.roles.length:''}</h3>
     ${g.roles.map((t,i)=>`<div class="nds-flow-owner"><label><b>${esc(t.role)}</b><input data-owner="${i}" maxlength="100" value="${esc(t.owner)}"></label>${btn(W('移除角色','Remove role'),'dropRole:'+i)}</div>`).join('')}
     <label>${W('添加角色','Add role')}<input id="wfRole" maxlength="80"></label><label>${W('负责人','Owner')}<input id="wfOwner" maxlength="100"></label>
     ${btn(W('保存分工','Save assignments'),'owners')}
@@ -338,15 +338,15 @@ function wfVersionPane(d){
     ${wfChanges(base.text,text)}<small${wfSha(base)}>${W('本组固定','Pinned')}</small><pre>${esc(old)}</pre>
     ${changed?`<h3${wfSha(ref)}>${W('可用原版','Available original')}</h3><pre>${esc(text)}</pre>`:''}
     <h3>${W('本组原版历史','Group revision history')}</h3>
-    ${past.length?`<details><summary>${W('查看试用记录','Test history')} · ${past.length}</summary>${past.slice().reverse().map(t=>`<p title="${esc(t.op)}">${esc(new Date(t.at).toLocaleString())} · ${esc(t.model)}</p><small>${dsUsage(t.usage)}</small><pre>${esc(t.answer||W('无可用结果','No result'))}</pre>`).join('')}</details>`:''}
-    ${revs.map((x,i)=>`<details><summary${wfSha(x)}>#${i+1} · ${esc(new Date(x.at).toLocaleString())}</summary><pre>${esc(x.text)}</pre>
+    ${past.length?`<details><summary>${W('查看试用记录','Test history')} · ${past.length}</summary>${past.slice().reverse().map(t=>`<p title="${esc(t.op)}">${fmtAt(t.at/1000)} · ${esc(t.model)}</p><small>${dsUsage(t.usage)}</small><pre>${esc(t.answer||W('无可用结果','No result'))}</pre>`).join('')}</details>`:''}
+    ${revs.map((x,i)=>`<details><summary${wfSha(x)}>#${i+1} · ${fmtAt(x.at/1000)}</summary><pre>${esc(x.text)}</pre>
     <p>${esc(wfRulesText([x.settings||{}]))}</p>${(x.steps||[]).map(t=>`<pre>${esc(t.after)}</pre>`).join('')}
     ${btn(W('回滚到此版','Roll back'),'rollback:'+i,false,lock||i===revs.length-1)}</details>`).reverse().join('')}`,btn(W('返回技能','Back to skill'),'backRule')),
     wfPane(`<h3>${changed?W('核对原版更新','Review changes'):W('版本记录','Version record')}</h3>
       ${changed?`<p class="wf-note">${W('原版为纯文本，需逐项核对可能重叠的设置。导入步骤须手动核对新版内容。仅影响本组后续轮次。','Review overlaps in the original text. Check imported steps against the new version. Changes affect only future runs in this group.')}</p>
       ${fields}${parts}<label>${W('试用资料 · 仅用脱敏样例','Redacted test input')}<textarea data-choice="sample" ${lock?'disabled':''}>${esc(draft.sample||'')}</textarea></label>`:W('本组没有待采用的新原版','No new original for this group')}
       ${draft.preview?`<div id="wfTestPreview"><h3>${W('批准前核对','Review request')} · ${esc(draft.model)}</h3><pre>${esc(draft.preview)}</pre></div>`:''}
-      ${trial?`<article><small title="${esc(trial.op)}">${esc(new Date(trial.at).toLocaleString())} · ${esc(trial.model)}</small><p>${trial.status==='done'?W('试用结果待验收','Review the result'):trial.status==='failed'?W('未执行','Not started'):W('回执待核对，勿重复提交','Check receipt before retrying')}</p>
+      ${trial?`<article><small title="${esc(trial.op)}">${fmtAt(trial.at/1000)} · ${esc(trial.model)}</small><p>${trial.status==='done'?W('试用结果待验收','Review the result'):trial.status==='failed'?W('未执行','Not started'):W('回执待核对，勿重复提交','Check receipt before retrying')}</p>
         <details><summary>${W('核对本次请求','Inspect request')}</summary><pre>${esc(trial.text)}</pre></details><pre>${esc(trial.answer||'')}</pre></article>`:''}`,
       lock?btn(W('核对回执','Check receipt'),'checkUpgrade',true)+btn(W('结束核对','End check'),'endUpgrade'):
       changed?(draft.preview?btn(W('批准本次试用','Approve test'),'testUpgrade',true):btn(W('预览试用','Preview test'),'previewUpgrade',trial?.status!=='done'))+
@@ -594,9 +594,8 @@ function wfShelfParts(d){
   const empty=W('没有匹配的示例','No matching examples');
   const list=items||dsNone('search',empty,'',btn(W('清除筛选','Clear filters'),'shelfClear'));
   const hint=h.loading?W('正在读取我的示例…','Loading saved examples…'):h.error?W('我的示例读取失败，内置示例仍可查看','Could not load saved items. Built-in examples are available.'):'';
-  const left=wfPane(`<h2>${W('模板与示例','Templates and examples')}</h2><small>${W('本机示例 · 不会联网下载','Local examples · no downloads')}</small>
-    <label>${W('查找成果或名称','Find an outcome or name')}<input id="wfShelfQuery" type="search" maxlength="120" value="${esc(h.q)}"></label>
-    <div class="wf-row" id="wfShelfFilters">${picks}</div><p role="status" id="wfShelfStatus">${hint}</p>
+  const left=wfPane(`<h2>${W('模板与示例','Templates and examples')}</h2><input id="wfShelfQuery" type="search" maxlength="120" placeholder="${W('查找成果或名称','Find an outcome or name')}" aria-label="${W('查找成果或名称','Find an outcome or name')}" value="${esc(h.q)}">
+    <div class="slide" id="wfShelfFilters">${picks}</div><p role="status" id="wfShelfStatus">${hint}</p>
     <div id="wfShelfResults">${list}</div>`,btn(W('整理我的流程','Prepare an example'),'shelfWrite',false,!d.book.draft?.steps?.length)+btn(W('刷新','Refresh'),'shelfReload',false,h.loading));
   if(!x)return [left,wfPane(`<h3>${h.kind==='paper'?W('整理一份流程示例','Create a workflow example'):empty}</h3><p>${W('先打开草案，再挑选可展示的步骤','Open a draft to choose steps for an example')}</p>`,
     btn(d.book.draft?W('查看草案','Go to draft'):W('导入技能','Import skill'),d.book.draft?'tab:edit':'tab:import'))];

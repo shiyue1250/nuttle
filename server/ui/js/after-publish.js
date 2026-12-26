@@ -4,7 +4,7 @@ const pcAfterCols = c => { const st = c.after.stats || [], b = c.after.bench?.da
 function pcAfterTable(c) {
   const a = c.after, st = a.stats || [], b = a.bench?.data || {}, cols = pcAfterCols(c), n = v => v == null ? '—' : indNum(v);
   return cols.length && st.length ? `<table class="pc-tb"><thead><tr><th>${L(['日期', 'Day'])}</th>${cols.map(([, l]) => `<th>${L(l)}</th>`).join('')}</tr></thead>
-      <tbody>${st.map(s => `<tr><td>${esc(s.day)}</td>${cols.map(([k]) => `<td>${n(s.data[k])}</td>`).join('')}</tr>`).join('')}
+      <tbody>${st.map(s => `<tr><td>${fmtYmd(s.day)}</td>${cols.map(([k]) => `<td>${n(s.data[k])}</td>`).join('')}</tr>`).join('')}
       ${a.bench ? `<tr class="pc-bench"><td><a class="olink" onclick="pcRef(${jsq(a.bench.ref)})" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['对标（现在）', 'Benchmark (now)'])}</a></td>${cols.map(([k]) => `<td>${n(b[k])}</td>`).join('')}</tr>` : ''}</tbody></table>` : '';
 }
 const PC_ACT = { '放大': 'Scale up', '换品': 'Change the product', '换脚本': 'Rewrite the script', '换脚本（只换开头）': 'Rewrite the opening' };
@@ -50,14 +50,9 @@ function pcPreview(restore=0) {
   const stale = () => seq !== pcPreviewRequest || c.id !== pc.cur?.id || version !== pc.ver || pv !== $('pcPv') || generation !== teamPageGeneration;
   pcPvT = setTimeout(async () => {
     if (stale() || !await pcFlush() || stale()) return;
-    const r = await req(`/api/pieces/export?id=${pc.cur.id}&fmt=wechat&pv=1${pc.ver ? '&version=' + pc.ver : ''}`).catch(() => null);
+    const r = await req(`/api/pieces/export?id=${pc.cur.id}&fmt=wechat&pv=1${pc.ver ? '&version=' + pc.ver : ''}`).catch(e => ({ error: e.message }));
     if (stale()) return;
-    if (!r) {
-      pv.textContent = L(['预览读取失败，可重试','Preview failed. Try again.']);
-      const retry = document.createElement('button');
-      retry.className = 'mini'; retry.textContent = L(['重试','Retry']); retry.onclick = pcPreview;
-      pv.append(retry); return;
-    }
+    if (r.error) return void (pv.innerHTML = dsErr(r.error, 'pcPreview()'));
     pv.innerHTML = r.text;   // 后端已转义正文，只生成固定几种标签
     const f = $('pcPv')?.firstElementChild;   // 正文第一行就是标题时阅读里不再重复（页头已有；复制、导出不受影响）
     if (f && f.textContent.trim() === (pc.cur?.title || '').trim()) f.remove();
@@ -229,5 +224,5 @@ const pcKinds = () => { const n = {}; for (const x of pc.items) if (PC_KIND[x.ki
 function pcGList() {
   const top = pcKinds();
   return pc.items.filter(x => (!pcG.kind || (pcG.kind === 'other' ? !top.includes(x.kind) : x.kind === pcG.kind)) && (!pcG.st || (!PC_DOC.has(x.kind) && (x.status || 'draft') === pcG.st)) && (!pcG.pj || String(x.project_id ?? '') === pcG.pj))
-    .sort((a, b) => b.id - a.id);
+    .sort((a, b) => b.updated - a.updated || b.id - a.id);   // 按卡片上写的那个时间
 }

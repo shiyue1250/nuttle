@@ -608,7 +608,7 @@ async fn ask(app: &Shared, from: &str, name: &str, device: Value) {
 /// 有 AI 交回了结果（mcp.rs hand_back）：弹系统通知，去「待处理」确认
 pub(crate) fn notify_hand_back(app: &Shared, who: &str, title: &str) {
     let en = store::setting(&app.db(), "ui_lang", "zh") == "en";
-    let (t, b) = if en { ("A result was handed back".to_string(), format!("{who}: “{title}”. Confirm it under Needs you on Nuttle's home page.")) } else { ("有新的交回结果".to_string(), format!("{who} 交回了「{title}」，在囤囤鼠首页「等你拍板」里确认")) };
+    let (t, b) = if en { ("A result was handed back".to_string(), format!("{who}: “{title}”. Confirm it in Nuttle: Now › Needs you.")) } else { ("有新的交回结果".to_string(), format!("{who} 交回了「{title}」，在囤囤鼠「此刻」的「等你拍板」里确认")) };
     if let Err(e) = crate::win::notify(t, b) {
         crate::elog!("[nuttle] 交回结果的通知没弹出来：{e}");
     }
@@ -617,9 +617,9 @@ pub(crate) fn notify_hand_back(app: &Shared, who: &str, title: &str) {
 fn notify(app: &Shared, name: &str) {
     let en = store::setting(&app.db(), "ui_lang", "zh") == "en";
     let (title, body) = if en {
-        ("A computer wants to read this one".to_string(), format!("“{name}” asks to read Nuttle on this computer (read only). Allow it under Needs you on Nuttle's home page."))
+        ("A computer wants to read this one".to_string(), format!("“{name}” asks to read Nuttle on this computer (read only). Allow it in Now › Needs you."))
     } else {
-        ("有电脑请求读取本机".to_string(), format!("「{name}」请求读取本机囤囤鼠（只读），请在囤囤鼠首页「等你拍板」中点击「允许」"))
+        ("有电脑请求读取本机".to_string(), format!("「{name}」请求读取本机囤囤鼠（只读），请在「此刻」的「等你拍板」中点击「允许」"))
     };
     if let Err(e) = crate::win::notify(title, body) {
         crate::elog!("[nuttle] 设备访问申请的通知没弹出来：{e}");
