@@ -1,5 +1,5 @@
 // 定时任务的报告：对话里是一张小卡（名字、时间、结论、前三条），点开是居中的弹窗，一条一块；同一个定时任务的前后几次能翻。
-// 写法见 tasks.rs 的 REPORT：第一行结论 + 「## 标题」小节 + 「- **名称**：内容」；以前的两种写法（一条一行用 — 隔开、表格）也照样排
+// 去序号时「4.9 元」「3 天内」这类开头的数字要留着；写法见 tasks.rs 的 REPORT：第一行结论 + 「## 标题」小节 + 「- **名称**：内容」；以前的两种写法（一条一行用 — 隔开、表格）也照样排
 const RP_NUM = /(点赞|赞|评论|留言|阅读|浏览|播放|收藏|转发|Likes?|Comments?|Views?|Saves?|Shares?)\s*[:：]?\s*([\d.,]+\s*[万亿wWkKmM]?\+?)/g;
 const RP_SRC = /^(原文|原帖|来源|链接|出处|Source|Original|Link)s?$/i, RP_KEY = /^(要点|一句话|摘要|概要|Key point|Summary|Gist)s?$/i, RP_STEP = /怎么开始|步骤|做法步骤|第一步|How to start|Steps?/i, RP_BY = /^(作者|发布者|Author|By)$/i, RP_AT = /时间|日期|^Time$|^Date$/i;
 const rpLink = s => { const m = String(s).match(/\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\((https?:\/\/[^\s)]+)\)/); return m ? { t: m[1].trim(), u: m[2], i: m.index, n: m[0].length } : null; };
@@ -35,7 +35,7 @@ function rpParse(text) {
     for (const raw of body) {
       const l = raw.trim(), h = !code && l.match(/^#{2,4}\s+(.+)$/);
       if (/^```/.test(l)) code = !code;
-      if (h) { const k = rpLink(h[1]); it = rpNew((k ? k.t : h[1]).replace(/^\d{1,2}[.、)）]\s*/, '').replace(/\*\*/g, ''), k?.u); out.items.push(it); continue; }
+      if (h) { const k = rpLink(h[1]); it = rpNew((k ? k.t : h[1]).replace(/^\d{1,2}(?:[、)）]|\.(?!\d))\s*/, '').replace(/\*\*/g, ''), k?.u); out.items.push(it); continue; }
       if (!it) { out.rest.push(raw); continue; }
       if (!l || /^-{3,}$/.test(l)) continue;
       const r = l.match(/^(?:[-*•]\s+)?\*\*([^*]{1,16}?)[:：]?\*\*\s*[:：]?\s*(.+)$/);
@@ -70,7 +70,7 @@ function rpParse(text) {
 const rpFit = it => { const i = it.rows.findIndex(([k]) => /适合度|推荐度|优先级|^Fit$|Priority/i.test(k)); if (i < 0) return null; const [k, v] = it.rows[i], m = v.match(/^\**(高|中|低|High|Medium|Low)\**\s*[。.，,；;：:—–-]*\s*/i); return m ? { i, k, lv: m[1], why: v.slice(m[0].length) } : null; };
 function rpItem(it, i) {
   const f = rpFit(it), rows = it.rows.map((r, j) => f && j === f.i ? [L(['理由', 'Why']), f.why] : r).filter(r => r[1]);
-  const steps = v => { const p = v.split(/\s*[；;]\s*/).filter(Boolean); return p.length > 1 ? `<ol>${p.map(x => `<li>${bcMd(x.replace(/^(第[一二三四五六七八九十]+步|\d{1,2})[.、：:]?\s*/, ''))}</li>`).join('')}</ol>` : bcMd(v); };
+  const steps = v => { const p = v.split(/\s*[；;]\s*/).filter(Boolean); return p.length > 1 ? `<ol>${p.map(x => `<li>${bcMd(x.replace(/^(?:第[一二三四五六七八九十]+步[.、：:]?|\d{1,2}(?:[、)）]|[.：:](?!\d)))\s*/, ''))}</li>`).join('')}</ol>` : bcMd(v); };
   const num = it.nums.filter(x => x[1] !== '0').map(([k, n]) => `<span class="num">${esc(k)} ${esc(n)}</span>`).join('');   // 0 不占地方
   const foot = [it.by && `<span translate="no">${esc(it.by)}</span>`, it.at && `<time class="num">${esc(it.at.replace(/^\d{4}[-/](?=\d{1,2}[-/])/, ''))}</time>`].filter(Boolean).join('');
   return `<article class="rp-it" translate="no"><i class="num">${i + 1}</i><div><h3 translate="no">${it.url ? extLink(it.url, esc(it.t)) : esc(it.t)}${f ? `<em class="${/高|High/i.test(f.lv) ? 'hi' : /低|Low/i.test(f.lv) ? 'lo' : ''}">${esc(f.k)} ${esc(f.lv)}</em>` : ''}</h3>

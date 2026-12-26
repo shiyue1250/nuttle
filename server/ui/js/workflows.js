@@ -111,12 +111,12 @@ function wfSplit(files,whole,preview=false){
       const body=lines.slice(start,end).join('\n');
       if(!body.trim())return;
       // 标题下的序号、「第 N 步」一起去掉（NDS 30 flow）
-      const name=body.trim().split('\n')[0].replace(/^(?:#{1,6}\s*|[-*+]\s*)?(?:\d+[.)、．]\s*|第[一二三四五六七八九十\d]+步[：:、.\s]*)?/,'').trim().slice(0,70)||W('待命名步骤','Untitled step');
+      const name=body.trim().split('\n')[0].replace(/^(?:#{1,6}\s*|[-*+]\s*)?(?:\d+(?:[)、．]|\.(?!\d))\s*|第[一二三四五六七八九十\d]+步[：:、.\s]*)?/,'').trim().slice(0,70)||W('待命名步骤','Untitled step');
       if(steps.length>=100)throw Error(W('最多拆分 100 步，需调整处理方式','Up to 100 steps. Adjust how the text is split.'));
       steps.push({id:preview?'':wfId(),name,role:wfGuessRole(name+' '+body.slice(0,200)),output:wfSaid(body,'交付(?:物|内容)?|产出|输出|deliverables?|output'),body,source:[{slot,file:f.name,from:start+1,to:end,text:body,origin:f.origin}],skill:null,deps:steps.length?[steps.at(-1).id]:[]});
       start=end;
     }
-    if(!whole)for(let i=start+1;i<lines.length;i++)if(heads?/^#{1,4}\s+\S/.test(lines[i]):/^\s*(?:\d+[.)、．]|[-*+]|第[一二三四五六七八九十\d]+步)\s*\S/.test(lines[i]))part(i);
+    if(!whole)for(let i=start+1;i<lines.length;i++)if(heads?/^#{1,4}\s+\S/.test(lines[i]):/^\s*(?:\d+(?:[)、．]|\.(?!\d))|[-*+]|第[一二三四五六七八九十\d]+步)\s*\S/.test(lines[i]))part(i);
     part(lines.length);
   }
   if(!steps.length||steps.length>100)throw Error(W('需拆分为 1–100 步','Use 1–100 steps. Adjust splitting.'));
