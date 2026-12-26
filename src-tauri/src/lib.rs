@@ -70,7 +70,7 @@ fn background(app: &store::Shared) {
     store::checkpoint_loop(app.db_path.clone());
     find::keep_up(app.clone());
     let a = app.clone();
-    std::thread::spawn(move || store::reparse_due(&a));
+    std::thread::spawn(move || { store::sort_index(&a); store::reparse_due(&a) });
     let team_ready=match account::initialize_team_namespace(app){Ok(())=>true,Err(error)=>{crate::elog!("[nuttle] 团队身份初始化失败：{error}");false}};
     // Bot 调度：上次退出时在排 / 在跑的任务记成没跑完，清掉过期的任务行
     let (bot_cut, tasks_cut) = tasks::recover(&app.db());

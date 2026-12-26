@@ -784,7 +784,7 @@ pub(super) async fn api_export(State(app): State<Shared>, Json(body): Json<Value
         if kind == "entities" {
             // 实体 CSV：字段并集 + 标签 + 备注两列，人的判断跟着数据走
             let src = body["source"].as_str().unwrap_or("");
-            let set = source_set(&app, src);
+            let set = view_set(&app, src);
             let ents = store::query_entities(&*app.reader().map_err(ie)?, "", "", &set, "", "", "", true, 100_000, 0).map_err(ie)?;
             let mut cols: Vec<String> = vec!["platform".into(), "kind".into(), "id".into()];
             for e in &ents {

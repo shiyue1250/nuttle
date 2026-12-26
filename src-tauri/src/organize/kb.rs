@@ -696,7 +696,8 @@ pub static UPTO: Mutex<Option<i64>> = Mutex::new(None);
 /// 不像真编译那样把每条连评论拼成树（攒了 50 天、12 万条时要 8 秒，点「更新」干等）。
 /// 口径同 fresh_units：有字的才算、单条最多算 2000 字、微信只数关注 / 参与的会话、邮件只数往来信、聊天和直播里更早发的不算；
 /// 没有对应内容的资源不数、同一条存过几处不去重（真实库 118,098 对 118,117）。
-/// 新进来超过 2 万条时只抽约 1 万条数、再乘回去，攒得再多也不会更慢：14.8 万条全数要 0.96 秒，抽着数 0.17 秒，条数差 0.1%、字数差 4%，拿来估天数和 token 够了
+/// 新进来超过 2 万条时只抽约 1 万条数、再乘回去，攒得再多也不会更慢。连着的 16 行一起抽（同一处存着，读盘的地方少到十六分之一）：
+/// 14.8 万条全数要 1.8 秒，这样抽 0.08 秒，条数差 0.5% 以内、字数差 4% 以内，拿来估天数和 token 够了
 pub fn backlog(db: &Connection) -> Result<(usize, usize, i64), String> {
     let t = now();
     let since = config(db)["last_until"].as_i64().filter(|x| *x > 0).unwrap_or(t - FIRST_BACK);
@@ -706,11 +707,11 @@ pub fn backlog(db: &Connection) -> Result<(usize, usize, i64), String> {
         .query_row(
             "SELECT COUNT(*), COALESCE(SUM(MIN(n, 2000)), 0) FROM (
                SELECT LENGTH(COALESCE(data ->> '$.title', '')) + LENGTH(COALESCE(data ->> '$.content', data ->> '$.desc', '')) AS n
-               FROM entities WHERE first_seen >= ?1 AND first_seen < ?2 AND rowid % ?4 = 0
+               FROM entities WHERE first_seen >= ?1 AND first_seen < ?2 AND (rowid / 16) % ?4 = 0
                  AND NOT (platform = 'wechat-local' AND kind IN ('chat', 'message') AND COALESCE(data ->> '$.chat_id', id) NOT IN (SELECT value FROM json_each(?3)))
                  AND NOT (platform = 'mail' AND COALESCE(data ->> '$.category', 'personal') <> 'personal')
                  AND NOT (kind IN ('message', 'live_comment', 'live_speech', 'live_member') AND COALESCE(CAST(data ->> '$.create_time' AS INTEGER), ?1) < ?1)
-               UNION ALL SELECT LENGTH(title) FROM products WHERE first_seen >= ?1 AND first_seen < ?2 AND rowid % ?4 = 0
+               UNION ALL SELECT LENGTH(title) FROM products WHERE first_seen >= ?1 AND first_seen < ?2 AND (rowid / 16) % ?4 = 0
              ) WHERE n > 0",
             params![since, t, json!(crate::follows::read_list(db)).to_string(), every],
             |r| Ok((r.get(0)?, r.get(1)?)),

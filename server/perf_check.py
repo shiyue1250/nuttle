@@ -89,12 +89,11 @@ def main():
     q = urllib.parse.quote
     state, _, _ = call('/api/state')
     srcs = (call('/api/products?size=1')[0] or {}).get('sources', [])
-    # 数据页：每个来源
-    for s in srcs:
-        name = s['name']
+    # 数据页：每个来源，「全部来源」（*）也算一个（2026-12-26 前漏了它，排序和筛选一直在 300~650 毫秒没人知道）
+    for name in ['*', *(s['name'] for s in srcs)]:
         base = f'/api/products?order_by=commission&source={q(name)}&tag=&size=25&keyword=&filters=%5B%5D'
         r, _, _ = call(base + '&page=1')
-        cols = (r or {}).get('columns') or []
+        cols = ['title', 'author', 'create_time'] if name == '*' else (r or {}).get('columns') or []   # 全部来源的表格只有这三列（poll.js）
         types = (r or {}).get('types') or {}
         cases.append(('/api/products', f'{name} 首屏', base + '&page=1', None))
         if (r or {}).get('total', 0) > 25:
@@ -105,7 +104,10 @@ def main():
                 vurl = f'/api/products/values?source={q(name)}&field={q(c)}&filters=%5B%5D'
                 cases.append(('/api/products/values', f'{name}.{c} 候选值', vurl, None))
                 cases.append(('/api/products/values', f'{name}.{c} 候选值（搜 a）', vurl + '&q=a', None))
-                cases.append(('/api/products', f'{name} 按 {c} 包含 a 筛选', base.replace('filters=%5B%5D', 'filters=' + q(json.dumps([{'field': c, 'op': 'like', 'value': 'a'}]))) + '&page=1', None))
+                like = base.replace('filters=%5B%5D', 'filters=' + q(json.dumps([{'field': c, 'op': 'like', 'value': 'a'}]))) + '&page=1'
+                cases.append(('/api/products', f'{name} 按 {c} 包含 a 筛选', like, None))
+                if c in ('title', 'author'):
+                    cases.append(('/api/products', f'{name} 按 {c} 包含 a 筛选再按时间排', like + '&sort=create_time&desc=1', None))
     # 详情：从首页的最近内容与各来源首行取几条
     home, _, _ = call('/api/home')
     picks = []

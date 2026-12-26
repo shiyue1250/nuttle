@@ -25,10 +25,6 @@ fn grams(s: &str) -> HashSet<String> {
 }
 
 /// 条目标题和能力对得上：能力核心名的二字组至少有两个出现在标题里
-pub fn matches(core: &str, title: &str) -> bool {
-    hit(&grams(core), &grams(title))
-}
-
 fn hit(core: &HashSet<String>, title: &HashSet<String>) -> bool {
     core.intersection(title).count() >= 2.min(core.len())
 }
@@ -151,8 +147,9 @@ pub fn home(db: &Connection) -> Value {
 pub fn ability(db: &Connection, id: i64) -> Result<Value, String> {
     let (name, m): (String, i64) = db.query_row("SELECT name, maturity FROM things WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| "这项能力不在了".to_string())?;
     let c = core(&name);
+    let g = grams(&c);
     let its = items(db);
-    let mine: Vec<&Item> = its.iter().filter(|i| matches(&c, &i.title)).collect();
+    let mine: Vec<&Item> = its.iter().filter(|i| hit(&g, &grams(&i.title))).collect();
     let (st, tone) = situation(&mine, m);
     let rows: Vec<Value> = mine.iter().map(|i| json!({ "id": i.id, "project_id": i.project, "project": i.pname, "title": i.title, "status": i.status, "due": i.due, "off": i.off })).collect();
     let cases: Vec<Value> = store::rows(db, "SELECT id, title, created, project_id FROM pieces WHERE kind='case' AND (title LIKE ?1 OR body LIKE ?1)", [format!("%{c}%")]).unwrap_or_default().into_iter().map(Value::Object).collect();
@@ -160,7 +157,7 @@ pub fn ability(db: &Connection, id: i64) -> Result<Value, String> {
     let outside: Vec<Value> = store::rows(db, "SELECT c.id, c.title, t.name topic FROM kb_claims c JOIN kb_topics t ON t.id=c.topic_id WHERE c.status='current'", [])
         .unwrap_or_default()
         .into_iter()
-        .filter(|r| matches(&c, r["title"].as_str().unwrap_or("")))
+        .filter(|r| hit(&g, &grams(r["title"].as_str().unwrap_or(""))))
         .take(5)
         .map(Value::Object)
         .collect();
@@ -483,6 +480,7 @@ mod tests {
     #[test]
     fn match_and_parse() {
         assert_eq!(core("抖音图片采集（关键词搜索下图片）"), "抖音图片采集");
+        let matches = |a: &str, b: &str| hit(&grams(a), &grams(b));
         assert!(matches("AI 图片分类打标", "眼袋分类采集与打标"));
         assert!(matches("iPhone 实况图保存", "iPhone 保存实况图（App + 快捷指令）"));
         assert!(!matches("小红书图片采集", "新增「双眼皮」「疤痕」两个采集类目"));

@@ -1128,7 +1128,7 @@ pub(super) async fn api_field_values(State(app): State<Shared>, Query(q): Q) -> 
             }
             rows(&db, &format!("SELECT {expr} AS value, COUNT(*) AS n FROM resources{w} AND {expr} IS NOT NULL AND CAST({expr} AS TEXT) <> '' GROUP BY value ORDER BY n DESC LIMIT 50"), rusqlite::params_from_iter(args)).map_err(ie)?
         } else if field.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !field.is_empty() {
-            store::entity_field_values(&db, &source_set(&app, src), field, &filters, kw).map_err(ie)?
+            store::entity_field_values(&db, &view_set(&app, src), field, &filters, kw).map_err(ie)?
         } else {
             vec![]
         };
@@ -2224,16 +2224,27 @@ pub(super) fn members_of(sources: &[Obj], src: &str) -> String {
     if m.len() > 1 { json!(m).to_string() } else { src.to_string() }
 }
 
-/// 同 members_of，来源清单从缓存取（没进新数据就不重算）
-pub(super) fn source_set(app: &Shared, src: &str) -> String {
-    if src.is_empty() {
-        return String::new();
-    }
+/// 来源清单，从缓存取（没进新数据就不重算）
+fn sources_now(app: &Shared) -> Vec<Obj> {
     let a = app.clone();
     let cur = app.reader().map(|db| data_cursor(&db)).unwrap_or_default();
     let list = PR_SOURCES.get("", &cur, 300, false, move || a.reader().and_then(|db| product_sources(&db)).map(|v| json!(v)).map_err(|e| e.to_string()));
-    let sources: Vec<Obj> = list.ok().and_then(|v| serde_json::from_value((*v).clone()).ok()).unwrap_or_default();
-    members_of(&sources, src)
+    list.ok().and_then(|v| serde_json::from_value((*v).clone()).ok()).unwrap_or_default()
+}
+
+/// 同 members_of，来源清单从缓存取
+pub(super) fn source_set(app: &Shared, src: &str) -> String {
+    if src.is_empty() { String::new() } else { members_of(&sources_now(app), src) }
+}
+
+/// 「全部来源」（source=*）有哪些：chat sessions are not content: they live on the chats page, never in the "all" list; WeChat favorites stay out of it too (still reachable as their own source)
+fn all_members(sources: &[Obj]) -> Vec<Value> {
+    sources.iter().filter(|s| s["kind"] == "record" && s["entity"] != "chat" && s["entity"] != "favorite").flat_map(|s| s.get("members").and_then(Value::as_array).cloned().unwrap_or_default()).collect()
+}
+
+/// 同 source_set，也认「全部来源」：筛选的候选值、导出用。清空解析结果不用它：那里收到 * 一条也不该删
+pub(super) fn view_set(app: &Shared, src: &str) -> String {
+    if src == "*" { json!(all_members(&sources_now(app))).to_string() } else { source_set(app, src) }
 }
 
 /// 各项目用到的内容：项目的成品引用过的那些（引用是 nuttle:平台/类型/编号 的直接认，是网址的按内容的 url 对）。
@@ -2392,8 +2403,7 @@ pub(super) fn products(app: &Shared, q: &HashMap<String, String>) -> R {
     let src = src.as_str();
     // source=*: every record source at once (the data page's "all" option) - the same query with all their members
     let all = src == "*";
-    // chat sessions are not content: they live on the chats page, never in the "all" list; WeChat favorites stay out of it too (still reachable as their own source)
-    let all_members: Vec<Value> = sources.iter().filter(|s| s["kind"] == "record" && s["entity"] != "chat" && s["entity"] != "favorite").flat_map(|s| s.get("members").and_then(Value::as_array).cloned().unwrap_or_default()).collect();
+    let all_members = all_members(&sources);
     let set = if all { json!(all_members).to_string() } else { members_of(&sources, src) };
     let by_project = project_content(&db, &all_members).map_err(ie)?;
     let proj = q.get("project").and_then(|s| s.parse::<i64>().ok());
