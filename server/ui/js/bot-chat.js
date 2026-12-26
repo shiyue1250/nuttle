@@ -93,8 +93,8 @@ function bcMd(s) {
     return extLink(u.replace(/&amp;/g, '&'), t);
   // 没写成 [标题](地址) 的裸网址也能点：显示成「原文 ↗」，悬停看完整地址（正文已整体转义过，& 先还原）
   }).replace(/(^|[\s（(：:，,]|<p>|<li[^>]*>)(https?:\/\/[^\s<）)，,]+)/g, (_, pre, u) => pre + extLink(u.replace(/&amp;/g, '&'), L(['原文 ↗', 'Source ↗'])))
-    // 本地文件链接 [名字](file:///… 或 盘符 / 目录路径)：只显示名字，完整路径在悬停提示里
-    .replace(/!?\[([^\]\n]*)\]\(((?:file:\/\/|[A-Za-z]:[\/]|~?\/|\.{1,2}\/)[^)\n]*|[^)\s:]+\.[A-Za-z0-9]{1,8})\)/g, (_, t, u) => { let p = u.replace(/^file:\/\/\/?/, ''); try { p = decodeURIComponent(p).replace(/"/g, '&quot;').replace(/</g, '&lt;'); } catch {} t = t || p.split(/[\\/]/).pop(); return bcAudio(p, t) || `<span class="bc-file" title="${p}">${t}</span>`; })
+    // 本机文件 [名字](file:///… 或 盘符 / 目录路径)：正文已整体转义过，先还原再取路径
+    .replace(/!?\[([^\]\n]*)\]\(((?:file:\/\/|[A-Za-z]:[\\/]|~?\/|\.{1,2}\/)[^)\n]*|[^)\s:]+\.[A-Za-z0-9]{1,8}(?::\d+)*)\)/g, (_, t, u) => { const p = bcPath(u.replace(/&lt;/g, '<').replace(/&quot;/g, '"').replace(/&amp;/g, '&')); t = t || esc(p.split(/[\\/]/).pop()); return bcAudio(p, t) || bcFile(p, t); })
     .replace(/\x03(\d+)\x03/g, (_, i) => code[i])
   // 成品编号点了打开那一篇：表格「成品」一列和「成品 #385、#386」里出现过的编号，这条回复里再提到也能点（标签里的、已经是链接的不动）
   const ids = new Set([...html.matchAll(/pcGo\((\d+)\)/g)].map(m => m[1]));
@@ -102,8 +102,7 @@ function bcMd(s) {
   return ids.size ? html.replace(/(<a[\s>][\s\S]*?<\/a>|<[^>]*>)|#(\d{1,6})(?!\d)/g, (x, tag, id) => tag || (ids.has(id) ? `<a onclick="pcGo(${id})">${x}</a>` : x)) : html;
 }
 // 回复里指到本机的音频直接能放（图片和视频在 chat-media.js）；只认带盘符或 / 开头的完整路径，读不到就退回文件名
-const bcAudio = (p, t) => /^([A-Za-z]:[\\/]|\/)/.test(p) && BC_MEDIA.audio.test(p) ? `<audio class="bc-media" src="${bcMediaUrl(p.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&amp;/g, '&'))}" title="${p}" data-t="${t}" controls preload="none" onerror="bcMediaErr(this)"></audio>` : '';
-function bcMediaErr(el) { const s = document.createElement('span'); s.className = 'bc-file'; s.title = el.title; s.textContent = el.dataset.t; el.replaceWith(s); }
+const bcAudio = (p, t) => bcAbs(p) && BC_MEDIA.audio.test(p) ? `<audio class="bc-media" src="${bcMediaUrl(p)}" title="${esc(p)}" data-t="${t}" controls preload="none" onerror="bcOff(this)"></audio>` : '';
 // 定时任务（target = sub:编号）每次交回一条（bot_chat::reply_text 的写法）：
 // 做好了：末行「标题 · 定时任务 #编号」，收成一张卡，点开是报告（report.js）；没做成：「**「标题」未完成**（任务 #编号）：原因」一行，原因里的技术报错不上这一行
 function btAuto(text, at) {

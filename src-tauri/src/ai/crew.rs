@@ -147,7 +147,7 @@ pub fn project_of(db: &Connection, session: &str) -> Option<i64> {
 pub async fn say(app: &Shared, project: i64, sender: &str, to: &[String], text: &str) -> Result<Value, String> {
     let text = text.trim();
     if text.is_empty() || text.chars().count() > 8000 { return Err("要说点什么（8000 字以内）".into()) }
-    let (gname, targets, from_name, over) = {
+    let (gname, targets, from_name, over, dir) = {
         let db = app.db();
         if !matches!(sender, "me" | "nuttle") && !groups_of(&db, sender).contains(&project) { return Err("你不在该小组中".into()) }
         let mem = members(&db, project);
@@ -160,8 +160,10 @@ pub async fn say(app: &Shared, project: i64, sender: &str, to: &[String], text: 
         }
         let ai = !matches!(sender, "me" | "nuttle");
         let over = ai && !ids.is_empty() && db.query_row("SELECT COUNT(*) FROM crew_msgs WHERE project = ?1 AND sender NOT IN ('me','nuttle') AND to_ids != '' AND at > ?2", params![project, now() - 3600], |r| r.get::<_, i64>(0)).unwrap_or(0) >= AI_PER_HOUR;
-        (name(&db, project), ids, title(&db, sender), over)
+        let dir: Option<String> = db.query_row("SELECT dir FROM agent_projects WHERE project_id = ?1", [project], |r| r.get(0)).ok();
+        (name(&db, project), ids, title(&db, sender), over, dir)
     };
+    let text = &dir.filter(|_| sender != "me").map_or(text.to_string(), |d| crate::agent::full_links(&d, text));
     let id = { let db = app.db(); db.execute("INSERT INTO crew_msgs (project, sender, to_ids, text, at) VALUES (?1, ?2, ?3, ?4, ?5)", params![project, sender, targets.join(","), text, now()]).map_err(|e| e.to_string())?; db.last_insert_rowid() };
     let mut missed = vec![];
     for t in &targets {

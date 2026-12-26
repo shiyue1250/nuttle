@@ -548,13 +548,30 @@ pub(super) async fn api_agent_img(State(app): State<Shared>, Query(q): Q) -> R {
     Ok(([(header::CONTENT_TYPE, ct)], b).into_response())
 }
 
+const MEDIA_EXT: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", "mp4", "webm", "mov", "m4v", "mp3", "wav", "m4a", "ogg", "flac"];
+
+fn ext_in(p: &std::path::Path, list: &[&str]) -> bool { p.extension().and_then(|e| e.to_str()).is_some_and(|e| list.contains(&e.to_ascii_lowercase().as_str())) }
+
+/// 回复里写到的本机文件：要完整路径，不去别的主机；「main.rs:12」「#L12」是第几行，不算文件名
+fn said_file(p: &str) -> Option<std::path::PathBuf> {
+    let bare = &p[..p.char_indices().skip(2).find(|(_, c)| matches!(c, ':' | '#')).map_or(p.len(), |x| x.0)];
+    [p, bare].into_iter().filter(|p| !crate::agent::link_is_net(p)).map(std::path::PathBuf::from).find(|p| p.is_absolute() && p.exists())
+}
+
+/// 点回复里的文件名：网页和文档用默认程序打开；程序、脚本、压缩包和不认识的只在文件夹里选中，不运行
+pub(super) async fn api_agent_file(Json(b): Json<Value>) -> R {
+    const DOC: &[&str] = &["html", "htm", "pdf", "md", "markdown", "txt", "log", "csv", "tsv", "json", "jsonl", "yaml", "yml", "toml", "docx", "xlsx", "pptx", "svg"];
+    blocking(move || {
+        let p = said_file(b["p"].as_str().unwrap_or("")).and_then(|p| std::path::absolute(p).ok()).ok_or_else(|| err(StatusCode::NOT_FOUND, "文件已经不在了"))?;
+        open_path(&p, p.is_file() && !ext_in(&p, DOC) && !ext_in(&p, MEDIA_EXT)).map_err(ie)?;
+        Ok(j(json!({ "ok": true })))
+    }).await
+}
+
 /// 回复里指到本机的图片 / 视频 / 音频（支持 Range）：只给这几类文件，要完整路径
 pub(super) async fn api_agent_media(Query(q): Q, req: axum::extract::Request) -> axum::response::Response {
     use tower::ServiceExt;
-    const EXT: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", "mp4", "webm", "mov", "m4v", "mp3", "wav", "m4a", "ogg", "flac"];
-    let path = std::path::PathBuf::from(q.get("p").cloned().unwrap_or_default());
-    let ok = path.is_absolute() && path.extension().and_then(|e| e.to_str()).is_some_and(|e| EXT.contains(&e.to_ascii_lowercase().as_str())) && path.is_file();
-    if !ok { return (StatusCode::NOT_FOUND, "not found").into_response(); }
+    let Some(path) = said_file(q.get("p").map_or("", String::as_str)).filter(|p| ext_in(p, MEDIA_EXT) && p.is_file()) else { return (StatusCode::NOT_FOUND, "not found").into_response() };
     match tower_http::services::ServeFile::new(path).oneshot(req).await {
         Ok(r) => r.into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),

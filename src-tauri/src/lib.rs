@@ -94,6 +94,7 @@ fn background(app: &store::Shared) {
     }); }
     tokio::spawn(subs::run(app.clone()));
     tokio::spawn(agent::live_cleanup(app.clone()));
+    { let a = app.clone(); std::thread::spawn(move || agent::relink_old(&a)); }
     // 上次没发出去的反馈，启动时补发；再取回已发反馈的处理状态与回复（只此一次，不轮询）
     let fa = app.clone();
     tokio::spawn(async move {

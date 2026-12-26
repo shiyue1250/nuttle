@@ -45,6 +45,10 @@ li.ck{list-style:none}li.ck>i{box-sizing:border-box;display:inline-block;width:1
 .bc-it>figcaption{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:14px;line-height:1.6;overflow-wrap:anywhere}.bc-it>figcaption>b{font-weight:600;line-height:1.5}.bc-it small{color:var(--ink-m);font-size:12.5px;line-height:1.6}
 .bc-rows{--bh:120px;--bw:38cqi;display:grid;grid-template-columns:fit-content(40%) minmax(0,1fr);gap:0 18px;border-top:1px solid var(--line)}.bc-rows>.bc-it{display:grid;grid-column:1/-1;grid-template-columns:subgrid;width:auto;padding:14px 0;border-bottom:1px solid var(--line)}.bc-rows .bc-cv{min-width:0;width:clamp(68px,calc(var(--bh)*var(--ar,.5625)),var(--bw))}.bc-rows .bc-cvs{flex-wrap:wrap}
 .bc-rows figcaption{gap:5px}.bc-rows p{margin:0;color:var(--ink-2)}.bc-rows p>small{margin-right:8px}
+/* 回复里指到的本机文件：点了打开；文件不在了只剩名字和一句状态 */
+.bc-file{height:auto;min-height:0;padding:1px 9px 1px 7px;border:0;border-radius:7px;background:var(--fill);color:var(--ink);font:inherit;font-size:.94em;line-height:1.7;box-shadow:none;cursor:pointer}.bc-file:hover{background:var(--nds-hover);box-shadow:inset 0 0 0 1px var(--line-2)}
+.bc-file>svg{flex:none;width:15px;height:15px;color:var(--ink-m)}.bc-file>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.bc-gone{display:inline-flex;align-items:baseline;gap:8px;max-width:min(100%,100cqi);color:var(--ink-m);white-space:nowrap}.bc-gone>span{min-width:0;overflow:hidden;text-overflow:ellipsis}.bc-gone>small{flex:none;font-size:12px}
 /* 这一轮新建或改过的成品：一框几行，和上面的待办同宽 */
 .as-pcs{margin:14px 0 0;border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden}.plan+.as-pcs{margin-top:8px}
 .as-pc{display:flex;align-items:center;gap:12px;width:100%;height:44px;min-height:0;margin:0;padding:0 12px;border:0;border-radius:0;background:none;box-shadow:none;color:var(--ink);font-size:14px;text-align:left}.as-pc+.as-pc{border-top:1px solid var(--line)}.as-pc:hover,.as-pc[aria-expanded=true]{background:var(--fill)}

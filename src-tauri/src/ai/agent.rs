@@ -789,10 +789,105 @@ pub(crate) fn state_soon(app: &Shared) {
 }
 
 /// 记一件事并发给手机；done / error 带通知
+/// 回复里指到本机文件的链接补成完整路径。各家 AI 写法不同，有的写 `./output/a.mp4`：那是相对它工作的文件夹，
+/// 界面、手机、小组都不知道是哪个文件夹，图和视频就只剩一个名字。代码里的、网址、已经完整的、找不到文件的照原样
+pub(crate) fn full_links(dir: &str, text: &str) -> String {
+    let mut fence = false;
+    let line = |l: &str| {
+        if l.trim_start().starts_with("```") || l.trim_start().starts_with("~~~") {
+            fence = !fence;
+        }
+        if fence || !l.contains("](") {
+            return l.to_string();
+        }
+        let (mut out, mut rest) = (String::new(), l);
+        while let Some(i) = rest.find("](") {
+            out.push_str(&rest[..i + 2]);
+            rest = &rest[i + 2..];
+            let mut deep = 0;   // 文件名里可以有成对的括号
+            let end = rest.char_indices().find(|(_, c)| {
+                deep += match c { '(' => 1, ')' => -1, _ => 0 };
+                deep < 0
+            });
+            let Some((end, _)) = end else { break };
+            if let Some(p) = (out.matches('`').count() % 2 == 0).then(|| local_file(dir.as_ref(), rest[..end].trim())).flatten() {
+                out.push_str(&p);
+                rest = &rest[end..];
+            }
+        }
+        out + rest
+    };
+    text.split('\n').map(line).collect::<Vec<_>>().join("\n")
+}
+
+/// 别的主机上的位置（\\主机\共享、//主机/共享）：回复里写到也不去碰，一碰就会把本机的登录凭据发给那台主机
+pub(crate) fn link_is_net(p: &str) -> bool { cfg!(windows) && p.starts_with(['/', '\\']) }
+
+/// 链接地址对应的本机文件：正斜杠、空格和括号转义，界面和手机都认。先接项目文件夹，那里没有再在项目里找结尾一样的
+fn local_file(dir: &std::path::Path, link: &str) -> Option<String> {
+    let u = link.trim_start_matches('<').trim_end_matches('>');
+    // 「main.rs:12」是第几行，「https:」「nuttle:」是网址，「F:」是盘符
+    if let Some((a, b)) = u.split(['/', '\\', '?', '#']).next()?.split_once(':') {
+        if a.len() > 1 && !b.starts_with(|c: char| c.is_ascii_digit()) { return None }
+    }
+    let d = crate::webdav::pct_decode(u);
+    let full = !link_is_net(&d) && std::path::Path::new(u).is_absolute();
+    if u.is_empty() || (full && u == link && !u.contains([' ', '('])) || (!full && d.starts_with(['/', '\\', '#', '?', '~'])) { return None }
+    let (bare, line) = d.split_at(d.char_indices().skip(2).find(|(_, c)| matches!(c, ':' | '#' | '?')).map_or(d.len(), |x| x.0));
+    let at = |p: &str| std::path::absolute(dir.join(p)).ok().filter(|p| p.exists());
+    let (p, line) = at(u).or_else(|| at(&d)).map(|p| (p, "")).or_else(|| at(bare).or_else(|| crate::store::give_way(|| find_tail(dir, bare))).map(|p| (p, line)))?;
+    Some(p.to_string_lossy().replace('\\', "/").replace('%', "%25").replace(' ', "%20").replace('(', "%28").replace(')', "%29") + line)
+}
+
+/// 它换到子文件夹里做的，只写了文件名：在项目里找结尾一样的，只有一个才算。
+/// ponytail: 最多看 5,000 个条目（冷盘约 1 秒），再大的项目说不准是不是只有一个，照原样留着
+fn find_tail(dir: &std::path::Path, rel: &str) -> Option<std::path::PathBuf> {
+    let tail = std::path::Path::new(rel.trim_start_matches(['.', '/', '\\']));
+    if rel.contains("..") || tail.extension().is_none() { return None }
+    let (mut todo, mut hit, mut left) = (VecDeque::from([dir.to_path_buf()]), None, 5000);
+    while let Some(d) = todo.pop_front() {
+        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+            left -= 1;
+            if left < 0 { return None }
+            let (p, n) = (e.path(), e.file_name());
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                let n = n.to_string_lossy();
+                if !n.starts_with('.') && !matches!(&*n, "node_modules" | "target" | "__pycache__" | "venv" | "site-packages") { todo.push_back(p) }
+            } else if p.ends_with(tail) && hit.replace(p).is_some() {
+                return None;
+            }
+        }
+    }
+    hit
+}
+
+/// 早先存下的回复也补一遍，只做一次
+pub fn relink_old(app: &Shared) {
+    if crate::store::setting(&app.db(), "agent_links", "") == "1" { return }
+    let old: rusqlite::Result<Vec<(String, i64, String, String)>> = app.reader().and_then(|db| {
+        let mut q = db.prepare("SELECT e.session, e.id, e.text, p.dir FROM agent_events e JOIN agent_sessions s ON s.id = e.session JOIN agent_projects p ON p.id = s.project WHERE e.kind = 'text' AND e.text LIKE '%](%'")?;
+        let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect();
+        rows
+    });
+    let done = old.and_then(|old| {
+        for (s, id, text, dir) in old {
+            let full = full_links(&dir, &text);
+            if full != text { app.db().execute("UPDATE agent_events SET text = ?3 WHERE session = ?1 AND id = ?2", params![s, id, full])?; }
+        }
+        crate::store::set_setting(&app.db(), "agent_links", "1")
+    });
+    if let Err(e) = done { crate::elog!("[nuttle] 旧回复里的文件链接没补完，下次启动再补：{e}") }
+}
+
 pub(crate) fn emit(app: &Shared, session: &str, kind: &str, text: Option<&str>, tool: Option<Value>, cid: Option<&str>) {
     if matches!(kind, "done" | "stopped" | "error") {
         settle_plan(app, session, kind);
     }
+    let full = text.filter(|t| kind == "text" && t.contains("](")).and_then(|t| {
+        let dir = agent_of(&app.db(), session)?.1;
+        Some(full_links(&dir, t))
+    });
+    let text = full.as_deref().or(text);
     let at = now();
     let id: i64 = {
         let db = app.db();
@@ -1552,7 +1647,7 @@ fn hand(app: &Shared, session: &str, cid: Option<String>, text: String) {
         let fresh = p.rules != mark;
         let handoff = if p.rules == 0 { handoff.as_str() } else { "" };
         let orig = &text;
-        let text = if fresh { format!("[Nuttle: the person's standing requirements and this project's rules. Follow them in this session; they are not part of the message below. When the person states a new requirement that is general and lasting (it still applies to future sessions and other tasks, not just this one), propose it with suggest_memory (scope project) so it shows up in their rules list to confirm; do not write it into AGENTS.md / CLAUDE.md yourself. To hand part of the work to another AI (Gemini, Codex, Claude Code...), use the Nuttle tool delegate so it runs as a session of this project that the person can see; do not launch another AI's CLI from the shell. Whenever a request takes more than one step, keep a to-do list with the Nuttle tool update_plan (it is what the person sees; use it rather than your own task-list tool): write the list before you start, mark each item when you begin and when you finish it, and add items as the work grows. The person follows your progress from that list, so do this every time, not only for large tasks. Keep the project's handoff page current with the Nuttle tool update_handoff: at the end of every turn in which the work moved on, and before you delegate, so the next session of this project can pick up where you left off. Before you work on an item from the project board, claim it with set_work_item (status doing, or claim: true); if get_work_project shows it claimed_by another session, pick another item instead of doing the same work twice. When an item can only start after others are delivered, set its `after` with set_work_item; if the item you claimed still waits on others, do not start it: Nuttle will message you here when they are delivered. get_work_project lists this project's other sessions (id, name, what each is doing): they form this project's group: to tell one of them something, use team_say (team_read shows the members and recent messages); messages from the group arrive here starting with [小组.]\n{rules}[end of rules]\n\n{handoff}{orig}") } else { orig.clone() };
+        let text = if fresh { format!("[Nuttle: the person's standing requirements and this project's rules. Follow them in this session; they are not part of the message below. When the person states a new requirement that is general and lasting (it still applies to future sessions and other tasks, not just this one), propose it with suggest_memory (scope project) so it shows up in their rules list to confirm; do not write it into AGENTS.md / CLAUDE.md yourself. To hand part of the work to another AI (Gemini, Codex, Claude Code...), use the Nuttle tool delegate so it runs as a session of this project that the person can see; do not launch another AI's CLI from the shell. When your answer points to a file (a picture, video, audio clip, page or document you made), link it with its full path, like [name](F:/project/output/a.mp4): pictures, video and audio linked this way show up right in the conversation, the rest open with a click. Whenever a request takes more than one step, keep a to-do list with the Nuttle tool update_plan (it is what the person sees; use it rather than your own task-list tool): write the list before you start, mark each item when you begin and when you finish it, and add items as the work grows. The person follows your progress from that list, so do this every time, not only for large tasks. Keep the project's handoff page current with the Nuttle tool update_handoff: at the end of every turn in which the work moved on, and before you delegate, so the next session of this project can pick up where you left off. Before you work on an item from the project board, claim it with set_work_item (status doing, or claim: true); if get_work_project shows it claimed_by another session, pick another item instead of doing the same work twice. When an item can only start after others are delivered, set its `after` with set_work_item; if the item you claimed still waits on others, do not start it: Nuttle will message you here when they are delivered. get_work_project lists this project's other sessions (id, name, what each is doing): they form this project's group: to tell one of them something, use team_say (team_read shows the members and recent messages); messages from the group arrive here starting with [小组.]\n{rules}[end of rules]\n\n{handoff}{orig}") } else { orig.clone() };
         let l = if kind == Some(Kind::Codex) {
             p.thread.clone().map(|t| {
                 p.rpc += 1;
@@ -3069,6 +3164,28 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn links_to_local_files_become_full_paths() {
+        let t = std::env::temp_dir().join(format!("nuttle-links-{}", hex8()));
+        let (dir, d) = (t.to_str().unwrap(), t.to_str().unwrap().replace('\\', "/"));
+        for f in ["out/a.mp4", "out/b.mp4", "deep/x/c (1).png", "one/same.png", "two/same.png", "src/main.rs"] {
+            std::fs::create_dir_all(t.join(f).parent().unwrap()).unwrap();
+            std::fs::write(t.join(f), "x").unwrap();
+        }
+        let is = |a: &str, b: &str| assert_eq!(full_links(dir, a), b, "{a}");
+        is("| 甲 | [播放](./out/a.mp4) | [播放](out/b.mp4) |", &format!("| 甲 | [播放]({d}/out/a.mp4) | [播放]({d}/out/b.mp4) |"));
+        is("![](<deep/x/c (1).png>) ![](deep/x/c (1).png) ![](deep/x/c%20(1).png)", &format!("![]({d}/deep/x/c%20%281%29.png) ![]({d}/deep/x/c%20%281%29.png) ![]({d}/deep/x/c%20%281%29.png)"));
+        is("只写了文件名 [图](./c (1).png)", &format!("只写了文件名 [图]({d}/deep/x/c%20%281%29.png)"));
+        is("[main.rs](src/main.rs:12)", &format!("[main.rs]({d}/src/main.rs:12)"));
+        for same in [
+            "[两处都有](same.png) [没有](./out/z.mp4) [网址](https://a.cn/x.png) [条目](nuttle:x/post/1) [信](mailto:a@b.cn) [段](#a) [根](/api/x?id=1)",
+            "`[码](./out/a.mp4)`", "```md\n[码](./out/a.mp4)\n```", &format!("[已经完整]({d}/out/a.mp4)"), "没写完 [x](./out/a.mp4",
+            "[别的主机](//10.0.0.9/s/a (1).png) [转义过的](%5C%5C10.0.0.9%5Cs%5Ca.png)",
+        ] { is(same, same) }
+        if cfg!(windows) { is("[播放](out\\b.mp4)", &format!("[播放]({d}/out/b.mp4)")) }
+        std::fs::remove_dir_all(&t).unwrap();
+    }
 
     #[test]
     fn maps_claude_and_codex_bits() {

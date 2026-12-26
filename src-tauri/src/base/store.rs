@@ -1388,6 +1388,14 @@ fn migrate_records(db: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// 要等一会儿的活（等锁、翻目录）：正好在 tokio 工作线程上的话，先把这条线程上的其它任务交出去
+pub fn give_way<T>(f: impl FnOnce() -> T) -> T {
+    match tokio::runtime::Handle::try_current() {
+        Ok(h) if h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => tokio::task::block_in_place(f),
+        _ => f(),
+    }
+}
+
 impl App {
     /// 锁中毒只可能是别的线程 panic 了，数据本身没问题，继续用。
     /// 锁被占着、又是在 tokio 工作线程上取的（异步函数里直接 `app.db()`，规范 R1 不许但存量两百多处，自检）：
@@ -1408,11 +1416,7 @@ impl App {
                 if HELD.with(|h| h.get()) {
                     panic!("库锁重入（同一线程已经拿着库锁）：{}:{}", at.file(), at.line());
                 }
-                let wait = || self.db.lock().unwrap_or_else(|e| e.into_inner());
-                match tokio::runtime::Handle::try_current() {
-                    Ok(h) if h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => tokio::task::block_in_place(wait),
-                    _ => wait(),
-                }
+                give_way(|| self.db.lock().unwrap_or_else(|e| e.into_inner()))
             }
         };
         HELD.with(|h| h.set(true));

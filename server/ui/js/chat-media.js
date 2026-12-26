@@ -7,7 +7,7 @@ const bcPath = u => { const p = u.replace(/^file:\/\/(?:\/(?=[A-Za-z]:))?/, '');
 const bcMediaUrl = p => '/api/agent/media?p=' + encodeURIComponent(p);
 // 链接文字当标题：去掉「▶」「查看 / 点击播放」这些动作；只剩「视频 / 封面 / 预览」就当没写
 const bcCap = t => {
-  const s = t.replace(/[*`▶►]/g, '').trim().replace(/^(?:(?:点击|点此|直接|单独)*(?:查看|观看|打开)|(?:点击|点此|直接)+播放|(?:watch|view|play|open|see)\b)\s*/i, '');
+  const s = t.replace(/[*`▶►]/g, '').trim().replace(/^(?:(?:点击|点此|直接|单独)*(?:查看|观看|打开)|(?:点击|点此|直接)+播放|播放(?=\s*[·:：|])|(?:watch|view|play|open|see)\b)[\s·:：|]*/i, '');
   return /^(?:新版?|旧版?|最新|完整)?(?:播放|预览|视频|图|图片|大图|原图|截图|封面图?|成片|原片|画面|文件|video|image|cover|poster|preview|clip|file)?$/i.test(s) ? '' : s;
 };
 // 从一段字里拿出图和视频。words：句子里提到的，链接文字留在原处
@@ -42,8 +42,14 @@ function bcFit(el) {
   if (b && h) { const ar = +(w / h).toFixed(4); bcAr.set(b.dataset.u, ar); b.style.setProperty('--ar', ar); }
   if (d && s) d.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
-// 文件不在了：只留名字
-function bcOff(el) { const b = el.closest('.bc-cv'), s = document.createElement('span'); s.className = 'bc-file'; s.textContent = b.title; s.title = bcPath(b.dataset.u.split('?p=')[1]); b.replaceWith(s); }
+// 没画出来：文件还在（这台电脑解不了的视频）就给名字，点了用默认程序放；不在了写明
+async function bcOff(el) {
+  const b = el.closest('.bc-cv') || el, u = b.dataset.u || el.getAttribute('src'), p = bcPath(u.split('?p=')[1]), t = b.dataset.t || b.title, r = await fetch(u, { method: 'HEAD' }).catch(() => 0);
+  b.outerHTML = r?.ok ? bcFile(p, esc(t)) : `<span class="bc-gone" title="${esc(p)}"><span>${esc(t)}</span><small>${L(['文件已不在', 'File is gone'])}</small></span>`;
+}
+// 回复里指到的别的本机文件：点了用默认程序打开（网页进浏览器）。存回复时已补成完整路径，还是相对的就是没找到，只写名字
+const bcAbs = p => /^(?:[A-Za-z]:[\\/]|\/(?:Users|home|Volumes|private|tmp|var|opt|mnt)\/)/.test(p);
+const bcFile = (p, t) => bcAbs(p) ? `<button type="button" class="bc-file" data-p="${esc(p)}" title="${esc(p)}" onclick="postT('/api/agent/file',{p:this.dataset.p})">${ndsIcon('doc')}<span>${t}</span></button>` : t;
 function bcSee(b) { const all = [...(b.closest('.bc-a') || b.parentNode).querySelectorAll('.bc-cv')]; picOpen(all.map(x => x.dataset.u), all.indexOf(b)); }
 // 一组卡。items：{ t 标题, s 小字, kv [[列名, 字]], m 图和视频 }
 const bcShelf = (items, rows) => `<div class="${rows ? 'bc-rows' : 'bc-shelf'}${items.length > 1 ? ' many' : ''}">${items.map(it => `<figure class="bc-it"><div class="bc-cvs">${it.m.map(x => bcFace(x, it.m.length > 1 && (x.col || x.t))).join('')}</div>${it.t || it.s || it.kv?.length ? `<figcaption>${it.t ? `<b>${bcCell(it.t.replace(/\*\*/g, ''))}</b>` : ''}${rows ? it.kv.map(([k, v]) => `<p>${it.kv.length > 1 ? `<small>${esc(k)}</small>` : ''}${bcCell(v, k)}</p>`).join('') : it.s ? `<small>${it.s}</small>` : ''}</figcaption>` : ''}</figure>`).join('')}</div>`;
