@@ -1,4 +1,4 @@
-"""写法检查（规则 R1）：异步函数里不直接碰数据库。
+"""写法检查。R12：打开库以后才建的索引只走 store::add_index（见 late_index）；R1：异步函数里不直接碰数据库。
 
     python server/arch_check.py
 
@@ -75,7 +75,32 @@ def body_end(code, k):
     return j
 
 
+def late_index():
+    """R12：索引和统计要一起建，所以打开库以后才建的只走 store::add_index。
+    打开库时跑的 init_schema / init / open 里的不算（open 建完统一补统计）；和表写在同一段里一起建的也不算（空表没有统计）。"""
+    bad, n = [], 0
+    for d, _, fs in os.walk(SRC):
+        for f in sorted(x for x in fs if x.endswith('.rs')):
+            raw = open(os.path.join(d, f), encoding='utf-8').read()
+            code = strip(raw)
+            test = re.search(r'#\[cfg\(test\)\]\s*mod\s+\w+\s*\{', code)
+            for m in re.finditer(r'CREATE (?:UNIQUE )?INDEX (?:IF NOT EXISTS )?\S+\s+ON\s+(\w+|\{\w+\})', raw[:test.start()] if test else raw):
+                line = raw.count('\n', 0, m.start()) + 1
+                text = raw.splitlines()[line - 1].strip()
+                if text.startswith('//'):
+                    continue
+                n += 1
+                fn = (re.findall(r'\bfn\s+(\w+)', code[:m.start()]) or [''])[-1]
+                same = raw[len(code[:m.start()].rstrip()):m.start()]   # 同一段字符串里，这一句之前的部分
+                if fn in ('init_schema', 'init', 'add_index') or (f, fn) == ('store.rs', 'open') or re.search(r'CREATE TABLE (?:IF NOT EXISTS )?' + re.escape(m.group(1)) + r'\b', same):
+                    continue
+                bad.append(f'  {f}:{line} {text[:110]}')
+    print(f'R12 违规 {len(bad)} 处（打开库以后建索引要走 store::add_index）：\n' + '\n'.join(bad) if bad else f'R12 通过：{n} 处建索引')
+    return bad
+
+
 def main():
+    late = late_index()
     files = {}
     # src 下按能力分了目录：根目录、各分组目录、capture/wechat、api 里的 .rs 都算（更深的子模块目录照旧不扫）
     dirs = [''] + [d for d in sorted(os.listdir(SRC)) if os.path.isfile(os.path.join(SRC, d, 'mod.rs'))] + ['capture/wechat']
@@ -130,6 +155,8 @@ def main():
     if bad:
         print(f'R1 违规 {len(bad)} 处（异步函数里在异步线程上碰数据库）：')
         print('\n'.join('  ' + b for b in bad))
+        sys.exit(1)
+    if late:
         sys.exit(1)
     print(f'R1 通过：{n_fn} 个异步函数；{n_db} 处直接取库、{n_call} 处调用碰库的同步函数（共 {len(touch)} 个），都在阻塞线程里')
 

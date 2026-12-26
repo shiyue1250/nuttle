@@ -403,6 +403,7 @@ fn open_db(src: &Path, tmp: &Path, keys: &WxKeys) -> Result<Connection, String> 
         let (plain, news) = follow_db(src, tmp, keys)?;
         NEWS.fetch_or(news, std::sync::atomic::Ordering::SeqCst);
         let c = Connection::open_with_flags(&plain, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| e.to_string())?;
+        crate::store::watch_slow(&c);
         let Err(e) = c.query_row("SELECT COUNT(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0)) else { return Ok(c) };
         let mut done = REBUILT.lock().unwrap_or_else(|p| p.into_inner());
         if e.sqlite_error_code() != Some(rusqlite::ErrorCode::DatabaseCorrupt) || done.contains(&plain) {

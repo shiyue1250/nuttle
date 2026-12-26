@@ -181,6 +181,11 @@ def main():
         print(f'\n首次（冷）超过 {BUDGET * 3} ms 的：')
         for ms, r, w in sorted(firsts, reverse=True):
             print(f'  {ms:7.0f} ms  {r}  {w}')
+    slow = call('/api/slow')[0]
+    if isinstance(slow, list) and slow:
+        print('\n单条语句超过 0.1 秒的（应用启动以来，合计最久的在前）：')
+        for x in slow[:15]:
+            print(f"  最慢 {x['max_ms']} ms，{x['n']} 次  {x['sql'][:150]}\n      {' / '.join(x['plan'])[:200]}")
     print()
     quiet = idle()
     if over:

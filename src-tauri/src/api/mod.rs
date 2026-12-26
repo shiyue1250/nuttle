@@ -171,6 +171,7 @@ pub fn router(app: Shared) -> Router {
         .route("/browser/part", get(browser_part))
         .route("/browser/file", post(browser_file).layer(axum::extract::DefaultBodyLimit::max(320 * 1024 * 1024)))
         .route("/api/state", get(api_state))
+        .route("/api/slow", get(api_slow))
         // SSE 事件流：后台一有微信新动态就推，前端 EventSource 立刻刷新（DB→界面真推，不等轮询）
         .route("/api/events", get(api_events))
         .route("/api/settings", post(api_settings))

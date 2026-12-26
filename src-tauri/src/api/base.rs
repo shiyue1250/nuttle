@@ -216,6 +216,11 @@ pub(super) async fn api_events() -> axum::response::sse::Sse<impl futures_util::
     Sse::new(stream).keep_alive(KeepAlive::default())
 }
 
+/// 慢查询单子（规范 R13）：这次启动以来用时超过 0.1 秒的语句、各几次、现在走哪条索引
+pub(super) async fn api_slow(State(app): State<Shared>) -> R {
+    blocking(move || Ok(j(json!(store::slow(&*app.reader().map_err(ie)?))))).await
+}
+
 pub(super) async fn api_state(State(app): State<Shared>, Query(q): Q) -> R {
     // lite：不带接口清单和映射卡（一千多条、两百多 KB），界面每 3 秒一轮只要其余的小字段；这两样在用到的页面和每隔一阵才取
     let lite = q.contains_key("lite");

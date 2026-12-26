@@ -1041,7 +1041,50 @@ pub fn open_reader(db_path: &Path) -> rusqlite::Result<Connection> {
     c.busy_timeout(Duration::from_secs(3))?;
     c.pragma_update(None, "cache_size", -16384)?;
     c.set_prepared_statement_cache_capacity(STMTS);
+    watch_slow(&c);
     Ok(c)
+}
+
+/// 慢查询：语句 → (几次, 合计毫秒, 最慢毫秒)，从这次启动算
+static SLOW_SQL: Mutex<std::collections::BTreeMap<String, (u64, u64, u64)>> = Mutex::new(std::collections::BTreeMap::new());
+const SLOW_SQL_MS: u64 = 100;
+
+/// 慢查询自己报上来，不靠人一处处去找（规范 R13）：挂在连接上，以后新加的查询不用登记也在内。
+/// 「慢库锁」只看得到占着主库锁的，多数读走只读连接，慢了没有记录。时间从开始取算到取完，含边取边处理的。
+/// 头一次出现、又慢了一倍时写进日志；参数是 ?，不带内容
+pub fn watch_slow(c: &Connection) {
+    use rusqlite::trace::{TraceEvent, TraceEventCodes};
+    c.trace_v2(TraceEventCodes::SQLITE_TRACE_PROFILE, Some(|e| {
+        let TraceEvent::Profile(s, took) = e else { return };
+        let ms = took.as_millis() as u64;
+        if ms < SLOW_SQL_MS { return }
+        let sql = s.sql().split_whitespace().collect::<Vec<_>>().join(" ");
+        let mut all = SLOW_SQL.lock().unwrap_or_else(|e| e.into_inner());
+        if all.len() >= 200 && !all.contains_key(&sql) { return }
+        let x = all.entry(sql.clone()).or_default();
+        let tell = ms >= x.2 * 2;
+        *x = (x.0 + 1, x.1 + ms, x.2.max(ms));
+        drop(all);
+        if tell { crate::slog!("[nuttle] 慢查询 {ms} 毫秒：{}", sql.chars().take(300).collect::<String>()) }
+    }));
+}
+
+/// 慢查询单子，合计最久的在前；plan 是现在怎么走的（走哪条索引、是不是整张表翻）
+pub fn slow(db: &Connection) -> Vec<Value> {
+    let mut all: Vec<_> = SLOW_SQL.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(k, x)| (k.clone(), *x)).collect();
+    all.sort_by_key(|(_, x)| std::cmp::Reverse(x.1));
+    // PRAGMA 有的一编译就生效，不拿去问
+    let plan = |sql: &str| -> rusqlite::Result<Vec<String>> { if sql.starts_with("PRAGMA") { return Ok(vec![]) } db.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))?.raw_query().mapped(|r| r.get(3)).collect() };
+    all.iter().map(|(sql, (n, sum, max))| json!({ "sql": sql, "n": n, "sum_ms": sum, "max_ms": max, "plan": plan(sql).unwrap_or_default() })).collect()
+}
+
+/// 打开库以后才建的索引都走这里（规范 R12）：和统计在一个事务里做。只建不补统计，SQLite 会当它最省，
+/// 别的查询也改走它（2026-12-26 数据页首屏 40 → 600 毫秒，重启才好）；放在一个事务里，早就开着的只读连接重读表结构时一起看到。
+/// 打开库时建的不用管：open 建完有一句 PRAGMA optimize 统一补
+pub fn add_index(db: &Connection, name: &str, on: &str) -> rusqlite::Result<()> {
+    let tx = db.unchecked_transaction()?;
+    tx.execute_batch(&format!("CREATE INDEX IF NOT EXISTS {name} ON {on}; ANALYZE {name};"))?;
+    tx.commit()
 }
 
 /// 借来的只读连接：当 `&Connection` 用，用完自动放回去给下一次读。
@@ -1149,6 +1192,7 @@ pub fn open(data: PathBuf) -> Result<App, Box<dyn std::error::Error>> {
     adopt_legacy_db(&data);
     let db_path = data.join(DB_FILE);
     let db = Connection::open(&db_path)?;
+    watch_slow(&db);
     db.pragma_update(None, "journal_mode", "WAL")?;
     // 每次提交不等落盘（原来 FULL：每写一次等一次盘，真实库所在的盘中位 2 ms、最长 17 ms，全在库锁里）。
     // WAL 下库文件不会因此损坏，断电最多丢最后几秒（用户 2026-12-22 定：可以接受）。
@@ -2439,15 +2483,16 @@ pub fn source_cond(source: &str) -> &'static str {
     }
 }
 
-/// 表格按发布时间、标题、作者排和筛用的索引：不走它要把每条的正文读一遍（全部来源 2.5 万条 0.25 秒），走它 0.03 秒；17.6 万条占 20 MB。
-/// 建的时候要读全部内容，所以窗口出来以后在后台建，建好之前照旧慢一点。先用只读连接过一遍（冷盘要几秒，不占锁），真建时只占锁 1 秒多
+/// 表格按发布时间、标题、作者排和筛用的索引：不走它要把每条的正文读一遍（全部来源 2.5 万条 0.25 秒），走它 0.03 秒；17.6 万条占 18 MB
+const SORT_ON: &str = "entities(source, data->>'$.create_time', data->>'$.title', data->>'$.author')";
+/// 建上面这条索引。要读全部内容，所以窗口出来以后在后台建，建好之前照旧慢一点。先用只读连接过一遍（冷盘要几秒，不占锁），真建时只占锁 1 秒多
 pub fn sort_index(app: &App) {
     let ready = app.reader().and_then(|db| {
         let has: i64 = db.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'idx_ent_sort'", [], |r| r.get(0))?;
         if has == 0 { db.query_row("SELECT MAX(LENGTH(data)) FROM entities", [], |_| Ok(()))? }
         Ok(has > 0)
     });
-    let made = ready.and_then(|ready| if ready { Ok(0) } else { app.db().execute("CREATE INDEX IF NOT EXISTS idx_ent_sort ON entities(source, data->>'$.create_time', data->>'$.title', data->>'$.author')", []) });
+    let made = ready.and_then(|ready| if ready { Ok(()) } else { add_index(&app.db(), "idx_ent_sort", SORT_ON) });
     if let Err(e) = made { crate::elog!("[nuttle] 表格排序的索引没建成，下次启动再建：{e}") }
 }
 
@@ -3419,7 +3464,6 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("nuttle-kw-{}", std::process::id()));
         let _rm = TempDir(dir.clone());
         let app = open(dir).unwrap();
-        sort_index(&app);
         let db = app.db();
         let d = json!({ "title": "露营 50%_off", "content": "带 Style 的正文，他说\"好\"，放在 C:\\资料", "html": "<section class=\"rich\">带 Style 的正文</section>", "url": "https://a.cn/p/77",
             "cover": "https://img.cn/pic.jpg", "tags": ["户外"], "note_type": "normal", "user_id": "u_88test", "price": 2980, "desc": "https://b.cn/9 这家不错" });
@@ -3443,6 +3487,8 @@ mod tests {
         let ids = entity_ids(&db, "s", "露营", "", &[], "", true).unwrap();
         let shown: Vec<String> = entity_at(&db, &ids[..3]).unwrap().iter().map(|r| r["id"].as_str().unwrap().into()).collect();
         assert_eq!((ids.len(), shown), (31, vec!["31".to_string(), "30".into(), "29".into()]), "最近看到的在前，翻页按同一次序");
+        add_index(&db, "idx_ent_sort", SORT_ON).unwrap();
+        assert_eq!(count(&db, "SELECT COUNT(*) FROM sqlite_stat1 WHERE idx = 'idx_ent_sort'", []).unwrap(), 1, "索引和统计一起建");
         let page = |by: &str, desc: bool| query_entities_by(&db, "", "", "s", "", "", &[], by, desc, 2, 1).unwrap().iter().map(|r| r["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
         assert_eq!((page("create_time", true), page("create_time", false)), (vec!["3".to_string(), "4".into()], vec!["31".to_string(), "30".into()]), "按发布时间排，第 2、3 条");
         for f in ["create_time", "title", "author"] {
