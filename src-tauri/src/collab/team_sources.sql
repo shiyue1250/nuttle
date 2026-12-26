@@ -89,7 +89,6 @@ CREATE TABLE IF NOT EXISTS team_source_message_cache (
   PRIMARY KEY(user_id,grant_id,version,seq)
 );
 CREATE INDEX IF NOT EXISTS idx_team_source_local_owner ON team_source_local(owner,state);
-CREATE INDEX IF NOT EXISTS idx_team_source_entity ON entities(platform,kind,json_extract(data,'$.chat_id')) WHERE kind='message';
 CREATE TABLE IF NOT EXISTS team_source_outbox (
   grant_id TEXT NOT NULL,
   version INTEGER NOT NULL,

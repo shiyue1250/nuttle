@@ -1051,7 +1051,7 @@ const SLOW_SQL_MS: u64 = 100;
 
 /// 慢查询自己报上来，不靠人一处处去找（规范 R13）：挂在连接上，以后新加的查询不用登记也在内。
 /// 「慢库锁」只看得到占着主库锁的，多数读走只读连接，慢了没有记录。时间从开始取算到取完，含边取边处理的。
-/// 头一次出现、又慢了一倍时写进日志；参数是 ?，不带内容
+/// 第 3 次还慢才写一行日志：刚启动时盘是冷的，好多语句头一次都慢，之后就快了。参数是 ?，不带内容
 pub fn watch_slow(c: &Connection) {
     use rusqlite::trace::{TraceEvent, TraceEventCodes};
     c.trace_v2(TraceEventCodes::SQLITE_TRACE_PROFILE, Some(|e| {
@@ -1062,10 +1062,10 @@ pub fn watch_slow(c: &Connection) {
         let mut all = SLOW_SQL.lock().unwrap_or_else(|e| e.into_inner());
         if all.len() >= 200 && !all.contains_key(&sql) { return }
         let x = all.entry(sql.clone()).or_default();
-        let tell = ms >= x.2 * 2;
         *x = (x.0 + 1, x.1 + ms, x.2.max(ms));
+        let third = x.0 == 3;
         drop(all);
-        if tell { crate::slog!("[nuttle] 慢查询 {ms} 毫秒：{}", sql.chars().take(300).collect::<String>()) }
+        if third { crate::slog!("[nuttle] 慢查询，第 3 次还要 {ms} 毫秒：{}", sql.chars().take(300).collect::<String>()) }
     }));
 }
 
@@ -1078,15 +1078,49 @@ pub fn slow(db: &Connection) -> Vec<Value> {
     all.iter().map(|(sql, (n, sum, max))| json!({ "sql": sql, "n": n, "sum_ms": sum, "max_ms": max, "plan": plan(sql).unwrap_or_default() })).collect()
 }
 
-/// 打开库以后才建的索引都走这里（规范 R12），两样都不会带偏别的查询：
-/// only 是一个永远成立的条件，要走它的查询自己写上，别的查询看不见这条索引；不写条件时，开头几列一样的两条索引 SQLite 分不出哪条省
-///（2026-12-26：X 帖子按点赞排改走了只该给标题用的那条，慢一半）。
-/// 统计和索引在一个事务里：只建不补，SQLite 会当它最省（同一天，数据页首屏 40 → 600 毫秒），早就开着的只读连接也一起看到。
-/// 打开库时建的不用补统计：open 建完有一句 PRAGMA optimize 统一做
-pub fn add_index(db: &Connection, name: &str, on: &str, only: &str) -> rusqlite::Result<()> {
+/// 打开库以后才建的索引，全在这张表里：名字、建在哪、只给谁用、取代哪条旧的。以后要加就加一行，改了定义下次启动自己重建（规范 R12）。
+/// 「只给谁用」是一个条件，写了它的查询才看得见这条索引：不写条件时，开头几列一样的两条索引 SQLite 分不出哪条省，
+/// 别的查询会被带偏（2026-12-26：X 帖子按点赞排改走了只该给标题用的那条，慢一半）。
+/// 打开库时建的（SCHEMA、各 init_schema、open）不在这里：那时库小或已经建好，统计由 open 里那句 PRAGMA optimize 补
+const LATE: &[[&str; 4]] = &[
+    // 表格按发布时间、标题、作者排和筛：不走它要把每条的正文读一遍（全部来源 2.5 万条 0.25 秒），走它 0.03 秒；17.6 万条占 19 MB。条件由 cols 写上
+    ["idx_ent_col", "entities(source, data->>'$.create_time', data->>'$.title', data->>'$.author', last_seen)", "source<>''", "idx_ent_sort"],
+    // 一个会话里某个时间以后的消息：原来进一条新消息就把这个会话全读一遍（2.9 万条的群 0.22 秒）
+    ["idx_msg_chat", "entities(platform, json_extract(data,'$.chat_id'), CAST(json_extract(data,'$.create_time') AS INTEGER))", "kind='message'", "idx_team_source_entity"],
+];
+
+fn index_sql([name, on, only, _]: &[&str; 4]) -> String {
+    format!("CREATE INDEX {name} ON {on} WHERE {only}")
+}
+
+fn index_ready(db: &Connection, x: &[&str; 4]) -> rusqlite::Result<bool> {
+    Ok(db.query_row("SELECT sql FROM sqlite_master WHERE name = ?1", [x[0]], |r| r.get::<_, String>(0)).optional()?.is_some_and(|have| have == index_sql(x)))
+}
+
+/// 索引和统计在一个事务里：只建不补统计，SQLite 会当它最省，别的查询也改走它（2026-12-26 数据页首屏 40 → 600 毫秒）；
+/// 放在一起，早就开着的只读连接也同时看到
+fn add_index(db: &Connection, x: &[&str; 4]) -> rusqlite::Result<()> {
     let tx = db.unchecked_transaction()?;
-    tx.execute_batch(&format!("CREATE INDEX IF NOT EXISTS {name} ON {on} WHERE {only}; ANALYZE {name};"))?;
+    tx.execute_batch(&format!("DROP INDEX IF EXISTS {0}; {1}; ANALYZE {0};", x[0], index_sql(x)))?;
+    if !x[3].is_empty() {
+        tx.execute(&format!("DROP INDEX IF EXISTS {}", x[3]), [])?;
+    }
     tx.commit()
+}
+
+/// 窗口出来以后在后台建 LATE 里还没有的，建好之前照旧慢一点。要读全部内容：先用只读连接过一遍（冷盘要几秒，不占锁），真建时一条占锁 1 秒多
+pub fn late_indexes(app: &App) {
+    for x in LATE {
+        let made = app
+            .reader()
+            .and_then(|db| {
+                let ready = index_ready(&db, x)?;
+                if !ready { db.query_row("SELECT MAX(LENGTH(data)) FROM entities", [], |_| Ok(()))? }
+                Ok(ready)
+            })
+            .and_then(|ready| if ready { Ok(()) } else { add_index(&app.db(), x) });
+        if let Err(e) = made { crate::elog!("[nuttle] 索引 {} 没建成，下次启动再建：{e}", x[0]) }
+    }
 }
 
 /// 借来的只读连接：当 `&Connection` 用，用完自动放回去给下一次读。
@@ -1357,8 +1391,6 @@ pub fn open(data: PathBuf) -> Result<App, Box<dyn std::error::Error>> {
         "CREATE INDEX IF NOT EXISTS idx_ent_last ON entities(last_seen)",
         // (平台, 类型) 就是 idx_ent_time 的前两列，重复的一条
         "DROP INDEX IF EXISTS idx_ent_kind",
-        // 换成了带条件的 idx_ent_col（见 col_index）
-        "DROP INDEX IF EXISTS idx_ent_sort",
     ] {
         db.execute(sql, [])?;
     }
@@ -2487,25 +2519,9 @@ pub fn source_cond(source: &str) -> &'static str {
     }
 }
 
-/// 表格按发布时间、标题、作者排和筛用的索引：不走它要把每条的正文读一遍（全部来源 2.5 万条 0.25 秒），走它 0.03 秒；17.6 万条占 18 MB
-fn col_index(db: &Connection) -> rusqlite::Result<()> {
-    add_index(db, "idx_ent_col", "entities(source, data->>'$.create_time', data->>'$.title', data->>'$.author')", "source<>''")
-}
-
-/// 用到上面那三个字段的语句才写上它的条件（按来源取的，来源本来就不空），别的语句不走它
+/// 用到 idx_ent_col 那三个字段的语句才写上它的条件（按来源取的，来源本来就不空），别的语句不走它
 fn cols(sql: String) -> String {
     if sql.contains("(data->>'$.") { sql.replacen(" AND source ", " AND source<>'' AND source ", 1) } else { sql }
-}
-
-/// 没有就建。要读全部内容，所以窗口出来以后在后台建，建好之前照旧慢一点。先用只读连接过一遍（冷盘要几秒，不占锁），真建时只占锁 1 秒多
-pub fn sort_index(app: &App) {
-    let ready = app.reader().and_then(|db| {
-        let has: i64 = db.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'idx_ent_col'", [], |r| r.get(0))?;
-        if has == 0 { db.query_row("SELECT MAX(LENGTH(data)) FROM entities", [], |_| Ok(()))? }
-        Ok(has > 0)
-    });
-    let made = ready.and_then(|ready| if ready { Ok(()) } else { col_index(&app.db()) });
-    if let Err(e) = made { crate::elog!("[nuttle] 表格排序的索引没建成，下次启动再建：{e}") }
 }
 
 /// 一条里的某个字段。idx_ent_col 里有的三个写成 ->>，一个字都不能差，不然用不上索引；
@@ -3500,8 +3516,13 @@ mod tests {
         let shown: Vec<String> = entity_at(&db, &ids[..3]).unwrap().iter().map(|r| r["id"].as_str().unwrap().into()).collect();
         assert_eq!((ids.len(), shown), (31, vec!["31".to_string(), "30".into(), "29".into()]), "最近看到的在前，翻页按同一次序");
         db.execute_batch("PRAGMA analysis_limit=400; PRAGMA optimize=0x10002;").unwrap(); // 和下次启动时一样，先补齐统计
-        col_index(&db).unwrap();
-        assert_eq!(count(&db, "SELECT COUNT(*) FROM sqlite_stat1 WHERE idx = 'idx_ent_col'", []).unwrap(), 1, "索引和统计一起建");
+        add_index(&db, &["idx_ent_col", "entities(source)", "source<>''", ""]).unwrap(); // 以前的定义
+        for x in LATE {
+            assert!(!index_ready(&db, x).unwrap(), "{} 要建", x[0]);
+            add_index(&db, x).unwrap();
+            assert!(index_ready(&db, x).unwrap(), "{} 按现在的定义建好", x[0]);
+        }
+        assert_eq!(count(&db, "SELECT COUNT(*) FROM sqlite_stat1 WHERE idx IN ('idx_ent_col', 'idx_msg_chat')", []).unwrap(), 2, "索引和统计一起建");
         let page = |by: &str, desc: bool| query_entities_by(&db, "", "", "s", "", "", &[], by, desc, 2, 1).unwrap().iter().map(|r| r["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
         assert_eq!((page("create_time", true), page("create_time", false)), (vec!["3".to_string(), "4".into()], vec!["31".to_string(), "30".into()]), "按发布时间排，第 2、3 条");
         for (f, own) in [("create_time", true), ("title", true), ("author", true), ("", false), ("like_count", false)] {

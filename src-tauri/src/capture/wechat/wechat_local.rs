@@ -1393,30 +1393,38 @@ fn contact_sig(src: &Path) -> String {
 fn read_contact_names(dir: &Path, tmp: &Path, keys: &WxKeys) -> Result<Names, String> {
     let src = dir.join("contact").join("contact.db");
     let sig = contact_sig(&src); // 取在读之前：读的时候又变了，下次对不上会再读
-    if let Some((s, m)) = CONTACTS.lock().unwrap_or_else(|p| p.into_inner()).as_ref() {
+    let mut last = CONTACTS.lock().unwrap_or_else(|p| p.into_inner());
+    if let Some((s, m)) = last.as_mut() {
         if *s == sig {
             return Ok(m.clone());
         }
+        // 微信改完约 10 秒后存盘，文件又变一次、内容没变：不重读（原来改一次读两遍）。只有这里跟这个库，所以「没有新内容」作数
+        let (_, news) = follow_db(&src, tmp, keys)?;
+        NEWS.fetch_or(news, std::sync::atomic::Ordering::SeqCst);
+        if !news {
+            *s = sig;
+            return Ok(m.clone());
+        }
     }
-    let mut m = std::collections::HashMap::new();
+    *last = None; // 有新内容：万一没读成，下次照样要读
+    drop(last);
+    let (mut m, mut nick) = (std::collections::HashMap::new(), std::collections::HashMap::new());
     {
         let c = open_db(&src, tmp, keys)?;
+        // 显示名（备注在前）和群里用的昵称（昵称在前）一遍读完：这张表几十 MB，读一遍 0.5 秒
         let mut st = c
-            .prepare("SELECT username, COALESCE(NULLIF(remark,''), NULLIF(nick_name,''), username) FROM contact")
+            .prepare("SELECT username, COALESCE(NULLIF(remark,''), NULLIF(nick_name,''), username), COALESCE(NULLIF(nick_name,''), NULLIF(remark,''), username) FROM contact")
             .map_err(|e| e.to_string())?;
-        let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).map_err(|e| e.to_string())?;
-        for row in rows.flatten() {
-            m.insert(row.0, row.1);
+        let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))).map_err(|e| e.to_string())?;
+        for (u, shown, own) in rows.flatten() {
+            nick.insert(u.clone(), own);
+            m.insert(u, shown);
         }
         // 没起名字的群（微信里显示成「成员甲、成员乙」）：联系人表里昵称为空，只剩 xxx@chatroom，搜不到。
         // 按微信的显示方式拼：chat_room.ext_buffer 里按顺序是成员，每人优先用群昵称，没有就用他的昵称（不是你给的备注——
         // 实测备注 / 昵称为「al」的成员，微信群名里显示的是他的群昵称「菜鸡程序员」）；去掉自己，前三个，「、」连接。
         // 表结构对不上（旧版微信）就跳过，名字照旧
         let me = clean_wxid(&dir.parent().and_then(|p| p.file_name()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
-        let nick: std::collections::HashMap<String, String> = c
-            .prepare("SELECT username, COALESCE(NULLIF(nick_name,''), NULLIF(remark,''), username) FROM contact")
-            .and_then(|mut st| st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?.collect())
-            .unwrap_or_default();
         let rooms: Vec<(String, Vec<u8>)> = c
             .prepare("SELECT username, ext_buffer FROM chat_room")
             .and_then(|mut st| st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<Vec<u8>>>(1)?.unwrap_or_default())))?.collect())
@@ -3394,6 +3402,13 @@ mod tests {
         *CONTACTS.lock().unwrap() = Some((contact_sig(&src), Names::new(std::collections::HashMap::from([("wxid_a".to_string(), "老王".to_string())]))));
         let read = || read_contact_names(&dir, &dir.join("view.tmp"), &WxKeys::Passphrase([1; 32]));
         assert_eq!(read().unwrap()["wxid_a"], "老王", "文件没变就用上次读的");
+        std::fs::write(&src, b"xx").unwrap();
+        let plain = plain_path(&src, &dir.join("view.tmp"));
+        std::fs::create_dir_all(plain.parent().unwrap()).unwrap();
+        for (p, t) in [(plain.clone(), String::new()), (beside(&plain, ".pages"), String::new()), (beside(&plain, ".at"), format!("{}\n0 0 0 0 0 0", db_sig(&src)))] {
+            std::fs::write(p, t).unwrap();
+        }
+        assert_eq!(read().unwrap()["wxid_a"], "老王", "原文件变了、没有新内容（微信存盘），还用上次读的");
         std::fs::write(dir.join("contact").join("contact.db-wal"), b"y").unwrap();
         assert!(read().is_err(), "-wal 变了要重读（这里不是真库，所以读不出来）");
         std::fs::remove_dir_all(&dir).ok();

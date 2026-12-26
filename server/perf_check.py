@@ -182,10 +182,12 @@ def main():
         for ms, r, w in sorted(firsts, reverse=True):
             print(f'  {ms:7.0f} ms  {r}  {w}')
     slow = call('/api/slow')[0]
-    if isinstance(slow, list) and slow:
-        print('\n单条语句超过 0.1 秒的（应用启动以来，合计最久的在前）：')
+    # 只慢过一两次的多半是盘冷，不算；平均时去掉最慢的那次
+    slow = [x for x in slow if x['n'] >= 3] if isinstance(slow, list) else []
+    if slow:
+        print('\n反复超过 0.1 秒的语句（应用启动以来，3 次以上，合计最久的在前）：')
         for x in slow[:15]:
-            print(f"  最慢 {x['max_ms']} ms，{x['n']} 次  {x['sql'][:150]}\n      {' / '.join(x['plan'])[:200]}")
+            print(f"  {x['n']} 次，平常 {(x['sum_ms'] - x['max_ms']) // (x['n'] - 1)} ms，最慢 {x['max_ms']} ms  {x['sql'][:150]}\n      {' / '.join(x['plan'])[:200]}")
     print()
     quiet = idle()
     if over:

@@ -1,4 +1,4 @@
-"""写法检查。R12：打开库以后才建的索引只走 store::add_index（见 late_index）；R1：异步函数里不直接碰数据库。
+"""写法检查。R12：打开库以后才建的索引全在 store::LATE 那张表里（见 late_index）；R1：异步函数里不直接碰数据库。
 
     python server/arch_check.py
 
@@ -76,7 +76,7 @@ def body_end(code, k):
 
 
 def late_index():
-    """R12：索引和统计要一起建，所以打开库以后才建的只走 store::add_index。
+    """R12：索引和统计要一起建、还得写明只给谁用，所以打开库以后才建的只在 store::LATE 里加一行，由 index_sql 拼出来。
     打开库时跑的 init_schema / init / open 里的不算（open 建完统一补统计）；和表写在同一段里一起建的也不算（空表没有统计）。"""
     bad, n = [], 0
     for d, _, fs in os.walk(SRC):
@@ -92,10 +92,10 @@ def late_index():
                 n += 1
                 fn = (re.findall(r'\bfn\s+(\w+)', code[:m.start()]) or [''])[-1]
                 same = raw[len(code[:m.start()].rstrip()):m.start()]   # 同一段字符串里，这一句之前的部分
-                if fn in ('init_schema', 'init', 'add_index') or (f, fn) == ('store.rs', 'open') or re.search(r'CREATE TABLE (?:IF NOT EXISTS )?' + re.escape(m.group(1)) + r'\b', same):
+                if fn in ('init_schema', 'init') or (f, fn) == ('store.rs', 'index_sql') or (f, fn) == ('store.rs', 'open') or re.search(r'CREATE TABLE (?:IF NOT EXISTS )?' + re.escape(m.group(1)) + r'\b', same):
                     continue
                 bad.append(f'  {f}:{line} {text[:110]}')
-    print(f'R12 违规 {len(bad)} 处（打开库以后建索引要走 store::add_index）：\n' + '\n'.join(bad) if bad else f'R12 通过：{n} 处建索引')
+    print(f'R12 违规 {len(bad)} 处（打开库以后才建的索引，在 store::LATE 里加一行）：\n' + '\n'.join(bad) if bad else f'R12 通过：{n} 处建索引')
     return bad
 
 

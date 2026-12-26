@@ -72,6 +72,12 @@ pub fn like_any(row: &str, words: &[String], n: usize, msg: Option<bool>, also: 
     (format!("({has})"), args)
 }
 
+/// 只挑出可能有这个词的内容（不含消息）：条件，和第 n 个参数的值。有没有由调用方按自己的规则核对。None = 用不上索引，只能翻一遍
+pub fn maybe(word: &str, n: usize) -> Option<(String, String)> {
+    let q = query(&[word.to_string()], Some(false))?;
+    Some((format!("rowid IN (SELECT rowid FROM find_idx WHERE find_idx MATCH ?{n} UNION ALL SELECT rid FROM find_due)"), q))
+}
+
 /// 连着的字母、数字、汉字是一串
 fn runs(s: &str) -> impl Iterator<Item = &str> {
     s.split(|c: char| !c.is_alphanumeric()).filter(|r| !r.is_empty())

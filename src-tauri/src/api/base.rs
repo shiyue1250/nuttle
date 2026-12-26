@@ -481,7 +481,8 @@ pub(super) fn home_lists(db: &rusqlite::Connection, day: i64) -> rusqlite::Resul
     recent_ent.sort_by_key(|r| std::cmp::Reverse(r["ts"].as_i64().unwrap_or(0)));
     groups.extend(rows(db, "SELECT 'weixin' AS key, 'entity' AS src, 'product' AS kind, COUNT(*) AS n FROM products HAVING COUNT(*) > 0", [])?);
     // 资源只数视频 / 图片 / 音频：插件还会产出图集、正文这类辅助资源（如小红书），它们不是用户眼里的一类内容
-    groups.extend(rows(db, "SELECT plugin AS key, 'resource' AS src, kind, COUNT(*) AS n FROM resources WHERE kind IN ('media.video','media.image','media.audio') GROUP BY plugin, kind", [])?);
+    // +kind：只读 (plugin, kind) 那条索引，不走按类型的索引再逐条回表（48 → 1 毫秒）
+    groups.extend(rows(db, "SELECT plugin AS key, 'resource' AS src, kind, COUNT(*) AS n FROM resources WHERE +kind IN ('media.video','media.image','media.audio') GROUP BY plugin, kind", [])?);
     // 近 14 天每天新囤：和侧栏「我的数据」同一口径——主体内容，不含评论和聊天里的单条消息；商品算微信。
     // 原来连评论、消息一起数（14 天 11,718 条，比侧栏全部 7,107 条还多，看着像算错）
     let seen = rows(

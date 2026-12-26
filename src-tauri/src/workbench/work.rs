@@ -268,8 +268,8 @@ struct Msg {
 fn messages(db: &Connection, p: &str, c: &str, after: i64) -> rusqlite::Result<Vec<Msg>> {
     let mut st = db.prepare(
         "SELECT id, data, COALESCE(json_extract(data,'$.nickname'),''), COALESCE(json_extract(data,'$.content'),''), COALESCE(json_extract(data,'$.create_time'),0), COALESCE(json_extract(data,'$.self'),0)
-         FROM entities WHERE platform=?1 AND kind='message' AND json_extract(data,'$.chat_id')=?2 AND json_extract(data,'$.create_time') > ?3
-         ORDER BY json_extract(data,'$.create_time'), rowid",
+         FROM entities WHERE platform=?1 AND kind='message' AND json_extract(data,'$.chat_id')=?2 AND CAST(json_extract(data,'$.create_time') AS INTEGER) > ?3
+         ORDER BY CAST(json_extract(data,'$.create_time') AS INTEGER), rowid",
     )?;
     let out = st
         .query_map(params![p, c, after], |r| {
@@ -287,7 +287,7 @@ fn placeholder(t: &str) -> bool {
 
 pub fn pending(db: &Connection, p: &str, c: &str) -> i64 {
     let cursor = convo(db, p, c).ok().flatten().and_then(|v| v["cursor"].as_i64()).unwrap_or(0);
-    store::count(db, "SELECT COUNT(*) FROM entities WHERE platform=?1 AND kind='message' AND json_extract(data,'$.chat_id')=?2 AND json_extract(data,'$.create_time') > ?3", params![p, c, cursor])
+    store::count(db, "SELECT COUNT(*) FROM entities WHERE platform=?1 AND kind='message' AND json_extract(data,'$.chat_id')=?2 AND CAST(json_extract(data,'$.create_time') AS INTEGER) > ?3", params![p, c, cursor])
         .unwrap_or(0)
 }
 

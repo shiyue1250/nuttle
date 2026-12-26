@@ -390,8 +390,10 @@ mod tests {
         message(&db,"new","bound-a",1000,"allowed arrival");
         let batch=prepare_batch(&db,grant,7,&[3;32]).unwrap().unwrap();assert_eq!(batch["messages"].as_array().unwrap().len(),1);
         assert_eq!(cursors(&db),(1002,0));
+        // 正式库里这条由 store::open 建（parent_fields 里的 chat_id）
+        db.execute("CREATE INDEX idx_ent_p_chat_id ON entities(platform,kind,json_extract(data,'$.chat_id')) WHERE json_extract(data,'$.chat_id') IS NOT NULL",[]).unwrap();
         let plan=crate::store::rows(&db,"EXPLAIN QUERY PLAN SELECT rowid FROM entities WHERE platform=?1 AND kind='message' AND rowid>?2 AND json_extract(data,'$.chat_id')=?3",params!["wechat-local",0,"bound-a"]).unwrap();
-        assert!(serde_json::to_string(&plan).unwrap().contains("idx_team_source_entity"));
+        assert!(serde_json::to_string(&plan).unwrap().contains("idx_ent_p_chat_id"));
     }
 
     #[test]

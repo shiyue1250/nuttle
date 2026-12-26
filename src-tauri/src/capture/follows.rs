@@ -504,7 +504,8 @@ static HITS: std::sync::LazyLock<std::sync::Mutex<HashMap<String, (i64, String, 
 type KwHit = (String, String, String, String, i64);
 /// 标题或正文含这个词的内容：看过（`seen`）之后新采到几条、最新的是哪条。
 /// 只有第一次扫全部，之后只看上次以后进来的和又被看到的：真实库 2.7 万条、70 MB 正文，原来一个词每次从头读一秒多，
-/// 微信一来消息就重算，常年占掉四分之一的 CPU。删过内容（条数对不上）或到了 RECOUNT 就重新全扫
+/// 微信一来消息就重算，常年占掉四分之一的 CPU。删过内容（条数对不上）或到了 RECOUNT 就重新全扫；全扫先从搜索索引里挑出可能有的，
+/// 再逐条核对（两个关注的词 373 → 17、371 → 64 毫秒，命中一条不差）
 fn keyword_news(db: &Connection, k: &str, seen: i64) -> rusqlite::Result<(usize, Option<KwHit>)> {
     #[derive(Default)]
     struct Scan {
@@ -524,11 +525,15 @@ fn keyword_news(db: &Connection, k: &str, seen: i64) -> rusqlite::Result<(usize,
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
     )?;
     let full = now() - s.at >= RECOUNT || rows != s.rows + added;
-    // 评论、聊天、直播弹幕与进场不算；全扫走 (platform, kind, first_seen) 索引先按种类筛掉，那十几万条不用读出正文
+    // 评论、聊天、直播弹幕与进场不算；词太短用不上搜索索引时，走 (platform, kind, first_seen) 索引先按种类筛掉，那十几万条不用读出正文
     let kinds = "kind NOT IN ('comment','message','live_comment','live_member')";
     let hit = "instr(COALESCE(json_extract(data,'$.title'),'') || ' ' || COALESCE(json_extract(data,'$.content'),''), ?1) > 0";
-    let (from, w) = ((s.max, s.last), if full { format!("INDEXED BY idx_ent_time WHERE {kinds} AND {hit}") } else { format!("WHERE (rowid > ?2 OR last_seen >= ?3) AND {kinds}") });
-    let args: Vec<&dyn rusqlite::ToSql> = if full { vec![&k] } else { vec![&k, &from.0, &from.1] };
+    let (from, may) = ((s.max, s.last), crate::find::maybe(k, 2).filter(|_| full));
+    let (w, args): (String, Vec<&dyn rusqlite::ToSql>) = match &may {
+        Some((rows, q)) => (format!("WHERE {rows} AND {kinds} AND {hit}"), vec![&k, q]),
+        None if full => (format!("INDEXED BY idx_ent_time WHERE {kinds} AND {hit}"), vec![&k]),
+        None => (format!("WHERE (rowid > ?2 OR last_seen >= ?3) AND {kinds}"), vec![&k, &from.0, &from.1]),
+    };
     let mut st = db.prepare(&format!("SELECT rowid, {hit}, platform, kind, id, substr(COALESCE(json_extract(data,'$.title'), json_extract(data,'$.content'), ''), 1, 40), COALESCE(first_seen, 0) FROM entities {w}"))?;
     let mut found = st.query(args.as_slice())?;
     if full {
