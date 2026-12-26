@@ -2164,13 +2164,7 @@ impl McpServer {
     #[tool(description = "Hand a task to another AI on this computer (Gemini, Codex, Claude Code...) as a new session of the same project, so the person sees it in the project's session list and can follow or stop it. Use this instead of launching another AI's CLI from the shell. Call with no agent to list the AIs available. Start: dir (your working directory) + agent + task; it returns { session, state, reply }. state running means it has not finished within `wait` — call again with only `session` to keep waiting. state idle = finished, reply is its last message; waiting = it needs the person's approval in Nuttle; error / stopped = it did not finish. Pass `session` + `task` to send a follow-up to the same session.")]
     async fn delegate(&self, Parameters(p): Parameters<Delegate>, ctx: RequestContext<RoleServer>) -> T {
         let s = |v: Option<String>| v.unwrap_or_default();
-        let (me, task) = (plan_session(&ctx), s(p.task.clone()));
-        let r = crate::agent::delegate(&self.app, &s(p.dir), &s(p.agent), &task, &s(p.session), p.wait.unwrap_or(50)).await;
-        // 委托也记进小组：人在群里看得到谁把什么交给了谁
-        if let (Some(me), Ok(v), false) = (me, &r, task.is_empty()) {
-            let db = self.app.db();
-            if let (Some(to), Some(g)) = (v["session"].as_str(), crate::crew::project_of(&db, &me)) { crate::crew::note(&db, g, &me, to, &format!("委托：{task}")); }
-        }
+        let r = crate::agent::delegate(&self.app, plan_session(&ctx).as_deref(), &s(p.dir), &s(p.agent), &s(p.task), &s(p.session), p.wait.unwrap_or(50)).await;
         ok(r.unwrap_or_else(|e| json!({ "error": e.1 })))
     }
 

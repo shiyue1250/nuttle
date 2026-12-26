@@ -111,6 +111,33 @@ pub fn reply_back(db: &Connection, session: &str, done_id: i64) {
     }
 }
 
+/// 派出去的活后来怎样 → 那一轮收尾时对方最后说的话。delegate 的结果直接交还给派活的 AI，群里原来只看得到派出去的那句（2026-12-26 用户：谁给谁派活、回复如何要直观）。
+/// 对方已经在群里自己回过的不重复给；同一轮收了几句委托，答复只挂在最后那句上。只给界面看：不写库，AI 读群（team_read）也不带
+pub fn answers(db: &Connection, group: &mut Value) {
+    let project = group["project"].as_i64().unwrap_or(0);
+    let Some(msgs) = group["msgs"].as_array_mut() else { return };
+    let mut last: std::collections::HashMap<(String, i64), usize> = Default::default();
+    for i in 0..msgs.len() {
+        let (Some(task), 1) = (msgs[i]["text"].as_str().and_then(|t| t.strip_prefix("委托：")), msgs[i]["to"].as_array().map_or(0, Vec::len)) else { continue };
+        let to = msgs[i]["to"][0]["id"].as_str().unwrap_or("").to_string();
+        let Ok(Some((end, v))) = outcome(db, project, &to, task, msgs[i]["at"].as_i64().unwrap_or(0)) else { continue };
+        msgs[i]["answer"] = v;
+        if end > 0 { if let Some(old) = last.insert((to, end), i) { msgs[old]["answer"] = Value::Null; } }
+    }
+}
+
+/// 一次派活那一轮的结果 →（收尾的事件号，{st, at, text}）；还没收尾 st 为空
+fn outcome(db: &Connection, project: i64, to: &str, task: &str, at: i64) -> rusqlite::Result<Option<(i64, Value)>> {
+    let start: Option<(i64, i64)> = db.query_row("SELECT id, at FROM agent_events WHERE session = ?1 AND kind = 'me' AND text = ?2 AND at <= ?3 ORDER BY id DESC LIMIT 1", params![to, task, at + 5], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+    let Some((start, began)) = start else { return Ok(None) };
+    let end: Option<(i64, String, i64)> = db.query_row("SELECT id, kind, at FROM agent_events WHERE session = ?1 AND id > ?2 AND kind IN ('done','error','stopped') ORDER BY id LIMIT 1", params![to, start], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?;
+    let Some((end, st, ended)) = end else { return Ok(Some((0, json!({ "st": "" })))) };
+    let said = db.query_row("SELECT 1 FROM crew_msgs WHERE project = ?1 AND sender = ?2 AND at BETWEEN ?3 AND ?4", params![project, to, began, ended + 5], |_| Ok(())).optional()?.is_some();
+    let text: Option<String> = if said { None } else { db.query_row("SELECT text FROM agent_events WHERE session = ?1 AND id > ?2 AND id < ?3 AND kind = 'text' ORDER BY id DESC LIMIT 1", params![to, start, end], |r| r.get(0)).optional()? };
+    let text = text.map(|t| if t.chars().count() > 2000 { format!("{}…", t.chars().take(2000).collect::<String>()) } else { t });
+    Ok(Some((end, json!({ "st": st, "at": ended, "text": text }))))
+}
+
 /// 会话所在的在做项目（记通知用）
 pub fn project_of(db: &Connection, session: &str) -> Option<i64> {
     db.query_row("SELECT a.project_id FROM agent_sessions s JOIN agent_projects a ON a.id = s.project WHERE s.id = ?1", [session], |r| r.get(0)).optional().ok().flatten().flatten()
@@ -151,6 +178,22 @@ pub async fn say(app: &Shared, project: i64, sender: &str, to: &[String], text: 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn delegated_answers() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE crew_msgs (project INTEGER, sender TEXT, at INTEGER); CREATE TABLE agent_events (session TEXT, id INTEGER, kind TEXT, text TEXT, at INTEGER);
+            INSERT INTO agent_events VALUES ('w',1,'me','做甲',10),('w',2,'text','先看看',11),('w',3,'me','再加一条',12),('w',4,'text','甲做完了',20),('w',5,'done',NULL,20),('w',6,'me','做乙',30),('w',7,'text','乙在群里说过了',40),('w',8,'done',NULL,40),('w',9,'me','做丙',50);
+            INSERT INTO crew_msgs VALUES (1,'w',39);").unwrap();
+        let ask = |t: &str, at: i64| json!({ "text": t, "to": [{ "id": "w" }], "at": at });
+        let mut g = json!({ "project": 1, "msgs": [ask("委托：做甲", 10), ask("委托：再加一条", 12), ask("委托：做乙", 30), ask("委托：做丙", 50), ask("随口一句", 60)] });
+        answers(&db, &mut g);
+        let a = |i: usize| g["msgs"][i]["answer"].clone();
+        assert!(a(0).is_null(), "同一轮的两句，答复挂在后一句上");
+        assert_eq!((a(1)["text"].as_str(), a(1)["at"].as_i64()), (Some("甲做完了"), Some(20)));
+        assert!(a(2)["text"].is_null() && a(2)["st"] == "done", "自己在群里回过的不重复");
+        assert_eq!(a(3)["st"], "", "还没收尾");
+        assert!(a(4).is_null());
+    }
     #[test]
     fn membership() {
         let db = Connection::open_in_memory().unwrap();
