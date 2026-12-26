@@ -352,7 +352,7 @@ async function tmCorpAction(action,anchor) {
   }
   if(action==='members') {const t=(tm.teams||[]).find(t=>t.id===o.team);const members=await tmPick(anchor,t,L(['项目参与人','Project participants']),m.members.map(x=>x.user),true);if(members&&tmCorpLive(c))await tmCorpSend(c,{...base,members:[...new Set([o.me,...members])]});return;}
   if(action==='item_add') {
-    const kind=await askPop(anchor,{title:L(['新增哪类事项','Add which kind of item']),options:[['need',L(['需求','Request'])],['todo',L(['待办','To-do'])],['block',L(['卡点','Blocker'])],['decision',L(['决定','Decision'])]],ok:L(['下一步','Next'])});if(kind===null||!tmCorpLive(c))return;
+    const kind=await askPop(anchor,{title:L(['新增哪类事项','Add which kind of item']),options:[['need',L(['需求','Request'])],['todo',L(['待办','To-do'])],['block',L(['卡点','Blocker'])],['decision',L(['决定','Decision'])]],pick:true});if(kind===null||!tmCorpLive(c))return;
     const key=c.namespace+'/'+m.obj+'/item_add',title=await askPop(anchor,{title:L(['事项内容','Item title']),value:tmCorpDrafts.get(key)?.title||'',ok:L(['新增事项','Add item'])});if(title===null||!title.trim()||!tmCorpLive(c))return;tmCorpDrafts.set(key,{title});if(await tmCorpSend(c,{...base,kind,title:title.trim()}))tmCorpDrafts.delete(key);return;
   }
   if(action==='convert') {

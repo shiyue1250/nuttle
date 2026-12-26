@@ -119,7 +119,7 @@ async function pcWholeOk(btn) {
 async function pcPartner(btn) {
   const ps = (await req('/api/partners').catch(() => ({ items: [] }))).items || [];
   if (!ps.length) { toast(L(['先添加伙伴', 'Add a partner first'])); return ptOpen(); }
-  const id = ps.length === 1 ? ps[0].id : await askPop(btn, { title: L(['发给伙伴', 'Send to partner']), options: ps.map(x => [x.id, x.name]), ok: L(['发送', 'Send']) });
+  const id = ps.length === 1 ? ps[0].id : await askPop(btn, { title: L(['发给伙伴', 'Send to partner']), options: ps.map(x => [x.id, x.name, { icon: ndsIcon('person') }]), pick: true });
   if (id == null) return;
   if (!await pcFlush()) return;
   if (!await pcWholeOk(btn)) return;
@@ -136,7 +136,7 @@ async function pcShare(btn) {
   const scope=cut?L(['「内部依据」标题前的正文','the text before the “内部依据” heading']):L(['全文','the full text']);
   const msg=L([`持有链接的人可查看《${pc.cur.title}》当前保存版的${scope}`,`Anyone with the link can read ${scope} of the saved version of “${pc.cur.title}”`])
     +(pc.cur.media?.length?L(['公开正文引用的图片、视频及视频封面也会分享',' This includes images and videos used in that text, plus video covers']):'');
-  const ttl = await askPop(btn, { title: L(['分享链接', 'Share link']), msg, options: [[30, L(['30 天后失效', 'Expires in 30 days'])], [7, L(['7 天后失效', 'Expires in 7 days'])], [0, L(['不过期', 'Never expires'])]], ok: L(['生成链接', 'Create link']) });
+  const ttl = await askPop(btn, { title: L(['分享链接', 'Share link']), msg, options: [[30, L(['30 天后失效', 'Expires in 30 days'])], [7, L(['7 天后失效', 'Expires in 7 days'])], [0, L(['不过期', 'Never expires'])]], value: 30, ok: L(['生成链接', 'Create link']) });
   if (ttl != null&&id===pc.cur?.id&&gen===teamPageGeneration) pcShareGo(+ttl);
 }
 async function pcShareGo(ttl) {
@@ -217,7 +217,7 @@ async function pcQuoteFromThread(btn) {
   const l = await req('/api/pieces').catch(() => ({ items: [] }));
   const open = l.items.filter(x => x.status !== 'published');
   const v = await askPop(btn, { title: L(['引用到哪篇成品', 'Quote into which piece']), msg: sel ? L([`引用选中的 ${sel.length} 字`, `Quote the ${sel.length} selected characters`]) : L(['未选文字，将引用标题', 'No text selected; the title is quoted']),
-    options: [['new', L(['新建一篇', 'A new piece'])], ...open.map(x => [String(x.id), x.title || L(['未命名', 'Untitled'])])], ok: L(['引用', 'Quote']) });
+    options: [['new', L(['新建一篇', 'A new piece']), { icon: ndsIcon('add') }], ...open.map(x => [String(x.id), x.title || L(['未命名', 'Untitled']), { icon: ndsIcon(PC_ICON[x.kind] || 'doc'), sub: `${L(PC_KIND[x.kind] || PC_KIND.other)} · ${fmtAgo(x.updated)}` }])], pick: true });
   if (v == null) return;
   let id = +v;
   if (v === 'new') { const p = await postJ('/api/pieces', { title: (r.item?.title || L(['未命名', 'Untitled'])).slice(0, 60), kind: 'article' }).catch(() => null); id = p?.id; }

@@ -1,7 +1,7 @@
 /* ── 新版外观 · 经验、事物、评估、简报 ── */
 /* 一页只有一层底：两栏之间一条线，不再套框 */
 .brief-pair,:is(#tmStudio,#page-dl>.pane-box,#epBox){border:0;border-radius:0;background:none;box-shadow:none}
-.brief-pair aside{border-left:1px solid var(--line);background:none}
+.brief-pair aside{border-left:1px solid var(--line);background:var(--win)}
 .brief-paper{padding:26px max(34px,calc((100% - 760px)/2)) 40px}
 .brief-side{padding:20px 22px}
 .brief-pair footer{padding:11px 22px}

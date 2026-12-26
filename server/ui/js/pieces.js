@@ -1,6 +1,7 @@
 // ── 成品：产出层的统一容器——Markdown 正文、带出处的引用、状态、版本；在做的出稿也在这里 ──
 const PC_KIND = { article: ['图文', 'Article'], xhs: ['小红书', 'RedNote'], script: ['口播稿', 'Script'], storyboard: ['分镜', 'Storyboard'], video: ['视频', 'Video'], report: ['报告', 'Report'], case: ['案例', 'Case'], assess: ['需求评估', 'Assessment'], other: ['其他', 'Other'] };
 // 资料类成品（项目过程里攒下的文档，不往外发）：不显示「草稿 / 待发 / 已发」，不算进待处理
+const PC_ICON = { article: 'doc', xhs: 'layout', script: 'type', storyboard: 'tiles', video: 'tri', report: 'board', case: 'star', assess: 'check', other: 'doc' };
 const PC_DOC = new Set(['report', 'assess', 'case']);
 const PC_ST = { draft: ['草稿', 'Draft'], ready: ['待发', 'Ready'], published: ['已发', 'Published'] };
 let pc = { items: [], cur: null, mode: 'view', solo: false, dirty: false, dirtyT: false, fail: new Set(), sec: null, want: null, saving: null, shares: [], ver: null, railOff: { 1: true, 0: false }[localStorage.getItem('pcRailOff')] ?? null };

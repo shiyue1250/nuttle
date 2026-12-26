@@ -626,7 +626,7 @@
 <div class="toast" id="toast" popover="manual"></div>
 <!-- 贴边小弹层（方案 6.3）：只要填一个词的，在点的按钮旁边问；点外面就收起 -->
 <div class="pop-ask" id="grpPop" popover="auto" style="width:auto;align-items:center"><b>加入用户群</b><img id="grpImg" alt="用户群二维码" width="220" height="220" style="border-radius:var(--r-sm);background:#fff"><p class="sub" id="grpMsg"></p></div>
-<dialog class="pop-ask" id="popAsk"><b id="paTitle"></b><p class="sub" id="paMsg" style="white-space:pre-line"></p><textarea id="paArea" rows="3" aria-labelledby="paTitle" hidden></textarea><input id="paInput" autocomplete="off" aria-labelledby="paTitle"><nt-select id="paSel" aria-labelledby="paTitle" hidden></nt-select>
+<dialog class="pop-ask" id="popAsk"><b id="paTitle"></b><p class="sub" id="paMsg" style="white-space:pre-line"></p><textarea id="paArea" rows="3" aria-labelledby="paTitle" hidden></textarea><input id="paInput" autocomplete="off" aria-labelledby="paTitle"><div id="paSel" role="group" aria-labelledby="paTitle" hidden></div>
   <div class="pa-ft" id="paFt"><button class="mini" onclick="paDone(null)">取消</button><button class="mini pri" id="paOk" onclick="paDone()">确定</button></div></dialog>
 <!-- 登录（203 改常见的一列表单）：邮箱 → 验证码（框内「获取验证码」）→ 整宽「登录」→ 同意隐私政策。要用到服务器的功能没登录时弹出，登录完接着做刚才那一步 -->
 <dialog id="dlgLogin" class="drawer dw" aria-label="登录囤囤鼠">

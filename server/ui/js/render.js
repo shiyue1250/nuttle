@@ -105,6 +105,20 @@ function put(el, html) {
   const pop = open && [...el.querySelectorAll('details>' + M)].find(p => p.innerHTML === open);
   if (pop) { const d = pop.parentNode; d._entered = true; pop.style.animation = 'none'; d.open = true; menuPlace(d); }
 }
+// 横着排不下的一排（小组成员、页签）：滚轮、按住拖都能左右滑；没显示完的那头自己出箭头（::scroll-button，见 look/small-parts.css 的 .slide）
+function slideBy(e, el) {
+  if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || el.scrollWidth <= el.clientWidth + 1) return;
+  e.preventDefault(); el.scrollBy({ left: e.deltaMode ? e.deltaY * 30 : e.deltaY, behavior: 'instant' });
+}
+function slideDrag(e, el) {
+  if (e.pointerType !== 'mouse' || e.button || el.scrollWidth <= el.clientWidth + 1) return;
+  const x = e.clientX, s = el.scrollLeft;
+  el.onpointermove = m => {
+    if (!m.buttons) { el.onpointermove = null; return; }
+    if (!el.hasPointerCapture(m.pointerId) && Math.abs(m.clientX - x) < 5) return;   // 手抖一下仍算点
+    el.setPointerCapture(m.pointerId); el.scrollTo({ left: s - (m.clientX - x), behavior: 'instant' });
+  };
+}
 // 输入框上沿的拖动条：往上拖把输入框拉高（会话页和 Bot 页共用一个高度，记在本机）；双击回到随内容自动长高
 function inGrip(e) {
   const root = document.documentElement.style, set = h => { if (h) root.setProperty('--in-h', h + 'px'); else root.removeProperty('--in-h'); try { h ? localStorage.setItem('inH', h) : localStorage.removeItem('inH'); } catch {} };

@@ -1246,11 +1246,16 @@ pub fn chats(dir_override: Option<&str>, tmp_dir: &Path) -> Result<Value, String
     // 会话列表：session.db 的 SessionTable，按最近活跃排序
     let chats = {
         let c = open_db(&dir.join("session").join("session.db"), &tmp, &keys)?;
+        // 旧版微信没有「最后一条是什么类型」这两列时照旧，摘要空着
+        let kind = if c.prepare("SELECT last_msg_type, last_msg_sub_type FROM SessionTable LIMIT 0").is_ok() { "COALESCE(last_msg_type,0), COALESCE(last_msg_sub_type,0)" } else { "0, 0" };
         let mut st = c
-            .prepare("SELECT username, COALESCE(summary,''), COALESCE(last_timestamp,0), COALESCE(unread_count,0) FROM SessionTable ORDER BY sort_timestamp DESC")
+            .prepare(&format!("SELECT username, COALESCE(summary,''), COALESCE(last_timestamp,0), COALESCE(unread_count,0), {kind} FROM SessionTable ORDER BY sort_timestamp DESC"))
             .map_err(|e| e.to_string())?;
         let rows = st
-            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?)))
+            .query_map([], |r| {
+                let sum: String = r.get(1)?;
+                Ok((r.get::<_, String>(0)?, if sum.trim().is_empty() { last_label(r.get(4)?, r.get(5)?) } else { sum }, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?))
+            })
             .map_err(|e| e.to_string())?;
         let mut v = vec![];
         for row in rows.flatten() {
@@ -1279,6 +1284,21 @@ pub fn chats(dir_override: Option<&str>, tmp_dir: &Path) -> Result<Value, String
     let _ = std::fs::remove_file(&tmp);
 
     Ok(json!({ "total": chats.len(), "chats": chats }))
+}
+
+/// 最后一条是图片、语音这类时微信不写摘要：按类型给占位，和微信列表里看到的一样；文本、系统提示、认不出的不猜
+fn last_label(kind: i64, sub: i64) -> String {
+    match msg_type(kind, &AppMsg { sub: Some(sub), ..Default::default() }).as_str() {
+        "文本" | "系统" | "其他" => String::new(),
+        t => format!("[{t}]"),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn last_label_names_media_only() {
+    assert_eq!([last_label(3, 0), last_label(34, 0), last_label(49, 6)], ["[图片]", "[语音]", "[文件]"]);
+    assert_eq!([last_label(0, 0), last_label(1, 0), last_label(10000, 0)], ["", "", ""], "没有类型、文本、系统提示不猜");
 }
 
 /// 会话显示名：备注 > 昵称；通讯录里没有的几个微信自带入口按真实摘要核过的身份给名字（G05）。

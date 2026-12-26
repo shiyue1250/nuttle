@@ -8,7 +8,7 @@
 #mediaDesk .mdv-item{padding-inline:10px;border-radius:8px}#mediaDesk .mdv-item b{font-size:13px;color:var(--ink-m)}#mediaDesk .mdv-item .nds-glyph{color:var(--ink-m)}
 .mdv-note{padding:0;border-radius:0;background:none;color:var(--ink);font-size:14.5px;line-height:1.85}#mdvReport .mdv-item+.mdv-note,#mdvReport>.mdv-note{margin-top:26px}#mediaDesk .mdv-plot{padding:0}#mediaDesk .mdv-chart button{border-radius:0;width:9px;height:9px;border:0}#mediaDesk .mdv-stats .nds-link{color:var(--brand)}
 .mdv-pill{padding:0;border-radius:0;background:none;color:var(--ink-m)}
-.mdv-watch{grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr)}#mdvSidebar{border-left:1px solid var(--line);padding:18px 22px 24px}
+.mdv-watch{grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr)}#mdvSidebar{border-left:1px solid var(--line);padding:18px 22px 24px;background:var(--win)}
 .mdv-switch{gap:2px;padding:0;border-radius:0;background:none}#mediaDesk .mdv-switch button{height:30px;min-height:0;padding:0 10px;border-radius:8px;font-size:13.5px}#mediaDesk .mdv-switch button[aria-pressed=true]{background:var(--fill);color:var(--ink);box-shadow:none}
 #mdvScreen{border-radius:8px}#mediaDesk #mdvOrder{height:30px;background:none;font-size:13.5px}#mdvControl .nds-icon{background:none}
 #ffThread{grid-template-rows:minmax(0,1fr) auto;width:auto;margin:0;border:0;border-radius:0;background:none;box-shadow:none}
@@ -21,7 +21,7 @@
 #pubWorkspace h3,#pubWorkspace .pub-line label{font-size:14.5px;font-weight:600}.pub-paper{border-radius:6px;box-shadow:none}#pubWorkspace .pub-choice{gap:2px}#pubWorkspace .pub-choice button{height:32px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--ink-m);font-size:13.5px}#pubWorkspace .pub-choice button:hover{color:var(--ink)}#pubWorkspace .pub-choice button[aria-pressed=true]{background:var(--fill);color:var(--ink);font-weight:600}#pubWorkspace .pub-line h3{margin:0}
 #pubWorkspace #pubThumbs>div>button{border-radius:6px}.pub-bars i{border-radius:0}.pub-bars button[aria-pressed=true] i{background:var(--nut)}#pubWorkspace .pub-bars button:is(:hover,[aria-pressed=true]){background:var(--fill)}
 #meetingDesk:not([hidden]){grid-template-columns:minmax(0,1fr) clamp(340px,38%,420px);gap:0}#meetingDesk>:is(section,aside){border:0;border-radius:0;background:none;box-shadow:none}#meetCards{padding:22px 34px 30px}#meetCards>*{max-width:680px;margin-inline:auto}
-#meetingDesk .meet-dock{align-self:stretch;height:auto;min-height:0;border-left:1px solid var(--line)}#meetCards header b{color:var(--ink);font-size:13px}#meetCards p{font-size:15px;line-height:1.7;margin:2px 0 0}#meetCards article{padding:14px 0}
+#meetingDesk .meet-dock{align-self:stretch;height:auto;min-height:0;border-left:1px solid var(--line);background:var(--win)}#meetingDesk #ndsMeet{background:none}#meetingDesk #ndsMeet :is(.nds-meet-search,footer){background:var(--win)}#meetCards header b{color:var(--ink);font-size:13px}#meetCards p{font-size:15px;line-height:1.7;margin:2px 0 0}#meetCards article{padding:14px 0}
 #meetingDesk kbd,[data-bar] kbd{padding:0;border:0;background:none;color:var(--ink-m);font:inherit;font-size:12.5px}
 @media(max-width:900px){.mdv-report{grid-template-columns:220px minmax(0,1fr)}.mdv-panel,#pubMain,#pubSide{padding:20px}#pubFoot{padding-inline:20px}#ffStream,#meetCards{padding-inline:20px}}
 @media(max-width:640px){#meetingDesk:not([hidden]){grid-template-columns:minmax(0,1fr) 52%}#mdvPanel{border-right:0;border-bottom:1px solid var(--line)}#mdvSidebar{border-left:0;border-top:1px solid var(--line)}}

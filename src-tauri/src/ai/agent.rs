@@ -1246,7 +1246,8 @@ pub async fn open(app: &Shared, project: &str, agent: &str, text: &str, cid: Opt
 
 /// 一个会话把活派给另一家 AI：由囤囤鼠在同一个项目目录里开会话，所以它一开始就在项目会话里。
 /// 等它这一轮收尾（最多 wait 秒）后回它最后说的话；没等到就回 running，拿会话号再来等。
-pub async fn delegate(app: &Shared, dir: &str, agent: &str, task: &str, session: &str, wait: u64) -> Result<Value, Fail> {
+/// from = 派活的会话：一交出去就记进它的小组，人在群里当场看得到谁把什么交给了谁
+pub async fn delegate(app: &Shared, from: Option<&str>, dir: &str, agent: &str, task: &str, session: &str, wait: u64) -> Result<Value, Fail> {
     let sid = if !session.is_empty() {
         if !task.is_empty() {
             say(app, session, task, None).await?;
@@ -1264,6 +1265,10 @@ pub async fn delegate(app: &Shared, dir: &str, agent: &str, task: &str, session:
         let project = dirs.into_iter().find(|(_, d)| norm(d) == want).map(|(id, _)| id).ok_or(("no_project", format!("该目录尚未在囤囤鼠中登记：{dir}")))?;
         open(app, &project, agent, task, None, (None, None)).await?
     };
+    if let (Some(from), false) = (from, task.is_empty()) {
+        let (from, to, text) = (from.to_string(), sid.clone(), format!("委托：{task}"));
+        crate::store::with_db(app, move |db| if let Some(g) = crate::crew::project_of(db, &from) { crate::crew::note(db, g, &from, &to, &text) }).await;
+    }
     let st = || app.db().query_row("SELECT st FROM agent_sessions WHERE id = ?1", [&sid], |r| r.get::<_, String>(0)).map_err(|_| ("no_session", "该会话已不存在".to_string()));
     let end = tokio::time::Instant::now() + std::time::Duration::from_secs(wait.clamp(5, 540));
     while st()? == "running" && tokio::time::Instant::now() < end {

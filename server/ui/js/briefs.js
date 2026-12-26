@@ -221,7 +221,7 @@ async function briefAct(rank, to, el) {
   if (!opts.length) return toast(to === 'topic' ? L(['暂无主题', 'No topics yet']) : L(['暂无项目', 'No projects yet']), { label: L(['去新建', 'Create one']), run: () => tab(to === 'topic' ? 'kb' : 'wk') });
   const id = await askPop(el, { title: to === 'topic' ? L(['归入主题', 'File under which topic']) : L(['交给项目', 'Hand to which project']),
     msg: to === 'topic' ? L(['下次更新时编入其方案', 'Feeds its solutions on the next update']) : L(['新建一条待办，附原话', 'Adds a to-do with this quote']),
-    options: opts, ok: to === 'topic' ? L(['归入', 'File it']) : L(['交给项目', 'Hand it over']) });
+    options: opts, pick: true });
   if (id === null) return;
   try { await postJ('/api/brief/act', { job_id: inSelJ.id, rank, to, id: +id }); } catch (e) { return toast(e.message); }
   inLoadSel(true);

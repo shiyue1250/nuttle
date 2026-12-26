@@ -141,7 +141,7 @@ function prCard(r, ro, lbl, dl, hl) {
   // 没封面的：封面位置放正文开头；这一条没有自己的标题时，下面写是谁的，不把同一句写两遍
   const page = !cov && teaser && (!own || teaser !== title), name = page && !own ? who : title;
   return `<article class="lk-oc pr-it${sel ? ' sel' : ''}${hl}" data-p="${esc(r.__platform)}" data-k="${esc(r.__kind)}" data-i="${esc(r.__id)}" tabindex="0" onkeydown="if(event.target===this&&event.key==='Enter')this.click()"><span class="lk-cv">`
-    + (cov ? `<img src="${esc(cimg(cov))}" referrerpolicy="no-referrer" loading="lazy" alt="" onerror="this.remove()">` : page ? lkSheet(teaser.slice(0, 240)) : `<span class="lk-nocv">${prGlyph(r.__kind)}</span>`)
+    + (cov ? `<img src="${esc(cimg(cov))}" referrerpolicy="no-referrer" loading="lazy" alt="" onerror="this.remove()">` : page ? lkSheet(teaser.slice(0, 240)) : `<span class="lk-nocv">${appIco(appOf(r.__platform, r.__kind))}</span>`)
     + `<button type="button" class="chk-btn${sel ? ' on' : ''}" aria-label="${esc(L(['选中', 'Select']))}" ${can ? '' : 'disabled'} onclick="event.stopPropagation();prPick(${jsq(prKey(r))},!this.classList.contains('on'));render()">${sel ? '✓' : ''}</button></span>`
     + `<b translate="no" title="${esc(title.slice(0, 300))}">${wxEmo(esc(name.slice(0, 200)))}</b><small translate="no"><i>${stat || esc(name === who ? appOf(r.__platform, r.__kind).name : who)}</i><span title="${esc(when.tip)}">${esc(when.s)}</span><button type="button" class="star-btn${fav ? ' on' : ''}" aria-label="${esc(L(['收藏', 'Star']))}" onclick="event.stopPropagation();toggleTag(${jsq(r.__platform)},${jsq(r.__kind)},${jsq(r.__id)},'收藏',${fav ? 1 : 0})">${fav ? '★' : '☆'}</button></small></article>`;
 }

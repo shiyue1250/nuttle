@@ -62,7 +62,7 @@ async function prAnalyze() {
   const c = prOk;   // 同 dlAll：按点下去时屏幕上这批的条件取
   if (!c || prStale) return;
   const src = $('src').selectedOptions[0]?.textContent || '', n = prTotal;
-  const sc = await askPop($('prMore'), { title: L(['分析筛选结果', 'Analyze selection']), ok: L(['开始分析', 'Analyze']),
+  const sc = await askPop($('prMore'), { title: L(['分析筛选结果', 'Analyze selection']), value: 'demand', ok: L(['开始分析', 'Analyze']),
     msg: L([`${n.toLocaleString()} 条${n > 500 ? '，取前 500 条' : ''}，含评论`, `${n.toLocaleString()} items${n > 500 ? ' (first 500)' : ''}, with comments`]),
     options: Object.entries(AN_KIND).map(([k, v]) => [k, L(v)]) });
   if (sc !== null) await anStart(sc, c, n, src + (c.kw || c.filters.length || c.fav ? L([' · 筛选后', ' · filtered']) : ''));

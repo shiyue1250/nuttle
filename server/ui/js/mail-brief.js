@@ -46,10 +46,8 @@ async function mbSettings(btn) {
   const pt = (await req('/api/push').catch(() => ({}))).targets?.filter(t => t.format !== 'feishu_bitable') || [];
   if (!pt.length) return toast(L(['暂无推送地址', 'No push targets yet']), { label: L(['添加', 'Add']), run: () => drOpen('drPush') });
   const anchor = btn.closest('details') || btn;
-  const p = askPop(anchor, { title: L(['推送到', 'Push to']), msg: L([`每天 ${mb.config.time} 生成`, `Daily at ${mb.config.time}`]), ok: L(['保存', 'Save']),
-    options: [['', L(['不推送', 'Do not push'])], ...pt.map(t => [t.id, t.name])] });
-  $('paSel').value = String(mb.config.push[0] ?? '');
-  const v = await p;
+  const v = await askPop(anchor, { title: L(['推送到', 'Push to']), msg: L([`每天 ${mb.config.time} 生成`, `Daily at ${mb.config.time}`]), ok: L(['保存', 'Save']),
+    options: [['', L(['不推送', 'Do not push']), { on: !mb.config.push.length }], ...pt.map(t => [t.id, t.name])], value: mb.config.push[0] ?? '' });
   if (v === null) return;
   const r = await post('/api/mailbot', { push: v ? [+v] : [] });
   if (r.error) return toast('✗ ' + r.error);

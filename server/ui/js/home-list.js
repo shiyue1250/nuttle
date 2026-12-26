@@ -18,9 +18,9 @@ function nwRecent() {
   }
   const out = (nw.pieces || []).map(x => ({ at: x.updated, t: x.title, h: () => pcTile(x, `pc.want=${x.id};tab('pc')`) }));
   const b = mb?.briefs?.[0], bt = b && L([`${mbDay(b)} 邮件简报`, `Mail brief ${mbDay(b)}`]);
-  if (b) out.push({ at: b.created, t: bt, h: () => lkTile(`mbOpen(${b.id})`, bt, lkSheet((mb.awaiting || []).slice(0, 5).map(m => m.subject).filter(Boolean).join('\n') || bt), `${L(['邮件简报', 'Mail brief'])}<span>${fmtAgo(b.created)}</span>`) });
+  if (b) out.push({ at: b.created, t: bt, h: () => lkTile(`mbOpen(${b.id})`, bt, lkSheet((mb.awaiting || []).slice(0, 5).map(m => m.subject).filter(Boolean).join('\n') || bt), `${ndsIcon('mail')}${L(['邮件简报', 'Mail brief'])}<span>${fmtAgo(b.created)}</span>`) });
   const d = home?.insight?.done;
-  if (d) out.push({ at: d.updated || d.created, t: d.title, h: () => lkTile(`openIn(${d.id})`, d.title, lkSheet(d.headline || d.title), `${L(['分析', 'Analysis'])}<span>${fmtAgo(d.updated || d.created)}</span>`) });
+  if (d) out.push({ at: d.updated || d.created, t: d.title, h: () => lkTile(`openIn(${d.id})`, d.title, lkSheet(d.headline || d.title), `${ndsIcon('board')}${L(['分析', 'Analysis'])}<span>${fmtAgo(d.updated || d.created)}</span>`) });
   return out.sort((a, b) => b.at - a.at).filter((x, i, l) => l.findIndex(y => y.t === x.t) === i).slice(0, 5);
 }
 function nwGreet() {

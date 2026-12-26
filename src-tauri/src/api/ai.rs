@@ -649,7 +649,7 @@ pub(super) async fn api_agent_crew(State(app): State<Shared>, Query(q): Q) -> R 
             Some(p) => vec![p],
             None => crate::crew::groups_of(&db, q.get("session").map(String::as_str).unwrap_or("")),
         };
-        Ok(j(json!({ "groups": groups.iter().map(|g| crate::crew::read(&db, *g, before, 50)).collect::<Vec<_>>() })))
+        Ok(j(json!({ "groups": groups.iter().map(|g| { let mut v = crate::crew::read(&db, *g, before, 50); crate::crew::answers(&db, &mut v); v }).collect::<Vec<_>>() })))
     }).await
 }
 

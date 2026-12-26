@@ -47,11 +47,11 @@
 @media(max-width:1020px),(max-height:740px){#page-dl .dl-head{padding-block:16px 10px}}
 @media(max-height:580px),(max-width:785px){#page-dl .dl-head{padding:12px 16px 8px;gap:8px}#page-dl #dlList .dl-row{margin-inline:16px;gap:8px;flex-wrap:wrap}#page-dl #dlFoot{padding:6px 16px;min-height:34px}#page-dl #dlSeg button{padding:0 7px}}
 /* 刚记下的卡片：和成品同一种格子；趋势不套框 */
-#ndsRecords #prList.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(212px,1fr));align-content:start;gap:26px 20px;box-sizing:border-box;width:100%;max-width:1080px;margin:0 auto;padding:20px 24px 28px}
-#ndsRecords #prList.cards .pr-it{display:flex;flex-direction:column;gap:3px;height:auto;min-height:0;margin:0;padding:0;border:0;border-radius:10px;background:none;cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 230px}#ndsRecords #prList.cards .hl .lk-cv,#ndsRecords #prList.cards .sel .lk-cv{box-shadow:inset 0 0 0 3px var(--brand)}
+#ndsRecords #prList.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(212px,1fr));align-content:start;gap:16px;box-sizing:border-box;width:100%;max-width:none;margin:0;padding:20px max(24px,calc((100% - 1080px)/2)) 28px;background:var(--win)}
+#ndsRecords #prList.cards .pr-it{display:flex;flex-direction:column;gap:0;height:auto;min-height:0;margin:0;padding:0;border:0;border-radius:12px;background:var(--surface);box-shadow:var(--card);cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 236px}#ndsRecords #prList.cards .pr-it:hover{background:var(--surface);box-shadow:var(--card-on)}#ndsRecords #prList.cards :is(.hl,.sel){box-shadow:0 0 0 2px var(--brand)}
 #prList.cards .chk-btn{position:absolute;top:10px;right:10px;width:20px;height:20px;border-radius:6px;box-shadow:0 0 0 4px var(--surface);opacity:0}#prList.cards .pr-it:is(:hover,:focus-within,.sel) .chk-btn{opacity:1}
 #prList.cards small>i{min-width:0;overflow:hidden;font-style:normal;text-overflow:ellipsis;white-space:nowrap}#prList.cards small>span{flex:none;margin:0}#prList.cards .star-btn{margin-left:auto;min-height:0;opacity:0;font-size:14px}#prList.cards .star-btn.on,#prList.cards .pr-it:is(:hover,:focus-within) .star-btn{opacity:1}
 #page-pr>#cardFlow{margin:0;padding:18px 24px 16px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;box-shadow:none}#cardFlow .fw-st h3{font-size:13.5px}#cardFlow .fw-pl{gap:4px 16px}#cardFlow .fw-pl button{height:24px;padding:0;border:0;background:none;font-size:12.5px;font-weight:400}#cardFlow .fw-pl button:hover{color:var(--brand)}
-@media(max-width:640px){#ndsRecords #prList.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px;padding:14px 16px}}
+@media(max-width:640px){#ndsRecords #prList.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px 16px}}
 /* 登记事项：直接接在正文下面，不套底色 */
 .nds-rfollow form,#ndsDetail form:has(.nds-rsubmit){padding:4px 0 0;border:0;border-radius:0;background:none}

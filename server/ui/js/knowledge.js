@@ -419,7 +419,7 @@ async function knCaseLink(id, at) {
   if (!pj) pj = await req('/api/projects').catch(() => null);
   const ps = pj?.projects || [];
   if (!ps.length) return toast(L(['暂无项目', 'No projects yet']));
-  const v = await askPop(at, { title: L(['关联到哪个项目？', 'Link to which project?']), msg: L(['关联后进展与看板同步', 'Progress then follows the board']), actions: ps.map(x => [String(x.id), x.name]) });
+  const v = await askPop(at, { title: L(['关联到哪个项目？', 'Link to which project?']), msg: L(['关联后进展与看板同步', 'Progress then follows the board']), options: ps.map(x => [x.id, x.name, { icon: ndsIcon('folder') }]), pick: true });
   if (!v) return;
   const r = await post('/api/know/case/link', { id, project_id: +v });
   if (r.error) return toast('✗ ' + r.error);

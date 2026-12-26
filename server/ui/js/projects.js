@@ -69,16 +69,18 @@ function pjRender() {
   // 还没有项目：页面正中给第一个决定，不画空表格
   if (!rows.length && !smp) return put($('pjBody'), dsNone('boxes', L(['暂无项目', 'No projects yet']), L(['将工作目录、群聊与知识归入同一项目，交由 AI 持续推进', 'Put a folder, chats and knowledge into one project and let the AI keep it moving']),
     `<button class="btn-ok" onclick="pjNew(this)">${L(['新建项目', 'New project'])}</button><button class="ghost-pill" onclick="gpStart('g1')">${L(['体验示例', 'Try the sample'])}</button>${pjFound?.length ? `<button class="nds-link" onclick="pjFoundOpen()">${L([`发现 ${pjFound.length} 个已用过 AI 的本机目录`, `${pjFound.length} folders already used with AI`])}</button>` : ''}`));
-  // 有事在推进的一个项目一张卡：卡在哪、在做什么、最近的会话；一周没动静、也没有未完事项的收成一行一个
-  const old = Date.now() / 1000 - 7 * 86400, on = r => rows.length < 7 || r.p.status !== 'done' && (r.p.progress?.blocked || r.p.progress?.doing || r.s[0]?.st === 'running' || r.s[0]?.updated > old);
+  // 一个项目一张卡，张张一样高：名字和最近动静、几件在推进、眼下最要紧的一句、做完多少、哪几家 AI 在里面
   const at = p => `${p.__remote ? `data-team="${esc(p.__team.id)}" data-object="${esc(p.__object)}"` : `data-project="${p.id}"`} role="button" tabindex="0" onclick="${p.__remote ? `wkTmGo(${jsq(p.__team.id)},${jsq(p.__object)})` : `wkGo(${p.id})`}" onkeydown="if(event.target===this)keyAct(event,this)"`;
-  const nm = p => `<b translate="no" title="${esc(p.name + (p.goal ? ' · ' + p.goal : ''))}">${esc(p.name)}</b>${p.__team ? `<small translate="no">${esc(p.__team.name)}</small>` : ''}${p.sample ? `<small>${L(['示例', 'Sample'])}</small>` : p.status === 'done' ? `<small>${L(['已完成', 'Done'])}</small>` : ''}`;
-  const chat = (pid, s, tail) => `<button type="button" class="lk-ls" title="${esc(s.title)}" onclick="event.stopPropagation();asOpen(${pid},${jsq(s.id)})">${agMark(s.agent)}<span translate="no">${esc(s.title || L(['新会话', 'New chat']))}</span>${tail}</button>`;
-  const line = (sq, t, n, first) => n ? `<p><i class="sq ${sq}"></i><small>${t}${n > 1 ? ` ${n}` : ''}</small><span translate="no">${esc(first || '')}</span></p>` : '';
-  const go = rows.filter(on), rest = rows.filter(r => !on(r)), live = s => s.asks > 0 || ['waiting', 'running'].includes(s.st);
-  put($('pjBody'), `${go.length ? `<div class="pj-gal">${go.map(({ p, pid, s: [s] }) => `<article class="pj-cd" ${at(p)}><header>${nm(p)}<time>${fmtAgo(s?.updated || p.updated)}</time></header>`
-    + line('bad', L(['受阻', 'Blocked']), p.progress?.blocked, p.blocks?.[0]) + line('run', L(['在做', 'Doing']), p.progress?.doing, p.now?.[0]) + (s ? chat(pid, s, live(s) ? pjSesSt(s) : '') : '') + '</article>').join('')}</div>` : ''}
-    ${rest.length ? `<h3 class="lk-h">${L(['更早的', 'Earlier'])}<span class="num">${rest.length}</span></h3><div class="lk-tbl">${rest.map(({ p, pid, s: [s] }) => `<div class="lk-tr pj" ${at(p)}><span class="lk-nm">${nm(p)}</span>${s ? chat(pid, s, '') : '<span></span>'}<time>${fmtAgo(s?.updated || p.updated)}</time></div>`).join('')}</div>` : ''}`);
+  const card = ({ p, pid, s }) => {
+    const g = p.progress || {}, done = (g.delivered || 0) + (g.accepted || 0), st = s[0], live = st && (st.asks > 0 || ['waiting', 'running'].includes(st.st));
+    const nums = [['bad', L(['受阻', 'Blocked']), g.blocked], ['bad', L(['逾期', 'Overdue']), p.overdue], ['run', L(['在做', 'Doing']), g.doing], ['', L(['待办', 'To do']), g.raised]].filter(x => x[2]).slice(0, 3);
+    const [sq, one] = p.blocks?.[0] ? ['bad', p.blocks[0]] : p.now?.[0] ? ['run', p.now[0]] : ['', st?.title || p.goal || ''], ais = [...s.reduce((m, x) => m.has(x.agent) ? m : m.set(x.agent, x), new Map()).values()];
+    return `<article class="pj-cd" ${at(p)}><header><i class="pj-ic">${ndsIcon(p.status === 'done' ? 'check' : 'folder')}</i><div><b translate="no" title="${esc(p.name + (p.goal ? ' · ' + p.goal : ''))}">${esc(p.name)}</b><small>${[p.sample ? L(['示例', 'Sample']) : p.status === 'done' ? L(['已完成', 'Done']) : '', p.__team ? esc(p.__team.name) : '', esc(fmtAgo(st?.updated || p.updated))].filter(Boolean).join(' · ')}</small></div>${live ? pjSesSt(st) : ''}</header>
+      <p class="pj-n">${nums.map(([c, t, n]) => `<span><i class="sq ${c}"></i>${t}<b>${n}</b></span>`).join('') || (s.length ? L([`${s.length} 个会话`, `${s.length} chat${s.length > 1 ? 's' : ''}`]) : L(['暂无事项', 'No items yet']))}</p>
+      <p class="pj-1${sq ? ' ' + sq : ''}" translate="no">${esc(tkPlain(one))}</p>
+      <footer>${g.need ? `<span class="pj-bar"><i style="width:${Math.round(done / g.need * 100)}%"></i></span><small title="${L(['已交付 / 全部事项', 'Delivered / all items'])}">${done}/${g.need}</small>` : ''}<span class="grow"></span>${ais.map(x => `<button type="button" title="${esc(`${agName(x.agent)} · ${x.title || ''}`)}" aria-label="${esc(`${agName(x.agent)} · ${x.title || ''}`)}" onclick="event.stopPropagation();asOpen(${pid},${jsq(x.id)})">${agMark(x.agent)}</button>`).join('')}</footer></article>`;
+  };
+  put($('pjBody'), `<div class="pj-gal">${rows.map(card).join('')}</div>`);
 }
 // 会话一行：标题；哪家 AI · 哪个项目 · 时间；状态（等你 / 在跑 / 做完，同 Bot 任务表）
 function asRowHtml(s, pid, withProj) {

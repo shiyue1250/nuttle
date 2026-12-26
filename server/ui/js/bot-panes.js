@@ -152,8 +152,9 @@ function btTkRender() {
   const st = c => c.status === 'waiting' ? ['wait', L(['待确认', 'Needs you'])] : c.status === 'failed' ? ['bad', L(['未完成', 'Failed'])] : ['running', 'queued'].includes(c.status) ? ['run', L(['执行中', 'Running'])] : ['', c.kind === 'custom' && c.status !== 'done' ? L(['定时', 'Scheduled']) : fmtAgo(c.ended || c.created)];
   const row = c => `<button type="button" class="tr-row" title="${esc(c.title)}" onclick="btTkOpen(${c.id})"><i class="sq ${st(c)[0]}"></i><span class="cut" translate="no">${esc(c.title)}</span><small class="num">${c.n > 1 ? `×${c.n} · ` : ''}${st(c)[1]}</small></button>`;
   queueMicrotask(btJobsFill);
-  put(el, paneHd(L(['执行任务', 'Tasks']), tk?.total ?? items.length, `<button type="button" class="bt" onclick="btTabSet('tasks')">${W('全部','All')}</button>`, close) + `<div class="as-pb tr-body bt-tkb">`
-    + (tkErr ? `<p>${L(['任务列表读取失败', 'Could not load tasks'])} <a class="f-go" onclick="tkRefresh()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a></p>` : tkFold(items.filter(c => !btBad || c.status === 'failed')).map(row).join('') || `<p class="sub">${L(['暂无执行任务', 'No tasks yet'])}</p>`)
+  const rows = tkFold(items.filter(c => !btBad || c.status === 'failed'));
+  put(el, paneHd(L(['执行任务', 'Tasks']), rows.length, `<button type="button" class="bt" onclick="btTabSet('tasks')">${W('全部','All')}</button>`, close) + `<div class="as-pb tr-body bt-tkb">`
+    + (tkErr ? `<p>${L(['任务列表读取失败', 'Could not load tasks'])} <a class="f-go" onclick="tkRefresh()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a></p>` : rows.map(row).join('') || `<p class="sub">${L(['暂无执行任务', 'No tasks yet'])}</p>`)
     + '<div id="btJobs" class="bt-jobs" hidden></div></div>');
 }
 // 栏里的「最近委托」

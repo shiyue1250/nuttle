@@ -1,10 +1,10 @@
 /* ── 新版外观 · 成品 ── */
 #page-pc #pcView{flex:1;min-height:0;display:flex;flex-direction:column}
-#pcGBody>.lk-gal>.lk-oc{content-visibility:auto;contain-intrinsic-size:auto 250px}
+#pcGBody:has(>.lk-gal){background:var(--win)}#pcGBody>.lk-gal>.lk-oc{content-visibility:auto;contain-intrinsic-size:auto 236px}
 .lk-gal.pick .lk-cv::after{content:"";position:absolute;top:10px;right:10px;width:20px;height:20px;box-sizing:border-box;border:1.5px solid var(--ink-m);border-radius:6px;background:var(--surface);box-shadow:0 0 0 4px var(--surface)}
-.lk-gal.pick [aria-pressed=true] .lk-cv{box-shadow:inset 0 0 0 3px var(--brand)}.lk-gal.pick [aria-pressed=true] .lk-cv>*{opacity:.75}.lk-gal.pick [aria-pressed=true] .lk-cv::after{content:"✓";border-color:var(--brand);background:var(--brand);color:var(--btn-fg);font-size:12px;font-weight:700;line-height:16px;text-align:center}
+.lk-gal.pick [aria-pressed=true]{box-shadow:0 0 0 2px var(--brand)}.lk-gal.pick [aria-pressed=true] .lk-cv::after{content:"✓";border-color:var(--brand);background:var(--brand);color:var(--btn-fg);font-size:12px;font-weight:700;line-height:16px;text-align:center}
 .lk-pg>.nds-empty,.lk-pg>.none{margin-block:12vh}
-.pc-wait{grid-template-columns:repeat(auto-fill,minmax(212px,1fr));gap:74px 20px;padding:74px max(34px,calc((100% - 1080px)/2)) 0}.pc-wait i{height:auto;aspect-ratio:3/2;border:0;border-radius:10px;background:var(--fill)}
+.pc-wait{grid-template-columns:repeat(auto-fill,minmax(212px,1fr));gap:16px;padding:74px max(34px,calc((100% - 1080px)/2)) 0}.pc-wait i{height:236px;border:0;border-radius:12px;background:var(--fill)}
 /* 成品里点开的网页：盖住整块面板，标题栏还是那一条 */
 .pc-web{border-radius:12px;background:var(--surface);overflow:hidden}.pc-web-hd{gap:8px;box-sizing:border-box;height:var(--nds-bar);padding:0 var(--bar-r) 0 8px;background:var(--fill)}.pc-web-hd .nds-icon{width:30px;height:30px}.pc-web-u{color:var(--ink-m)}.pc-web iframe{border:0;border-radius:0}
 .pc-web-hd .ghost-pill{height:30px;min-height:0;padding:0 10px;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--ink-2);font-size:13.5px;font-weight:400}.pc-web-hd .ghost-pill:hover{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)}

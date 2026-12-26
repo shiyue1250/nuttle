@@ -159,7 +159,7 @@ async function wkEdit(btn, id, f) {
   // 归属从进行中的在做里选（原来要手打名字，打错就「不存在该在做」）；现归属不在进行中也列上，免得一保存就被清掉
   if (f === 'project') {
     const ps = (wkPjs || []).filter(p => p.status === 'active' || p.id === it.project_id);
-    const v = await askPop(at, { title: L(['归属的项目', 'Project']), options: [['', L(['不归属', 'None'])], ...ps.map(p => [p.id, p.name])], value: it.project_id ?? '', ok: L(['保存', 'Save']) });
+    const v = await askPop(at, { title: L(['归属的项目', 'Project']), options: [['', L(['不归属', 'None']), { on: !it.project_id }], ...ps.map(p => [p.id, p.name, { icon: ndsIcon('folder'), on: p.id === it.project_id }])], pick: true });
     if (v === null) return;
     const p = ps.find(p => String(p.id) === v);
     return wkSet(id, { project_id: p ? p.id : null });

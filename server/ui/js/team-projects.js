@@ -45,7 +45,7 @@ async function tmAssign(team, obj, item, anchor) {
   const c = tmObj?.ctx;
   if (!c) return;
   const scope=tmCorpContext(team,tmObj.meta.obj);
-  const v = await askPop(anchor, { title: L(['派给谁', 'Assign to']), options: [['', L(['不派给谁', 'Nobody'])], ...(c.assignable||c.parts).map(u => [u, c.nick[u] || '#' + u])], ok: L(['派单', 'Assign']) });
+  const v = await askPop(anchor, { title: L(['派给谁', 'Assign to']), options: [['', L(['不派给谁', 'Nobody'])], ...(c.assignable||c.parts).map(u => [u, c.nick[u] || '#' + u, { icon: ndsIcon('person') }])], pick: true });
   if (v !== null && (!scope||tmCorpLive(scope))) tmOp(team, obj, item, 'assign', { user: v === '' ? null : +v });
 }
 async function tmHandBack(team, obj, item, anchor) {
@@ -240,7 +240,7 @@ async function tmJoinPart(team, obj, anchor) {
   const r = await wkPjsLoad();
   const free = (r?.projects || []).filter(p => p.status === 'active' && !tm.shares?.['project:' + p.id]);
   if (!free.length) return toast(L(['没有可并进的项目', 'No projects to add']));
-  const id = await askPop(anchor, { title: L(['并进哪个项目', 'Add which project']), msg: L(['它的事项并进该团队项目，你本机的照旧', 'Its items join this team project; your own copy stays']), options: free.map(p => [p.id, p.name]), ok: L(['并进来', 'Add']) });
+  const id = await askPop(anchor, { title: L(['并进哪个项目', 'Add which project']), msg: L(['它的事项并进该团队项目，你本机的照旧', 'Its items join this team project; your own copy stays']), options: free.map(p => [p.id, p.name, { icon: ndsIcon('folder') }]), ok: L(['并进来', 'Add']) });
   if (id !== null) tmAct({ share: { team, kind: 'project', id: +id, parent: obj } }, L(['已并进来', 'Added']));
 }
 // 团队页直接共享自己的在做 / 知识主题（原来要去在做、知识页的 ⋯ 里找）
@@ -248,14 +248,14 @@ async function tmShareProject(anchor) {
   const r = await wkPjsLoad();
   const free = (r?.projects || []).filter(p => p.status === 'active' && !tm.shares?.['project:' + p.id]);
   if (!free.length) return toast(L(['没有可共享的项目', 'No projects to share']));
-  const id = await askPop(anchor, { title: L(['共享哪个项目', 'Share which project']), options: free.map(p => [p.id, p.name]), ok: L(['下一步', 'Next']) });
+  const id = await askPop(anchor, { title: L(['共享哪个项目', 'Share which project']), options: free.map(p => [p.id, p.name, { icon: ndsIcon('folder') }]), pick: true });
   if (id !== null) tmShare('project', +id, anchor, tmCur);
 }
 async function tmShareTopic(anchor) {
   const k = await req('/api/kb').catch(() => null);
   const free = (k?.topics || []).filter(x => !tm.shares?.['topic:' + x.id]);
   if (!free.length) return toast(L(['没有可共享的知识主题', 'No topics to share']));
-  const id = await askPop(anchor, { title: L(['共享哪个主题', 'Share which topic']), options: free.map(x => [x.id, x.name]), ok: L(['下一步', 'Next']) });
+  const id = await askPop(anchor, { title: L(['共享哪个主题', 'Share which topic']), options: free.map(x => [x.id, x.name]), pick: true });
   if (id !== null) tmShare('topic', +id, anchor, tmCur);
 }
 async function tmNew(anchor) {
@@ -332,7 +332,7 @@ async function tmShare(kind, id, anchor, team0) {
   const s = tm.shares?.[`${kind}:${id}`];
   let team = s?.team || team0 || ts[0].id;
   if (!s && !team0 && ts.length > 1) {
-    const v = await askPop(anchor, { title: L(['共享到哪个团队', 'Share to which team']), options: ts.map(t => [t.id, t.name]), ok: L(['下一步', 'Next']) });
+    const v = await askPop(anchor, { title: L(['共享到哪个团队', 'Share to which team']), options: ts.map(t => [t.id, t.name, { icon: ndsIcon('users') }]), pick: true });
     if (v === null) return;
     team = v;
   }

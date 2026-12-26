@@ -34,13 +34,14 @@ let paRes = null;
 // input:false 是不可撤销的单项确认（方案 6.3 决策树第二步），确定返回 ''；danger 时确定按钮是红的
 // options = [[值, 显示的字]]：换成一个下拉（选主题 / 选在做），确定返回选中的值
 // 要人拍板的一律用 actions：
-// 每个决定一个按钮，主要的用主按钮色、会删东西的用红色，不再用下拉 + 确定。options（下拉）只留给「从很多个里挑一个」。
+// 每个决定一个按钮，主要的用主按钮色、会删东西的用红色。从一批里挑用 options：[值, 名字, { icon, sub }]，一行一个；
+// pick 点一下就定（能改回来、或后面还有一步的）；many 能挑几个，返回数组；都不写的是单选加「确定」
 // html：调用方已转义好的说明（链接、引用块）；msg 是纯文字
 const PA_FT = () => `<button class="mini" onclick="paDone(null)">${L(['取消', 'Cancel'])}</button><button class="mini pri" id="paOk" onclick="paDone()">${L(['确定', 'OK'])}</button>`;
 // 应用内的「确定 / 取消」（替代浏览器原生 confirm：原生框不跟主题、挡住整个窗口、样式和其他确认不一致）
 // 第一行是问题（标题），换行之后的是正文
 const askOk = (msg, ok = L(['继续', 'Continue'])) => { const [title, ...rest] = String(msg).split('\n'); return askPop(null, { title, msg: rest.join('\n').trim(), input: false, ok }).then(v => v !== null); };
-function askPop(anchor, { title, msg = '', html = '', value = '', placeholder = '', ok, input = true, danger = false, options = null, password = false, actions = null, area = false }) {
+function askPop(anchor, { title, msg = '', html = '', value = '', placeholder = '', ok, input = true, danger = false, options = null, pick = false, many = false, password = false, actions = null, area = false }) {
   return new Promise(res => {
     if (paRes) paRes(null);
     paRes = res;
@@ -55,21 +56,34 @@ function askPop(anchor, { title, msg = '', html = '', value = '', placeholder = 
     const long = input && !options && !password && (area || value.length > 28), box = $(long ? 'paArea' : 'paInput');
     box.value = value; box.placeholder = placeholder; $('paArea').hidden = !long; $('paArea').dataset.multi = area ? '1' : ''; $('paInput').hidden = !input || !!options || long;
     $('paInput').type = password ? 'password' : 'text';   // 密钥、密码用密码框
-    $('paSel').hidden = !options;
-    if (options) { put($('paSel'), options.map(([v, n]) => `<option value="${esc(String(v))}">${esc(n)}</option>`).join('')); if (options.some(([v]) => String(v) === String(value))) $('paSel').value = String(value); }
-    if (!actions) { $('paOk').textContent = ok; $('paOk').className = 'mini ' + (danger ? 'danger' : 'pri'); }
+    $('paSel').hidden = !options; $('paSel').dataset.many = many ? '1' : '';
+    if (options) $('paSel').innerHTML = paRows(options.map(([v, n, x]) => ({ id: v, text: n, on: !many && value !== '' && String(v) === String(value), ...x })), pick ? '' : many ? 'checkbox' : 'radio');
+    if (!actions) { $('paOk').textContent = ok; $('paOk').className = 'mini ' + (danger ? 'danger' : 'pri'); $('paOk').hidden = !!options && pick; $('paOk').dataset.ok = ok; if (options) paTick(); }
     // 屏幕居中的模态框：showModal 进最上层，抽屉、别的对话框开着时也压在上面；anchor 不再用来定位（参数留着，调用处不用改）
     const p = $('popAsk');
     if (!p.open) p.showModal();
-    // 有下拉时焦点放在确定上：下拉一聚焦就换底色、箭头跟着没了，看着像输入框
     // 会删东西的确认默认停在「取消」上（回车不会误删）；几个按钮的拍板停在主按钮上，没有主按钮就停在第一个不删东西的上
     setTimeout(() => {
       const ft = $('paFt'), safe = ft.querySelector('.pri') || [...ft.children].find(b => !b.classList.contains('danger'));
-      if (actions) safe?.focus(); else if (options) $('paOk').focus(); else if (input) { box.focus(); area ? box.setSelectionRange(value.length, value.length) : box.select(); } else (danger ? ft.firstElementChild : $('paOk')).focus();
+      if (actions) safe?.focus(); else if (options) (['input[type=search]', 'input:checked', '.pa-list :is(input,button)', '.pa-list>button'].map(s => $('paSel').querySelector(s)).find(Boolean) || $('paOk')).focus(); else if (input) { box.focus(); area ? box.setSelectionRange(value.length, value.length) : box.select(); } else (danger ? ft.firstElementChild : $('paOk')).focus();
     }, 20);
   });
 }
-const paPick = (rows, attr) => `${rows.length > 8 ? `<input type="search" placeholder="${L(['搜索', 'Search'])}" aria-label="${L(['搜索', 'Search'])}" oninput="paFilter(this)">` : ''}<div class="pa-list">${[...rows.filter(x => x.on), ...rows.filter(x => !x.on)].map(x => `<label><input type="checkbox" ${attr}="${x.id}"${x.on ? ' checked' : ''}><span translate="no">${esc(x.text)}</span></label>`).join('')}</div>`;
+// 选择框里的一行行：kind 是 checkbox / radio，空着是点一下就定的按钮；已选的在前
+const paRows = (rows, kind, attr = 'data-pa') => `${rows.length > 8 ? `<input type="search" placeholder="${L(['搜索', 'Search'])}" aria-label="${L(['搜索', 'Search'])}" oninput="paFilter(this)" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();[...this.nextElementSibling.children].find(x=>!x.hidden)?.click()}">` : ''}<div class="pa-list">${(rows.length > 8 || kind === 'checkbox' ? [...rows.filter(x => x.on), ...rows.filter(x => !x.on)] : rows).map(x => {
+  const v = esc(String(x.id)), t = `${x.icon || ''}<span translate="no"><b>${esc(x.text)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.on && !kind ? ndsIcon('check') : ''}`;
+  return kind ? `<label title="${esc(x.text)}"><input type="${kind}" name="paSel" ${attr}="${v}"${x.on ? ' checked' : ''} onchange="paTick()">${t}</label>` : `<button type="button" title="${esc(x.text)}" ${attr}="${v}" onclick="paDone(this.dataset.pa,true)">${t}</button>`;
+}).join('')}</div>`;
+const paPick = (rows, attr) => paRows(rows, 'checkbox', attr);
+$('paSel').addEventListener('keydown', e => { if (e.key !== 'Enter' || e.isComposing || e.repeat || !e.target.matches('[type=radio],[type=checkbox]')) return; e.preventDefault(); if (!$('paOk').disabled) paDone(); });
+const paOn = () => [...$('paSel').querySelectorAll('input:checked')].map(x => x.dataset.pa);
+// 能挑几个的，按钮上写几个；一个没挑时按不了
+function paTick() {
+  const b = $('paOk');
+  if (!b || $('paSel').hidden) return;
+  const n = paOn().length; b.disabled = !n;
+  if ($('paSel').dataset.many) b.textContent = b.dataset.ok + (n > 1 ? L([` ${n} 个`, ` ${n}`]) : '');
+}
 function paFilter(q) { const k = q.value.trim().toLowerCase(); for (const x of q.nextElementSibling.children) x.hidden = !x.textContent.toLowerCase().includes(k); }
 // 用户群二维码：图放在官网，点开才取、不缓存（微信群码 7 天过期，换图只要重新部署官网，不用发版）；取不到给官网链接
 const GRP_IMG = 'https://nuttle.dev/img/group-qr.png';
@@ -123,7 +137,7 @@ addEventListener('resize', menuFollow);
 function paDone(v, direct) {
   const r = paRes; paRes = null;
   $('popAsk').close();
-  if (r) r(v === null ? null : direct ? v : !$('paSel').hidden ? $('paSel').value : !$('paArea').hidden ? $('paArea').dataset.multi ? $('paArea').value : $('paArea').value.replace(/\s*\n\s*/g, ' ') : $('paInput').hidden ? true : $('paInput').value);
+  if (r) r(v === null ? null : direct ? v : !$('paSel').hidden ? $('paSel').dataset.many ? paOn() : paOn()[0] ?? null : !$('paArea').hidden ? $('paArea').dataset.multi ? $('paArea').value : $('paArea').value.replace(/\s*\n\s*/g, ' ') : $('paInput').hidden ? true : $('paInput').value);
 }
 // Esc、点蒙版收起算取消。点蒙版要按下与松开都在框外，免得在输入框里拖选文字拖到外面就关了
 // 弹窗已经又开着：是紧接着的下一问，这个 close 是上一问迟到的，不算取消（验证：dialog 的 close 不像 popover 的 toggle 会合并，

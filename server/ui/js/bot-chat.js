@@ -109,7 +109,7 @@ function bcMediaErr(el) { const s = document.createElement('span'); s.className 
 function btAuto(text, at) {
   const ok = text.match(/\n\n([^\n]+) · ([^\n]+) #(\d+)$/), bad = !ok && text.match(/^\*\*「(.+?)」(?:没做成|未完成)\*\*（任务 #(\d+)）：([\s\S]*)$/);
   const id = ok ? +ok[3] : bad ? +bad[2] : 0, c = id && (tk?.items || []).find(t => t.id === id);
-  if (ok && (ok[2] === '定时任务' || String(c?.target || '').startsWith('sub:'))) return rpCard(id, ok[1], text, at);
+  if (ok && (ok[2] === '定时任务' || String(c?.target || '').startsWith('sub:'))) return rpCard(id, ok[1], text, at, c?.result_ref?.text);   // 对话里存的是短清单，全文在任务里（适合度只有全文才有）
   if (!bad || !String(c?.target || '').startsWith('sub:')) return '';
   const why = bad[3].replace(/[:：]?\s*error sending request[\s\S]*/i, '').replace(/(返回错误)[:：][\s\S]*/, '$1').replace(/\(?\s*https?:\/\/\S+\)?/g, '').trim() || L(['请求失败', 'request failed']);
   return `<button type="button" class="rp-card bad" onclick="tkOpen().then(()=>tkDetail(${id}))"><span class="rp-h">${ndsIcon('alert')}<b translate="no">${esc(bad[1])}</b><span class="rp-w" translate="no">${esc(L([`未完成：${why}`, `Not finished: ${why}`]))}</span><time class="num">${new Date(at * 1000).toTimeString().slice(0, 5)}</time></span></button>`;

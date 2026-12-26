@@ -91,3 +91,11 @@ dialog .back-btn{height:32px;min-height:0;margin-left:-8px;padding:0 8px;border:
 /* 说明文、配方、交回的稿子：标题要比正文大，看得出层次 */
 .sk-md :is(h1,h2,h3){margin:28px 0 8px;color:var(--ink);font-size:18px;font-weight:600;line-height:1.4}.sk-md h4{margin:24px 0 6px;color:var(--ink);font-size:16px;font-weight:600;line-height:1.45}.sk-md :is(h5,h6){margin:18px 0 4px;color:var(--ink);font-size:14.5px;font-weight:600}.sk-md>:is(h1,h2,h3,h4,h5,h6):first-child{margin-top:0}
 .sk-md :is(.v6-g,.v6-i){display:flex;align-items:baseline;gap:8px;margin:26px 0 6px;color:var(--ink);font-size:16px;font-weight:600;line-height:1.45}.sk-md .v6-i{margin:20px 0 4px;font-size:14.5px}.sk-md>:is(.v6-g,.v6-i):first-child{margin-top:0}
+/* 从一批里挑：一行一个，图标、名字、一行小字；点一下就定的整行是按钮，要再确认的前面有圈或勾 */
+dialog.pop-ask:has(.pa-list){width:min(440px,calc(100vw - 32px))}
+.pa-list,:is(#paSel,#paMsg) .pa-list{display:block;max-height:min(46vh,400px);margin:0 -8px;padding:0;border:0;border-radius:0;overflow:auto}
+.pa-list>:is(label,button){display:flex;align-items:center;gap:11px;box-sizing:border-box;width:100%;height:auto;min-height:44px;margin:0;padding:7px 10px;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--ink);font-size:14px;font-weight:400;line-height:1.5;text-align:left;cursor:pointer}.pa-list>label+label{border:0}.pa-list>[hidden]{display:none}
+.pa-list>:is(label,button):hover{background:var(--fill)}.pa-list>:is(label,button)>svg{flex:none;color:var(--ink-m)}.pa-list>*>span{flex:1;min-width:0}.pa-list>*>span>:is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pa-list>*>span>b{font-size:14px;font-weight:500}.pa-list>*>span>small{color:var(--ink-m);font-size:12.5px}
+.pa-list input{flex:none;margin:0}#paMsg .pa-list>label>span>b{white-space:normal}
+.pa-list>button>svg:last-child:not(:first-child){color:var(--brand)}#paSel>input[type=search]::-webkit-search-cancel-button{filter:grayscale(1)}
+#paSel>input[type=search]{width:100%;height:36px;margin:0 0 8px;padding:0 12px;border:0;border-radius:8px;background:var(--fill);font-size:14px}

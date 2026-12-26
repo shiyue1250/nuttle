@@ -1,4 +1,5 @@
-// 定时任务的报告：对话里是一张小卡（名字、时间、结论、前三条），点开是居中的弹窗，一条一块；同一个定时任务的前后几次能翻。
+// 定时任务的报告：对话里是一张小卡（名字、时间、结论、前三条和各自的适合度），点开是居中的弹窗；同一个定时任务的前后几次能翻。
+// 一条一张卡：标题和适合度、为什么适合、做法 → 已有结果（垫底色）→ 怎么开始（一步一个点）→ 投入与风险并排 → 出处
 // 去序号时「4.9 元」「3 天内」这类开头的数字要留着；写法见 tasks.rs 的 REPORT：第一行结论 + 「## 标题」小节 + 「- **名称**：内容」；以前的两种写法（一条一行用 — 隔开、表格）也照样排
 const RP_NUM = /(点赞|赞|评论|留言|阅读|浏览|播放|收藏|转发|Likes?|Comments?|Views?|Saves?|Shares?)\s*[:：]?\s*([\d.,]+\s*[万亿wWkKmM]?\+?)/g;
 const RP_SRC = /^(原文|原帖|来源|链接|出处|Source|Original|Link)s?$/i, RP_KEY = /^(要点|一句话|摘要|概要|Key point|Summary|Gist)s?$/i, RP_STEP = /怎么开始|步骤|做法步骤|第一步|How to start|Steps?/i, RP_BY = /^(作者|发布者|Author|By)$/i, RP_AT = /时间|日期|^Time$|^Date$/i;
@@ -68,26 +69,37 @@ function rpParse(text) {
   return out;
 }
 const rpFit = it => { const i = it.rows.findIndex(([k]) => /适合度|推荐度|优先级|^Fit$|Priority/i.test(k)); if (i < 0) return null; const [k, v] = it.rows[i], m = v.match(/^\**(高|中|低|High|Medium|Low)\**\s*[。.，,；;：:—–-]*\s*/i); return m ? { i, k, lv: m[1], why: v.slice(m[0].length) } : null; };
+// 钱和比例加粗：只动文字，不碰链接、代码里的
+const RP_AMT = /((?:[¥￥$]\s?)?\d[\d,.]*\s?(?:万|亿|[Ww](?![a-z]))?\+?\s?(?:元|美元|美金|积分|GMV|%)|[¥￥$]\s?\d[\d,.]*\s?(?:万|亿|[KkWwMm])?\+?)/g;
+const rpAmt = h => h.replace(/(<(?:a|code|b|strong)\b[^>]*>[\s\S]*?<\/(?:a|code|b|strong)>|<[^>]+>)|([^<]+)/g, (m, tag, t) => tag || t.replace(RP_AMT, '<b class="num">$1</b>'));
+const rpLv = lv => /高|High/i.test(lv) ? 'hi' : /低|Low/i.test(lv) ? 'lo' : 'mid';
+const rpChip = f => f ? `<em class="rp-lv ${rpLv(f.lv)}">${esc(f.k)} ${esc(f.lv)}</em>` : '';
+const RP_GOT = /结果|收益|成绩|验证|Result|Earn|Proof/i, RP_PAY = /投入|成本|预算|门槛|Cost|Effort|Budget/i, RP_RISK = /风险|注意|坑|Risk|Caveat/i;
 function rpItem(it, i) {
-  const f = rpFit(it), rows = it.rows.map((r, j) => f && j === f.i ? [L(['理由', 'Why']), f.why] : r).filter(r => r[1]);
+  const f = rpFit(it), rows = it.rows.filter((r, j) => !(f && j === f.i) && r[1]), box = (cls, icon, k, v) => `<section class="${cls}"><h4>${ndsIcon(icon)}${esc(k)}</h4>${rpAmt(bcMd(v))}</section>`;
   const steps = v => { const p = v.split(/\s*[；;]\s*/).filter(Boolean); return p.length > 1 ? `<ol>${p.map(x => `<li>${bcMd(x.replace(/^(?:第[一二三四五六七八九十]+步[.、：:]?|\d{1,2}(?:[、)）]|[.：:](?!\d)))\s*/, ''))}</li>`).join('')}</ol>` : bcMd(v); };
+  const half = rows.filter(([k]) => k && !RP_STEP.test(k) && !RP_GOT.test(k) && (RP_PAY.test(k) || RP_RISK.test(k)));
+  const row = ([k, v]) => !k ? `<div class="rp-r">${bcMd(v)}</div>` : RP_STEP.test(k) ? `<section class="rp-r steps"><h4>${esc(k)}</h4>${steps(v)}</section>` : RP_GOT.test(k) ? box('rp-r got', 'check', k, v) : `<section class="rp-r"><h4>${esc(k)}</h4>${bcMd(v)}</section>`;
   const num = it.nums.filter(x => x[1] !== '0').map(([k, n]) => `<span class="num">${esc(k)} ${esc(n)}</span>`).join('');   // 0 不占地方
   const foot = [it.by && `<span translate="no">${esc(it.by)}</span>`, it.at && `<time class="num">${esc(it.at.replace(/^\d{4}[-/](?=\d{1,2}[-/])/, ''))}</time>`].filter(Boolean).join('');
-  return `<article class="rp-it" translate="no"><i class="num">${i + 1}</i><div><h3 translate="no">${it.url ? extLink(it.url, esc(it.t)) : esc(it.t)}${f ? `<em class="${/高|High/i.test(f.lv) ? 'hi' : /低|Low/i.test(f.lv) ? 'lo' : ''}">${esc(f.k)} ${esc(f.lv)}</em>` : ''}</h3>
-    ${it.lead ? `<p translate="no">${bcMd(it.lead)}</p>` : ''}${rows.length ? `<dl translate="no">${rows.map(([k, v]) => k ? `<dt>${esc(k)}</dt><dd>${RP_STEP.test(k) ? steps(v) : bcMd(v)}</dd>` : `<dd class="all">${bcMd(v)}</dd>`).join('')}</dl>` : ''}
-    ${foot || num ? `<footer>${foot}<span class="grow"></span>${num}</footer>` : ''}</div></article>`;
+  return `<article class="rp-it" translate="no"><header><i class="num">${i + 1}</i><h3 translate="no">${it.url ? extLink(it.url, esc(it.t)) : esc(it.t)}</h3>${rpChip(f)}</header>
+    ${f?.why ? `<div class="rp-why" translate="no">${bcMd(f.why)}</div>` : ''}${it.lead ? `<div class="rp-r" translate="no">${bcMd(it.lead)}</div>` : ''}${rows.filter(r => !half.includes(r)).map(row).join('')}${half.length ? `<div class="rp-two">${half.map(([k, v]) => box(RP_RISK.test(k) ? 'risk' : 'pay', RP_RISK.test(k) ? 'alert' : 'coin', k, v)).join('')}</div>` : ''}
+    ${foot || num ? `<footer>${foot}<span class="grow"></span>${num}</footer>` : ''}</article>`;
 }
-const rpHtml = p => `<h2 translate="no">${bcMd(p.head)}</h2>${p.rest.some(l => l.trim()) && !p.items.length ? `<div class="bc-a" translate="no">${bcMd(p.rest.join('\n').trim())}</div>` : ''}${p.items.map(rpItem).join('')}${p.items.length && p.rest.some(l => l.trim()) ? `<div class="bc-a" translate="no">${bcMd(p.rest.join('\n').trim())}</div>` : ''}`;
+// 没分条的（如日报）：每行开头「台数：」这样的小标题加粗
+const rpRest = l => l.join('\n').trim().replace(/^(\s*(?:[-*•]|\d{1,2}[.、)])\s+)([^\s*`：:，,。]{2,12})([：:])/gm, '$1**$2**$3');
+const rpHtml = p => `<div class="rp-top" translate="no">${rpAmt(bcMd(p.head))}</div>${p.items.map(rpItem).join('')}${p.rest.some(l => l.trim()) ? `<div class="bc-a rp-rest" translate="no">${bcMd(rpRest(p.rest))}</div>` : ''}`;
 // 任务名里的「：2 条新内容」单独当数字显示
 const rpName = t => { const m = String(t).match(/^(.*?)[：:]\s*(\d+) 条新内容$/); return m ? [m[1], +m[2]] : [String(t), 0]; };
 
 // 对话里的那张卡
-function rpCard(id, title, text, at) {
-  const p = rpParse(text), [name, n0] = rpName(title), more = +(text.match(/\n另有 (\d+) 条/) || [])[1] || 0, n = n0 || p.items.length + more;
-  // 没分条的报告（如日报）：前三行要点
-  const list = p.items.length ? p.items.map(x => x.t) : p.rest.map(l => l.match(/^\s*(?:\d{1,2}\.|[-*•])\s+(.+)$/)?.[1]).filter(Boolean).map(l => rpLink(l)?.t || l), dot = !p.items.length && !/^\s*\d{1,2}\./m.test(p.rest.join('\n'));
+function rpCard(id, title, text, at, full) {
+  const p = rpParse(full || text), [name, n0] = rpName(title), more = full ? 0 : +(text.match(/\n另有 (\d+) 条/) || [])[1] || 0, n = n0 || p.items.length + more;
+  // 没分条的报告（如日报）：前三行要点，行首的小标题加粗
+  const list = p.items.length ? p.items.map(x => [esc(tkPlain(x.t)), rpFit(x)]) : p.rest.map(l => l.match(/^\s*(?:\d{1,2}\.|[-*•])\s+(.+)$/)?.[1]).filter(Boolean).map(l => [esc(tkPlain(rpLink(l)?.t || l)).replace(/^([^\s：:，,。]{2,12})[：:]/, '<b>$1</b>'), null]);
+  const dot = !p.items.length && !/^\s*\d{1,2}\./m.test(p.rest.join('\n')), left = p.items.length + more - 3;
   return `<button type="button" class="rp-card" onclick="rpOpen(${id})"><span class="rp-h">${ndsIcon('timer')}<b translate="no">${esc(name)}</b>${n ? `<span class="num">${L([`${n} 条`, `${n} item${n > 1 ? 's' : ''}`])}</span>` : ''}<span class="grow"></span><time class="num">${new Date(at * 1000).toTimeString().slice(0, 5)}</time></span>
-    <span class="rp-c" translate="no">${esc(tkPlain(p.head))}</span>${list.slice(0, 3).map((t, i) => `<span class="rp-l" translate="no"><i class="num">${dot ? '·' : i + 1}</i><span>${esc(tkPlain(t))}</span></span>`).join('')}</button>`;
+    <span class="rp-c" translate="no">${rpAmt(esc(tkPlain(p.head)))}</span>${list.length ? `<span class="rp-ls">${list.slice(0, 3).map(([t, f], i) => `<span class="rp-l" translate="no">${dot ? '' : `<i class="num">${i + 1}</i>`}<span>${t}</span>${rpChip(f)}</span>`).join('')}</span>` : ''}${left > 0 ? `<span class="rp-m">${L([`另有 ${left} 条`, `${left} more`])}</span>` : ''}</button>`;
 }
 
 // 弹窗：这个定时任务的历次报告，打开的是点的那一次

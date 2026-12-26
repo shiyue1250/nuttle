@@ -56,7 +56,7 @@ function asRender() {
   put($('asMks'), ses.crew || s && grp?.n > 1 ? `<button type="button" id="asCrew" aria-pressed="${!!ses.crew}" onclick="${ses.crew ? 'crewBack()' : `crewOpen(${gid})`}" title="${ses.crew ? L(['回到会话', 'Back to chat']) : L(['小组', 'Group'])}" aria-label="${ses.crew ? L(['回到会话', 'Back to chat']) : L(['小组', 'Group'])}">${[...new Set(ss.map(x => x.agent))].slice(0, 3).map(a => `<i>${agMark(a, 14)}</i>`).join('')}<span>${L(['小组', 'Group'])}</span>${!ses.crew && grp && crewFresh(grp) ? crewDot() : ''}</button>` : '');
   const it = (run, t, cls = '') => `<button type="button" class="ghost${cls}" onclick="${run}">${t}</button>`, rule = ses.pid != null ? it(`pjRuleOpen(${ses.pid})`, W('项目规则', 'Project rules')) : '', D = `this.closest('details')`;
   put($('asR'), (s && !ses.crew && ses.mode !== 'chat' ? `<button type="button" onclick="ses.mode='chat';asRender()">${L(['回到聊天', 'Back to chat'])}</button>` : '')
-    + (ses.crew ? agMore(it(`asPaneGo({k:'mem'})`, L(['成员', 'Members'])) + rule) : s ? agMore(it(`agRenameSession(${jsq(s.id)}, ${jsq(s.title)}, ${D})`, W('改名', 'Rename')) + rule
+    + (ses.crew ? (ses.pane ? '' : `<button type="button" onclick="asPaneGo({k:'mem'})">${ndsIcon('users')}${L(['成员', 'Members'])}<span class="num">${crew.groups[0]?.members.length || ''}</span></button>`) + agMore(rule) : s ? agMore(it(`agRenameSession(${jsq(s.id)}, ${jsq(s.title)}, ${D})`, W('改名', 'Rename')) + rule
       + (dsContext('as') ? it(`dsOpen('as','search')`, W('查找会话内容', 'Find in conversation')) + it(`dsOpen('as','history')`, W('协作记录', 'Activity')) : '')
       + (ses.mode === 'chat' ? it(`ses.mode='${s.term ? 'term' : 'log'}';asRender()`, L(['终端', 'Terminal'])) : '')
       + (s.agent === 'pi' ? it(`sdkOpen(${jsq(s.id)})`, W('Pi 会话设置', 'Pi chat settings')) : s.resumable ? it(`agHandoff(${jsq(s.id)})`, W('在外部终端打开', 'Open in an external terminal')) : '')
@@ -113,16 +113,17 @@ function asNewHtml(p, conns, c) {
 // 对话旁边那一栏：一轮的步骤、一份成品、小组成员。窗口够宽时占右边，窄时盖在对话上；再点一次、点 ×、按 Esc 都是收起
 function asPaneGo(p) {
   const o = ses.pane, f = $('asFeed'), el = document.activeElement?.closest('#asFeed [data-pane]'), y = el?.getBoundingClientRect().top, end = !!f && f.scrollHeight - f.scrollTop - f.clientHeight < 60;
-  ses.pane = p && o && o.k === p.k && o.id === p.id ? null : p; asPane();
+  ses.pane = p && o && o.k === p.k && o.id === p.id ? null : p;
+  if (ses.crew) { localStorage.crewPane = ses.pane ? 1 : 0; asRender(); } else asPane();   // 小组的成员栏：收起过就一直收着
   // 对话变窄会多折几行：原来在最底下的仍停在最底下，不然点的那一行留在原处
   if (f) f.scrollTop = end ? f.scrollHeight : f.scrollTop + (el ? el.getBoundingClientRect().top - y : 0);
 }
 function asPane() {
   const el = $('asPane'), p = ses.mode === 'chat' ? ses.pane : null, g = crew.groups[crew.g];
   const v = !p ? null : p.k === 'steps' ? asSteps(p.id) : p.k === 'pc' ? asPiece(p.id)
-    : g && { t: L(['成员', 'Members']), n: g.members.length, act: `<button type="button" class="bt" onclick="crewAdd(this)">＋ ${L(['拉进', 'Add'])}</button>`, h: crewMemHtml(g) };
+    : (g || ses.crew) && { t: L(['成员', 'Members']), n: g?.members.length, act: g && `<button type="button" class="bt" onclick="crewAdd(this)">＋ ${L(['拉进', 'Add'])}</button>`, h: g ? crewMemHtml(g) : '' };
   const b = el.querySelector('.as-pb'), key = v ? p.k + p.id : '', same = !!b && el._key === key, y = same ? b.scrollTop : 0, end = same && b.scrollHeight - b.scrollTop - b.clientHeight < 40;
-  $('asLay').classList.toggle('with-pane', !!v); el.hidden = !v; el._key = key;
+  $('asLay').classList.toggle('with-pane', !!v); $('asLay').dataset.pane = v ? p.k : ''; el.hidden = !v; el._key = key;
   put(el, v ? paneHd(v.t, v.n, v.act, 'asPaneGo()') + `<div class="as-pb">${v.h}</div>` : '');
   if (v) { const n = el.querySelector('.as-pb'); n.scrollTop = v.live && (!same || end) ? n.scrollHeight : y; }
   document.querySelectorAll('#asFeed [data-pane]').forEach(x => x.setAttribute('aria-expanded', String(x.dataset.pane === key)));

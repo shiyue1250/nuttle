@@ -16,7 +16,7 @@
 #page-sc .sc-grp>.set-list+header,#page-sc .sc-grp .set-list~h3,#scComp>.ai-list~h3{margin-top:34px}
 #page-sc .set-list,#page-sc #acctBox.set-list{display:block;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;overflow:visible}
 /* 一行：左边名字，右边现状与按钮；整行能点的带箭头 */
-#page-sc .set-row{display:flex;flex-flow:row wrap;align-items:center;gap:4px 14px;box-sizing:border-box;width:100%;min-height:56px;height:auto;margin:0;padding:8px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;box-shadow:none;color:var(--ink);font-size:14px;font-weight:400;text-align:left}
+#page-sc .set-row{display:flex;flex-flow:row wrap;align-items:center;justify-content:flex-end;gap:4px 14px;box-sizing:border-box;width:100%;min-height:56px;height:auto;margin:0;padding:8px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;box-shadow:none;color:var(--ink);font-size:14px;font-weight:400;text-align:left}
 #page-sc .set-row[hidden]{display:none}#page-sc .set-row>*{align-self:center;margin:0}
 #page-sc .set-row>.set-k{display:inline-flex;flex:1 1 auto;align-items:center;gap:8px;width:auto;min-width:0;padding:0;color:var(--ink);font-size:14px;font-weight:500;line-height:1.5}
 #page-sc .set-row>.set-v{display:flex;flex:0 1 auto;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:2px 6px;min-width:0;max-width:430px;margin:0;color:var(--ink-m);font-size:13px;font-weight:400;line-height:1.5;text-align:right;overflow-wrap:anywhere}
