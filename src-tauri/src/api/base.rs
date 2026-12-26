@@ -965,7 +965,8 @@ pub(super) async fn api_find(State(app): State<Shared>, Query(q): Q) -> R {
         } else if !plat.is_empty() {
             // 聚焦模式「数据」（续）：按平台列主体内容（不含评论、聊天里的单条消息），每页 20，关键词可空
             let page: i64 = q.get("page").and_then(|s| s.parse().ok()).unwrap_or(1).max(1);
-            let mut sql = String::from("SELECT platform, kind, id, last_seen, data FROM entities WHERE platform=?1 AND kind NOT IN ('comment','message','live_comment','live_speech','live_member')");
+            // 先只按索引排出这 20 条的行号，再取内容：直接排要把这个平台的正文全读一遍（小红书 9,700 条 80 → 4 毫秒）
+            let mut sql = String::from("SELECT platform, kind, id, last_seen, data FROM entities WHERE rowid IN (SELECT rowid FROM entities WHERE platform=?1 AND kind NOT IN ('comment','message','live_comment','live_speech','live_member')");
             let mut args = vec![Sql::Text(plat.to_string())];
             // 带 kind 时只列这一类（小窗一个来源一个页签，微信本机的收藏和会话分开）
             if let Some(k) = q.get("kind").map(|s| s.trim()).filter(|s| !s.is_empty()) {
@@ -977,7 +978,7 @@ pub(super) async fn api_find(State(app): State<Shared>, Query(q): Q) -> R {
                 sql += &format!(" AND {has}");
                 args.extend(a);
             }
-            sql += &format!(" ORDER BY last_seen DESC LIMIT 20 OFFSET {}", (page - 1) * 20);
+            sql += &format!(" ORDER BY last_seen DESC LIMIT 20 OFFSET {}) ORDER BY last_seen DESC", (page - 1) * 20);
             rows(&db, &sql, params_from_iter(args)).map_err(ie)?.into_iter().map(with_fields).collect()
         } else if verbatim && kw.is_empty() {
             rows(&db, "SELECT platform,kind,id,last_seen,data FROM entities ORDER BY first_seen DESC,rowid DESC LIMIT 20", [])
