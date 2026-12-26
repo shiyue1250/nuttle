@@ -188,32 +188,57 @@ async fn probe(cmd: &str) -> Result<Option<String>, ()> {
     }
 }
 
+/// 各家装没装：照上次查到的答，不让人等；从没查过的（第一次用、刚加的）才当场查。重查归 `refresh`。
+/// 原来半小时一过期、每次启动，左栏的项目和会话都要等十几家 `--version` 全答完：2026-12-26 实测启动后空了 25 秒以上
 pub async fn installed() -> HashMap<String, Option<String>> {
-    static CHECK:tokio::sync::Mutex<()>=tokio::sync::Mutex::const_new(());
-    static CHECKED:std::sync::atomic::AtomicI64=std::sync::atomic::AtomicI64::new(0);
-    let _check=CHECK.lock().await;
-    // 半小时才重查：原来 60 秒，界面每次刷新都把十几家 `--version` 全跑一遍（实测 30 分钟起 268 个 cmd）；刚装的点「重新检查」立刻能看到
-    if now()-CHECKED.load(std::sync::atomic::Ordering::Acquire)>1800{*INSTALLED.lock().unwrap_or_else(|e|e.into_inner())=None;CHECKED.store(now(),std::sync::atomic::Ordering::Release);}
-    let known = INSTALLED.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default();
-    let todo: Vec<Spec> = specs().into_iter().filter(|s| !known.contains_key(&s.id)).collect();
-    if todo.is_empty() {
-        return known;
+    let unknown = || {
+        let known = installed_now();
+        specs().into_iter().filter(|s| !known.contains_key(&s.id)).collect::<Vec<Spec>>()
+    };
+    if !unknown().is_empty() {
+        let _check = CHECK.lock().await;
+        probe_all(unknown()).await;
     }
-    let found = futures_util::future::join_all(todo.iter().map(|s| probe(&s.cmd))).await;
-    let mut g = INSTALLED.lock().unwrap_or_else(|e| e.into_inner());
-    let m = g.get_or_insert_with(HashMap::new);
-    for (s, v) in todo.into_iter().zip(found) {
-        if let Ok(v) = v {
-            m.insert(s.id, v);
-        }
-    }
-    m.clone()
+    installed_now()
 }
 
-/// 项目页「这台电脑上的 AI」：装了的带版本、没装的只给名字；recheck 先清掉缓存再查一遍
+static CHECK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// 没答上来的留着原来的结果；从没查到过的先当没装，免得一家卡住、所有人跟着等 20 秒。返回是不是都答了
+async fn probe_all(list: Vec<Spec>) -> bool {
+    let found = futures_util::future::join_all(list.iter().map(|s| probe(&s.cmd))).await;
+    let all = found.iter().all(|v| v.is_ok());
+    let mut g = INSTALLED.lock().unwrap_or_else(|e| e.into_inner());
+    let m = g.get_or_insert_with(HashMap::new);
+    for (s, v) in list.into_iter().zip(found) {
+        match v {
+            Ok(v) => { m.insert(s.id, v); }
+            Err(()) => { m.entry(s.id).or_insert(None); }
+        }
+    }
+    all
+}
+
+/// 启动时先照上次的答（要在开始接请求之前调）
+pub fn recall(db: &Connection) {
+    if let Ok(m) = serde_json::from_str(&crate::store::setting(db, "agent_installed", "")) {
+        *INSTALLED.lock().unwrap_or_else(|e| e.into_inner()) = Some(m);
+    }
+}
+
+/// 全部重查一遍并记下来；查的时候别处照旧用原来的结果
+async fn refresh(app: &Shared) -> bool {
+    let _check = CHECK.lock().await;
+    let all = probe_all(specs()).await;
+    let v = json!(installed_now()).to_string();
+    crate::store::with_db(app, move |db| if let Err(e) = crate::store::set_setting(db, "agent_installed", &v) { crate::elog!("[nuttle] 各家 AI 的安装情况没存下：{e}"); }).await;
+    all
+}
+
+/// 项目页「这台电脑上的 AI」：装了的带版本、没装的只给名字；recheck 先重查一遍
 pub async fn ai_list(app:&Shared,recheck: bool) -> Value {
     if recheck {
-        *INSTALLED.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        refresh(app).await;
     }
     let inst = installed().await;
     let mut missing: Vec<Value> = specs().into_iter().filter(|s| inst.get(&s.id).cloned().flatten().is_none()).map(|s| json!({ "id": s.id, "name": s.name, "cmd": s.cmd })).collect();
@@ -584,6 +609,7 @@ pub async fn run(app: Shared) {
     // 自定义的 AI 读进来，各家装没装先在后台查一遍（一览发给手机时直接用）
     load_custom(&app.db());
     load_acp_models(&app.db());
+    let all = refresh(&app).await;
     if installed().await.get("codex").cloned().flatten().is_some() {
         load_codex_opts().await;
     }
@@ -595,6 +621,10 @@ pub async fn run(app: Shared) {
         tokio::time::sleep(std::time::Duration::from_secs(60)).await;
         // 模型列表每小时重问一次：原来只在启动时问，应用开着时新出的模型（2026-12-12 GPT-6.3 Astra）选不到，要重启才有
         minutes += 1;
+        // 装没装半小时重查一次；启动那会儿机器忙，有没答上来的，过一分钟补一次
+        if minutes % 30 == 0 || (minutes == 1 && !all) {
+            refresh(&app).await;
+        }
         if minutes % 60 == 0 {
             if installed().await.get("codex").cloned().flatten().is_some() {
                 load_codex_opts().await;

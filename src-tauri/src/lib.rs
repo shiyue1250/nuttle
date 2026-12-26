@@ -161,6 +161,7 @@ fn background(app: &store::Shared) {
     // 网页版手机已撤掉：以前配过的作废官网链接、清本机记录（phone.rs）
     tokio::spawn(phone::cleanup(app.clone()));
     // 项目会话：回收空闲的 Claude Code / Codex 进程
+    agent::recall(&app.db());
     tokio::spawn(agent::run(app.clone()));
     tokio::spawn(phone_todo::run(app.clone()));
     // 拆镜头队列：上次在拆的回到排队；之前拆过的视频补进底稿表

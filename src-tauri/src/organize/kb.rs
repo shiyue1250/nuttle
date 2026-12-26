@@ -696,11 +696,12 @@ pub static UPTO: Mutex<Option<i64>> = Mutex::new(None);
 /// 不像真编译那样把每条连评论拼成树（攒了 50 天、12 万条时要 8 秒，点「更新」干等）。
 /// 口径同 fresh_units：有字的才算、单条最多算 2000 字、微信只数关注 / 参与的会话、邮件只数往来信、聊天和直播里更早发的不算；
 /// 没有对应内容的资源不数、同一条存过几处不去重（真实库 118,098 对 118,117）。
-/// 新进来超过 2 万条时每 8 条数 1 条再乘回去：12 万条全数要 0.8 秒，抽着数误差 1% 以内，拿来估天数和 token 够了
+/// 新进来超过 2 万条时只抽约 1 万条数、再乘回去，攒得再多也不会更慢：14.8 万条全数要 0.96 秒，抽着数 0.17 秒，条数差 0.1%、字数差 4%，拿来估天数和 token 够了
 pub fn backlog(db: &Connection) -> Result<(usize, usize, i64), String> {
     let t = now();
     let since = config(db)["last_until"].as_i64().filter(|x| *x > 0).unwrap_or(t - FIRST_BACK);
-    let every: i64 = if store::count(db, "SELECT COUNT(*) FROM entities WHERE first_seen >= ?1", [since]).map_err(ie)? > 20_000 { 8 } else { 1 };
+    let new = store::count(db, "SELECT COUNT(*) FROM entities WHERE first_seen >= ?1", [since]).map_err(ie)?;
+    let every: i64 = if new > 20_000 { new / 10_000 } else { 1 };
     let (n, chars): (i64, i64) = db
         .query_row(
             "SELECT COUNT(*), COALESCE(SUM(MIN(n, 2000)), 0) FROM (
