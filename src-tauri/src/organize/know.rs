@@ -26,8 +26,11 @@ fn grams(s: &str) -> HashSet<String> {
 
 /// 条目标题和能力对得上：能力核心名的二字组至少有两个出现在标题里
 pub fn matches(core: &str, title: &str) -> bool {
-    let (a, b) = (grams(core), grams(title));
-    a.intersection(&b).count() >= 2.min(a.len())
+    hit(&grams(core), &grams(title))
+}
+
+fn hit(core: &HashSet<String>, title: &HashSet<String>) -> bool {
+    core.intersection(title).count() >= 2.min(core.len())
 }
 
 const MATURITY: [&str; 5] = ["", "产品化，可直接给", "有可复用代码", "做过一次", "只调研过"];
@@ -99,12 +102,13 @@ pub fn keep_apart(db: &Connection, a: i64, b: i64) -> rusqlite::Result<()> {
 /// 知识首页
 pub fn home(db: &Connection) -> Value {
     let its = items(db);
+    let titles: Vec<HashSet<String>> = its.iter().map(|i| grams(&i.title)).collect();   // 每条标题只拆一遍，别放进下面按能力走的循环里
     let abs = abilities(db);
     let list: Vec<Value> = abs
         .iter()
         .map(|(id, name, m)| {
-            let c = core(name);
-            let mine: Vec<&Item> = its.iter().filter(|i| matches(&c, &i.title)).collect();
+            let c = grams(&core(name));
+            let mine: Vec<&Item> = its.iter().zip(&titles).filter(|(_, t)| hit(&c, t)).map(|(i, _)| i).collect();
             let (st, tone) = situation(&mine, *m);
             json!({ "id": id, "name": name, "maturity": m, "situation": st, "tone": tone, "items": mine.len() })
         })
