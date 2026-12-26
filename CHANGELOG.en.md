@@ -126,6 +126,7 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Fixed: Chinese could not be typed in the search boxes for mail and Bot tasks
 - Fixed: Search started before a pinyin word was chosen
 - Fixed: For very large responses, the right side listed only the fields of the first 50 records
+- Fixed: An endpoint was marked "Check mapping" by mistake after opening a few videos without comments
 - Fixed: Background tasks, usage details, skill categories and project reports stayed in Chinese in the English interface
 - Fixed: Labels such as “Failed” and “Not connected” were gray; they are red now
 - Fixed: The capture certificate stayed on the computer after Nuttle was uninstalled (Windows)

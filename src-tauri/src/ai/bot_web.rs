@@ -289,7 +289,7 @@ fn archive(db: &mut Connection, page: &Value) -> rusqlite::Result<()> {
     tx.execute("INSERT INTO raw(ts,source,host,path,url,body,bytes) VALUES(?1,'bot-web',?2,?3,?4,?5,?6)",
         rusqlite::params![page["fetched_at"].as_i64().unwrap_or_else(store::now), u.host_str().unwrap_or(""), u.path(), url, body, body.len() as i64])?;
     store::store_at(&tx, &store::Hit { items: vec![data.as_object().unwrap().clone()], source: SOURCE.into(), kind: "record".into(),
-        platform: "bot-web".into(), entity: "page".into(), card: String::new(), version: String::new(), mapped: false }, None)?;
+        platform: "bot-web".into(), entity: "page".into(), card: String::new(), version: String::new(), mapped: false, blank: false }, None)?;
     tx.commit()
 }
 

@@ -1385,6 +1385,11 @@ pub fn open(data: PathBuf) -> Result<App, Box<dyn std::error::Error>> {
     }
     db.execute("CREATE INDEX IF NOT EXISTS idx_raw_stats ON raw(host, path, ts, bytes)", [])?;
     // 以前入库的话题标记去掉一次（新的入库时就去，见 upsert_entities）
+    if setting(&db, "stale_recounted", "") != "1" {
+        // 没有评论的页面早先也算提取失败，攒够 3 次就把好的卡标成失效；判断改了，重新记一次
+        db.execute("UPDATE mappings SET status='ok', zero_streak=0 WHERE status='stale'", [])?;
+        set_setting(&db, "stale_recounted", "1")?;
+    }
     if setting(&db, "topic_marks_cleaned", "") != "1" {
         db.execute("UPDATE entities SET data=replace(data, ?1, '') WHERE platform IN ('xiaohongshu','weixin') AND kind IN ('note','video') AND instr(data, ?1)>0", [TOPIC_MARK])?;
         set_setting(&db, "topic_marks_cleaned", "1")?;
@@ -2146,11 +2151,23 @@ pub struct Hit {
     pub version: String,
     /// 命中的是 mappings 表里的规则（要记账），而不是内置提取器
     pub mapped: bool,
+    /// 列表还在、只是一条也没有（没人评论的视频）：卡没坏，不算空转
+    pub blank: bool,
 }
 
 impl Hit {
     fn none() -> Self {
-        Hit { items: vec![], source: String::new(), kind: String::new(), platform: String::new(), entity: String::new(), card: String::new(), version: String::new(), mapped: false }
+        Hit { items: vec![], source: String::new(), kind: String::new(), platform: String::new(), entity: String::new(), card: String::new(), version: String::new(), mapped: false, blank: false }
+    }
+}
+
+/// 条目路径指的列表还在、只是空的；路径带 `*` 的看 `*` 前面那一段
+fn blank_list(cfg: &Obj, data: &Value) -> bool {
+    let path = cfg.get("item_path").and_then(Value::as_str).unwrap_or("");
+    match dig(data, path.split('*').next().unwrap_or("")) {
+        Value::Array(a) => a.is_empty(),
+        Value::Object(m) => path.contains('*') && m.is_empty(),
+        _ => false,
     }
 }
 
@@ -2206,9 +2223,12 @@ fn extract_with(maps: &[Obj], host: &str, path: &str, query: &str, data: &Value)
                 card: String::new(),
                 version: String::new(),
                 mapped: false,
+                blank: false,
             };
         }
     }
+    // 一个接口可能合得上两张卡（B 站的 /wbi/view 和 /view/detail）：先到的取不出来就让下一张试，都取不出来记在先到的那张上
+    let mut first = None;
     for cfg in maps {
         let pattern = cfg.get("pattern").and_then(Value::as_str).unwrap_or("");
         // 映射卡可以限定域名，避免 feed 这种短片段误伤别的平台
@@ -2220,10 +2240,16 @@ fn extract_with(maps: &[Obj], host: &str, path: &str, query: &str, data: &Value)
             ctx.insert("host".into(), json!(host));
             ctx.insert("path".into(), json!(path));
             ctx.insert("q".into(), query_obj(query));
-            return Hit { items: config_extract_ctx(cfg, data, &ctx), source: pattern.to_string(), kind, platform, entity, card, version, mapped: true };
+            let items = config_extract_ctx(cfg, data, &ctx);
+            let blank = items.is_empty() && blank_list(cfg, data);
+            let hit = Hit { items, source: pattern.to_string(), kind, platform, entity, card, version, mapped: true, blank };
+            if !hit.items.is_empty() {
+                return hit;
+            }
+            first.get_or_insert(hit);
         }
     }
-    Hit::none()
+    first.unwrap_or_else(Hit::none)
 }
 
 /// 单测用：按「现在」入库（正式入库走 ingest_rows，同步进来的带原采集时间）
@@ -2266,13 +2292,13 @@ pub(crate) fn store_at(db: &Connection, hit: &Hit, seen: Option<i64>) -> rusqlit
     }
     if hit.mapped && seen.is_none() {
         // 记账：命中了但连续 3 次一条都提不出来，多半是网站改版了，标 stale 让控制台和 list_mappings 看得见
-        let n = hit.items.len() as i64;
+        let (n, ok) = (hit.items.len() as i64, hit.blank || !hit.items.is_empty());
         db.execute(
             "UPDATE mappings SET hits = hits + 1, produced = produced + ?1, last_hit = ?2, \
-             zero_streak = CASE WHEN ?1 = 0 THEN zero_streak + 1 ELSE 0 END, \
-             status = CASE WHEN ?1 = 0 AND zero_streak + 1 >= 3 THEN 'stale' ELSE 'ok' END \
+             zero_streak = CASE WHEN ?4 THEN 0 ELSE zero_streak + 1 END, \
+             status = CASE WHEN NOT ?4 AND zero_streak + 1 >= 3 THEN 'stale' ELSE 'ok' END \
              WHERE pattern = ?3",
-            params![n, now(), hit.source],
+            params![n, now(), hit.source, ok],
         )?;
     }
     Ok(())
@@ -3429,6 +3455,19 @@ mod tests {
         assert_eq!((hits, parts), (4, 3), "20 段，一趟 8 条线程各搜一段");
         let (all, next) = search_raw(&app.db(), "标题", None, std::time::Duration::from_secs(9)).unwrap();
         assert_eq!((all.len(), all[0]["hits"].as_i64(), next), (3, Some(2), None), "同一接口合成一条，新的在前");
+    }
+
+    #[test]
+    fn the_next_card_gets_its_turn_when_the_first_finds_nothing() {
+        let card = |pattern: &str, path: &str| json!({"pattern": pattern, "item_path": path, "fields": "{\"id\":\"id\",\"title\":\"t\"}", "kind": "record"}).as_object().unwrap().clone();
+        let maps = [card("/wbi/view", "data"), card("/view/detail", "data.View")];
+        let run = |data: Value| {
+            let hit = extract_with(&maps, "a.com", "/x/wbi/view/detail", "", &data);
+            (hit.source, hit.items.len(), hit.blank)
+        };
+        assert_eq!(run(json!({"data": {"View": {"id": 7, "t": "标题"}}})), ("/view/detail".to_string(), 1, false));
+        assert_eq!(run(json!({"data": {"other": 1}})), ("/wbi/view".to_string(), 0, false));
+        assert_eq!(run(json!({"data": []})), ("/wbi/view".to_string(), 0, true), "列表还在、只是空的");
     }
 
     #[test]

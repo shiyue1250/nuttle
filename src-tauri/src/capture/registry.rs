@@ -1252,26 +1252,30 @@ mod tests {
         let app = store::open(dir.clone()).unwrap();
         let db = app.db();
         let empty = json!({"data":{"comments":[]}});
+        let moved = json!({"data":{"list":[{"id":"c9"}]}});   // 网站改版：列表换了地方
         let one = json!({"data":{"comments":[{"id":"c9","note_id":"n","content":"x","user_info":{"user_id":"u","nickname":"k"}}]}});
         let status = |db: &rusqlite::Connection| -> String {
             db.query_row("SELECT COALESCE(status,'') FROM mappings WHERE pattern='/api/sns/web/v2/comment/page'", [], |r| r.get(0)).unwrap()
         };
-        for _ in 0..2 {
-            let hit = store::extract(&db, "edith.xiaohongshu.com", "/api/sns/web/v2/comment/page", &empty);
-            store::store(&db, &hit).unwrap();
-        }
+        let feed = |v: &Value, n: usize| {
+            for _ in 0..n {
+                let hit = store::extract(&db, "edith.xiaohongshu.com", "/api/sns/web/v2/comment/page", v);
+                store::store(&db, &hit).unwrap();
+            }
+        };
+        feed(&empty, 4);
+        assert_eq!(status(&db), "ok", "列表还在、只是没人评论，不算失效");
+        feed(&moved, 2);
         assert_eq!(status(&db), "ok", "两次空命中还不算失效");
-        let hit = store::extract(&db, "edith.xiaohongshu.com", "/api/sns/web/v2/comment/page", &empty);
-        store::store(&db, &hit).unwrap();
+        feed(&moved, 1);
         assert_eq!(status(&db), "stale");
-        let hit = store::extract(&db, "edith.xiaohongshu.com", "/api/sns/web/v2/comment/page", &one);
-        store::store(&db, &hit).unwrap();
+        feed(&one, 1);
         assert_eq!(status(&db), "ok", "提出来一条就恢复");
         let _ = store::query_entities(&db, "", "", "", "", "", "", true, 1, 0).unwrap();
         let (hits, produced): (i64, i64) = db
             .query_row("SELECT hits, produced FROM mappings WHERE pattern='/api/sns/web/v2/comment/page'", [], |r| Ok((r.get(0)?, r.get(1)?)))
             .unwrap();
-        assert_eq!((hits, produced), (4, 1));
+        assert_eq!((hits, produced), (8, 1));
         // 导出：库里要有一条命中的原始响应
         db.execute(
             "INSERT INTO raw (ts,source,host,path,url,body) VALUES (1,'t','edith.xiaohongshu.com','/api/sns/web/v2/comment/page','https://edith.xiaohongshu.com/api/sns/web/v2/comment/page?tok=1',?1)",
