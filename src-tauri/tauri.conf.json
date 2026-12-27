@@ -27,6 +27,7 @@
     "macOS": {
       "signingIdentity": "B3EDDFC8CD8059B350AEA1B09201A0FF09B6222F",
       "infoPlist": "macos/Info.plist",
+      "entitlements": "macos/Entitlements.plist",
       "files": {
         "Resources/en.lproj/InfoPlist.strings": "macos/en.strings",
         "Resources/zh-Hans.lproj/InfoPlist.strings": "macos/zh-Hans.strings",

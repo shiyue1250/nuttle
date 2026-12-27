@@ -298,7 +298,7 @@ pub(super) fn state(app: &Shared, lite: bool) -> R {
             "scripts": ext_scripts,
             "err": ext_err,
             // 插件版本 vs 本应用内置的版本：不一致时控制台提示去更新
-            "version": app.ext_ver.lock().unwrap_or_else(|p| p.into_inner()).clone(),
+            "version": app.ext_ver.lock().unwrap_or_else(|p| p.into_inner()).0.clone(),
             "latest": ext_latest(),
         },
         // 实时采集：最近 12 条原始记录，控制台用它证明数据真的在进来

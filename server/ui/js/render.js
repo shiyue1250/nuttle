@@ -133,6 +133,15 @@ function slideDrag(e, el) {
     el.setPointerCapture(m.pointerId); el.scrollTo({ left: s - (m.clientX - x), behavior: 'instant' });
   };
 }
+// 没有 ::scroll-button 的浏览器（macOS 的系统 WebKit），箭头是这一排自己的 ::before / ::after：点在露着的箭头上，往那边滚一屏
+if (!CSS.supports('selector(::scroll-button(*))')) addEventListener('click', e => {
+  const el = e.target, b = el.getBoundingClientRect?.(), left = b && e.clientX < b.left + 28;
+  if (!left && !(e.clientX > b?.right - 28)) return;
+  const s = getComputedStyle(el, left ? '::before' : '::after');
+  if (s.positionAnchor !== '--slide' || s.visibility !== 'visible') return;
+  e.preventDefault(); e.stopPropagation();
+  el.scrollBy({ left: el.clientWidth * (left ? -.85 : .85), behavior: 'smooth' });
+}, true);
 // 输入框上沿的拖动条：往上拖把输入框拉高（会话页和 Bot 页共用一个高度，记在本机）；双击回到随内容自动长高
 function inGrip(e) {
   const root = document.documentElement.style, set = h => { if (h) root.setProperty('--in-h', h + 'px'); else root.removeProperty('--in-h'); try { h ? localStorage.setItem('inH', h) : localStorage.removeItem('inH'); } catch {} };

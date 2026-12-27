@@ -3,7 +3,7 @@
 body{overflow-wrap:break-word}
 :is(.cd-tl .e>div,.kn-chg>*,.sh-topic>span:not(.grow),.sh-meta>span,.sk-row .t>*,.sk-sec,.fl-pick label>span,#tmTransferBody h3,#tmAdminBody .set-row>b){min-width:0;overflow-wrap:anywhere}
 #ffThread>*{min-width:0}.dd-opt-sub{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
-:is(.fl-tabs button>span,.wr-fill,#wrT){max-width:100%;overflow:hidden;text-overflow:ellipsis}.fl-tabs button>span{max-width:14em}
+:is(.wr-fill,#wrT){max-width:100%;overflow:hidden;text-overflow:ellipsis}.fl-tabs button>span{max-width:14em;overflow:hidden;text-overflow:ellipsis}
 :where(.chip,.lvl-badge,.st-status-pill,.cnt){margin:0;padding:0;border:0;border-radius:0;background:none;color:var(--ink-m);font-family:inherit;font-size:12.5px;font-weight:400}
 :where(.chip.m,.chip.w,.lvl-badge.on,.st-status-pill.pub){color:var(--brand)}:where(.chip.a,.lvl-badge.warn,.st-status-pill.pending){color:var(--acorn)}:where(.chip.b,.lvl-badge.bad){color:var(--stop)}
 :where(button.chip,.chip[onclick]){height:28px;min-height:0;padding:0 10px;border-radius:8px;background:var(--fill);color:var(--ink);cursor:pointer}:where(.chip[onclick].w){background:var(--brand);color:var(--btn-fg)}
@@ -28,10 +28,17 @@ button.olink{display:inline;min-height:0;margin:0;padding:0;border:0;border-radi
 .tm-pick>summary::after{content:"";flex:none;width:6px;height:6px;margin:-3px 2px 0 8px;border:solid var(--ink-m);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}summary>.nds-glyph:last-child:not(:first-child),.th-f>.nds-glyph{width:14px;height:14px}
 /* 一行排不下的（小组成员、页签、筛选）：不换行，左右滑；没显示完的那头出箭头，滑到头箭头自己消失。滚轮和按住拖见 js/render.js */
 .slide{display:flex;flex-wrap:nowrap;min-width:0;overflow:auto hidden;overscroll-behavior-x:contain;scroll-behavior:smooth;scrollbar-width:none}.slide>*{flex:none}
-:is(.slide,#btTabs,#scNav,#ndsFindKinds,#ndsLibraryTabs,#wfBar,#mdvSessions,.plat-pills,.tm-adm-nav,.fc-tools .seg,dialog.drawer .seg,.in-jsw,.pub-bars)::scroll-button(*){position:absolute;position-anchor:auto;align-self:anchor-center;width:28px;height:28px;margin:0;padding:0;border:0;border-radius:8px;background:var(--slide,var(--surface));color:var(--ink-2);font:600 17px/26px var(--font);cursor:pointer}
-:is(.slide,#btTabs,#scNav,#ndsFindKinds,#ndsLibraryTabs,#wfBar,#mdvSessions,.plat-pills,.tm-adm-nav,.fc-tools .seg,dialog.drawer .seg,.in-jsw,.pub-bars)::scroll-button(left){content:"‹" / "向左";left:anchor(left);box-shadow:10px 0 10px -2px var(--slide,var(--surface))}:is(.slide,#btTabs,#scNav,#ndsFindKinds,#ndsLibraryTabs,#wfBar,#mdvSessions,.plat-pills,.tm-adm-nav,.fc-tools .seg,dialog.drawer .seg,.in-jsw,.pub-bars)::scroll-button(right){content:"›" / "向右";right:anchor(right);box-shadow:-10px 0 10px -2px var(--slide,var(--surface))}
-:is(.slide,#btTabs,#scNav,#ndsFindKinds,#ndsLibraryTabs,#wfBar,#mdvSessions,.plat-pills,.tm-adm-nav,.fc-tools .seg,dialog.drawer .seg,.in-jsw,.pub-bars)::scroll-button(*):hover{background:var(--fill);color:var(--ink)}:is(.slide,#btTabs,#scNav,#ndsFindKinds,#ndsLibraryTabs,#wfBar,#mdvSessions,.plat-pills,.tm-adm-nav,.fc-tools .seg,dialog.drawer .seg,.in-jsw,.pub-bars)::scroll-button(*):disabled{visibility:hidden}#btTabs{--slide:var(--fill)}
-:lang(en) :is(.slide,#btTabs,#scNav,#ndsFindKinds,#ndsLibraryTabs,#wfBar,#mdvSessions,.plat-pills,.tm-adm-nav,.fc-tools .seg,dialog.drawer .seg,.in-jsw,.pub-bars)::scroll-button(left){content:"‹" / "Scroll left"}:lang(en) :is(.slide,#btTabs,#scNav,#ndsFindKinds,#ndsLibraryTabs,#wfBar,#mdvSessions,.plat-pills,.tm-adm-nav,.fc-tools .seg,dialog.drawer .seg,.in-jsw,.pub-bars)::scroll-button(right){content:"›" / "Scroll right"}
+:is(.slide,#btTabs,#scNav,#ndsFindKinds,#ndsLibraryTabs,#wfBar,#mdvSessions,.plat-pills,.tm-adm-nav,.fc-tools .seg,dialog.drawer .seg,.in-jsw,.pub-bars){
+&::scroll-button(*){position:absolute;position-anchor:auto;align-self:anchor-center;width:28px;height:28px;margin:0;padding:0;border:0;border-radius:8px;background:var(--slide,var(--surface));color:var(--ink-2);font:600 17px/26px var(--font);cursor:pointer}
+&::scroll-button(left){content:"‹" / "向左";left:anchor(left);box-shadow:10px 0 10px -2px var(--slide,var(--surface))}&::scroll-button(right){content:"›" / "向右";right:anchor(right);box-shadow:-10px 0 10px -2px var(--slide,var(--surface))}
+&::scroll-button(*):hover{background:var(--fill);color:var(--ink)}&::scroll-button(*):disabled{visibility:hidden}
+:lang(en) &::scroll-button(left){content:"‹" / "Scroll left"}:lang(en) &::scroll-button(right){content:"›" / "Scroll right"}
+/* 没有 ::scroll-button 的（macOS 的系统 WebKit）：同样的箭头画在 ::before / ::after 上，滚到头由滚动时间线收起；点击见 js/render.js */
+@supports not selector(::scroll-button(*)){scroll-timeline:--slide inline;anchor-name:--slide;anchor-scope:--slide;
+&::before,&::after{visibility:hidden;position:absolute;position-anchor:--slide;align-self:anchor-center;z-index:1;width:28px;height:28px;border-radius:8px;background:var(--slide,var(--surface));color:var(--ink-2);font:600 17px/26px var(--font);text-align:center;cursor:pointer;animation:slide-l linear both;animation-timeline:--slide}
+&::before{content:"‹" / "";left:anchor(left);box-shadow:10px 0 10px -2px var(--slide,var(--surface))}&::after{content:"›" / "";right:anchor(right);box-shadow:-10px 0 10px -2px var(--slide,var(--surface));animation-name:slide-r}}}
+#btTabs{--slide:var(--fill)}@supports not selector(::scroll-button(*)){.pub-bars{position:static}}
+@keyframes slide-l{0%{visibility:hidden}.1%,100%{visibility:visible}}@keyframes slide-r{0%,99.9%{visibility:visible}100%{visibility:hidden}}
 /* 读取中：四分之一秒内读到的不闪出来 */
 .tm-loading{animation:read-in .15s .25s backwards}@keyframes read-in{from{opacity:0}}.wk-err{grid-column:1/-1}.nds-empty>svg{width:46px;height:46px;padding:12px}#prState:not(.pr-state)>.nds-empty{margin-block:12vh}
 /* 页签里的数字不跟着名字加粗 */

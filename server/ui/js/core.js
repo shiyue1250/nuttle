@@ -106,7 +106,15 @@ class NtSelect extends HTMLElement {
 customElements.define('nt-select', NtSelect);
 // 只在 Nuttle 桌面窗口里（有 Tauri IPC）才显示自绘的标题栏按钮
 if (window.__TAURI_INTERNALS__) document.documentElement.classList.add('tauri');
-if (/Mac/.test(navigator.platform)) document.documentElement.classList.add('mac');
+if (/Mac/.test(navigator.platform)) {
+  const root = document.documentElement, d = document.body.appendChild(document.createElement('div'));
+  root.classList.add('mac');
+  // 滚动条占多宽：macOS 平时浮在内容上、不占位置，接了鼠标或设成一直显示时占。样式里的 --sb 跟着变，不写时按 10px 算
+  d.style.cssText = 'position:fixed;visibility:hidden;width:50px;height:50px;overflow-y:scroll';
+  new ResizeObserver(() => root.style.setProperty('--sb', d.offsetWidth - d.clientWidth + 'px')).observe(d);
+}
+// macOS 的系统 WebKit 没有这个
+window.requestIdleCallback ??= f => setTimeout(f, 200);
 // 快捷键提示按系统写：Mac 是 ⌘K（按键处理两种都认）
 const MODK = /Mac/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
 document.querySelectorAll('kbd.kp-k').forEach(k => k.textContent = MODK);
@@ -122,12 +130,13 @@ let winGrab = null, winMoved = false;
 function winKeep({ target: t, clientX: x, clientY: y }) {
   if (t.hasAttribute('data-tauri-drag-region') || t.closest('input,textarea,select,video,audio,[contenteditable],[draggable=true]')) return true;
   if (y > 56 && innerWidth >= screen.availWidth - 2 && innerHeight >= screen.availHeight - 2) return true;
-  const b = t.getBoundingClientRect();
-  if (t.clientWidth && (t.scrollHeight > t.clientHeight && x > b.left + t.clientLeft + t.clientWidth || t.scrollWidth > t.clientWidth && y > b.top + t.clientTop + t.clientHeight)) return true;   // 滚动条
+  // 滚动条：占位置的在内容外面；macOS 平时浮在内容上，贴边 16 像素算它的
+  const b = t.getBoundingClientRect(), f = /Mac/.test(navigator.platform) && /auto|scroll/.test(getComputedStyle(t).overflow) ? 16 : 0;
+  if (t.clientWidth && (t.scrollHeight > t.clientHeight && x > b.left + t.clientLeft + t.clientWidth - f || t.scrollWidth > t.clientWidth && y > b.top + t.clientTop + t.clientHeight - f)) return true;
   if (t.closest('button,.side,.win-bar,[data-bar],.dhd,.fc-hd') || getComputedStyle(t).cursor === 'pointer') return false;   // 能点的东西上，字和图标只是标签
   if (t.tagName === 'IMG') return true;   // 图片能拖到别的程序里
   const r = document.caretRangeFromPoint(x, y), n = r?.startContainer;   // 正文的字留给选中，四周放宽一点：选字常从字的边上按下去
-  if (n?.nodeType !== 3 || !n.data.trim() || getComputedStyle(n.parentElement).userSelect === 'none') return false;
+  if (n?.nodeType !== 3 || !n.data.trim() || getComputedStyle(n.parentElement).webkitUserSelect === 'none') return false;
   r.selectNodeContents(n);
   return [...r.getClientRects()].some(q => x > q.left - 12 && x < q.right + 12 && y > q.top - 8 && y < q.bottom + 8);
 }

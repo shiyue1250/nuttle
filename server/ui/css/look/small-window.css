@@ -14,7 +14,7 @@
 /* 一页：平时是动态；在找原话时换成结果，底下是引用到的会话，引用了才有草稿 */
 #focus.sub #ndsMeet,#focus.finding #fcBody:not([hidden]),#focus:not(.finding) #ndsMeetHits,#focus:not(.finding,.noting) #ndsMeet footer,#focus:not(.noting) #ndsMeet footer>:not(:first-child),#focus.noting:not(.finding) :is(#ndsMeet footer>:not(:last-child),#ndsMeetAsk){display:none}
 #focus:not(.finding) #ndsMeet{flex:none}#focus:not(.finding) .nds-meet-scroll{overflow:visible;padding-bottom:0}
-#focus #fcBody:not([hidden]){display:block;padding:4px 6px 28px var(--mini-space);scrollbar-gutter:stable}#focus.finding .nds-meet-scroll{padding-right:6px;scrollbar-gutter:stable}#fcBody>.lk-h:first-child{margin-top:8px}#fcBody .lk-ln{min-height:50px}
+#focus #fcBody:not([hidden]){display:block;padding:4px calc(16px - var(--sb,10px)) 28px var(--mini-space);scrollbar-gutter:stable}#focus.finding .nds-meet-scroll{padding-right:calc(16px - var(--sb,10px));scrollbar-gutter:stable}#fcBody>.lk-h:first-child{margin-top:8px}#fcBody .lk-ln{min-height:50px}
 .fc-cv{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:6px;background:var(--fill);object-fit:cover}.fc-cv>*{width:20px;height:20px}
 .lk-ln.fc-dl{display:flex;gap:14px}.fc-dl>svg{flex:none;width:26px;height:26px}
 #focus #fcBody .fc-sub{gap:6px;margin:-6px 0 12px -8px}.fc-sub>b{font-size:15px;font-weight:600}

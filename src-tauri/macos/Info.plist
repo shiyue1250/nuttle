@@ -9,5 +9,8 @@
 	<true/>
 	<key>CFBundleDisplayName</key>
 	<string>Nuttle</string>
+	<!-- 企业空间的实时语音转写用麦克风：要有这句，签名里还要有 Entitlements.plist 的 audio-input，少一样系统都直接拒绝 -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Live transcription uses the microphone.</string>
 </dict>
 </plist>

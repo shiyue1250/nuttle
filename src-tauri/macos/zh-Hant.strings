@@ -1,2 +1,3 @@
 "CFBundleName" = "囤囤鼠";
 "CFBundleDisplayName" = "囤囤鼠";
+"NSMicrophoneUsageDescription" = "即時語音轉寫要用麥克風。";

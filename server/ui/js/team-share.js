@@ -107,7 +107,7 @@ async function tsScopeEdit(index, keepDraft = false) {
   const cfg = tsScope.draft;
   tsScopeFrame(`<h3 translate="no">${esc(b.name)}</h3><form id="tsScopeForm" class="ts-source-form" onsubmit="event.preventDefault();tsScopePreview()">
     <label>${L(['消息起点', 'History starts'])}<nt-select id="tsSinceMode" onchange="$('tsSinceCustom').hidden=this.value!=='custom'">${[[g || b.local || keepDraft ? 'keep' : 'now', g || b.local || keepDraft ? L(['保留当前起点', 'Keep current start']) : L(['开启后新消息', 'New messages only'])], ['week', L(['最近 7 天', 'Last 7 days'])], ['month', L(['最近 30 天', 'Last 30 days'])], ['custom', L(['自选时间', 'Choose a time'])]].map(([v,n]) => `<option value="${v}">${n}</option>`).join('')}</nt-select></label>
-    <label id="tsSinceCustom" hidden>${L(['开始时间', 'Start time'])}<input type="datetime-local" id="tsSinceDate"></label>
+    <label id="tsSinceCustom" hidden>${L(['开始时间', 'Start time'])}<input type="datetime-local" id="tsSinceDate" form="" required aria-required="false" placeholder="${L(['选时间', 'Pick a time'])}"></label>
     <p class="sub">${L(['当前起点：', 'Current start: '])}${esc(tsTime(cfg.since))}</p>
     <label>${L(['可阅读成员', 'Readers'])}<nt-select id="tsAudience" onchange="$('tsPeople').hidden=this.value==='all'"><option value="all">${L(['跟随项目成员', 'Follow project membership'])}</option><option value="selected"${cfg.audience ? ' selected' : ''}>${L(['指定成员', 'Selected members'])}</option></nt-select></label>
     <div id="tsPeople"${cfg.audience ? '' : ' hidden'}>${tsScope.members.map(m => `<label class="ts-check"><input type="checkbox" name="tsPerson" value="${+m.user}"${cfg.audience?.includes(m.user) ? ' checked' : ''}><span translate="no">${esc(m.nick)}</span></label>`).join('')}</div>

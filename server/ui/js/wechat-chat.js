@@ -15,7 +15,7 @@ async function wxConvoLoad(refresh, quiet) {
     const say = t => { if (wxConvoU === u) $('wxConvoMsgs').innerHTML = `<div class="empty">${t}</div>`; };
     wxConvoT = setTimeout(() => {
       say(L(['读取中…', 'Loading…']));
-      wxConvoT = setTimeout(() => say(L(['首次打开需解密，约 1 分钟…', 'First open: decrypting, about a minute…'])), 4500);
+      if (!wxRemote) wxConvoT = setTimeout(() => say(L(['首次打开需解密，约 1 分钟…', 'First open: decrypting, about a minute…'])), 4500);
     }, 600);
   }
   const since = lim.startsWith('since:') ? lim.slice(6) : '';

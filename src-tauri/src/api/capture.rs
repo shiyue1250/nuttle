@@ -53,7 +53,12 @@ pub(super) async fn config(State(app): State<Shared>, Query(q): Q) -> R {
             *slot = e.chars().take(200).collect();
         }
         if let Some(v) = q.get("v") {
-            *app.ext_ver.lock().unwrap_or_else(|p| p.into_inner()) = v.chars().take(20).collect();
+            let mut slot = app.ext_ver.lock().unwrap_or_else(|p| p.into_inner());
+            // 几份扩展轮流来拉：旧的那份不顶掉还在报的新版本，不然「需要更新」一会儿有一会儿没有
+            if now() - slot.1 > 10 || !ver_older(v, &slot.0) {
+                *slot = (v.chars().take(20).collect(), now());
+            }
+            drop(slot);
             if *v != ext_latest() {
                 ext_sync(&app);
             }

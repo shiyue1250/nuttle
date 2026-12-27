@@ -18,3 +18,5 @@
 /* 兜底：高亮期间打开的对话框 / 抽屉永远能点（driver.js 把整页设成 pointer-events:none，弹窗在它之上也点不动） */
 .driver-active dialog[open],.driver-active dialog[open] *{pointer-events:auto}
 html.demo .driver-active-element{outline:2px solid var(--accent);outline-offset:6px;border-radius:var(--r);animation:dm-focus 1.6s var(--ease) infinite}
+/* macOS 的红黄绿占到横 74：收起的左栏放宽到装得下它们，不然绿色按钮压着标题和第一个页签 */
+@media(min-width:641px){:root.tauri.mac.side-mini{--nds-rail:76px}.tauri.mac.side-over .main-area{margin-left:76px}}

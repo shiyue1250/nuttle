@@ -97,7 +97,7 @@ pub fn health(app: &Shared) -> Value {
         "proxy": { "running": proxy["running"], "system_on": proxy["system_on"], "system_wanted": set("proxy_system_want") == "1",
                    "cert_installed": proxy["cert_installed"], "error": proxy["error"], "guard": proxy["guard"],
                    "conns": hudsucker::tunnels::active_conns(), "fds": crate::netguard::fd_usage().map(|(u, l)| json!({ "used": u, "limit": l })) },
-        "extension": { "version": app.ext_ver.lock().unwrap_or_else(|p| p.into_inner()).clone(), "config_ago_s": ago(app.last_config.load(std::sync::atomic::Ordering::Relaxed)),
+        "extension": { "version": app.ext_ver.lock().unwrap_or_else(|p| p.into_inner()).0.clone(), "config_ago_s": ago(app.last_config.load(std::sync::atomic::Ordering::Relaxed)),
                        "ingest_ago_s": ago(app.last_ingest.load(std::sync::atomic::Ordering::Relaxed)),
                        "scripts": app.ext_scripts.load(std::sync::atomic::Ordering::Relaxed), "error": app.ext_err.lock().unwrap_or_else(|p| p.into_inner()).clone() },
         "wechat_local": { "enabled": set("wechat_local_enabled") == "1", "key_saved": !set("wechat_local_key_saved").is_empty(),

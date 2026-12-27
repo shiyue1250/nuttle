@@ -41,8 +41,8 @@ dialog .actions>:is(input:not([type=checkbox],[type=radio]),nt-select){height:34
 /* 星期几：亮着的那几天才跑 */
 .sub-wd{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.sub-wd>button{min-width:38px;height:32px;min-height:0;padding:0 8px;border:1px solid var(--line-2);border-radius:8px;background:none;box-shadow:none;color:var(--ink-m);font-size:13.5px;font-weight:400}.sub-wd>button[aria-pressed=true]{border-color:transparent;background:var(--fill);color:var(--ink);font-weight:600}
 .ap-kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin:0 0 12px}.ap-kv dt{color:var(--ink-m)}.ap-kv dd{margin:0}.ap-brief{max-height:min(320px,40vh);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
-/* 日期框：空着写「选日期」，不摆浏览器那串「年/月/日」 */
-input[type=date]{display:inline-flex;align-items:center;min-width:130px;cursor:pointer}:root:not(.mac) input[type=date]:invalid:not(:focus)::-webkit-datetime-edit{display:none}:root:not(.mac) input[type=date]:invalid:not(:focus)::before{content:attr(placeholder);flex:1;color:var(--ink-m)}input[type=date]::-webkit-calendar-picker-indicator{opacity:.55}
+/* 日期框：空着写「选日期」，不摆浏览器那串「年/月/日」；WebKit 摆的是今天，像已经填过。macOS 上只藏不拿掉，拿掉了点它会失焦 */
+input[type=date],.mac input[type=datetime-local]{display:inline-flex;align-items:center;min-width:130px;cursor:pointer}.mac input[type=datetime-local]{min-width:190px}:root:not(.mac) input[type=date]:invalid:not(:focus)::-webkit-datetime-edit{display:none}.mac input:is([type=date],[type=datetime-local]):invalid:not(:focus)::-webkit-datetime-edit{flex:none;width:0;opacity:0}input[type=date]:invalid:not(:focus)::before,.mac input[type=datetime-local]:invalid:not(:focus)::before{content:attr(placeholder);flex:1;color:var(--ink-m)}input[type=date]::-webkit-calendar-picker-indicator{opacity:.55}
 dialog .ai-list{padding:0;border:0;border-radius:0;background:none}dialog .ai-ft{padding:12px 0 0;border:0}#pjCvH:empty{display:none}
 .cy-lv-t,.cy-lv-t:is(.full,.read,.none){padding:0;border-radius:0;background:none;color:var(--ink-m);font-size:13px;font-weight:400}.cy-lv-t.full{color:var(--ink)}
 .qa-st,.qa-st:is(.solved,.answered,.unsolved){margin:0;padding:0;border-radius:0;background:none;color:var(--ink-m);font-size:13px;font-weight:500}.qa-st.solved{color:var(--brand)}.qa-st.unsolved{color:var(--acorn)}.sh-meta{gap:10px}
@@ -111,17 +111,17 @@ dialog.pop-ask:has(.pa-list){width:min(440px,calc(100vw - 32px))}
 /* 两列表单占满弹窗，输入框右边和别的行对齐；模型弹窗四个页签标签一样宽，切换时输入框不左右跳 */
 dialog .llm-g{max-width:none;gap:14px}dialog .llm-g>span.sub:has(+div>.ps-plats){align-self:start}#drLlm .md-p .llm-g{grid-template-columns:7.2em minmax(0,1fr)}
 /* 搜索框不动、下面列表滚：列表伸到弹窗边，滚动条落在留白里，列表右边始终和搜索框对齐 */
-.dl-col{display:flex;flex-direction:column;gap:12px}.dl-col>*{flex:none}.dl-scroll{flex:1;min-height:0;max-height:none;overflow:hidden auto;margin:0 -24px -26px -6px;padding:0 14px 14px 6px;scrollbar-gutter:stable}.dl-scroll>:is(label,.me-row){content-visibility:auto;contain-intrinsic-block-size:auto 24px}.dl-scroll>.me-row{contain-intrinsic-block-size:auto 70px}
-#resumeDialog #resumeRows{padding-inline-end:14px;scrollbar-gutter:stable}
-@media(max-width:880px){.dl-scroll{margin:0 -18px -22px -6px;padding-inline-end:8px}#resumeDialog #resumeRows{padding-inline-end:8px}}
+.dl-col{display:flex;flex-direction:column;gap:12px}.dl-col>*{flex:none}.dl-scroll{flex:1;min-height:0;max-height:none;overflow:hidden auto;margin:0 -24px -26px -6px;padding:0 calc(24px - var(--sb,10px)) 14px 6px;scrollbar-gutter:stable}.dl-scroll>:is(label,.me-row){content-visibility:auto;contain-intrinsic-block-size:auto 24px}.dl-scroll>.me-row{contain-intrinsic-block-size:auto 70px}
+#resumeDialog #resumeRows{padding-inline-end:calc(24px - var(--sb,10px));scrollbar-gutter:stable}
+@media(max-width:880px){.dl-scroll{margin:0 -18px -22px -6px;padding-inline-end:calc(18px - var(--sb,10px))}#resumeDialog #resumeRows{padding-inline-end:calc(18px - var(--sb,10px))}}
 #pjGrpB .lb :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* 弹窗里的翻页和上面的列表同宽；列表末行已有分隔线，不再画第二条 */
 dialog .pager{padding:12px 0 0;border:0}
 /* 弹窗顶上的一排页签：文字对着列边，底色往外多出；整排一起挪，切换时不左右跳。表单里的药丸组不挪，底色对着输入框 */
 dialog.drawer :is(.dbd,.pp-top,.dc-l,.rl-bar,#flBody)>:is(.seg,.fl-tabs):not(#mdSeg,#fbKind,#wrSeg),#platSeg{margin-left:-12px}
-/* 正文滚不滚，右边都和 ✕、底栏按钮对齐：滚动条那 10px 一直留在右边的空白里 */
-dialog.drawer>.dbd:not(.dl-col){padding-right:14px;scrollbar-gutter:stable}
-@media(max-width:880px){dialog.drawer>.dbd:not(.dl-col){padding-right:8px}}
+/* 正文滚不滚，右边都和 ✕、底栏按钮对齐：滚动条那 10px 一直留在右边的空白里；macOS 的滚动条不占位置时 --sb 是 0，边距补满 */
+dialog.drawer>.dbd:not(.dl-col){padding-right:calc(24px - var(--sb,10px));scrollbar-gutter:stable}
+@media(max-width:880px){dialog.drawer>.dbd:not(.dl-col){padding-right:calc(18px - var(--sb,10px))}}
 #baFt>[role=status]{flex:1;min-width:0;overflow-wrap:anywhere}#prTarget{margin:10px 0 6px}
 /* 中文行首的「＋」字形自带左边空白，收回来对着列边 */
 html:not([lang=en]) :is(dialog .pj-add,.ai-ft>.f-go){text-indent:-.2em}
@@ -132,4 +132,4 @@ dialog #flBody{overflow:visible}
 /* 点一下填发言人：贴着输入框左边的一颗小按钮，不拉满 */
 .wr-fill{align-self:flex-start}
 /* 关注：没有最近一条的也和别的行一样高；上手：「隐藏」文字对着右边 */
-dialog .fl-item .fl-l2{min-height:21px}#drGuide #cardGuide header>.ghost{margin-right:-12px}
+dialog .fl-item .fl-l2{min-height:21px}.fl-devtag{flex:0 1 auto;min-width:0;max-width:40%;margin:0;padding:0;border-radius:0;background:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-m);font-size:13px;font-weight:400}#drGuide #cardGuide header>.ghost{margin-right:-12px}

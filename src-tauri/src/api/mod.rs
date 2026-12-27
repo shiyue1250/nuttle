@@ -127,6 +127,8 @@ async fn index_html() -> Html<String> {
         Ok(p) => page_from_disk(&p).unwrap_or_else(|e| e),
         Err(_) => PAGE.to_string(),
     };
+    // macOS 的系统 WebKit 只认带前缀的 user-select
+    let page = if cfg!(target_os = "macos") { page.replace("user-select:", "-webkit-user-select:") } else { page };
     let host = crate::service::host();
     Html(if host == "nuttle.dev" { page } else { page.replace("nuttle.dev", host) })
 }

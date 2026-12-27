@@ -133,6 +133,9 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Fixed: Labels such as “Failed” and “Not connected” were gray; they are red now
 - Fixed: The capture certificate stayed on the computer after Nuttle was uninstalled (Windows)
 - Fixed: Channels videos were no longer captured after WeChat updated its player page
+- Fixed: Download and Export did not save a file (Mac)
+- Fixed: Empty dates looked like today (Mac)
+- Fixed: With two copies of the browser extension, the update notice kept coming back
 
 ## 0.5.21 · 2026-12-02
 - New: TunTunShu, the edition for mainland China, available at tuntunshu.cn and connected to servers in China

@@ -29,8 +29,8 @@ pub struct App {
     pub ext_err: Mutex<String>,
     /// 扩展自报：浏览器里开着的网站（去重后的 host + 标题），控制台据此列出「发现的网站」供一键加平台
     pub tabs: Mutex<Value>,
-    /// 扩展自报的版本号；老版本不报 = 空串
-    pub ext_ver: Mutex<String>,
+    /// 扩展自报的版本号和报上来的时间；老版本不报 = 空串。同时开着几份扩展（两个浏览器，或开发版和商店版）时记新的那份
+    pub ext_ver: Mutex<(String, i64)>,
     /// 系统代理采集的状态：代理是否在跑、错误、证书与系统代理开关。只在启动和操作时更新，轮询只读它
     pub proxy: Mutex<Value>,
 }
@@ -1455,7 +1455,7 @@ pub fn open(data: PathBuf) -> Result<App, Box<dyn std::error::Error>> {
         ext_scripts: AtomicI64::new(-1),
         ext_err: Mutex::new(String::new()),
         tabs: Mutex::new(Value::Array(vec![])),
-        ext_ver: Mutex::new(String::new()),
+        ext_ver: Mutex::new((String::new(), 0)),
         proxy: Mutex::new(json!({})),
     })
 }

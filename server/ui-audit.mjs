@@ -13,6 +13,8 @@
 //   选字 / 输入框 / 滚动条 / 看板卡片 / 左右滑 / 拉高输入框各归各用；列出每个画面有多大地方能拖。1/3、2/3、3/3 同时开约 1 分半。
 // node server/ui-audit.mjs first [画面名,画面名] [截图目录]：第一眼有多少东西。每个画面和弹窗数一屏里能点的、开关和选择、字行、几屏长；
 //   1/3、2/3、3/3 同时开约 2 分钟。达不达标由上面的全量检查判（「第一眼太多」），这里只列数字。
+// WEBKIT=1 node server/ui-audit.mjs …（只在 Mac 上，要有 Xcode 命令行工具）：同一套换成系统 WebKit 跑。macOS 上正式程序的窗口就是它，
+//   有些写法 Chromium 认、它不认（箭头、选字、裁切），在 Chrome 里看不出来；Mac 重编前跑一次。
 // 界面取磁盘上的 ui/ 与 i18n-en.js（改完不用重编就能查），数据取正在运行的囤囤鼠。
 // 只读：写请求全拦下，自动整理（auto=1）不触发，跑一遍不改用户数据、不花额度。
 // 按协作约定：Chrome 加 --no-proxy-server、用临时配置目录，跑完删掉。
@@ -23,17 +25,22 @@ import { join } from 'node:path';
 import { page as src } from './ui-page.cjs';
 
 const prof = mkdtempSync(join(tmpdir(), 'nuttle-ui-audit-'));
-const bin = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
-const chrome = spawn(bin, ['--headless=new', '--remote-debugging-port=0', '--no-proxy-server', '--disable-component-update', '--disable-features=OptimizationGuideModelDownloading', `--user-data-dir=${prof}`, '--window-size=1280,860', 'about:blank'], { stdio: 'ignore' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-let ws;
-for (let i = 0; i < 40 && !ws; i++) {
-  await sleep(250);
-  try { ws = (await (await fetch(`http://127.0.0.1:${readFileSync(join(prof, 'DevToolsActivePort'), 'utf8').split('\n')[0]}/json`)).json()).find(x => x.type === 'page')?.webSocketDebuggerUrl; } catch {}
+let chrome, sock;
+if (process.env.WEBKIT) ({ chrome, sock } = await (await import('./ui-webkit.mjs')).open(prof));
+else {
+  const bin = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
+  chrome = spawn(bin, ['--headless=new', '--remote-debugging-port=0', '--no-proxy-server', '--disable-component-update', '--disable-features=OptimizationGuideModelDownloading', `--user-data-dir=${prof}`, '--window-size=1280,860', 'about:blank'], { stdio: 'ignore' });
+  let ws;
+  for (let i = 0; i < 40 && !ws; i++) {
+    await sleep(250);
+    try { ws = (await (await fetch(`http://127.0.0.1:${readFileSync(join(prof, 'DevToolsActivePort'), 'utf8').split('\n')[0]}/json`)).json()).find(x => x.type === 'page')?.webSocketDebuggerUrl; } catch {}
+  }
+  sock = new WebSocket(ws);
+  await new Promise(r => sock.onopen = r);
 }
-const sock = new WebSocket(ws);
-await new Promise(r => sock.onopen = r);
+process.once('exit', () => chrome.kill());   // 中途报错也不留下浏览器
 let id = 0, failing = false, held = null, dragged = 0;
 const asked = {};   // 读取失败时，每个接口被要了几次
 const pend = {};
@@ -178,8 +185,8 @@ const visit = (kind, key, js) => ev(`(async () => {
 const picked = process.argv[3]?.split(',');
 // 第一眼：一屏里能点的、开关和选择、字行、字数，和总共几屏长（DESIGN.md「先收起来」）。来做决定、改设置的画面，能点的超过 30 个或长过两屏半就报「第一眼太多」，
 // 按项目、按天、按类收成几行（render.js 的 lkFold）。下面这些是来找东西、比较、读内容的，密度就是用处，不查；新画面不在这里就会被查
-const DENSE = new Set(['pr', 'dl', 'pc', 'pj', 'mk', 'ep', '经验 things', '项目完成', 'drSkill', 'drFollowMgr', 'dlgFollow', 'dlgGtPick', 'dlgPjGrp', 'dlgIface', 'resumeDialog',   // 找、比较
-  'wx', 'bot', 'Bot chat', '一个群聊', '小组', '会中小窗', '会话旁的成品', '群的今天', '合并转发', '回放评论', 'dlgThread',   // 聊天与评论
+const DENSE = new Set(['pr', 'dl', 'pc', 'pj', 'mk', 'ep', '经验 things', '项目完成', 'drSkill', 'drFollowMgr', 'dlgFollow', 'dlgGtPick', 'dlgPjGrp', 'dlgIface', 'resumeDialog', 'dlgMedia', 'dlgView',   // 找、比较
+  'wx', 'bot', 'Bot chat', '一个群聊', '一个会话', '会话旁的步骤', '小组', '会中小窗', '会话旁的成品', '群的今天', '合并转发', '回放评论', 'dlgThread',   // 聊天与评论
   '分析结果', '直播复盘', '项目汇报', '读一份成品', 'prReview', 'dlgVer', 'dlgKnCh']);   // 读一篇
 const FIRST = `(() => { const L = document.querySelector('.side')?.getBoundingClientRect().right || 0, m = document.querySelector('dialog[open]') || document.querySelector('.main'), H = innerHeight;
       const see = e => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && r.top < H - 8 && r.bottom > 56 && r.right > L && r.left < innerWidth && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }); };
@@ -298,7 +305,7 @@ if (process.argv[2] === 'drag') {
     const one = s => `document.querySelector(${JSON.stringify(s)})`, item = async (n, p, moves, js, dx, dy, o) => { if (!p) return say(false, n, '画面里没有'); const m = await press(...p, dx, dy, o); await sleep(120); const r = js ? await ev(js) : true; say(m === moves && !!r, n, m === moves && r ? '' : `移动 ${m} 次，结果 ${JSON.stringify(r)}，按在 ${await ev(`(e => e && e.outerHTML.slice(0, 120))(document.elementFromPoint(${p}))`)}`); };
     // 看得见的一段字：[按下的横坐标, 纵坐标]；正文画得慢，等它出来
     const words = `(async () => { for (let i = 0; i < 24; i++) { const w = document.createTreeWalker(document.querySelector('.main'), NodeFilter.SHOW_TEXT), r = document.createRange();
-      while (w.nextNode()) { const t = w.currentNode, e = t.parentElement, s = getComputedStyle(e); if (t.data.trim().length < 8 || s.cursor === 'pointer' || s.userSelect === 'none' || e.closest('button,a,summary,[data-bar],textarea')) continue;
+      while (w.nextNode()) { const t = w.currentNode, e = t.parentElement, s = getComputedStyle(e); if (t.data.trim().length < 8 || s.cursor === 'pointer' || s.webkitUserSelect === 'none' || e.closest('button,a,summary,[data-bar],textarea')) continue;
         r.selectNodeContents(t); const q = r.getClientRects()[0]; if (q && q.top > 100 && q.bottom < innerHeight - 60 && q.width > 100) return [q.left + 4, q.top + q.height / 2]; }
       await new Promise(r => setTimeout(r, 250)); } })()`;
     await visit('VIEWS', '读一份成品', '[]');
@@ -307,8 +314,8 @@ if (process.argv[2] === 'drag') {
     await item('字边上 6 像素：也算选字', await ev(`${words}.then(w => w && [w[0] - 10, w[1]])`), 0, `getSelection().toString().length > 3`, 120);
     await ev('getSelection().removeAllRanges()');
     const sc = `[...document.querySelectorAll('.main *')].filter(e => e.scrollHeight > e.clientHeight + 200 && /auto|scroll/.test(getComputedStyle(e).overflowY)).sort((a, b) => b.clientHeight - a.clientHeight)[0]`;
-    await ev(`(e => { e.style.scrollBehavior = 'auto'; e.scrollTop = 0; window.__top = e.scrollTop; })(${sc})`);
-    await item('滚动条：滚动，不移动', await ev(`(e => { const r = e.getBoundingClientRect(); return [r.left + e.clientLeft + e.clientWidth + Math.max(2, (e.offsetWidth - e.clientWidth) / 2), r.top + 24]; })(${sc})`), 0, `(${sc}).scrollTop > window.__top`, 0, 160);
+    await ev(`(e => { e.style.scrollBehavior = 'auto'; e.scrollTop = 0; e.scrollTop = 30; window.__top = e.scrollTop; })(${sc})`); await sleep(200);   // 滚一下：macOS 的滚动条滚过才露出来
+    await item('滚动条：滚动，不移动', await ev(`(e => { const r = e.getBoundingClientRect(); const w = e.offsetWidth - e.clientWidth; return [r.left + e.clientLeft + e.clientWidth + (w > 2 ? w / 2 : -5), r.top + 24]; })(${sc})`), 0, `(${sc}).scrollTop > window.__top`, 0, 160);
     await ev(`(e => { e.scrollTop = 1e7; })(${sc})`);
     await visit('VIEWS', '一个会话', '[]');
     await item('正文两边的空白：移动', await ev(`(() => { const r = document.querySelector('#asMain').getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`), 1, `!getSelection().toString()`, 60);
@@ -317,7 +324,7 @@ if (process.argv[2] === 'drag') {
     const h0 = await ev(`getComputedStyle(document.documentElement).getPropertyValue('--in-h')`), grip = await at(one('#asMain .bc-grip'), 0.25);
     await item('输入框上沿：拉高，不移动', grip, 0, `getComputedStyle(document.documentElement).getPropertyValue('--in-h') !== ${JSON.stringify(h0)}`, 0, -60);
     await ev(`localStorage.removeItem('inH');document.documentElement.style.removeProperty('--in-h')`);
-    await item('右键：不移动', await ev(`(() => { const r = document.querySelector('#asMain').getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`), 0, '', 60, 0, { button: 'right', buttons: 2 });
+    if (!process.env.WEBKIT) await item('右键：不移动', await ev(`(() => { const r = document.querySelector('#asMain').getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`), 0, '', 60, 0, { button: 'right', buttons: 2 });
     await size(940, 620); await visit('VIEWS', '小组', '[]');   // 窗口缩到最小，成员那一排才排不下
     const sl = `[...document.querySelectorAll('.slide')].find(e => e.scrollWidth > e.clientWidth + 20 && e.getBoundingClientRect().width)`;
     if (await ev(`!!(${sl})`)) { await ev(`(${sl}).scrollLeft = 0`); await item('横着排不下的一排：左右滑，不移动', await at(sl, 0.6), 0, `(${sl}).scrollLeft > 20`, -80); } else console.log('SKIP', '左右滑：没有排不下的一排');
@@ -338,11 +345,12 @@ if (process.argv[2] === 'drag') {
     await ev(`(async () => { audit.tidy(); tab('sc'); await audit.calm(); })()`);
     await item('最大化：正文空白不移动', [900, 820], 0, '', 60);
     await item('最大化：顶部仍能移动', [700, 28], 1, '', 60);
+    if (process.env.WEBKIT) { console.log('SKIP 右键、看板卡片：WebKit 会弹系统菜单、开系统拖放，屏幕外做不了'); await end(); process.exit(bad ? 1 : 0); }
     // 放在最后：拦下的拖放没有松手，之后的鼠标都归它
     await visit('VIEWS', '项目看板', '[]');
     await cmd('Input.setInterceptDrags', { enabled: true }); dragged = 0;
-    const m0 = await press(...await at(one('.lk-tk[draggable=true]')), 60, 30);
-    say(!m0 && dragged === 1, '看板卡片：拖卡片，不移动', !m0 && dragged === 1 ? '' : `移动 ${m0} 次，拖卡片 ${dragged} 次`);
+    const card = await at(one('.lk-tk[draggable=true]')), m0 = card && await press(...card, 60, 30);
+    if (!card) console.log('SKIP', '看板卡片：没有能拖的卡片'); else say(!m0 && dragged === 1, '看板卡片：拖卡片，不移动', !m0 && dragged === 1 ? '' : `移动 ${m0} 次，拖卡片 ${dragged} 次`);
   }
   await end();
   process.exit(bad ? 1 : 0);
@@ -377,8 +385,8 @@ const FONT = `(() => { const f = {}, w = document.createTreeWalker(document.body
     const n = getComputedStyle(e).fontFamily; if (!/^"?(Niphra|Nuttle Mono)/.test(n)) f[n.slice(0, 30)] ??= e.id || e.className || e.tagName; }
   return Object.entries(f).map(([n, el]) => ({ k: '字体不一致', el: el + ' ' + n })); })()`;
 // 应用里不许要横向滚动才看得见的东西（鼠标滚轮滚不动）：设置页的分类曾在最小窗口里藏掉 9 个。代码块、终端、成品里的表格、回答里 6 列以上的表格（列多时宁可滚，不把一句话挤成一竖条）除外
-// 两端带箭头按钮的（look/small-parts.css 里 ::scroll-button 那一组）看得出还有，不算
-const SIDE = `[...document.querySelectorAll('.app *, dialog[open] *')].filter(e => e.clientWidth > 60 && e.scrollWidth > e.clientWidth + 2 && !e.closest('pre,.xterm,textarea,input') && !(e.firstElementChild?.tagName === 'TABLE' && (e.closest('.pc-pv') || e.matches('.bc-tw') && e.querySelectorAll('th').length > 5)) && !/^"/.test(getComputedStyle(e, '::scroll-button(right)').content) && /auto|scroll/.test(getComputedStyle(e).overflowX) && e.checkVisibility()).map(e => ({ k: '要横向滚动', el: (e.id || e.className) + ' ' + e.clientWidth + '/' + e.scrollWidth }))`;
+// 两端带箭头的（look/small-parts.css 里 .slide 那一组）看得出还有，不算
+const SIDE = `[...document.querySelectorAll('.app *, dialog[open] *')].filter(e => e.clientWidth > 60 && e.scrollWidth > e.clientWidth + 2 && !e.closest('pre,.xterm,textarea,input') && !(e.firstElementChild?.tagName === 'TABLE' && (e.closest('.pc-pv') || e.matches('.bc-tw') && e.querySelectorAll('th').length > 5)) && !audit.arrows(e) && /auto|scroll/.test(getComputedStyle(e).overflowX) && e.checkVisibility()).map(e => ({ k: '要横向滚动', el: (e.id || e.className) + ' ' + e.clientWidth + '/' + e.scrollWidth }))`;
 // 数字、日期、价格不许折成两行：接口表的「次数」到五位数曾折成「1234 / 5」
 const WRAP = `(() => { const out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), r = document.createRange();
   while (w.nextNode()) { const n = w.currentNode, t = n.data.trim(), e = n.parentElement;
@@ -386,13 +394,13 @@ const WRAP = `(() => { const out = [], w = document.createTreeWalker(document.bo
     r.selectNodeContents(n); const l = [...r.getClientRects()];
     if (!e.closest('.wx-bubble,.pc-pv') && l.length > 1 && l.at(-1).top - l[0].top > l[0].height / 2) out.push({ k: '数字折行', el: (e.closest('[id]')?.id || '') + ' ' + e.tagName + '.' + e.className }); }
   return out; })()`;
-// 标题栏在真实窗口里要给右上角的窗口按钮留位置：默认大小与最小窗口、中英文各走一遍，各项不许压在一起（英文项目看板的搜索框曾盖住「来源」）
+// 标题栏在真实窗口里要给窗口按钮留位置（Windows 在右上角；macOS 是左上角的红黄绿，占到横 74、竖 29）：默认大小与最小窗口、中英文各走一遍，各项不许压在一起（英文项目看板的搜索框曾盖住「来源」）
 const BAR = `(() => { const c = [...document.querySelectorAll('.win-bar,.main [data-bar]')].filter(e => e.checkVisibility()).flatMap(b => [...b.querySelectorAll('h1,h2,button,summary,input,nt-select,.num,small')]).filter(e => e.checkVisibility() && e.getClientRects().length && !e.closest('.more-pop') && getComputedStyle(e).opacity !== '0');
   const l = c.filter(e => !c.some(x => x !== e && x.contains(e))).map(e => [e.id || e.textContent.trim().slice(0, 12) || e.className, e.getBoundingClientRect()]).filter(x => x[1].width).sort((a, b) => a[1].left - b[1].left);
-  return l.flatMap(([n, r], i) => l[i + 1]?.[1].left < r.right - 1 || r.right > innerWidth - 136 ? [{ k: '标题栏重叠', el: n + ' / ' + (l[i + 1]?.[0] || '窗口按钮') }] : []); })()`;
+  return l.flatMap(([n, r], i) => l[i + 1]?.[1].left < r.right - 1 || (document.documentElement.matches('.mac') ? r.left < 78 && r.top < 30 : r.right > innerWidth - 136) ? [{ k: '标题栏重叠', el: n + ' / ' + (l[i + 1]?.[0] || '窗口按钮') }] : []); })()`;
 // 不用两头全圆的胶囊，也不用带底色的小标签（DESIGN §3.2、§5）：按钮、页签、状态、计数都不套。开关、头像、图片上的字、成品正文里的表格卡片除外
 const PILL = `[...document.querySelectorAll('.main *, dialog[open] *')].filter(e => { const s = getComputedStyle(e), h = e.offsetHeight, w = e.offsetWidth;
-  if (h < 12 || h > 44 || w < h + 7 || !e.checkVisibility() || e.closest('.track,svg,canvas,.lk-cv,.lk-pv,.av,.driver-popover,.bc-a,#pcPv')) return false;
+  if (h < 12 || h > 44 || w < h + 7 || !e.checkVisibility() || e.closest('.track,svg,canvas,.lk-cv,.lk-pv,.av,.driver-popover,.bc-a,.pc-pv')) return false;
   const see = c => !/, 0\\)$/.test(c), bg = see(s.backgroundColor), line = parseFloat(s.borderTopWidth) > 0 && see(s.borderTopColor);
   return (bg || line) && (parseFloat(s.borderTopLeftRadius) >= h / 2 - 1 || bg && h <= 26 && w < 160 && e.children.length < 3 && e.textContent.trim() && !/^(BUTTON|KBD|INPUT|CODE|MARK)$/.test(e.tagName)); })
   .map(e => ({ k: '胶囊或底色标签', el: (e.closest('[id]')?.id || '') + ' ' + e.tagName + '.' + e.className + ' ' + e.textContent.trim().slice(0, 8) }))`;

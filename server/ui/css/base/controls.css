@@ -2,6 +2,8 @@
    每页主色 ≤ 3：森林松绿 --brand（动作）/ 橡果暖金 --acorn（等你）/ 鼠尾草薄荷 --mint（在线、在跑）；--alert 只做点缀。
    组件里只引用 token。下面「旧名别名」一段是改版前的名字，指到新 token 上，旧组件不用逐条改；新写的样式用新名字。 */
 /* ⌄ ▶ ★ ✓ 这类符号直接指定字体：不写的话 Windows 每种粗细第一次遇到都要翻一遍系统字体，约 110 ms（macOS 没有这个字体，照旧走系统的） */
+/* macOS 上 WebKit 给 ✕ 挑了另一个字体，比 Chrome 里小一圈，关闭按钮看不清：指定成 Chrome 用的那个 */
+@font-face{font-family:"Nuttle Symbols";src:local("ZapfDingbatsITC");unicode-range:U+2715}
 @font-face{font-family:"Nuttle Symbols";src:local("Segoe UI Symbol");unicode-range:U+2190-21FF,U+2300-2319,U+23CE,U+2460-24FF,U+2500-25FF,U+2605-2606,U+2713-2718,U+276E-2771,U+2794-27BE}
 /* 英文字母用 Niphra，数字用 Inter（等宽好对齐），中文用系统字体 */
 @font-face{font-family:"Niphra";font-style:normal;font-display:swap;font-weight:200 800;src:url(/vendor/niphra-latin.woff2) format("woff2");unicode-range:U+21-2F,U+3A-7E,U+A9,U+B7,U+2019,U+2026}

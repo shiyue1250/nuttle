@@ -619,7 +619,14 @@ pub fn run() {
                 // 红黄绿在 44px 标题栏里上下居中（server/ui 的 .tauri.mac .winbar）
                 .traffic_light_position(tauri::LogicalPosition::new(14.0, 24.0))
                 .transparent(true)
-                .effects(tauri::window::EffectsBuilder::new().effect(tauri::window::Effect::Sidebar).state(tauri::window::EffectState::FollowsWindowActiveState).build());
+                .effects(tauri::window::EffectsBuilder::new().effect(tauri::window::Effect::Sidebar).state(tauri::window::EffectState::FollowsWindowActiveState).build())
+                // 不登记下载处理，页面里的「下载」「导出」会被系统直接取消。存进「下载」文件夹（重名自动加序号），存好说一声；页面自己的提示带着按钮时不盖它
+                .on_download(|w, e| {
+                    if let tauri::webview::DownloadEvent::Finished { success, .. } = e {
+                        let _ = w.eval(if success { "document.querySelector('#toast.show .toast-act') || toast(L(['已存到「下载」文件夹', 'Saved to Downloads']))" } else { "toast(L(['文件没存成', 'Couldn’t save the file']))" });
+                    }
+                    true
+                });
             // Windows 11：侧栏透出系统 Mica（与 macOS 毛玻璃对应）；Windows 10 没有 Mica，透明了背后什么都没有，保持实底
             #[cfg(windows)]
             let win = if win::vibrant() {
