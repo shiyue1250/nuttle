@@ -1,6 +1,7 @@
 // 界面检查：每个页面、每个弹窗都打开一遍，量版式（圆角、被挤、被切、叠字、对不齐、要横向滚动……，逐条见下面与 ui-look.js）。
 // 用法：先开着囤囤鼠（开发版或测试包，8787），再 node server/ui-audit.mjs [平台/类型/编号]，约 12 分钟；给了编号再打开那条详情一起查。
 //   没有发现时输出 []，有就逐条列出哪类问题、哪个元素、哪些画面。只查当前数据下看得见的；没数据、没登录开不了的列在「没检查」里，不算通过。
+// node server/ui-audit.mjs part 1/3：只走其中一份；三份同时开就是全量，约 4 分钟（内存紧就分两份）。端口自动分配，几份互不影响。
 // node server/ui-audit.mjs only 弹窗编号,画面名：只打开 ui-look.js 里点名的几个，改完一处马上看。
 // node server/ui-audit.mjs fail [弹窗编号,画面名]：让所有读取都失败再走一遍：要写出原因，不许一直转圈、空白，也不许说成「暂无」。
 // node server/ui-audit.mjs slow [弹窗编号,画面名]：读取先压着不回，看这时的画面：不许空白，也不许先写「暂无」、读到以后又没了。
@@ -20,12 +21,12 @@ import { page as src } from './ui-page.cjs';
 const prof = mkdtempSync(join(tmpdir(), 'nuttle-ui-audit-'));
 const bin = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
-const chrome = spawn(bin, ['--headless=new', '--remote-debugging-port=9334', '--no-proxy-server', '--disable-component-update', '--disable-features=OptimizationGuideModelDownloading', `--user-data-dir=${prof}`, '--window-size=1280,860', 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(bin, ['--headless=new', '--remote-debugging-port=0', '--no-proxy-server', '--disable-component-update', '--disable-features=OptimizationGuideModelDownloading', `--user-data-dir=${prof}`, '--window-size=1280,860', 'about:blank'], { stdio: 'ignore' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let ws;
 for (let i = 0; i < 40 && !ws; i++) {
   await sleep(250);
-  try { ws = (await (await fetch('http://127.0.0.1:9334/json')).json()).find(x => x.type === 'page')?.webSocketDebuggerUrl; } catch {}
+  try { ws = (await (await fetch(`http://127.0.0.1:${readFileSync(join(prof, 'DevToolsActivePort'), 'utf8').split('\n')[0]}/json`)).json()).find(x => x.type === 'page')?.webSocketDebuggerUrl; } catch {}
 }
 const sock = new WebSocket(ws);
 await new Promise(r => sock.onopen = r);
@@ -221,13 +222,14 @@ if (process.argv[2] === 'slow') {
 
 const all = {};
 const add = (page, list) => { for (const o of list || []) (all[o.k + o.el] ||= { ...o, pages: [] }).pages.push(page); };
-const only = process.argv[2] === 'only', ref = only ? '' : process.argv[2], unseen = {};
+const only = process.argv[2] === 'only', part = process.argv[2] === 'part' && process.argv[3].split('/').map(Number), ref = only || part ? '' : process.argv[2], unseen = {};
+const mineOf = i => !part || i % part[1] === part[0] - 1, first = !only && mineOf(0);   // 分份走时：逐个画面轮着分，只做一次的几项归第一份
 // 表单里的控件（含用 form="…" 挂上去的）不能和函数同名：表单上的内联处理函数会先找到控件，点「保存」没反应（企业统一登录曾因此存不了）
 for (const [form] of src.matchAll(/<form\b[\s\S]*?<\/form>|<[a-z-]+\b[^>]*\bform="[^"]+"[^>]*>/g))
   for (const [tag] of form.matchAll(/<(?:button|input|select|textarea|nt-select|fieldset|output)\b[^>]*>/g))
     for (const [, n] of tag.matchAll(/\b(?:id|name)="([\w$]+)"/g)) if (src.includes(`function ${n}(`)) add('源码', [{ k: '控件与函数同名', el: '#' + n }]);
 // 宽窗口与小窗（§18 第 7 条的 1280 与 400）各走一遍
-if (!only) for (const [w, h] of [[1280, 860], [400, 760]]) {
+if (first) for (const [w, h] of [[1280, 860], [400, 760]]) {
   await cmd('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
   await cmd('Page.navigate', { url: 'http://127.0.0.1:8787/' });
   await sleep(4000);
@@ -246,13 +248,13 @@ const FONT = `(() => { const f = {}, w = document.createTreeWalker(document.body
   while (w.nextNode()) { const e = w.currentNode.parentElement; if (!w.currentNode.data.trim() || !e.getClientRects().length || e.closest('.rail-name')) continue;
     const n = getComputedStyle(e).fontFamily; if (!/^"?(Niphra|Nuttle Mono)/.test(n)) f[n.slice(0, 30)] ??= e.id || e.className || e.tagName; }
   return Object.entries(f).map(([n, el]) => ({ k: '字体不一致', el: el + ' ' + n })); })()`;
-// 应用里不许要横向滚动才看得见的东西（鼠标滚轮滚不动）：设置页的分类曾在最小窗口里藏掉 9 个。代码块、终端、成品里的表格（列多时宁可滚，不把一句话挤成一竖条）除外
+// 应用里不许要横向滚动才看得见的东西（鼠标滚轮滚不动）：设置页的分类曾在最小窗口里藏掉 9 个。代码块、终端、成品里的表格、回答里 6 列以上的表格（列多时宁可滚，不把一句话挤成一竖条）除外
 // 两端带箭头按钮的（look/small-parts.css 里 ::scroll-button 那一组）看得出还有，不算
-const SIDE = `[...document.querySelectorAll('.app *, dialog[open] *')].filter(e => e.clientWidth > 60 && e.scrollWidth > e.clientWidth + 2 && !e.closest('pre,.xterm,textarea,input') && !(e.closest('.pc-pv') && e.firstElementChild?.tagName === 'TABLE') && !/^"/.test(getComputedStyle(e, '::scroll-button(right)').content) && /auto|scroll/.test(getComputedStyle(e).overflowX) && e.checkVisibility()).map(e => ({ k: '要横向滚动', el: (e.id || e.className) + ' ' + e.clientWidth + '/' + e.scrollWidth }))`;
+const SIDE = `[...document.querySelectorAll('.app *, dialog[open] *')].filter(e => e.clientWidth > 60 && e.scrollWidth > e.clientWidth + 2 && !e.closest('pre,.xterm,textarea,input') && !(e.firstElementChild?.tagName === 'TABLE' && (e.closest('.pc-pv') || e.matches('.bc-tw') && e.querySelectorAll('th').length > 5)) && !/^"/.test(getComputedStyle(e, '::scroll-button(right)').content) && /auto|scroll/.test(getComputedStyle(e).overflowX) && e.checkVisibility()).map(e => ({ k: '要横向滚动', el: (e.id || e.className) + ' ' + e.clientWidth + '/' + e.scrollWidth }))`;
 // 数字、日期、价格不许折成两行：接口表的「次数」到五位数曾折成「1234 / 5」
 const WRAP = `(() => { const out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), r = document.createRange();
   while (w.nextNode()) { const n = w.currentNode, t = n.data.trim(), e = n.parentElement;
-    if (t.length < 2 || t.length > 18 || !/^[¥$+−-]?\\d[\\d\u2060\u00a0.,:%/−-]*( ?[万亿KM])?$/.test(t) || !e.getClientRects().length || e.closest('pre,.xterm')) continue;
+    if (t.length < 2 || t.length > 18 || !/^[¥$+−-]?\\d[\\d\u2060\u00a0.,:%/−-]*( ?[万亿KM])?$/.test(t) || !e.getClientRects().length || !e.checkVisibility({ contentVisibilityAuto: true }) || e.closest('pre,.xterm')) continue;   // 滚在屏幕外还没画的，宽度按 0 算，量了不作数
     r.selectNodeContents(n); const l = [...r.getClientRects()];
     if (!e.closest('.wx-bubble,.pc-pv') && l.length > 1 && l.at(-1).top - l[0].top > l[0].height / 2) out.push({ k: '数字折行', el: (e.closest('[id]')?.id || '') + ' ' + e.tagName + '.' + e.className }); }
   return out; })()`;
@@ -270,12 +272,12 @@ for (const lang of ['zh', 'en']) {
   for (const [w, h] of [[1240, 880], [940, 620]]) {
     const pages = await load(w, h, lang), at = t => `${t}@${w} ${lang}`;
     if (!pages) { add(`${w} ${lang}`, [{ k: '页面没打开', el: lang }]); continue; }
-    if (!only) for (const t of pages) { await ev(`tab('${t}')`); await sleep(500); for (const c of [BAR, FONT, SIDE, WRAP, PILL]) add(at(t), await ev(c)); }
+    if (!only) for (const t of pages.filter((_, i) => mineOf(i))) { await ev(`tab('${t}')`); await sleep(500); for (const c of [BAR, FONT, SIDE, WRAP, PILL]) add(at(t), await ev(c)); }
     if ((lang === 'zh') !== (w === 1240)) continue;   // 里层画面与弹窗看两头：默认大小的中文、最小窗口的英文
-    if (!only) for (const t of pages) add(at(t), await ev(`(async () => { tab('${t}'); await audit.calm(); return audit.look(); })()`));
+    if (!only) for (const t of pages.filter((_, i) => mineOf(i))) add(at(t), await ev(`(async () => { tab('${t}'); await audit.calm(); return audit.look(); })()`));
     const keys = await ev('({ VIEWS: Object.keys(audit.VIEWS), OPEN: Object.keys(audit.OPEN) })');
-    for (const kind of ['VIEWS', 'OPEN']) for (const key of keys[kind]) {
-      if (only && !picked?.includes(key)) continue;
+    for (const kind of ['VIEWS', 'OPEN']) for (const [i, key] of keys[kind].entries()) {
+      if (only ? !picked?.includes(key) : !mineOf(i)) continue;
       const r = await visit(kind, key, `[...audit.look(), ...${BAR}, ...${SIDE}, ...${WRAP}, ...${PILL}]`);
       if (r?.why) unseen[key] = r.why; else add(at(key), r?.list || [{ k: '打不开', el: key + ' ' + (r?.bad || '脚本出错') }]);
     }

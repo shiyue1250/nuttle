@@ -474,7 +474,7 @@ async function fbMineLoad() {
 }
 function fbMineRender(r, banner) {
   const st = f => f.status === 'pending' ? `<span class="stt warn">${L(['待发送', 'Pending'])}</span>`
-    : f.status === 'failed' ? `<span class="stt bad" title="${esc(f.last_error || '')}">${L(['发送失败', 'Failed'])}</span>`
+    : f.status === 'failed' ? `<span class="stt bad" title="${esc(oneLang(f.last_error) || '')}">${L(['发送失败', 'Failed'])}</span>`
     : `<span class="stt${f.reply ? ' on' : ''}">${esc(f.server_status || L(['已送达', 'Delivered']))}</span>`;
   put($('fbMineBody'), banner + (r.items.length ? `<div class="mini-list">${r.items.map(f => {
     const c = CATALOG.find(c => c.id === f.platform);

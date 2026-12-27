@@ -42,8 +42,8 @@ const dsMiss=(t,clear)=>dsNone('search',t,'',`<button type="button" class="ghost
 const dsNone=(icon,t,body='',acts='')=>`<div class="nds-empty">${ndsIcon(icon)}${body||acts?`<strong>${esc(t)}</strong>`:`<span>${esc(t)}</span>`}${body?`<span>${esc(body)}</span>`:''}${acts?`<div class="acts">${acts}</div>`:''}</div>`;
 // 没读到也只有两种样子：整页、整栏用 dsErr（图标、原因、重试），弹窗和一小块用 errBar（一条：什么没读到、原因、重试）；设置里一行的值用 errTiny。「暂无…」只在真的读到了才写
 const dsErr=(why,js='')=>dsNone('alert',why||W('读取失败','Could not load'),'',js?`<button type="button" class="ghost-pill" onclick="${js}">${W('重试','Retry')}</button>`:'');
-const errBar=(what,why,js)=>`<div class="wk-err" role="alert">${what&&what+W('：',': ')}${esc(why||W('读取失败','Could not load'))} · <a class="olink" role="button" tabindex="0" onclick="${js}" onkeydown="keyAct(event,this)">${W('重试','Retry')}</a></div>`;
-const errTiny=(why,js)=>`${W('读取失败','Failed to load')} · <a class="olink" role="button" tabindex="0" title="${esc(why||'')}" onclick="${js}" onkeydown="keyAct(event,this)">${W('重试','Retry')}</a>`;
+const errBar=(what,why,js)=>`<div class="wk-err" role="alert">${what&&what+W('：',': ')}${esc(oneLang(why)||W('读取失败','Could not load'))} · <a class="olink" role="button" tabindex="0" onclick="${js}" onkeydown="keyAct(event,this)">${W('重试','Retry')}</a></div>`;
+const errTiny=(why,js)=>`${W('读取失败','Failed to load')} · <a class="olink" role="button" tabindex="0" title="${esc(oneLang(why)||'')}" onclick="${js}" onkeydown="keyAct(event,this)">${W('重试','Retry')}</a>`;
 const dsLong=t=>`<pre class="ds-long" translate="no">${esc(t||'—')}</pre>`;
 const dsTitle=(t,action='')=>`<div class="ds-row"><h3 class="ds-grow">${esc(t)}</h3>${action}</div>`;
 const dsItem=(title,sub,a,face='',tail='›')=>`<button type="button" class="ds-cell" data-ds="${esc(a)}">${face}<span class="ds-grow"><b class="ds-cut">${esc(title)}</b>${sub?`<span class="ds-meta">${esc(sub)}</span>`:''}</span>${tail}</button>`;

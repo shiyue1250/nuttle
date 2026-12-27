@@ -22,6 +22,12 @@ pub(crate) struct VerifiedIdentity {
     pub license_status:&'static str,
     pub entitled_until:i64,
 }
+impl VerifiedIdentity {
+    /// 能不能申请访问。访客不占名额，entitled_until 恒为 0，但服务端允许访客申请，所以只看许可证是否有效
+    pub(crate) fn may_request(&self,at:i64)->bool {
+        self.license_status=="valid"&&(self.role=="guest"||self.entitled_until>at)
+    }
+}
 
 pub(crate) fn endpoint(value:&str)->Result<String,String> {
     let raw=value.trim();
@@ -133,7 +139,9 @@ mod tests {
     fn separate_vendor_and_device_signatures_pin_identity_and_install(){
         let (service,vendor)=(keys(),keys());let pin=hex::encode(service.public_key().as_ref());let reply=response(&service,&vendor);
         let check=|r:&Value,install:&str,mail:Option<&str>,at|verify_with_vendor(r,"https://teams.example",INSTANCE,&pin,install,mail,at,vendor.public_key().as_ref());
-        let good=check(&reply,"fixture-install",Some("MEMBER@example.test"),200).unwrap();assert_eq!(good.user_id,1);assert_eq!(good.entitled_until,1000);
+        let good=check(&reply,"fixture-install",Some("MEMBER@example.test"),200).unwrap();assert_eq!(good.user_id,1);assert_eq!(good.entitled_until,1000);assert!(good.may_request(200));
+        let mut guest=reply.clone();guest["identity"]["role"]=json!("guest");let mut p:Value=serde_json::from_str(guest["credential"]["payload"].as_str().unwrap()).unwrap();p["role"]=json!("guest");guest["credential"]=envelope(&service,p);
+        let guest=check(&guest,"fixture-install",None,200).unwrap();assert_eq!(guest.entitled_until,0);assert!(guest.may_request(200));
         assert!(verify_session(&reply,"https://teams.example",INSTANCE,&pin,"fixture-install",None,200).is_err(),"temporary vendor is not production issuer");
         assert!(check(&reply,"another-install",None,200).is_err());assert!(check(&reply,"fixture-install",Some("other@example.test"),200).is_err());assert!(check(&reply,"fixture-install",None,1000).is_err());
         let mut wrong=reply.clone();wrong["identity"]["uid"]=json!(2);assert!(check(&wrong,"fixture-install",None,200).is_err());
@@ -156,7 +164,7 @@ mod tests {
         let (service,vendor)=(keys(),keys());let pin=hex::encode(service.public_key().as_ref());let mut reply=response(&service,&vendor);
         let mut p:Value=serde_json::from_str(reply["license"]["payload"].as_str().unwrap()).unwrap();p["expires"]=json!(150);reply["license"]=envelope(&vendor,p);
         let check=|r:&Value|verify_with_vendor(r,"https://teams.example",INSTANCE,&pin,"fixture-install",None,200,vendor.public_key().as_ref());
-        let expired=check(&reply).unwrap();assert_eq!(expired.license_status,"expired");assert_eq!(expired.entitled_until,0);
+        let expired=check(&reply).unwrap();assert_eq!(expired.license_status,"expired");assert_eq!(expired.entitled_until,0);assert!(!expired.may_request(200));
         reply["license"]=Value::Null;let mut p:Value=serde_json::from_str(reply["credential"]["payload"].as_str().unwrap()).unwrap();p["license_revision"]=json!(0);p["read_only"]=json!(true);reply["credential"]=envelope(&service,p);
         let missing=check(&reply).unwrap();assert_eq!(missing.license_status,"missing");assert_eq!(missing.entitled_until,0);
     }

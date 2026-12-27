@@ -48,7 +48,7 @@ function sdkFacts(d){if(!d||typeof d!=='object')return '';const n=x=>Number(x||0
   d.commands&&[L(['命令','Commands']),d.commands.map(c=>'/'+esc(c.name)).join('　')||L(['没有','None'])],
   d.skills?.length&&[L(['技能','Skills']),d.skills.map(k=>esc(k.name||k)).join('　')],
   d.tools&&[L(['工具','Tools']),L([`${d.tools.length} 个，启用 ${(d.active||[]).length} 个`,`${d.tools.length}, ${(d.active||[]).length} active`])],
-  d.ok===false&&[L(['结果','Result']),esc(d.error||L(['失败','Failed']))]].filter(Boolean);
+  d.ok===false&&[L(['结果','Result']),esc(oneLang(d.error)||L(['失败','Failed']))]].filter(Boolean);
  return rows.length?`<dl class="sdk-kv">${rows.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`:d.ok?`<p class="sub">${L(['已完成','Done'])}</p>`:'';}
 function sdkResultView(){const r=sdkResult;if(!r)return '';let text=r.commands||r.tools?'':sdkFacts(r);if(r.artifact?.id)text+=`<p><button class="olink" onclick="bcArtifactOpen(${jsq(r.artifact.id)})">${esc(r.artifact.name)}</button></p>`;
  if(r.commands)text+=r.commands.map(c=>`<div class="sk-row"><b>/${esc(c.name)}</b><span class="sub">${esc(c.description||'')}</span><button class="mini" onclick="sdkInsertCommand(${jsq(c.name)})">${L(['使用','Use'])}</button></div>`).join('');
@@ -116,7 +116,7 @@ function bcArtifactViewRender(){const v=bcArtifactView;if(!v||!$('drBotArtifact'
  if(v.kind==='html'){content=`<iframe class="bc-file-html" title="${esc(v.name)}" sandbox referrerpolicy="no-referrer"></iframe>`;}
  else if(v.kind==='xlsx')content=`${v.sheets?.length>1?`<nt-select class="mini" aria-label="${L(['工作表','Worksheet'])}" onchange="bcArtifactOpen('${v.id}',Number(this.value))">${v.sheets.map((n,i)=>`<option value="${i}" ${i===v.sheet?'selected':''}>${esc(n)}</option>`).join('')}</nt-select>`:`<p class="sub">${esc(v.sheet_name||'')}</p>`}${bcArtifactTable(v.rows||[])}<p class="sub">${L(['显示单元格数据，不重新计算公式','Shows cell data without recalculating formulas'])}</p>`;
  else if(v.kind==='csv'||v.kind==='tsv'){const parsed=bcArtifactCsv(v.text||'',v.kind==='tsv'?'\t':',');limited||=parsed.limited;content=bcArtifactTable(parsed.rows,true);}
- else if(v.kind==='unavailable')content=`<p class="sub">${esc(v.error||L(['此文件可下载后查看','Download this file to view it']))}</p>`;
+ else if(v.kind==='unavailable')content=`<p class="sub">${esc(oneLang(v.error)||L(['此文件可下载后查看','Download this file to view it']))}</p>`;
  else if(/\.(md|markdown)$/i.test(v.name||''))content=`<div class="bc-a bc-file-md">${bcMd(v.text||'')}</div>`;
  else{let text=v.text||'';if(v.kind==='json'){try{text=JSON.stringify(JSON.parse(text),null,2)}catch{}}content=`<pre class="bc-file-text">${esc(text)}</pre>`;}
  const ft=$('baFt');ft.hidden=false;ft.dataset.artifact=v.id;ft.innerHTML=`<small class="sub" role="status"></small><button type="button" class="mini bc-artifact-location" hidden onclick="bcArtifactSave('${v.id}',true)">${L(['查看位置','Show in folder'])}</button><button type="button" class="mini pri bc-artifact-save" onclick="bcArtifactSave('${v.id}')">${L(['下载','Download'])}</button>`;

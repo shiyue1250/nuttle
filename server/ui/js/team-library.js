@@ -121,7 +121,7 @@ function tmDocCurrent(d){
 async function tmDocClose(force=false){
   const d=tmDocDraft;
   if(!d)return;
-  if(!force&&(d.busy||d.dirty&&!(await askOk(W('放弃未保存的资料？','Discard this unsaved document?')))))return;
+  if(!force&&(d.busy||d.dirty&&await ask({title:W('放弃未保存的资料？','Discard this unsaved document?'),input:false,ok:W('放弃','Discard'),danger:true})===null))return;
   tmDocDraft=null;
   $('tmDocSheet').close();$('tmDocForm').replaceChildren();$('tmDocFooter').replaceChildren();$('tmDocError').textContent='';
 }
@@ -143,7 +143,7 @@ function tmEditMaterial(edit=false){
 function tmDocVisibility(d){
   const t=tmTeam(),members=tmPeople(t,d.project);
   const scope=tmStudioLabel(t,d.project);
-  return `<div class="team-audience"><b translate="no">${esc(scope)}</b> · ${d.project?W('仅项目成员可见','Project members only'):W('团队成员可见','Whole team')}<p translate="no">${esc(members.map(m=>m.nick||'#'+m.user).join(L(['、',', ']))||'—')}</p></div>`;
+  return `<div class="team-audience"><b translate="no">${esc(scope)}</b> · ${d.project?W('仅项目成员可见','Project members only'):W('团队成员可见','Visible to every member')}<p translate="no">${esc(members.map(m=>m.nick||'#'+m.user).join(L(['、',', ']))||'—')}</p></div>`;
 }
 function tmDocFormShow(d){
   if(!tmDocCurrent(d))return;
@@ -290,7 +290,7 @@ function tmDocReferences(state,cur){
   if(!area||!t||cur.scope_project||cur.visibility!=='team'||state!==ndsMaterial||!tmCorpLive(state))return;
   const projects=tmStudioProjects(t);
   if(!projects.length)return;
-  area.innerHTML=`<h3>${W('项目引用','Project references')}</h3><p>${W('引用指向最新版本。移除引用后团队原件保留。','References follow the latest version. Removing one keeps the team original.')}</p>`;
+  area.innerHTML=`<h3>${W('项目引用','Project references')}${tmTip(['引用始终是最新版；移除引用后团队原件保留','A reference always shows the latest version; unlinking keeps the team original'])}</h3>`;
   for(const p of projects){
     const ref=p.material_refs?.find(r=>r.id===cur.obj);
     const div=document.createElement('div');

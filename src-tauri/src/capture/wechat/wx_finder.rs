@@ -78,7 +78,9 @@ pub fn check(app: &Shared) {
     let on = crate::store::enabled_hosts(&app.db()).map(|h| crate::store::platform_of(&h, HOST).is_some()).unwrap_or(false);
     if on || crate::plugins::wants_host(HOST) {
         if fix_all() > 0 {
-            if let Err(e) = crate::win::notify("视频号采集需重启微信", "微信更新了视频号设置，已改回。完全退出微信再打开后，视频号可以照常采集。") {
+            let en = crate::store::setting(&app.db(), "ui_lang", "zh") == "en";
+            let (title, body) = if en { ("Restart WeChat to keep capturing Channels", "WeChat changed its Channels setting; it has been changed back. Quit WeChat completely and open it again.") } else { ("视频号采集需重启微信", "微信更新了视频号设置，已改回。完全退出微信再打开后，视频号可以照常采集。") };
+            if let Err(e) = crate::win::notify(title, body) {
                 crate::elog!("[nuttle] 视频号：重启微信的通知没弹出来：{e}");
             }
         }

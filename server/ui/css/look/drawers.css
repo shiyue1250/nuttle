@@ -38,7 +38,9 @@ dialog .cd-next{margin:0;padding:0;border-radius:0;background:none;color:var(--i
 dialog .actions>:is(input:not([type=checkbox],[type=radio]),nt-select){height:34px;min-height:0!important;padding-block:0}
 /* 定时任务表单：交给谁一排、每天几个时刻一排 */
 .fu-bd>.nw-ai{justify-content:flex-start;margin-inline:0}.fu-bd>.nw-ai svg:not(.px){width:18px;height:18px}.sub-tm{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.sub-tm>span{display:inline-flex;align-items:center;gap:2px}.sub-tm input{width:auto}.sub-tm .nds-icon{width:30px;height:30px}.sub-tm .nds-icon svg{width:15px;height:15px}
-#btAuto em{color:var(--stop);font-style:normal}
+/* 星期几：亮着的那几天才跑 */
+.sub-wd{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.sub-wd>button{min-width:38px;height:32px;min-height:0;padding:0 8px;border:1px solid var(--line-2);border-radius:8px;background:none;box-shadow:none;color:var(--ink-m);font-size:13.5px;font-weight:400}.sub-wd>button[aria-pressed=true]{border-color:transparent;background:var(--fill);color:var(--ink);font-weight:600}
+.ap-kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin:0 0 12px}.ap-kv dt{color:var(--ink-m)}.ap-kv dd{margin:0}.ap-brief{max-height:min(320px,40vh);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 /* 日期框：空着写「选日期」，不摆浏览器那串「年/月/日」 */
 input[type=date]{display:inline-flex;align-items:center;min-width:130px;cursor:pointer}:root:not(.mac) input[type=date]:invalid:not(:focus)::-webkit-datetime-edit{display:none}:root:not(.mac) input[type=date]:invalid:not(:focus)::before{content:attr(placeholder);flex:1;color:var(--ink-m)}input[type=date]::-webkit-calendar-picker-indicator{opacity:.55}
 dialog .ai-list{padding:0;border:0;border-radius:0;background:none}dialog .ai-ft{padding:12px 0 0;border:0}#pjCvH:empty{display:none}

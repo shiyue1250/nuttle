@@ -201,6 +201,8 @@ async fn mcp(State(h):State<Arc<Host>>,headers:HeaderMap,Json(b):Json<Value>)->R
             }else if name=="nuttle__read_guide"&&h.tools.iter().any(|t|t["function"]["name"]==name){crate::bot_chat::guide(&h.app,&h.cfg,args["name"].as_str().unwrap_or(""))
             }else if name=="nuttle__recall_conversation"&&h.tools.iter().any(|t|t["function"]["name"]==name){crate::bot_memory::recall_conversation(&h.app.db(),&h.stamp,args["query"].as_str().unwrap_or("")).map(|v|v.to_string())}
             else if !h.tools.iter().any(|t|t["function"]["name"]==name){Err("本次运行没有该工具权限".into())}
+            // 申请本身不用批准：建不建由用户在申请里定，和别的 AI 的项目会话一样
+            else if let (Some(session),"nuttle__request_schedule")=(h.project_session.as_deref(),name){crate::subs::request(&h.app,session,args.clone()).await.map(|v|v.to_string())}
             else {
                 let cur=crate::tasks::Cur{id:h.task_id,cancel:h.cancel.clone()};
                 // 项目会话和主对话同权：能调整份目录（h.tools 已限定），会改数据的先批准

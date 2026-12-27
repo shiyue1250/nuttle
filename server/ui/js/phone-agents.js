@@ -56,6 +56,7 @@ const agSet = r => {
 };
 const agSetFrom = async () => agSet(await req('/api/agent'));
 const agLoad = () => agSetFrom().catch(() => agData);   // 没读到就留着上一份
+const agPj = id => agData?.projects?.find(p => p.id === id)?.name || '';   // 目录登记的编号 → 项目名
 // 各家 AI 用它们自己的标志（图形在 shell.html 顶上）；认不出的一家写名字的头一个字
 const agMark = (id, size = 16) => {
   const k = id === 'antigravity' || /gemini/i.test(agName(id)) ? 'gemini' : id;

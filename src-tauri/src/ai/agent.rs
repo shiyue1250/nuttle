@@ -558,6 +558,11 @@ pub(crate) fn kill_tree(pid: u32) {
     }
 }
 
+/// 这一轮说完了，但它放到后台的活还没跑完
+pub(crate) fn in_background(session: &str) -> bool {
+    procs(|m| m.get(session).is_some_and(|p| !p.bg.is_empty()))
+}
+
 /// 关掉一个会话的进程（没答的请求随之作废）
 pub(crate) fn close(app: &Shared, session: &str) {
     pi::cancel(app,session);
@@ -1289,6 +1294,11 @@ fn check_text(text: &str, phone: bool) -> Result<(), Fail> {
 
 /// 在登记过的项目里开一个会话，交第一句
 pub async fn open(app: &Shared, project: &str, agent: &str, text: &str, cid: Option<&str>, pick: (Option<&str>, Option<&str>)) -> Result<String, Fail> {
+    open_for(app, project, agent, text, cid, pick, None).await
+}
+
+/// sub = 开它的定时任务
+pub async fn open_for(app: &Shared, project: &str, agent: &str, text: &str, cid: Option<&str>, pick: (Option<&str>, Option<&str>), sub: Option<i64>) -> Result<String, Fail> {
     check_text(text, cid.is_some())?;
     let (pi_stamp, picked, pi_ready) = {
         let lease = crate::enterprise::namespace::shared_read_lease().await;
@@ -1337,8 +1347,8 @@ pub async fn open(app: &Shared, project: &str, agent: &str, text: &str, cid: Opt
             let model = if agent == "pi" {
                 Some(pick.0.unwrap_or_else(|| crate::llm::more_view(&tx)["bot"].as_str().unwrap_or("").to_owned()))
             } else { pick.0 };
-            tx.execute("INSERT INTO agent_sessions (id, project, agent, title, st, created, updated, model, effort) VALUES (?1, ?2, ?3, ?4, 'running', ?5, ?5, ?6, ?7)",
-                params![id, project, agent, cut(&split_imgs(&text).0.split_whitespace().collect::<Vec<_>>().join(" "), 80), now(), model, pick.1]).map_err(|e| ("bad", e.to_string()))?;
+            tx.execute("INSERT INTO agent_sessions (id, project, agent, title, st, created, updated, model, effort, sub) VALUES (?1, ?2, ?3, ?4, 'running', ?5, ?5, ?6, ?7, ?8)",
+                params![id, project, agent, cut(&split_imgs(&text).0.split_whitespace().collect::<Vec<_>>().join(" "), 80), now(), model, pick.1, sub]).map_err(|e| ("bad", e.to_string()))?;
             if agent == "pi" {
                 let ns = crate::bot_memory::namespace(&tx).map_err(|e| ("bad", e))?;
                 tx.execute("INSERT INTO agent_pi_sessions(session,namespace,created) VALUES(?1,?2,?3)", params![id, ns, now()]).map_err(|e| ("bad", e.to_string()))?;
@@ -1638,6 +1648,8 @@ fn hand(app: &Shared, session: &str, cid: Option<String>, text: String) {
     let handoff = app.read(|db| crate::bot_memory::handoff(db, &dir)).map(|h| format!("[Project handoff, written {} by {} in session {}. Every claim was true then but may have moved on: check branches, pull requests and board items before acting on it.]\n{}\n[end of handoff]\n\n",
         chrono::DateTime::from_timestamp(h["at"].as_i64().unwrap_or(0), 0).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default(),
         h["agent"].as_str().unwrap_or(""), h["session"].as_str().unwrap_or(""), h["body"].as_str().unwrap_or(""))).unwrap_or_default();
+    // 定时任务开的会话：第一句带上「没有人在看着、收尾先写结论」和上一次的结果
+    let sched = app.read(|db| crate::subs::preface(db, session));
     let mark = { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); rules.hash(&mut h); h.finish() };
     let line = procs(|m| {
         let p = m.get_mut(session)?;
@@ -1647,7 +1659,7 @@ fn hand(app: &Shared, session: &str, cid: Option<String>, text: String) {
         let fresh = p.rules != mark;
         let handoff = if p.rules == 0 { handoff.as_str() } else { "" };
         let orig = &text;
-        let text = if fresh { format!("[Nuttle: the person's standing requirements and this project's rules. Follow them in this session; they are not part of the message below. When the person states a new requirement that is general and lasting (it still applies to future sessions and other tasks, not just this one), propose it with suggest_memory (scope project) so it shows up in their rules list to confirm; do not write it into AGENTS.md / CLAUDE.md yourself. To hand part of the work to another AI (Gemini, Codex, Claude Code...), use the Nuttle tool delegate so it runs as a session of this project that the person can see; do not launch another AI's CLI from the shell. When your answer points to a file (a picture, video, audio clip, page or document you made), link it with its full path, like [name](F:/project/output/a.mp4): pictures, video and audio linked this way show up right in the conversation, the rest open with a click. Whenever a request takes more than one step, keep a to-do list with the Nuttle tool update_plan (it is what the person sees; use it rather than your own task-list tool): write the list before you start, mark each item when you begin and when you finish it, and add items as the work grows. The person follows your progress from that list, so do this every time, not only for large tasks. Keep the project's handoff page current with the Nuttle tool update_handoff: at the end of every turn in which the work moved on, and before you delegate, so the next session of this project can pick up where you left off. Before you work on an item from the project board, claim it with set_work_item (status doing, or claim: true); if get_work_project shows it claimed_by another session, pick another item instead of doing the same work twice. When an item can only start after others are delivered, set its `after` with set_work_item; if the item you claimed still waits on others, do not start it: Nuttle will message you here when they are delivered. get_work_project lists this project's other sessions (id, name, what each is doing): they form this project's group: to tell one of them something, use team_say (team_read shows the members and recent messages); messages from the group arrive here starting with [小组.]\n{rules}[end of rules]\n\n{handoff}{orig}") } else { orig.clone() };
+        let text = if fresh { format!("[Nuttle: the person's standing requirements and this project's rules. Follow them in this session; they are not part of the message below. When the person states a new requirement that is general and lasting (it still applies to future sessions and other tasks, not just this one), propose it with suggest_memory (scope project) so it shows up in their rules list to confirm; do not write it into AGENTS.md / CLAUDE.md yourself. To hand part of the work to another AI (Gemini, Codex, Claude Code...), use the Nuttle tool delegate so it runs as a session of this project that the person can see; do not launch another AI's CLI from the shell. When your answer points to a file (a picture, video, audio clip, page or document you made), link it with its full path, like [name](F:/project/output/a.mp4): pictures, video and audio linked this way show up right in the conversation, the rest open with a click. Whenever a request takes more than one step, keep a to-do list with the Nuttle tool update_plan (it is what the person sees; use it rather than your own task-list tool): write the list before you start, mark each item when you begin and when you finish it, and add items as the work grows. The person follows your progress from that list, so do this every time, not only for large tasks. Keep the project's handoff page current with the Nuttle tool update_handoff: at the end of every turn in which the work moved on, and before you delegate, so the next session of this project can pick up where you left off. Before you work on an item from the project board, claim it with set_work_item (status doing, or claim: true); if get_work_project shows it claimed_by another session, pick another item instead of doing the same work twice. When an item can only start after others are delivered, set its `after` with set_work_item; if the item you claimed still waits on others, do not start it: Nuttle will message you here when they are delivered. get_work_project lists this project's other sessions (id, name, what each is doing): they form this project's group: to tell one of them something, use team_say (team_read shows the members and recent messages); messages from the group arrive here starting with [小组.]\n{rules}[end of rules]\n\n{handoff}{sched}{orig}") } else { orig.clone() };
         let l = if kind == Some(Kind::Codex) {
             p.thread.clone().map(|t| {
                 p.rpc += 1;
@@ -1946,9 +1958,9 @@ fn codex_answers(answers: &Value) -> Value {
 
 // ── 起进程与读输出 ──
 
-/// 免批准的囤囤鼠自己的动作：交回给人确认、更新这个会话的待办、写项目交接页。都只改囤囤鼠里给人看的内容，
+/// 免批准的囤囤鼠自己的动作：交回给人确认、更新这个会话的待办、写项目交接页、申请建定时任务（人批准才建）。都只改囤囤鼠里给人看的内容，
 /// 不碰文件；「每步都问」的项目里原来更新一次待办就弹一次确认，没人点会话就一直停着（2026-12-22 实测）
-const OWN_TOOLS: [&str; 3] = ["hand_back", "update_plan", "update_handoff"];
+const OWN_TOOLS: [&str; 4] = ["hand_back", "update_plan", "update_handoff", "request_schedule"];
 
 async fn spawn(app: &Shared, session: &str) -> Result<(), String> {
     let (agent, dir, mode, native) = agent_of(&app.db(), session).ok_or("该会话已不存在")?;
@@ -3056,7 +3068,8 @@ pub async fn run_deps(app: Shared) {
         for (session, text) in store_deps(&app).await {
             if session.is_empty() {
                 // 没有会话在做（没人认领，或认领的会话关了）：告诉人，不静默跳过
-                if let Err(e) = crate::win::notify("可以开工了", text) { crate::elog!("[nuttle] 接力通知没弹出来：{e}"); }
+                let en = crate::store::with_db(&app, |db| crate::store::setting(db, "ui_lang", "zh")).await == "en";
+                if let Err(e) = crate::win::notify(if en { "Ready to start" } else { "可以开工了" }, text) { crate::elog!("[nuttle] 接力通知没弹出来：{e}"); }
             } else {
                 let _ = say(&app, &session, &text, None).await;
             }
@@ -3073,7 +3086,7 @@ async fn store_deps(app: &Shared) -> Vec<(String, String)> {
              AND NOT EXISTS (SELECT 1 FROM work_events e WHERE e.item_id = i.id AND e.kind = 'ai_wake' AND e.ref_id = i.deps)")
             .and_then(|mut q| q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect())
             .unwrap_or_default();
-        let mut out = Vec::new();
+        let (mut out, en) = (Vec::new(), crate::store::setting(db, "ui_lang", "zh") == "en");
         for (id, title, deps, session) in rows {
             if !crate::work::waiting_on(db, id).is_empty() { continue }
             // 上游在认领前就交付了（2026-12-21：会话自己交付 #715、再登记 #718 依赖它，被「接力」给自己）：会话开工时已经知道，只记一笔不叫
@@ -3092,7 +3105,7 @@ async fn store_deps(app: &Shared) -> Vec<(String, String)> {
             let who: String = session.as_ref().and_then(|s| db.query_row("SELECT title FROM agent_sessions WHERE id=?1", [s], |r| r.get(0)).ok()).unwrap_or_default();
             let _ = db.execute("INSERT INTO work_events (item_id, from_status, to_status, by, kind, ref_id, quote, msg_ts, applied, created) VALUES (?1, ?2, ?2, 'agent', 'ai_wake', ?3, ?4, ?5, 2, ?5)", params![id, st, deps, who, t]);
             let Some(session) = session else {
-                out.push((String::new(), format!("#{id}「{title}」等的上游已完成，还没有会话在做：在看板上把它交给一个会话")));
+                out.push((String::new(), if en { format!("#{id} “{title}”: everything it waited for is done, but no session has it. Hand it to one on the board.") } else { format!("#{id}「{title}」等的上游已完成，还没有会话在做：在看板上把它交给一个会话") }));
                 continue;
             };
             if quiet { continue }

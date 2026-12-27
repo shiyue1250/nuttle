@@ -246,7 +246,7 @@ async function sbLoad() {
   const q = new URLSearchParams(sb.ref);
   const [v, t] = await Promise.all([req('/api/parts?' + q).catch(e => ({ error: e.message })), fetch('/api/thread?' + q).then(x => x.json()).catch(() => ({}))]);
   if(sb!==target||generation!==teamPageGeneration||view!=='sb')return;
-  if (v.error) return put($('sbView'), `<div class="empty">${esc(v.error)}</div>`);
+  if (v.error) return put($('sbView'), `<div class="empty">${esc(oneLang(v.error))}</div>`);
   Object.assign(sb, { v, t, rc: v.recipes.find(x => x.media === 'video') });
   sbRender();
 }

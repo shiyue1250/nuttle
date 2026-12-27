@@ -260,7 +260,7 @@
 body:is(.at-norec,#page-pr.nds-no-records.act) #btnExport{display:none!important}
 
 /* 企业空间：左栏只有企业与 Bot，登录的企业账号写在囤囤鼠旁边 */
-.ent-space .side :is(#navNew,#navFind,.side-ses,#capTrack){display:none}
+.ent-space .side :is(.nav-2,#navFind,.side-ses,#capTrack){display:none}
 .side #entWho{min-width:0;height:30px;padding:0 8px;border-radius:8px;line-height:30px;font-size:14px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
 .side #entWho:hover{background:var(--nds-hover);color:var(--ink)}.side-mini .side #entWho{display:none}
 :root.ent-space[data-nds] #page-sc :is(#scAcct>.set-list .set-row:has([onclick*="nwSubGo"]),#ndsShowWelcome){display:none!important}

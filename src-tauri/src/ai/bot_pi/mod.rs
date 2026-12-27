@@ -81,7 +81,7 @@ pub async fn main(app:&Shared,prompt:&str,system:&str,tools:Vec<Value>,stamp:Sta
 }
 pub async fn worker(app:&Shared,prompt:&str,system:&str,tools:Vec<Value>)->Result<(String,Option<String>),String>{
     let (id,cancel)=crate::tasks::CUR.try_with(|c|(c.id,c.cancel.clone())).map_err(|_|"Pi执行任务没有登记")?;
-    let project=app.db().query_row("SELECT target FROM bot_tasks WHERE id=?1",[id],|r|r.get::<_,String>(0)).ok().filter(|s|s.starts_with("directory:")).map(|s|s[10..].to_owned());
+    let project=crate::tasks::project_of(&app.db(),id);
     execute(app,prompt,system,tools,id,cancel,project.as_deref(),None).await.map(|(text,question,_)|(text,question))
 }
 /// 重启后被重新排上、要接着原会话做的执行任务

@@ -65,7 +65,7 @@ const tgPlain = () => (home?.things_pending || []).filter(p => p.new && !(p.alia
 async function tgConfirmPlain(btn) {
   const ids = tgPlain().map(p => p.id);
   if (!ids.length) return;
-  if (await askPop(btn, { input: false, title: L([`确认这 ${ids.length} 个新事物？`, `Confirm these ${ids.length} new things?`]), msg: L(['仅确认没有其他写法的事物；带别名的仍需逐个核对', 'Only things with no other spellings; ones with aliases still need review']), actions: [['no', L(['取消', 'Cancel'])], ['yes', L(['确认', 'Confirm']), 'pri']] }) !== 'yes') return;
+  if (await askPop(btn, { input: false, title: L([`确认这 ${ids.length} 个新事物？`, `Confirm these ${ids.length} new things?`]), msg: L(['仅确认没有其他写法的事物；带别名的仍需逐个核对', 'Only things with no other spellings; ones with aliases still need review']), actions: [['no', L(['取消', 'Cancel'])], ['yes', L(['全部确认', 'Confirm all']), 'pri']] }) !== 'yes') return;
   for (const id of ids) { const r = await post('/api/things/decide', { id, same: true }); if (r.error) { toast('✗ ' + r.error); break; } }
   await loadHome();
   tgLoad();

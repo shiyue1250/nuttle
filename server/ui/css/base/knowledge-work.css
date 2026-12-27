@@ -52,6 +52,7 @@ dialog.drawer>.dft:not(:has(>:not([hidden]))){display:none}
 :is(#tmAdminBody,.tm-rows){max-width:760px;display:flex;flex-direction:column;gap:var(--sp-3);min-width:0}
 :is(#tmAdminBody,.tm-rows) form,:is(#tmAdminBody,.tm-rows) section{display:flex;flex-direction:column;gap:var(--sp-2);min-width:0}
 :is(#tmAdminBody,.tm-rows) h3{margin:var(--sp-4) 0 0;font-size:var(--fs-md);font-weight:600;display:flex;align-items:center;gap:6px}
+bdi{min-width:0;overflow-wrap:anywhere}
 :is(#tmAdminBody,.tm-rows)>h3:first-child,:is(#tmAdminBody,.tm-rows)>.tm-stats+h3{margin-top:0}
 :is(#tmAdminBody,.tm-rows) h4{margin:var(--sp-2) 0 0;font-size:var(--fs-sm);font-weight:600}
 :is(#tmAdminBody,.tm-rows) p{margin:0}

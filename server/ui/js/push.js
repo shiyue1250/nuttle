@@ -38,8 +38,8 @@ async function loadPush() {
   const name = id => push.targets.find(t => t.id === id)?.name || '#' + id;
   put($('pushLogBody'), push.log.length ? `<div class="mini-list">${push.log.map(q => `<div class="it"><div style="min-width:0">
       <div class="tt" translate="no">${esc(name(q.target_id))} · <span class="sub">${esc(q.ref)}</span></div>
-      <div class="mt">${q.state === 'sent' ? `<span class="stt on">${L(['已发', 'Sent'])}</span>` : q.state === 'failed' ? `<span class="stt bad" title="${esc(q.last_error || '')}">${L(['失败', 'Failed'])}</span> <span class="sub">${esc(q.last_error || '')}</span>`
-        : `<span class="stt">${L(['待发', 'Pending'])}</span>${q.attempts ? ` <span class="sub">${L([`已重试 ${q.attempts} 次`, `retried ${q.attempts}×`])}${W('：', ': ')}${esc(q.last_error || '')}</span>` : ''}`} · ${fmtAgo(q.sent_at || q.created)}</div></div></div>`).join('')}</div>`
+      <div class="mt">${q.state === 'sent' ? `<span class="stt on">${L(['已发', 'Sent'])}</span>` : q.state === 'failed' ? `<span class="stt bad" title="${esc(oneLang(q.last_error) || '')}">${L(['失败', 'Failed'])}</span> <span class="sub">${esc(oneLang(q.last_error) || '')}</span>`
+        : `<span class="stt">${L(['待发', 'Pending'])}</span>${q.attempts ? ` <span class="sub">${L([`已重试 ${q.attempts} 次`, `retried ${q.attempts}×`])}${W('：', ': ')}${esc(oneLang(q.last_error) || '')}</span>` : ''}`} · ${fmtAgo(q.sent_at || q.created)}</div></div></div>`).join('')}</div>`
     : '<span class="sub">暂无发送记录</span>');
 }
 let psForm = 0;   // 每打开一次表单换一个编号：两张都是「新建」时 pushId 都是 null，靠它分清迟到的结果属于哪张（81A）

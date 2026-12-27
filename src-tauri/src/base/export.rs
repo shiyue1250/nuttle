@@ -49,7 +49,9 @@ const TABLES: &[(&str, &str, &[&str])] = &[
 /// 写到 <exports>/全部数据-<时间>.zip，返回 {file, counts}
 pub fn export_all(db: &Connection, exports: &std::path::Path) -> Result<Value, String> {
     std::fs::create_dir_all(exports).map_err(|e| e.to_string())?;
-    let file: PathBuf = exports.join(format!("全部数据-{}.zip", store::stamp()));
+    let en = store::setting(db, "ui_lang", "zh") == "en";
+    let t = |zh: &'static str, e: &'static str| if en { e } else { zh };
+    let file: PathBuf = exports.join(format!("{}-{}.zip", t("全部数据", "all-data"), store::stamp()));
     let mut z = zip::ZipWriter::new(std::fs::File::create(&file).map_err(|e| e.to_string())?);
     let opt = SimpleFileOptions::default();
     let mut counts = serde_json::Map::new();
@@ -95,15 +97,16 @@ pub fn export_all(db: &Connection, exports: &std::path::Path) -> Result<Value, S
     z.write_all(serde_json::to_string_pretty(&follows).map_err(|e| e.to_string())?.as_bytes()).map_err(|e| e.to_string())?;
     z.start_file("manifest.json", opt).map_err(|e| e.to_string())?;
     let manifest = json!({
-        "app": "Nuttle 囤囤鼠", "version": env!("CARGO_PKG_VERSION"), "exported_at": store::now(), "format": "JSON Lines（每行一条 JSON）",
+        "app": t("Nuttle 囤囤鼠", "Nuttle"), "version": env!("CARGO_PKG_VERSION"), "exported_at": store::now(), "format": t("JSON Lines（每行一条 JSON）", "JSON Lines (one JSON per line)"),
         "files": counts,
-        "not_included": ["原始接口响应（raw）：体量大，需要时在「设置 → 关于 → 高级接口 → 原始接口」按接口导出",
-                          "配置（推送地址、模型、其余设置项）：地址里可能带密钥；关注的会话、作者、关键词和简报的时间表在 follows.json", "下载的媒体文件：在下载目录里"],
-        "ref": "每条内容的唯一引用是 nuttle:<platform>/<kind>/<id>，与「复制给 Agent」一致",
-        "links": "跨平台关联：同一条内容（公众号文章本身、微信收藏、聊天里转发）在多处出现的一组；key 是公众号链接规整成的 {biz}_{mid}_{idx}，等于公众号文章的 id",
-        "work": "在做：work_convos 是会话设置（enabled 1 = 参与，整理成事项；关注的会话在 follows.json 的 wechat），work_projects 是在做的事，work_items 是事项（需求 / 待办 / 卡点 / 决定），work_events 是事项每次状态变化与当时的原话，work_outputs 是周报、客户交付报告与出稿",
-        "pieces": "成品：pieces 每行是一篇产出（kind 图文 / 小红书 / 口播 / 分镜 / 视频 / 报告，status 草稿 / 待发 / 已发，body 是 Markdown，refs 是引用的出处与原话，source = work:<id> 表示来自在做的出稿；视频作品的 work 是对标、剪辑文件夹、镜头与片段、成片）；piece_versions 是每次改动前后的版本（refs 为当时的引用清单，早先的版本为空）",
-        "parts": "零件：parts 每行是一条内容（platform/kind/ref_id）按一份拆解配方（recipe）拆出的一块，type 与 fields 的列由配方定义，at.para 是原文第几段、quote 是那段里的原话，by = human 表示人改过",
+        "not_included": [t("原始接口响应（raw）：体量大，需要时在「设置 → 关于 → 高级接口 → 原始接口」按接口导出", "Raw endpoint responses: large; export them per endpoint under Settings → About → Advanced interfaces → Raw endpoints"),
+                          t("配置（推送地址、模型、其余设置项）：地址里可能带密钥；关注的会话、作者、关键词和简报的时间表在 follows.json", "Configuration (push addresses, models, other settings): addresses can carry keys. Followed chats, authors, keywords and the brief schedule are in follows.json"),
+                          t("下载的媒体文件：在下载目录里", "Downloaded media: in the downloads folder")],
+        "ref": t("每条内容的唯一引用是 nuttle:<platform>/<kind>/<id>，与「复制给 Agent」一致", "Each item's unique reference is nuttle:<platform>/<kind>/<id>, the same one that copying to an agent gives"),
+        "links": t("跨平台关联：同一条内容（公众号文章本身、微信收藏、聊天里转发）在多处出现的一组；key 是公众号链接规整成的 {biz}_{mid}_{idx}，等于公众号文章的 id", "The same item seen in several places (the article itself, a WeChat favorite, a forward in a chat), one group per line; key is the article link reduced to {biz}_{mid}_{idx}, which equals the article's id"),
+        "work": t("在做：work_convos 是会话设置（enabled 1 = 参与，整理成事项；关注的会话在 follows.json 的 wechat），work_projects 是在做的事，work_items 是事项（需求 / 待办 / 卡点 / 决定），work_events 是事项每次状态变化与当时的原话，work_outputs 是周报、客户交付报告与出稿", "work_convos holds the chat settings (enabled 1 = you take part and it is organized into items; chats you only follow are in follows.json under wechat), work_projects the projects, work_items the items (request / to-do / blocker / decision), work_events every status change with the words behind it, work_outputs the weekly reports, client reports and drafts"),
+        "pieces": t("成品：pieces 每行是一篇产出（kind 图文 / 小红书 / 口播 / 分镜 / 视频 / 报告，status 草稿 / 待发 / 已发，body 是 Markdown，refs 是引用的出处与原话，source = work:<id> 表示来自在做的出稿；视频作品的 work 是对标、剪辑文件夹、镜头与片段、成片）；piece_versions 是每次改动前后的版本（refs 为当时的引用清单，早先的版本为空）", "Each line of pieces is one finished piece (kind, status, a Markdown body, refs = the sources quoted; source = work:<id> means it came from a project's draft; for a video, work holds the reference video, editing folder, shots, clips and final cut); piece_versions holds the version before and after each edit (refs = the sources at that time, empty in early versions)"),
+        "parts": t("零件：parts 每行是一条内容（platform/kind/ref_id）按一份拆解配方（recipe）拆出的一块，type 与 fields 的列由配方定义，at.para 是原文第几段、quote 是那段里的原话，by = human 表示人改过", "Each line of parts is one block an item (platform/kind/ref_id) was broken into by a recipe; the recipe defines the columns of type and fields, at.para is the paragraph in the original, quote its exact words, by = human means a person edited it"),
     });
     z.write_all(serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?.as_bytes()).map_err(|e| e.to_string())?;
     z.finish().map_err(|e| e.to_string())?;
@@ -144,6 +147,14 @@ mod tests {
         let mut m = String::new();
         z.by_name("manifest.json").unwrap().read_to_string(&mut m).unwrap();
         assert!(m.contains("not_included"));
+        // 英文界面：文件名与说明都是英文
+        crate::store::set_setting(&db, "ui_lang", "en").unwrap();
+        let e = export_all(&db, &app.exports).unwrap();
+        let path = std::path::PathBuf::from(e["file"].as_str().unwrap());
+        assert!(path.file_name().unwrap().to_str().unwrap().starts_with("all-data-"), "{path:?}");
+        let mut m = String::new();
+        zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap().by_name("manifest.json").unwrap().read_to_string(&mut m).unwrap();
+        assert!(m.contains("one JSON per line") && !m.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "{m}");
         for f in ["products.jsonl", "resources.jsonl", "approvals.jsonl", "insights.jsonl", "kb_topics.jsonl", "kb_links.jsonl", "kb_runs.jsonl"] {
             assert!(z.by_name(f).is_ok(), "{f}");
         }

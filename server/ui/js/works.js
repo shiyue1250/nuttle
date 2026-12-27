@@ -129,7 +129,7 @@ function pcGenList(c) {
       : ok ? `<button class="mini pri" onclick="pcGenSubmit(this, ${jsq(g)})">${L([`批量生成其余 ${todo.length} 段`, `Generate the other ${todo.length}`])}</button>` : `<small class="sub">${L(['采用第 1 段后可批量', 'Accept segment 1 to continue'])}</small>`;
     return `<div class="pc-gg"><div class="pc-wk-hd"><span>${L([`提议 · ${xs.length} 段 · ${secs} 秒`, `Proposal · ${xs.length} · ${secs}s`])}</span>${btn}</div>
       ${xs.map(x => `<div class="pc-gj s-${x.state}"><b>${L([`第 ${x.shot} 镜`, `Shot ${x.shot}`])}</b><span>${L(GEN_ST[x.state] || [x.state, x.state])} · ${x.seconds}s</span>
-        <small>${esc(x.error || (x.qc ? (x.qc.issues || []).join(W('；', '; ')) || L(['质检通过', 'QC passed']) : ''))}</small><span class="grow"></span>
+        <small>${esc(oneLang(x.error) || (x.qc ? (x.qc.issues || []).join(W('；', '; ')) || L(['质检通过', 'QC passed']) : ''))}</small><span class="grow"></span>
         ${['submitted', 'running', 'unknown'].includes(x.state) && x.task_id ? `<button class="mini" onclick="pcGenPoll(${x.id})">${L(['查询', 'Check'])}</button>` : ''}
         ${x.file ? `<button class="mini" onclick="pcPlay(${jsq(x.file)})">${L(['播放', 'Play'])}</button>` : ''}
         ${x.state === 'done' ? `<button class="mini" onclick="pcGenQc(this, ${x.id})">${L(['质检', 'QC'])}</button>` : ''}

@@ -392,7 +392,7 @@ async function kbModel(what, agent) {
     return null;
   }
   if (!c.base_url || !c.model) { toast(L(['先配置模型', 'Set up a model first'])); llmOpen(); return null; }
-  if (!c.consented && await ask({ title: L(['用我的模型', 'Use my model']), msg: L([`${what}将分批发到 ${c.to || c.base_url}（${c.model}），按你的 Key 计费`, `${what} goes in batches to ${c.to || c.base_url} (${c.model}), billed to your key`]), input: false, ok: L(['继续', 'Continue']) }) === null) return null;
+  if (!c.consented && await ask({ title: L(['用我的模型', 'Use my model']), msg: L([`${what}将分批发到 ${c.to || c.base_url}（${c.model}），按你的 Key 计费`, `${what} goes in batches to ${c.to || c.base_url} (${c.model}), billed to your key`]), input: false, ok: L(['开始', 'Start']) }) === null) return null;
   return { consent: !c.consented };
 }
 async function kbExport(btn) {

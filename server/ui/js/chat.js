@@ -94,7 +94,7 @@ function feedPut(pane, html, inId, key) {
 // 对话区只换变了的那几条：没变的原样留着（展开的步骤、选中的文字、滚动位置都不丢，也不用每次把几千个元素重排一遍）。
 // 按每条画出来时的源码（_src）比，不按现在的样子比：人点开过的 <details> 不算变了。顶上掉几条（记录只留最近若干条）、顶上多出更早的、底下来新的，都只动那几条
 function feedPatch(f, nf) {
-  const o = [...f.children], n = [...nf.children], src = x => x._src ??= x.outerHTML;
+  const o = [...f.children], n = [...nf.children], src = x => offStuck(x) ? '' : x._src ??= x.outerHTML;
   for (const x of n) x._src = x.outerHTML;
   // 对齐：新的头几条里找一条旧的里也有的（顶上掉了几条、第一条的步骤数变了），找不到再反过来找（顶上多出更早的）。k / q：旧的、新的各从第几条开始对得上
   let k = -1, q = -1, p = 0;

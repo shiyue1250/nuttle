@@ -209,56 +209,70 @@ pub fn topic_page(db: &Connection, id: i64) -> Result<Value, String> {
 pub fn to_markdown(db: &Connection) -> Result<String, String> {
     let day = |t: &Value| t.as_i64().and_then(|t| chrono::DateTime::from_timestamp(t, 0)).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string()).unwrap_or_default();
     let one = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
-    let mut md = format!("# 知识\n\n囤囤鼠导出于 {}。每条方案下的原话都逐字核对过出处；`nuttle:平台/类型/ID` 可交给接入囤囤鼠的 AI 用 get_thread 读原文。\n", chrono::Local::now().format("%Y-%m-%d %H:%M"));
+    let en = store::setting(db, "ui_lang", "zh") == "en";
+    let at = chrono::Local::now().format("%Y-%m-%d %H:%M");
+    let mut md = if en {
+        format!("# Knowledge\n\nExported from Nuttle on {at}. Every quote was checked word for word against its source. Give `nuttle:platform/kind/ID` to an AI connected to Nuttle and it reads the original with get_thread.\n")
+    } else {
+        format!("# 知识\n\n囤囤鼠导出于 {at}。每条方案下的原话都逐字核对过出处；`nuttle:平台/类型/ID` 可交给接入囤囤鼠的 AI 用 get_thread 读原文。\n")
+    };
     for t in topics(db).map_err(ie)? {
         let page = topic_page(db, t["id"].as_i64().unwrap_or(0))?;
         md += &format!("\n## {}\n\n", t["name"].as_str().unwrap_or(""));
         if let Some(n) = t["need"].as_str().filter(|n| !n.is_empty()) {
-            md += &format!("> 要解决：{n}\n\n");
+            md += &format!("> {}{n}\n\n", if en { "To solve: " } else { "要解决：" });
         }
         if let Some(s) = t["summary"].as_str().filter(|s| !s.is_empty()) {
-            md += &format!("**现状**（{} 更新）：{s}\n\n", day(&t["summary_at"]));
+            let d = day(&t["summary_at"]);
+            md += &if en { format!("**Summary** (updated {d}): {s}\n\n") } else { format!("**现状**（{d} 更新）：{s}\n\n") };
         }
         let claims = page["claims"].as_array().cloned().unwrap_or_default();
         let (cur, old): (Vec<&Value>, Vec<&Value>) = claims.iter().partition(|c| c["status"] == "current");
         if !cur.is_empty() {
-            md += "### 当前方案\n\n";
+            md += if en { "### Current\n\n" } else { "### 当前方案\n\n" };
         }
         for c in &cur {
             let rel = match c["relation"].as_str() {
+                Some(r) if en && !crate::digest::rel_label(r, true).is_empty() => format!("{} #{}", crate::digest::rel_label(r, true), c["prev_id"]),
+                _ if en => "New".into(),
                 Some("improve") => format!("提升 #{}", c["prev_id"]),
                 Some("supersede") => format!("取代 #{}", c["prev_id"]),
                 Some("complement") => format!("补充 #{}", c["prev_id"]),
                 Some("contradict") => format!("与 #{} 矛盾", c["prev_id"]),
                 _ => "新方案".into(),
             };
-            let mut tags = vec![format!("#{}", c["id"]), rel, format!("自 {} 起", day(&c["valid_from"])), format!("印证 {}", c["support"])];
+            let (from, n) = (day(&c["valid_from"]), &c["support"]);
+            let mut tags = vec![format!("#{}", c["id"]), rel, if en { format!("since {from}") } else { format!("自 {from} 起") }, if en { format!("backed by {n}") } else { format!("印证 {n}") }];
             if c["basis"] == "inferred" {
-                tags.push("AI 推断".into());
+                tags.push(if en { "Inferred" } else { "AI 推断" }.into());
             }
             match c["verdict"].as_str() {
-                Some("adopt") => tags.push("你已采纳".into()),
-                Some("reject") => tags.push("你已驳回".into()),
+                Some("adopt") => tags.push(if en { "Adopted" } else { "你已采纳" }.into()),
+                Some("reject") => tags.push(if en { "Marked wrong" } else { "你已驳回" }.into()),
                 _ => {}
             }
-            md += &format!("- **{}**（{}）\n", one(c["title"].as_str().unwrap_or("")), tags.join(" · "));
+            let (title, tags) = (one(c["title"].as_str().unwrap_or("")), tags.join(" · "));
+            md += &if en { format!("- **{title}** ({tags})\n") } else { format!("- **{title}**（{tags}）\n") };
             if let Some(d) = c["detail"].as_str().filter(|d| !d.is_empty()) {
                 md += &format!("  {}\n", one(d));
             }
             for e in c["evidence"].as_array().into_iter().flatten() {
-                md += &format!("  - 「{}」—— {} `nuttle:{}/{}/{}`\n", one(e["quote"].as_str().unwrap_or("")), day(&e["time"]),
+                let q = one(e["quote"].as_str().unwrap_or(""));
+                md += &format!("  - {} {} `nuttle:{}/{}/{}`\n", if en { format!("“{q}” —") } else { format!("「{q}」——") }, day(&e["time"]),
                     e["platform"].as_str().unwrap_or(""), e["kind"].as_str().unwrap_or(""), e["id"].as_str().unwrap_or(""));
             }
         }
         if !old.is_empty() {
-            md += "\n### 历史方案\n\n";
+            md += if en { "\n### Superseded\n\n" } else { "\n### 历史方案\n\n" };
             for c in &old {
-                md += &format!("- ~~{}~~（#{}，{} 起，{} 被 #{} 取代）\n", one(c["title"].as_str().unwrap_or("")), c["id"], day(&c["valid_from"]), day(&c["invalid_at"]), c["superseded_by"]);
+                let (title, id, from, to, by) = (one(c["title"].as_str().unwrap_or("")), &c["id"], day(&c["valid_from"]), day(&c["invalid_at"]), &c["superseded_by"]);
+                md += &if en { format!("- ~~{title}~~ (#{id}, since {from}, replaced by #{by} on {to})\n") } else { format!("- ~~{title}~~（#{id}，{from} 起，{to} 被 #{by} 取代）\n") };
             }
         }
         let items = page["items"].as_array().cloned().unwrap_or_default();
         if !items.is_empty() {
-            md += &format!("\n### 归在这里的内容（最近 {} 条，共 {} 条）\n\n", items.len(), page["items_total"]);
+            let (n, all) = (items.len(), &page["items_total"]);
+            md += &if en { format!("\n### Filed here (latest {n} of {all})\n\n") } else { format!("\n### 归在这里的内容（最近 {n} 条，共 {all} 条）\n\n") };
             for i in &items {
                 md += &format!("- {} `nuttle:{}/{}/{}`\n", one(i["title"].as_str().unwrap_or("")), i["platform"].as_str().unwrap_or(""), i["kind"].as_str().unwrap_or(""), i["id"].as_str().unwrap_or(""));
             }
@@ -1485,6 +1499,12 @@ mod tests {
         // 导出 Markdown：当前方案带原话与出处，被提升掉的旧方案进历史
         let md = to_markdown(&a.db()).unwrap();
         assert!(md.contains("## 本地大模型部署") && md.contains("「48 tok/s」") && md.contains("`nuttle:reddit/post/p3`") && md.contains("~~Qwen 3.6 27B 单卡 35 tok/s~~"), "{md}");
+        // 英文界面导出的标题与标注也是英文（内容照原样）
+        store::set_setting(&a.db(), "ui_lang", "en").unwrap();
+        let md = to_markdown(&a.db()).unwrap();
+        store::set_setting(&a.db(), "ui_lang", "zh").unwrap();
+        assert!(md.starts_with("# Knowledge\n") && md.contains("### Current\n") && md.contains("### Superseded\n") && md.contains("“48 tok/s” —") && md.contains("Improves #") && md.contains("### Filed here (latest "), "{md}");
+        assert!(!["囤囤鼠", "方案", "印证", "现状", "取代", "归在", "「", "（"].iter().any(|w| md.contains(w)), "{md}");
         assert_eq!(agent_start(db, "agent:test", false).unwrap()["run_id"], Value::Null, "没有新内容就不开");
     }
 

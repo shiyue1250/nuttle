@@ -53,7 +53,7 @@ function extRender() {
     const askOn = polOk?.pi_native === 'ask', wl = askOn ? L(['需要批准', 'Need approval']) : L(['会改动数据', 'Change data']);
     // 授权过期：一句话 + 就地「重新授权」，不铺原始报错
     const sub = x.need_auth ? `<span style="color:var(--danger)">${L(['授权已过期', 'Sign-in expired'])}</span>`   // 「重新授权」放到按钮外（不嵌套可点的）
-      : x.last && !x.last.ok ? `<span style="color:var(--danger)">${L(['连接失败：', 'Connection failed: '])}${esc(x.last.err || '')}</span>`
+      : x.last && !x.last.ok ? `<span style="color:var(--danger)">${L(['连接失败：', 'Connection failed: '])}${esc(oneLang(x.last.err) || '')}</span>`
       : t.length ? (ask ? (askOn ? L([`${t.length} 项能力 · ${ask} 项需批准`, `${t.length} capabilities · ${ask} need approval`]) : L([`${t.length} 项能力 · ${ask} 项会改动数据`, `${t.length} capabilities · ${ask} change data`])) : L([`${t.length} 项能力`, `${t.length} capabilities`]))
       : L(['尚未连接', 'Not connected']);
     const chips = l => l.map(c => `<span class="chip${c.read_only ? '' : ' w'}" title="${esc(c.name)}">${esc(extCap(c))}</span>`).join('');
@@ -77,7 +77,7 @@ function extCollect(x) {
   if (!free.length) return '';
   const co = x.collect || {}, on = free.filter(c => co[c.name]).length;
   const opt = (c, v, t) => `<option value="${v}"${(co[c.name]?.every || 0) === v ? ' selected' : ''}>${t}</option>`;
-  const st = c => { const l = co[c.name]?.last; return !co[c.name] ? '' : !l?.at ? L(['即将获取', 'Fetching soon']) : l.ok ? L([`上次 ${fmtAgo(l.at)} · ${l.n ?? 0} 条`, `Last ${fmtAgo(l.at)} · ${l.n ?? 0}`]) : `<span style="color:var(--danger)">${esc(l.err || '')}</span>`; };
+  const st = c => { const l = co[c.name]?.last; return !co[c.name] ? '' : !l?.at ? L(['即将获取', 'Fetching soon']) : l.ok ? L([`上次 ${fmtAgo(l.at)} · ${l.n ?? 0} 条`, `Last ${fmtAgo(l.at)} · ${l.n ?? 0}`]) : `<span style="color:var(--danger)">${esc(oneLang(l.err) || '')}</span>`; };
   return `<details class="ext-col" data-nodirty${on ? ' open' : ''}><summary class="sub">${L(['自动囤', 'Auto-collect'])}${on ? ` · ${on}` : ''}</summary>
     ${free.map(c => `<div class="ml-row" onclick="event.stopPropagation()"><div class="ml-main"><b title="${esc(c.name)}">${esc(extCap(c))}</b><span class="sub">${st(c)}</span></div>
       <nt-select onchange="extCol(${jsq(x.id)},${jsq(c.name)},+this.value)">${opt(c, 0, L(['关', 'Off']))}${opt(c, 1, L(['每小时', 'Hourly']))}${opt(c, 6, L(['每 6 小时', 'Every 6 h']))}${opt(c, 24, L(['每天', 'Daily']))}</nt-select></div>`).join('')}</details>`;

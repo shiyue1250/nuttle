@@ -483,7 +483,7 @@
 <dialog id="drRep" class="drawer" aria-labelledby="rpT">
   <div class="dhd"><b id="rpT" translate="no"></b><time id="rpAt" class="num"></time><span class="grow"></span><span class="fu-nav" id="rpNav"></span><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drRep')">✕</button></div>
   <div class="dbd" id="rpBody"></div>
-  <div class="dft" id="rpFt"><button type="button" onclick="rpTextCopy(this)">复制</button><button type="button" onclick="rpKeep(this)">存为成品</button><button type="button" class="pri" onclick="rpAsk()">继续问</button></div>
+  <div class="dft" id="rpFt"><button type="button" onclick="rpTextCopy(this)">复制</button><button type="button" onclick="rpKeep(this)">存为成品</button><button type="button" class="pri" id="rpAskB" onclick="rpAsk()">继续问</button></div>
 </dialog>
 <dialog id="drExt" class="drawer" aria-label="外部服务">
   <div class="dhd"><button class="back-btn" id="extBack" onclick="drBack('drExt', () => extForm(false))" hidden>‹ 外部服务</button><b style="flex:1" id="extTitle">外部服务</b><button class="ghost-pill dr-x" aria-label="关闭" title="关闭" onclick="drClose('drExt')">✕</button></div>

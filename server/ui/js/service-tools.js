@@ -530,7 +530,7 @@ function svcUpdate(d){
     working?svcBtn(tr('暂停下载','Pause download'),'svcDownload(true)',false,d.stopping):
     svcBtn(d.paused||d.error?tr('继续下载','Resume download'):tr('下载更新','Download update'),'svcDownload(false)',true,d.checking||d.stopping);
   $('svcMaintPage').innerHTML=svcRow(label,note,svcBtn(tr('版本说明','Release notes'),'verOpen()')+(dev?'':button))
-    +(working?'<progress id="svcProgress" max="100"></progress>':'')+(d.error?svcNote(esc(d.error),true):'')
+    +(working?'<progress id="svcProgress" max="100"></progress>':'')+(d.error?svcNote(esc(oneLang(d.error)),true):'')
     +(u.dev?'':svcRow(tr('自动下载更新','Download updates automatically'),tr('下载已签名的更新包，下次启动时安装','Download a signed update for the next launch'),
       `<button type="button" role="switch" id="svcAuto" class="track" aria-checked="${u.auto!==false}" aria-label="${tr('自动下载更新','Download updates automatically')}" onclick="svcAutoChange(this)"><span class="knob"></span></button>`));
   clearTimeout(d.progress);

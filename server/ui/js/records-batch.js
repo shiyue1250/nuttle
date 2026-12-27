@@ -12,7 +12,7 @@ function thDl(res, merge) {
   const d = res.download;
   if (d && (d.state === 'downloading' || d.state === 'queued')) return `<span class="chip">下载中 ${d.total ? Math.floor(100 * d.bytes / d.total) + '%' : ''}</span>`;
   if (d && d.state === 'processing') return `<span class="chip">${merge ? L(['合成中…', 'Merging…']) : '解密中…'}</span>`;
-  if (d && d.state === 'failed') return `<span class="chip b" title="${esc(d.error || '')}">${dlFailText(d)}</span> <button class="mini" onclick="thDownload(${res.id})">重试</button>`;
+  if (d && d.state === 'failed') return `<span class="chip b" title="${esc(oneLang(d.error) || '')}">${dlFailText(d)}</span> <button class="mini" onclick="thDownload(${res.id})">重试</button>`;
   if (/image/.test(res.kind || '')) return res.file_url ? '<span class="chip m">已下载</span>' : `<button class="mini pri" onclick="thDownload(${res.id})">下载原图</button>`;
   return `<button class="mini pri" onclick="thDownload(${res.id})">下载后播放</button>`;
 }
@@ -44,7 +44,7 @@ function dlCell(x) {
   const d = x.download;
   if (!d || !d.state || (d.state === 'done' && !d.exists)) return `<button class="mini row-act" onclick="dlResource(${x.id})">下载</button>`;
   if (d.state === 'done') return `<button class="mini row-act" onclick="dlOpen(${d.id})" title="${esc(d.path)}">打开</button>`;
-  if (d.state === 'failed') return `<span class="stt bad" title="${esc(d.error || '')}">${dlFailText(d)}</span> <button class="mini" onclick="dlResource(${x.id})">重试</button>`;
+  if (d.state === 'failed') return `<span class="stt bad" title="${esc(oneLang(d.error) || '')}">${dlFailText(d)}</span> <button class="mini" onclick="dlResource(${x.id})">重试</button>`;
   if (d.state === 'processing') return `<span class="stt warn busy">${/youtube|^link$/.test(d.plugin || x.platform || '') ? L(['合成中', 'Merging']) : L(['解密中', 'Decrypting'])}</span>`;
   return `<span class="stt on busy">下载中 ${d.total ? Math.floor(100 * d.bytes / d.total) + '%' : fmtBytes(d.bytes || 0)}</span>`;
 }

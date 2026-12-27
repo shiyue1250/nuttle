@@ -39,8 +39,8 @@ let paRes = null;
 // html：调用方已转义好的说明（链接、引用块）；msg 是纯文字
 const PA_FT = () => `<button class="mini" onclick="paDone(null)">${L(['取消', 'Cancel'])}</button><button class="mini pri" id="paOk" onclick="paDone()">${L(['确定', 'OK'])}</button>`;
 // 应用内的「确定 / 取消」（替代浏览器原生 confirm：原生框不跟主题、挡住整个窗口、样式和其他确认不一致）
-// 第一行是问题（标题），换行之后的是正文
-const askOk = (msg, ok = L(['继续', 'Continue'])) => { const [title, ...rest] = String(msg).split('\n'); return askPop(null, { title, msg: rest.join('\n').trim(), input: false, ok }).then(v => v !== null); };
+// 第一行是问题（标题），换行之后的是正文；ok 是按钮上的动作名（放弃、替换、结束…），必须写
+const askOk = (msg, ok) => { const [title, ...rest] = String(msg).split('\n'); return askPop(null, { title, msg: rest.join('\n').trim(), input: false, ok }).then(v => v !== null); };
 function askPop(anchor, { title, msg = '', html = '', value = '', placeholder = '', ok = L(['确定', 'OK']), input = true, danger = false, options = null, pick = false, many = false, password = false, actions = null, area = false }) {
   return new Promise(res => {
     if (paRes) paRes(null);

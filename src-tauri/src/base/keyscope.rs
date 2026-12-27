@@ -4,6 +4,7 @@
 //! 做法：设了 `NUTTLE_DIR` 时，服务名后面加数据目录的短哈希（`dev.nuttle.desktop@1a2b3c4d`）；没设（正式安装版、开发版默认目录）不变，
 //! 原有凭据不用搬。各模块照常用 `keyring::Entry`：Windows 在这里替换默认后端；macOS 的两个后端（keycache、dev_secrets）建条目时调 `service`。
 //! 代价：自己设了 `NUTTLE_DIR` 的用户升级后要重新登录、重填密钥一次。
+//! Windows 的后端还多做一件事：刚写进去的读不到时用本进程记着的那份，见 `Fresh`。
 
 use std::path::Path;
 use std::sync::OnceLock;
@@ -28,10 +29,9 @@ fn suffix(dir: &Path) -> String {
 
 /// 启动时、任何读写凭据之前调一次
 pub fn install(data: &Path) {
-    if std::env::var_os("NUTTLE_DIR").is_none() {
-        return;
+    if std::env::var_os("NUTTLE_DIR").is_some() {
+        let _ = SUFFIX.set(suffix(data));
     }
-    let _ = SUFFIX.set(suffix(data));
     #[cfg(windows)]
     keyring::set_default_credential_builder(Box::new(Scoped(keyring::windows::default_credential_builder())));
 }
@@ -42,7 +42,57 @@ struct Scoped(Box<keyring::credential::CredentialBuilder>);
 #[cfg(windows)]
 impl keyring::credential::CredentialBuilderApi for Scoped {
     fn build(&self, target: Option<&str>, service: &str, user: &str) -> keyring::Result<Box<keyring::credential::Credential>> {
-        self.0.build(target, &crate::keyscope::service(service), user)
+        let service = crate::keyscope::service(service);
+        Ok(Box::new(Fresh(self.0.build(target, &service, user)?, format!("{service}\n{user}"))))
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// 好几个程序同一刻都在存凭据时，刚写进去的那条半秒内可能读不到，读到过一次也会再扑空（实测；放了一阵的不会）。
+/// 读不到会被当成「还没有」：刚登录就说凭证缺失，或者重新生成一把钥匙盖上去。所以本进程写的记 10 秒，系统说没有时用它
+#[cfg(windows)]
+struct Fresh(Box<keyring::credential::Credential>, String);
+
+#[cfg(windows)]
+static WROTE: std::sync::Mutex<Vec<(String, String, std::time::Instant)>> = std::sync::Mutex::new(Vec::new());
+
+#[cfg(windows)]
+impl Fresh {
+    fn note(&self, v: Option<&str>) {
+        let mut g = WROTE.lock().unwrap_or_else(|e| e.into_inner());
+        g.retain(|x| x.0 != self.1 && x.2.elapsed().as_secs() < 10);
+        g.extend(v.map(|v| (self.1.clone(), v.to_string(), std::time::Instant::now())));
+    }
+}
+
+#[cfg(windows)]
+impl keyring::credential::CredentialApi for Fresh {
+    fn set_password(&self, p: &str) -> keyring::Result<()> {
+        self.0.set_password(p)?;
+        self.note(Some(p));
+        Ok(())
+    }
+    fn set_secret(&self, s: &[u8]) -> keyring::Result<()> {
+        self.note(None);
+        self.0.set_secret(s)
+    }
+    fn get_password(&self) -> keyring::Result<String> {
+        match self.0.get_password() {
+            Err(keyring::Error::NoEntry) => {
+                let g = WROTE.lock().unwrap_or_else(|e| e.into_inner());
+                g.iter().find(|x| x.0 == self.1 && x.2.elapsed().as_secs() < 10).map(|x| x.1.clone()).ok_or(keyring::Error::NoEntry)
+            }
+            r => r,
+        }
+    }
+    fn get_secret(&self) -> keyring::Result<Vec<u8>> {
+        self.0.get_secret()
+    }
+    fn delete_credential(&self) -> keyring::Result<()> {
+        self.note(None);
+        self.0.delete_credential()
     }
     fn as_any(&self) -> &dyn std::any::Any {
         self
@@ -51,6 +101,35 @@ impl keyring::credential::CredentialBuilderApi for Scoped {
 
 #[cfg(test)]
 mod tests {
+    /// 系统一直说「没有」：刚写的读得到，删了、换一条都读不到
+    #[cfg(windows)]
+    #[test]
+    fn just_written_is_readable_even_when_the_store_misses_it() {
+        use keyring::credential::CredentialApi;
+        struct Blind;
+        impl CredentialApi for Blind {
+            fn set_secret(&self, _: &[u8]) -> keyring::Result<()> {
+                Ok(())
+            }
+            fn get_secret(&self) -> keyring::Result<Vec<u8>> {
+                Err(keyring::Error::NoEntry)
+            }
+            fn delete_credential(&self) -> keyring::Result<()> {
+                Err(keyring::Error::NoEntry)
+            }
+            fn as_any(&self) -> &dyn std::any::Any {
+                self
+            }
+        }
+        let c = |k: &str| super::Fresh(Box::new(Blind), k.into());
+        assert!(c("a").get_password().is_err());
+        c("a").set_password("1").unwrap();
+        c("a").set_password("2").unwrap();
+        assert_eq!(c("a").get_password().unwrap(), "2");
+        assert!(c("b").get_password().is_err());
+        let _ = c("a").delete_credential();
+        assert!(c("a").get_password().is_err());
+    }
     #[test]
     fn suffix_is_per_dir_and_case_insensitive_on_windows() {
         let a = super::suffix(Path::new(r"E:\nuttle-walk2"));

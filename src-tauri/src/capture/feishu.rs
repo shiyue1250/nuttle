@@ -131,18 +131,21 @@ pub fn bitable_ref(url: &str) -> Option<(String, String)> {
 }
 
 /// 推送正文 → 一行。洞察、知识更新、关注的新消息与群机器人同一段正文
-fn bitable_row(body: &Value) -> Value {
+fn bitable_row(body: &Value, en: bool) -> Value {
     let cut = |s: &str, n: usize| s.chars().take(n).collect::<String>();
     let s = |k: &str| body[k].as_str().unwrap_or("").to_string();
     let at = |t: i64| chrono::DateTime::from_timestamp(t, 0).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default();
-    let kind = match body["event"].as_str() {
-        Some("insight") => "分析",
-        Some("knowledge") => "知识",
-        Some("follow") => "关注",
+    let kind = match (body["event"].as_str(), en) {
+        (Some("insight"), false) => "分析",
+        (Some("knowledge"), false) => "知识",
+        (Some("follow"), false) => "关注",
+        (Some("insight"), true) => "Analysis",
+        (Some("knowledge"), true) => "Knowledge",
+        (Some("follow"), true) => "Following",
         _ => "",
     };
     if !kind.is_empty() {
-        let (title, text) = crate::push::summary(body, "");
+        let (title, text) = crate::push::summary(body, "", en);
         return json!({ "标题": title, "平台": kind, "正文": cut(&text, 5000), "采集时间": at(now()), "来源": s("ref") });
     }
     let title = if s("title").is_empty() { cut(&s("text"), 60) } else { s("title") };
@@ -154,6 +157,7 @@ pub async fn bitable_add(app: &Shared, url: &str, body: &Value) -> Result<(), St
     let (a, t) = bitable_ref(url).ok_or("不是多维表格链接（应形如 https://xxx.feishu.cn/base/…?table=…）")?;
     let ap = app.clone();
     let (base, app_id) = tokio::task::spawn_blocking(move || creds(&ap)).await.map_err(|e| e.to_string())?;
+    let en = store::with_db(app, |db| store::setting(db, "ui_lang", "zh") == "en").await;
     let tk = token(&base, &app_id).await?;
     let api = format!("{base}/open-apis/bitable/v1/apps/{a}/tables/{t}");
     let c = client();
@@ -162,7 +166,7 @@ pub async fn bitable_add(app: &Shared, url: &str, body: &Value) -> Result<(), St
     for f in BT_FIELDS.iter().filter(|f| !names.contains(f)) {
         call(c.post(format!("{api}/fields")).bearer_auth(&tk).json(&json!({ "field_name": f, "type": 1 }))).await?;
     }
-    call(c.post(format!("{api}/records")).bearer_auth(&tk).json(&json!({ "fields": bitable_row(body) }))).await?;
+    call(c.post(format!("{api}/records")).bearer_auth(&tk).json(&json!({ "fields": bitable_row(body, en) }))).await?;
     Ok(())
 }
 

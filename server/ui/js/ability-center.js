@@ -255,7 +255,7 @@ async function ndsLibraryRoute(page,extra){
   if(book&&(book.writeFailed||book.raw!==localStorage.getItem(book.key))){
     $('abilityAlert').textContent=W('工作流程已变化，返回会话后重新打开','Workflows changed. Return to chat and reopen.');return;
   }
-  if(page==='import'&&book&&(book.files.length||book.paste.trim())&&!(await askOk(W('用所选技能替换当前导入材料？','Replace the current import with this skill?'))))return;
+  if(page==='import'&&book&&(book.files.length||book.paste.trim())&&!(await askOk(W('用所选技能替换当前导入材料？','Replace the current import with this skill?'),W('替换','Replace'))))return;
   d.leaving=true;
   try{
     if(book){

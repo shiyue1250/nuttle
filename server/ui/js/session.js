@@ -138,6 +138,9 @@ function stepOf(x) {
   if (raw && sum.startsWith(raw)) sum = sum.slice(raw.length).trim();
   return [name, sum.replace(/^((?:运行|执行|Run)\s+)?cd\s+(?:"[^"]*"|'[^']*'|[^\s;&]+)\s*(?:&&|;)\s*/i, '$1')];
 }
+// 这一步用的是囤囤鼠的哪个工具：Claude 写在 name 里带前缀，Codex 和 Gemini 写在 sum 里，Pi 就是名字本身
+const nutTool = x => (String(x.name || '').match(/^(?:mcp__nuttle|nuttle)__(\w+)/) || String(x.sum || '').match(/^(?:nuttle|MCP Tool) (\w+)/) || [, x.name || ''])[1];
+console.assert([{ name: 'mcp__nuttle__set_work_item' }, { name: 'mcp', sum: 'nuttle set_work_item' }, { name: 'execute', sum: 'MCP Tool set_work_item' }, { name: 'set_work_item' }].every(x => nutTool(x) === 'set_work_item') && nutTool({ name: 'Bash', sum: 'grep set_work_item' }) === 'Bash', 'nutTool');
 // 长的、分段的、问你的，是要人读的话；其余短句是干活时的自言自语，和步骤放在一起
 const asLong = t => t.length > 160 || /\n\s*\n|^\s*([-*#|>]|\d+[.、)])/m.test(t) || /[?？]\s*$/.test(t);
 console.assert(stepOf({ name: 'Bash', sum: '运行 cd "D:/a b" && ls' })[1] === '运行 ls' && stepOf({ name: 'mcp__x__find', sum: 'mcp__x__find {}' }).join() === 'x · find,{}' && asLong('要继续吗？') && !asLong('先看一下文件。'), 'stepOf / asLong');
@@ -204,7 +207,7 @@ function asFeed(evs, live, bg, agent) {
   let T = null, stream = '', plan = null, day = null;
   // 还排着的那一句（最后一条排队提示，之后没有新的一轮开始）：旁边给「立即发送」
   const qAt = evs.findLastIndex(e => e.kind === 'queued'), qOn = qAt >= 0 && !evs.slice(qAt).some(e => ['done', 'stopped', 'error', 'unqueued'].includes(e.kind));
-  const turn = e => T ||= { id: e?.id, at: 0, says: [], n: 0, now: '', pcs: new Map(), rules: new Set(), mem: 0, items: 0 };
+  const turn = e => T ||= { id: e?.id, at: 0, says: [], n: 0, now: '', pcs: new Map(), rules: new Set(), mem: 0, items: 0, sch: 0 };
   const date = at => { const k = fuDay0(new Date(at * 1000)) / 1000; if (k !== day) { day = k; out.push(`<div class="bt-day">${fuRel(k)}</div>`); } };
   // 画完一轮。e = 收尾的那条记录；on = 还在做：最后一段下面写正在做什么
   const draw = (e, on) => {
@@ -212,12 +215,12 @@ function asFeed(evs, live, bg, agent) {
     const t = T, pl = !on && e?.kind !== 'me' ? plan : null;   // 中途插一句话：待办接着算，不收
     T = null; if (pl) plan = null;
     if (!t && !on && !pl?.length) return;
-    const { says = [], pcs = new Map(), rules = new Set(), n = 0, mem = 0, items = 0, at = 0, now = '', id } = t || {};
+    const { says = [], pcs = new Map(), rules = new Set(), n = 0, mem = 0, items = 0, sch = 0, at = 0, now = '', id } = t || {};
     const show = says.filter((b, i) => i === says.length - 1 || asLong(b.text));
     if (!show.length) { if (!on && !n && !pl?.length && !pcs.size) return; show.push({ text: '' }); }
     if (day == null && show[0].at) date(show[0].at);
     const go = (x, run) => ses.pid == null ? `<span>${x}</span>` : `<a role="button" tabindex="0" onclick="${run}(${ses.pid})" onkeydown="keyAct(event,this)">${x} ›</a>`;
-    const note = [rules.size && go(L([`更新了规则文件 ${esc([...rules].join('、'))}`, `Updated rule file(s) ${esc([...rules].join(', '))}`]), 'pjRuleOpen'), mem && go(L([`提交了 ${mem} 条记忆，待你确认`, `Proposed ${mem} memor${mem > 1 ? 'ies' : 'y'} for you to confirm`]), 'pjRuleOpen'), items && go(L([`登记 / 推进了 ${items} 条事项`, `Added / moved ${items} items`]), 'wkGo')].filter(Boolean).join('');
+    const note = [rules.size && go(L([`更新了规则文件 ${esc([...rules].join('、'))}`, `Updated rule file(s) ${esc([...rules].join(', '))}`]), 'pjRuleOpen'), mem && go(L([`提交了 ${mem} 条记忆，待你确认`, `Proposed ${mem} memor${mem > 1 ? 'ies' : 'y'} for you to confirm`]), 'pjRuleOpen'), items && go(L([`登记 / 推进了 ${items} 条事项`, `Added / moved ${items} items`]), 'wkGo'), sch && go(L(['申请了定时任务，待你批准', 'Asked for a schedule; awaiting your approval']), 'apSched')].filter(Boolean).join('');
     const step = n && id != null ? `<button type="button" data-pane="steps${id}" aria-expanded="${ses.pane?.k === 'steps' && ses.pane.id == id}" onclick="asPaneGo({k:'steps',id:${jsq(id)}})">${L([`${n} 步`, n > 1 ? `${n} steps` : '1 step'])}${at && e?.at && !on ? ' · ' + asSpan(e.at - at) : ''}</button>` : '';
     show.forEach((b, i) => {
       const last = i === show.length - 1;
@@ -235,8 +238,10 @@ function asFeed(evs, live, bg, agent) {
       const t = turn(e), x = e.tool || {}, name = x.name || '';
       t.n++; t.now = stepOf(x).findLast(Boolean) || '';
       if (/^(Write|Edit|MultiEdit|edit|write|apply_patch|patch)/i.test(name)) { const f = (x.sum || '').match(/(CLAUDE\.md|AGENTS\.md|MEMORY\.md|memory[\\/][^\s"']+\.md)/i); if (f) t.rules.add(f[1]); }
-      if (/suggest_memory|^remember$/.test(name)) t.mem++;
-      if (/set_work_item/.test(name)) t.items++;
+      const own = nutTool(x);
+      if (/^(suggest_memory|remember)$/.test(own)) t.mem++;
+      if (own === 'set_work_item') t.items++;
+      if (own === 'request_schedule') t.sch++;
       continue;
     }
     if (AS_END.includes(e.kind)) draw(e);

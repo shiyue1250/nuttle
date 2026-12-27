@@ -45,7 +45,7 @@ button.lk-ln:hover b,.lk-ln>button.lk-x:hover>b{color:var(--brand)}
 body.can-back :is(#rdBack,#pcView>.page-hd>.pf-back,.pc-shd .back-btn){display:none}
 /* 任务详情：类型、来源、时间写成一行；结果就是正文 */
 .tk-kv,.bt-tkd .tk-kv{display:flex;flex-wrap:wrap;gap:4px 18px;margin:4px 0 22px;border:0;border-radius:0}.tk-kv div,.bt-tkd .tk-kv div:nth-child(n){padding:0;border:0;font-size:13px}.tk-kv small{display:inline;margin-right:6px;font-size:13px}
-.tk-res{max-height:none;margin:0 0 14px;padding:0;border-radius:0;background:none}.tk-sec2{margin:0 0 6px;color:var(--ink);font-size:14px;font-weight:600}.sub+.tk-sec2{margin-top:22px}.tk-acts+.tk-sec2,.tk-res+.tk-sec2{margin-top:26px}
+.tk-res{max-height:none;margin:0 0 14px;padding:0;border-radius:0;background:none}.tk-res .bc-a{white-space:normal}.tk-sec2{margin:0 0 6px;color:var(--ink);font-size:14px;font-weight:600}.sub+.tk-sec2{margin-top:22px}.tk-acts+.tk-sec2,.tk-res+.tk-sec2{margin-top:26px}
 /* 事项里的 AI 会话 */
 .fu-ses{margin:0 0 20px}#fuAi .as-row{padding:10px 0;border-bottom:1px solid var(--line)}#fuAi .as-row .f-st{padding:0;border-radius:0;background:none;color:var(--ink-m);font-weight:400}#fuAi .as-row .f-st.ok{color:var(--brand)}#fuAi .as-row .f-st.warn{color:var(--acorn)}
 /* 产出物是一张纸：深色主题下也不变深 */

@@ -565,6 +565,7 @@ async fn execute(app: &Shared, job: Batch) -> ResultOf<Value> {
         packet,
         pending,
     } = job;
+    let en = english(&app.db());
     for id in pending {
         let recipient = allowed(&app.db(), &ns, &packet, id);
         let result = match recipient {
@@ -576,6 +577,7 @@ async fn execute(app: &Shared, job: Batch) -> ResultOf<Value> {
                 &t,
                 string(&packet.display, "title"),
                 string(&packet.display, "body"),
+                en,
             )
             .await
             .map(|_| None)
@@ -590,6 +592,7 @@ enum Action {
     Done(Value),
     Run(Batch),
 }
+const LIVE_TITLE: [&str; 2] = ["直播复盘", "Livestream review"];
 // Only measured numbers cross the report boundary. Never copy chat, account
 // labels, AI summaries, room IDs or source URLs into the file or project draft.
 fn live_report(db: &Connection, base: &Path, ns: &str, b: &Value) -> ResultOf<Value> {
@@ -609,19 +612,26 @@ fn live_report(db: &Connection, base: &Path, ns: &str, b: &Value) -> ResultOf<Va
         .filter_map(|p| p["viewers"].as_i64())
         .chain(item["online_max"].as_i64().filter(|v| *v > 0))
         .max();
-    let mut body = max.map(|n| format!("在线峰值 {n} 人。")).unwrap_or_else(|| "未提供在线峰值。".into());
+    let en = english(db);
+    let mut body = match (max, en) {
+        (Some(n), false) => format!("在线峰值 {n} 人。"),
+        (Some(n), true) => format!("Peak viewers: {n}."),
+        (None, false) => "未提供在线峰值。".into(),
+        (None, true) => "Peak viewers not provided.".into(),
+    };
     if let Some(n) = crate::live::secs(&item) {
-        write!(body, "\n记录时长 {} 分 {} 秒。", n / 60, n % 60).ok();
+        let (m, s) = (n / 60, n % 60);
+        if en { write!(body, "\nRecorded: {m} min {s} s.") } else { write!(body, "\n记录时长 {m} 分 {s} 秒。") }.ok();
     }
     if let Some(n) = item["orders"].as_i64().filter(|n| *n >= 0) {
-        write!(body, "\n成交订单 {n} 单。").ok();
+        if en { write!(body, "\nOrders: {n}.") } else { write!(body, "\n成交订单 {n} 单。") }.ok();
     } else {
         let increments = stats["minutes"].as_array().into_iter().flatten()
             .flat_map(|m| m["sold"].as_array().into_iter().flatten())
             .filter_map(|s| s[1].as_i64().filter(|n| *n > 0))
             .fold(0_i64, i64::saturating_add);
         if increments > 0 {
-            write!(body, "\n已记录的商品销量增量 {increments} 件。").ok();
+            if en { write!(body, "\nProduct sales recorded: +{increments}.") } else { write!(body, "\n已记录的商品销量增量 {increments} 件。") }.ok();
         }
     }
     let format = string(b, "format");
@@ -630,8 +640,8 @@ fn live_report(db: &Connection, base: &Path, ns: &str, b: &Value) -> ResultOf<Va
     }
     let title = item["start"].as_i64()
         .and_then(|t| chrono::DateTime::from_timestamp(t, 0))
-        .map(|t|format!("直播复盘 · {}", t.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M")))
-        .unwrap_or_else(||"直播复盘".to_owned());
+        .map(|t| format!("{} · {}", LIVE_TITLE[en as usize], t.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M")))
+        .unwrap_or_else(|| LIVE_TITLE[en as usize].to_owned());
     let key = fingerprint(&json!([ns,platform,id,title,body,format]));
     let mut result = json!({"title":title,"body":body,"key":key});
     if b["confirmed"] == true {
@@ -884,6 +894,38 @@ mod tests {
         )
         .is_err());
     }
+    /// 英文界面的外发简报从核对到送达走一遍：本机起一个收件地址，看收到的那一份
+    #[tokio::test(flavor = "multi_thread")]
+    async fn english_brief_reaches_the_receiver() {
+        use axum::{routing::post, Router};
+        let got: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
+        let g = got.clone();
+        let stub = Router::new().route("/brief", post(move |body: String| {
+            let g = g.clone();
+            async move { g.lock().unwrap().push(body) }
+        }));
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        tokio::spawn(async move { axum::serve(l, stub).await.unwrap() });
+        let (_g, app, ns, mut b) = fixture();
+        b["ids"] = json!([5]);
+        let job = {
+            let db = app.db();
+            db.execute("UPDATE push_targets SET url = ?1", [format!("http://localhost:{port}/brief")]).unwrap();
+            crate::store::set_setting(&db, "ui_lang", "en").unwrap();
+            let mut d = settings(&db, &ns).unwrap();
+            permit(&db, &mut d, &json!({"approved":true,"id":5,"allow":true})).unwrap();
+            let p = preview(&db, &ns, &d, &b, now()).unwrap();
+            assert_eq!(string(&p.display, "issue"), "");
+            verify(&p, &json!({"approved":true,"key":p.display["key"]})).unwrap();
+            claim(&db, &ns, d, p, None, false, now()).unwrap()
+        };
+        execute(&app, job).await.unwrap();
+        let got = got.lock().unwrap();
+        assert_eq!(got.len(), 1);
+        assert!(got[0].contains("Today's work brief") && got[0].contains("to follow up"), "{}", got[0]);
+        assert!(!got[0].chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "{}", got[0]);
+    }
     #[test]
     fn historical_message_is_local_only_and_never_copied_to_settings() {
         let (_g, app, ns, mut b) = fixture();
@@ -943,6 +985,10 @@ mod tests {
         assert!(!report.to_string().contains("PRIVATE"));
         assert!(string(&report,"body").contains("350"));
         assert!(report["path"].is_null());
+        crate::store::set_setting(&db, "ui_lang", "en").unwrap();
+        let en = live_report(&db,&app.exports,&ns,&b).unwrap().to_string();
+        assert!(en.contains("Peak viewers: 350.") && en.contains("Recorded: 3 min 0 s.") && !en.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "{en}");
+        crate::store::set_setting(&db, "ui_lang", "zh").unwrap();
         b["confirmed"]=json!(true);
         assert!(live_report(&db,&app.exports,&ns,&b).is_err());
         b["key"]=report["key"].clone();

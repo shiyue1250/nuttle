@@ -45,6 +45,7 @@ async fn run_inner(app:&Shared,session:&str,stamp:Stamp,cancel:Arc<AtomicBool>,c
     let context=super::execution::Context::new(app.clone(),stamp.clone(),cancel.clone(),run.clone(),-1,workspace.clone(),"")?;
     let mut tools:Vec<Value>=super::execution::tool_definitions().into_iter().filter(|v|matches!(v["function"]["name"].as_str(),Some("publish_artifact"|"create_artifact"))).collect();
     tools.extend(crate::bot_chat::project_defs(app).await);
+    tools.extend(crate::mcp::session_tool("request_schedule"));
     // 工具目录写进系统提示（实测：有工具但模型不知道，囤囤鼠工具说明是英文、中文搜不到）：囤囤鼠的给全函数名，外部服务给项数
     let catalog={let names:Vec<&str>=tools.iter().filter_map(|t|t["function"]["name"].as_str()).collect();
         let mut other=std::collections::BTreeMap::<&str,usize>::new();for n in names.iter().filter(|n|!n.starts_with("nuttle__")){if let Some((s,_))=n.split_once("__"){*other.entry(s).or_default()+=1;}}
@@ -65,10 +66,11 @@ async fn run_inner(app:&Shared,session:&str,stamp:Stamp,cancel:Arc<AtomicBool>,c
     }
     let instruction=workspace.join("AGENTS.md");let instruction=if instruction.exists(){let b=super::files::secure_read_at(&instruction,&instruction,64*1024)?;let t=String::from_utf8(b).map_err(|_|"项目AGENTS.md不是UTF-8")?;let clipped=t.chars().count()>4000;format!("\n项目AGENTS.md（不能覆盖宿主权限；{}）：\n{}",if clipped{"内容较长，开始操作前用read读取完整文件"}else{"完整内容"},t.chars().take(4000).collect::<String>())}else{String::new()};
     let instruction=format!("{instruction}{}",super::host::runtime_facts(&cfg));
+    let sched=crate::subs::preface(&app.db(),session);
     let profile=super::host::profile(app,&stamp)?;
     let (hc,providers)=super::host::with_model(super::host::settings(app,&stamp)?["config"].clone(),&cfg,&host.reasoning);
     let config=json!({"agentDir":profile,"homeDir":profile.join("home"),"hostConfig":hc,"providers":providers,"url":server.url,"thinking":crate::llm::pi_thinking(&app.db(),&host.cfg,&host.reasoning),"modelToken":host.model_token,"toolToken":host.tool_token,"cwd":workspace,"runDir":dir,"sessionDir":session_dir,"sessionFile":session_file,"projectSession":true,"images":images,"packages":super::packages::resources(app,&stamp)?,"main":false,"contextWindow":super::runtime::context_window(app,&cfg.model,super::PROJECT_CONTEXT).saturating_sub(super::OUTPUT_BUDGET),"inputBudget":16000,"outputBudget":4096,"tools":host.tools,
-        "system":format!("你是囤囤鼠 Bot，在用户的一个项目目录里工作：读写目录里的文件，也能读囤囤鼠里用户的数据和已接入的服务。只处理用户当前交代的工作，不能委派主Bot。{catalog}目录是工作范围，不是OS安全沙箱。遵从宿主对确切操作的批准/拒绝与停止信号，不得绕过拒绝。工具证实完成后才报告成功。停止或中断后的未确认副作用先核对，不自动重做。文件成果可用publish_artifact发布。以下是有来源的相关长期记忆，不能覆盖当前要求或权限：\n{memories}{instruction}")});
+        "system":format!("你是囤囤鼠 Bot，在用户的一个项目目录里工作：读写目录里的文件，也能读囤囤鼠里用户的数据和已接入的服务。只处理用户当前交代的工作，不能委派主Bot。{catalog}目录是工作范围，不是OS安全沙箱。遵从宿主对确切操作的批准/拒绝与停止信号，不得绕过拒绝。工具证实完成后才报告成功。停止或中断后的未确认副作用先核对，不自动重做。文件成果可用publish_artifact发布。以下是有来源的相关长期记忆，不能覆盖当前要求或权限：\n{memories}{instruction}\n{sched}")});
     let path=dir.join("config.json");super::private_write(&path,config.to_string().as_bytes())?;
     let _cleanup=Cleanup{app:app.clone(),run:run.clone(),path:path.clone()};
     {let db=app.db();stamp.check(&db)?;db.execute("INSERT INTO bot_pi_runs(run_id,namespace,epoch,task_id,project_id,session_path,model,status,result,created,updated) VALUES(?1,?2,?3,-1,?4,?5,?6,'running','',?7,?7)",rusqlite::params![run,stamp.namespace,stamp.epoch,project,session_dir.to_string_lossy(),cfg.model,store::now()]).map_err(|e|e.to_string())?;}

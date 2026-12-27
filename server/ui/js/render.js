@@ -85,7 +85,17 @@ function okMark(btn, text) {
   setTimeout(() => { if (btn.isConnected) btn.innerHTML = orig; btn._ok = 0; }, 2500);
 }
 // 内容没变就不重写。上次写下的首尾两个节点都不在了，说明中间被别处直接改写过（innerHTML 的「读取中…」），要重画，不然会一直停在那句上
-function putSame(el, html) { return el._h === html && (!html || el._a?.parentNode === el || el._z?.parentNode === el); }
+function putSame(el, html) { return el._h === html && (!html || el._a?.parentNode === el || el._z?.parentNode === el) && !offStuck(el); }
+// 点击处理常把按钮设成不可点、改成「处理中…」，等请求回来重画时恢复；没办成时内容没变，重画跳过，就一直点不了。
+// 请求回来了还点不了的记在 offBack（见 fetch-scope.js），画它的那一块不算没变，照样重写
+const offBack = new Set();
+const offStuck = el => !writes && [...offBack].some(x => {
+  if (!x.disabled || !x.isConnected) { offBack.delete(x); return false; }
+  let p = x.parentElement; while (p && p._h == null && p._src == null) p = p.parentElement;
+  return p === el;
+});
+// 上一次提交报的错说的是旧内容，改了任何一格就收起。先于各处自己的 input 处理：边输边校验的会接着写回去；带「重试」的不动
+document.addEventListener('input', e => { for (const p of (e.target.closest('dialog,.main-area') || document).querySelectorAll('[id$=Error],[id$=Err]')) if (p.textContent && !p.firstElementChild) p.textContent = ''; }, true);
 function putMark(el, html) { el._h = html; el._a = el.firstChild; el._z = el.lastChild; }
 // 人点开 / 收起过的折叠块，后台重画后照旧：先按标题整句认，再按去掉数字的标题认；同名的几块数目没变才按次序对上
 function foldKeep(old, now) {

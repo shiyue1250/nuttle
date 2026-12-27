@@ -105,7 +105,7 @@ const TOOL_GROUPS = [
   ['项目', 'Projects', { list_work_projects: ['看项目清单', 'List projects'], get_work_project: ['读一个项目', 'Read a project'], get_work_outputs: ['读周报与报告', 'Read reports'], start_work_track: ['开始整理会话事项', 'Start tracking a chat'],
     get_work_track_data: ['读整理用的消息', 'Read messages to track'], submit_work_track: ['交回整理的事项', 'Submit tracked items'] }],
   ['关注、平台与申请', 'Follows, platforms & requests', { get_follow_updates: ['看关注动态', 'Follow updates'], get_watch_scope: ['看简报时间表', 'Brief schedule'], list_platforms: ['看平台清单', 'List platforms'],
-    request_platform_change: ['申请改平台', 'Request a platform change'], request_access: ['申请你决定的事', 'Request access'], ask_user_to_visit: ['请你查看', 'Ask you to visit'], get_approval: ['看审批结果', 'Check an approval'],
+    request_platform_change: ['申请改平台', 'Request a platform change'], request_access: ['申请你决定的事', 'Request access'], request_schedule: ['申请定时任务', 'Ask for a schedule'], ask_user_to_visit: ['请你查看', 'Ask you to visit'], get_approval: ['看审批结果', 'Check an approval'],
     list_push_targets: ['看推送地址', 'List push targets'], list_recipes: ['看配方列表', 'List recipes'], get_recipe: ['取配方', 'Get a recipe'] }],
 ];
 const toolName = k => { const g = TOOL_GROUPS.find(g => g[2][k]); return g ? L(g[2][k]) : k; };

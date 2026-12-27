@@ -210,26 +210,27 @@ fn add_ai_lines(cfg: Option<crate::llm::Cfg>, b: &mut Value) {
 }
 
 /// 推送用的一段文字：只有发件人与主题，不带正文
-fn push_text(b: &Value) -> String {
+pub(crate) fn push_text(b: &Value, en: bool) -> String {
     let c = |k: &str| b["counts"][k].as_i64().unwrap_or(0);
-    let mut t = format!("往来 {} 封 · 通知 {} · 订阅 {} · 广告 {}", c("personal"), c("notification"), c("subscription"), c("ad"));
+    let (p, n, s, a) = (c("personal"), c("notification"), c("subscription"), c("ad"));
+    let mut t = if en { format!("Personal {p} · Notifications {n} · Subscriptions {s} · Ads {a}") } else { format!("往来 {p} 封 · 通知 {n} · 订阅 {s} · 广告 {a}") };
     let wait = b["awaiting"].as_array().cloned().unwrap_or_default();
     if !wait.is_empty() {
-        t += &format!("\n\n等你回 {}：", wait.len());
+        t += &if en { format!("\n\nAwaiting your reply: {}", wait.len()) } else { format!("\n\n等你回 {}：", wait.len()) };
         for w in &wait {
-            t += &format!("\n- {}：{}", w["from_name"].as_str().unwrap_or(""), w["subject"].as_str().unwrap_or(""));
+            t += &format!("\n- {}{}{}", w["from_name"].as_str().unwrap_or(""), if en { ": " } else { "：" }, w["subject"].as_str().unwrap_or(""));
         }
     }
     let n = b["attachments"].as_array().map_or(0, Vec::len);
     if n > 0 {
-        t += &format!("\n\n新附件 {n} 个");
+        t += &if en { format!("\n\nNew attachments: {n}") } else { format!("\n\n新附件 {n} 个") };
     }
     t
 }
 
 /// 出一份并存下；这段时间没有新信也没有等你回的就不出。返回 {created, id?, message}
 pub fn run_once(app: &Shared, origin: &str) -> Result<Value, String> {
-    let (mut b, push, cfg) = {
+    let (mut b, push, cfg, en) = {
         let db = app.db();
         if !crate::mail::enabled(&db) {
             return Err("请先在「来源」中开启邮箱并添加账户".into());
@@ -241,7 +242,7 @@ pub fn run_once(app: &Shared, origin: &str) -> Result<Value, String> {
             mark_run(&db, b["until"].as_i64().unwrap_or_else(now))?;
             return Ok(json!({ "created": false, "message": "这段时间没有新邮件" }));
         }
-        (b, c["push"].as_array().cloned().unwrap_or_default(), crate::llm::config(&db).ok().filter(|x| crate::llm::consented(&db, x)))
+        (b, c["push"].as_array().cloned().unwrap_or_default(), crate::llm::config(&db).ok().filter(|x| crate::llm::consented(&db, x)), store::setting(&db, "ui_lang", "zh") == "en")
     };
     // 一句话概括要调模型，登记成「邮件简报」任务
     let n = b["total"].as_i64().unwrap_or(0);
@@ -256,8 +257,8 @@ pub fn run_once(app: &Shared, origin: &str) -> Result<Value, String> {
     };
     if !push.is_empty() {
         if let Ok(rt) = tokio::runtime::Handle::try_current() {
-            let title = format!("邮件简报 {}", Local::now().format("%-m月%-d日"));
-            let text = push_text(&b);
+            let title = if en { format!("Mail brief {}", Local::now().format("%b %-d")) } else { format!("邮件简报 {}", Local::now().format("%-m月%-d日")) };
+            let text = push_text(&b, en);
             for p in push.iter().filter_map(Value::as_i64) {
                 if let Err((_, e)) = rt.block_on(crate::push::send_text(app, p, &title, &text)) {
                     crate::elog!("[nuttle] 邮件简报没推出去（地址 {p}）：{e}");
@@ -373,7 +374,7 @@ mod tests {
         assert!(act.contains(&("B", 2)) && !act.iter().any(|x| x.0 == "A"), "{act:?}");
         assert_eq!(b["active"].as_array().unwrap().iter().find(|x| x["thread"] == "B").unwrap()["from_name"], "张三", "最后一封是自己发的，显示对方");
         assert_eq!(b["attachments"][0]["name"], "报价.xlsx");
-        assert!(push_text(&b).contains("等你回 2：\n- 张三：主题A") && !push_text(&b).contains("麻烦"), "推送不带正文");
+        assert!(push_text(&b, false).contains("等你回 2：\n- 张三：主题A") && !push_text(&b, false).contains("麻烦"), "推送不带正文");
         dismiss(&db, "a1").unwrap();
         dismiss(&db, "h1").unwrap();
         assert!(awaiting(&db).is_empty(), "不用回之后不再列");

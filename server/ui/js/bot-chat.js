@@ -28,11 +28,14 @@ function bcTable(lines) {
   if (!rows.length) return '';
   const [head, ...body] = rows;
   const num = head.map((_, i) => body.length && body.every(r => /^[\d.,\s]*(万|w|W|k|K|%)?$/.test(r[i] || '') && (r[i] || '').trim()));
-  // 列宽跟着字走：最长那格不到 9 个字就不让它折行，更长的由浏览器按比例分
-  const wide = head.map((h, i) => Math.min(9, Math.max(...rows.map(r => [...(r[i] || '').replace(/\*\*|`/g, '')].reduce((n, c) => n + (c > '\u2e80' ? 1 : .6), 0)))));
+  // 列宽跟着字走（1.1 = 右边留白）：最长那格不到 9 个字就不让它折行，更长的由浏览器按比例分。
+  // 列多、合起来超过正文宽（48 个字）时，长的那几列一起收窄；旁边开着侧栏、正文更窄时再按实际宽度收（cqw）。收到 6 个字还放不下才横着滚
+  const wide = head.map((h, i) => 1.1 + Math.max(...rows.map(r => [...(r[i] || '').replace(/\*\*|`/g, '')].reduce((n, c) => n + (c > '\u2e80' ? 1 : .6), 0))));
+  let cap = 9;
+  while (cap > 6 && wide.reduce((n, w) => n + Math.min(cap, w), 0) > 48) cap -= .5;
   // 只写着「达标 / 通过 / 未达标…」的格子：前面一格颜色，一眼看出哪几项没过
   const st = c => c.length < 12 && (/^(达标|通过|已上线|已完成|完成|成功|是|✅.*|pass(ed)?|done|yes)$/i.test(c) ? 'run' : /^(部分.*|待定|待确认|进行中|⏰.*|partial|pending|in progress)$/i.test(c) ? 'wait' : /^(未达标|未通过|失败|否|❌.*|fail(ed)?|no)$/i.test(c) ? 'bad' : '');
-  const td = (c, i, tag) => tag === 'td' && st(c) ? `<td><span class="td-st"><i class="sq ${st(c)}"></i>${bcInl(c.replace(/^[✅❌⏰]\s*/, ''))}</span></td>` : `<${tag}${num[i] ? ' class="num"' : ''}${tag === 'th' ? ` style="min-width:${wide[i].toFixed(1)}em"` : ''}>${bcCell(c, tag === 'td' ? head[i] : '')}</${tag}>`;
+  const td = (c, i, tag) => tag === 'td' && st(c) ? `<td><span class="td-st"><i class="sq ${st(c)}"></i>${bcInl(c.replace(/^[✅❌⏰]\s*/, ''))}</span></td>` : `<${tag}${num[i] ? ' class="num"' : ''}${tag === 'th' ? ` style="min-width:clamp(${Math.min(6, wide[i]).toFixed(1)}em,${(100 / head.length).toFixed(1)}cqw,${Math.min(cap, wide[i]).toFixed(1)}em)"` : ''}>${bcCell(c, tag === 'td' ? head[i] : '')}</${tag}>`;
   return `<div class="bc-tw"><table class="bc-tbl"><thead><tr>${head.map((c, i) => td(c, i, 'th')).join('')}</tr></thead><tbody>${body.map(r => `<tr>${head.map((_, i) => td(r[i] || '', i, 'td')).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 // 回答排版第六版（与手机 mobile/src/app/md.ts 同一套写法）：「## 组 · 22 条」「### 话题 · 9 条 · @你」标题右边一列与小标
@@ -322,7 +325,7 @@ async function chatCheckPending(k,button){
       if(!button.isConnected||key!==CHAT[k].dk()||gen!==teamPageGeneration||!resumeAllowed())return;
       if(v?.state!=='accepted')continue;
       const label=row.text.trim().slice(0,100)||W('含附件的消息','Message with attachments');
-      if(!(await askOk(W('服务端已受理以下发送。移除待核对提示？草稿和附件将保留。','The server accepted this message. Dismiss the notice? Your draft and attachments will stay.')+'\n\n'+label)))return;
+      if(!(await askOk(W('服务端已受理以下发送。移除待核对提示？草稿和附件将保留。','The server accepted this message. Dismiss the notice? Your draft and attachments will stay.')+'\n\n'+label,W('移除','Dismiss'))))return;
       const name=key+':pending';
       const kept=JSON.parse(localStorage[name]||'[]').filter(x=>x.token!==row.token);
       if(kept.length)localStorage[name]=JSON.stringify(kept);else localStorage.removeItem(name);

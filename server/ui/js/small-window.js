@@ -101,7 +101,7 @@ function fcPageList() {
         : d.state === 'failed' || d.state === 'done' ? `<button class="mini" onclick="event.stopPropagation();dlRetry(${d.id})">${L(['重试', 'Retry'])}</button>` : '';
       return `<div class="fc-row fc-row3"${ok ? ` onclick="dlOpen(${d.id})" title="${L(['打开文件', 'Open file'])}"` : ''} role="button" tabindex="0" onkeydown="keyAct(event,this)">${lead}
         <div style="min-width:0"><div class="tt" translate="no">${esc(d.title || '')}</div>
-          <div class="mt">${busy ? `<span class="stt on busy">${L(ST[d.state])}</span><span>${pct}%</span>` : d.state === 'failed' ? `<span class="stt bad" title="${esc(d.error || '')}">${L(ST.failed)}</span>`
+          <div class="mt">${busy ? `<span class="stt on busy">${L(ST[d.state])}</span><span>${pct}%</span>` : d.state === 'failed' ? `<span class="stt bad" title="${esc(oneLang(d.error) || '')}">${L(ST.failed)}</span>`
             : ok ? `<span>${L(['已完成', 'Done'])}${d.album ? ' · ' + dlNotes(d) : d.total ? ' · ' + fmtBytes(d.total) : ''}</span>` : `<span>${L(['文件已不存在', 'File is gone'])}</span>`}</div></div>${act}</div>`;
     }).join('') : empty(L(['暂无下载', 'No downloads']));
 }

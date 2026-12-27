@@ -91,7 +91,7 @@ function wkRender0() {
   const more = wkMore(`<button class="ghost" onclick="wkUpdate()">${L(['现在整理新消息', 'Track new messages now'])}${r.pending ? ` · ${r.pending}` : ''}</button><button class="ghost" onclick="wkRolesOpen()">${L(['成员与客户…', 'Members & clients…'])}</button>`
     + `<hr class="wk-hr"><button class="ghost" onclick="wkRel('watch')">${L(['只存进知识', 'Knowledge only'])}</button><button class="ghost danger-t" onclick="wkRel('ignore')">${L(['不再跟进', 'Stop following'])}</button>`);
   const head = `<div class="fu-hd"><span class="wk-foot" translate="no">${L(['跟进中', 'Following'])}${pj ? ' · ' + esc(pj.name) : ''}</span><span class="grow"></span>${more}</div>`
-    + (c.last_error ? `<div class="err">${esc(c.last_error)} <a onclick="wkUpdate()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a></div>` : '');
+    + (c.last_error ? `<div class="err">${esc(oneLang(c.last_error))} <a onclick="wkUpdate()" role="button" tabindex="0" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a></div>` : '');
   // 第一次读：数字边读边涨，看得到它在干活
   if (!c.last_run_at) {
     const n = k => items.filter(k).length;

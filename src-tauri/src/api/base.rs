@@ -397,6 +397,7 @@ fn stopped(db: &rusqlite::Connection) -> Vec<Value> {
         v.extend(store::stuck("files", &last("files", "last_scan")));
     }
     v.extend(crate::backup::down(db));
+    v.extend(crate::subs::down(db));
     v.extend(crate::wx_finder::down());
     v
 }
@@ -763,6 +764,7 @@ pub(super) async fn api_export(State(app): State<Shared>, Json(body): Json<Value
         let kind = body["kind"].as_str().unwrap_or("json");
         std::fs::create_dir_all(&app.exports).map_err(ie)?;
         let stamp = store::stamp();
+        let en = store::setting(&*app.reader().map_err(ie)?, "ui_lang", "zh") == "en";
 
         if kind == "csv" {
             let recs = rows(
@@ -782,7 +784,7 @@ pub(super) async fn api_export(State(app): State<Shared>, Json(body): Json<Value
                 out.push_str(&line.join(","));
                 out.push_str("\r\n");
             }
-            let f = app.exports.join(format!("商品-{stamp}.csv"));
+            let f = app.exports.join(format!("{}-{stamp}.csv", if en { "products" } else { "商品" }));
             std::fs::write(&f, out).map_err(ie)?;
             return Ok(j(json!({ "ok": true, "file": f.to_string_lossy(), "rows": recs.len() })));
         }
@@ -823,7 +825,7 @@ pub(super) async fn api_export(State(app): State<Shared>, Json(body): Json<Value
                 out.push_str("\r\n");
             }
             let name = file_part(src, "entities");
-            let f = app.exports.join(format!("实体-{name}-{stamp}.csv"));
+            let f = app.exports.join(format!("{}-{name}-{stamp}.csv", if en { "records" } else { "实体" }));
             std::fs::write(&f, out).map_err(ie)?;
             return Ok(j(json!({ "ok": true, "file": f.to_string_lossy(), "rows": ents.len() })));
         }

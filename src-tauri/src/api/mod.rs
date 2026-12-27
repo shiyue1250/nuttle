@@ -683,6 +683,14 @@ fn messages_point_to_real_places() {
     let rows = read("server/ui/html/pages.html") + &settings + &read("server/ui/js/account.js") + &read("server/ui/js/account-devices.js");
     let old = ["平台 → ", "数据 → ", "洞察 → ", "知识 → ", "囤囤鼠首页", "「插件」页", "「数据」页", "「平台」页", "AI 与用量", "采集与下载", "手机与设备", "推送与导出"];
     let mut todo: Vec<_> = ["server/ui/js", "server/ui/html", "server/i18n-en.js", "server/i18n-en-err.json", "src-tauri/src", "registry/platforms", "registry/recipes", "registry/catalog.json"].iter().map(|p| root.join(p)).collect();
+    // 英文那一句也要点对：组名、行名的译名从界面自己的对照表里取，只认整行的名字（「模型」两个字也有译名，不算）
+    let pairs = |s: &str, mid: &str, q: char| -> Vec<(String, String)> {
+        s.match_indices(mid).map(|(i, _)| (s[..i].rsplit(q).next().unwrap().into(), s[i + mid.len()..].split(q).next().unwrap().into())).collect()
+    };
+    let en = [pairs(&read("server/i18n-en.js"), "\": \"", '"'), pairs(&read("server/ui/js/lang.js"), "\": \"", '"'), pairs(&settings, "','", '\'')].concat();
+    let named = |zh: &dyn Fn(&str) -> bool| -> Vec<String> { en.iter().filter(|(a, _)| !a.is_ascii() && zh(a)).map(|(_, b)| b.clone()).collect() };
+    let (mut en_groups, en_rows) = (named(&|a| groups.contains(&format!("'{a}'"))), named(&|a| [format!(">{a}<"), format!(">{a} <"), format!("'{a}'")].iter().any(|x| rows.contains(x))));
+    en_groups.push("AI".into());   // 中英文同名
     let (mut bad, mut seen) = (vec![], 0);
     while let Some(p) = todo.pop() {
         if p.is_dir() {
@@ -710,6 +718,16 @@ fn messages_point_to_real_places() {
                 seen += 1;
                 if !groups.contains(&format!("'{group}'")) || !rows.contains(item) {
                     bad.push(format!("{file}:{}: 设置里没有 {path}", i + 1));
+                }
+            }
+            for (at, mark) in line.match_indices("Settings → ") {
+                let path = &line[at + mark.len()..];
+                if ["MCP", "POP3", "Privacy & Security", "Developer settings", "Account → "].iter().any(|x| path.starts_with(x)) {
+                    continue;   // 别的软件自己的设置
+                }
+                let item = en_groups.iter().find_map(|g| path.strip_prefix(g.as_str())?.strip_prefix(" → "));
+                if !item.is_some_and(|x| en_rows.iter().any(|r| x.strip_prefix(r.as_str()).is_some_and(|y| !y.starts_with(char::is_alphanumeric)))) {
+                    bad.push(format!("{file}:{}: 英文里没有这个设置 {}", i + 1, path.chars().take(40).collect::<String>()));
                 }
             }
         }

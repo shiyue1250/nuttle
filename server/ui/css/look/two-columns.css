@@ -14,7 +14,7 @@
 #page-wx #wxMsgBox#wxMsgBox,#wxMsgBox{flex:1;display:flex;min-width:0;min-height:0;border:0;border-radius:0;background:none;box-shadow:none;overflow:visible}
 #wxMsgBox>.wx-convo,#page-wx #wxConvoMsgs{flex:1;min-width:0;padding:8px max(34px,calc((100% - 680px)/2)) 26px;border:0;border-radius:0;background:none;display:flex;flex-direction:column;gap:7px}
 #page-wx .wx-msgbox .wx-msg,.wx-msgbox .wx-msg{gap:2px;max-width:86%;padding:0;border:0;font-size:15px}.wx-by{display:flex;align-items:baseline;gap:8px;margin-top:11px}.wx-by time{color:var(--ink-m);font-size:12.5px;font-variant-numeric:tabular-nums}
-.wx-msg .wx-from{padding:0;color:var(--ink);font-size:13px;font-weight:600}.wx-from.fl:hover{color:var(--brand)}.wx-from.on::before{color:var(--nut)}
+.wx-msg .wx-from{min-width:0;padding:0;color:var(--ink);font-size:13px;font-weight:600;overflow-wrap:anywhere}.wx-by time{flex:none}.wx-from.fl:hover{color:var(--brand)}.wx-from.on::before{color:var(--nut)}
 .wx-msg .wx-bubble{padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--ink);font-size:15px;line-height:1.7}.wx-msg.me{margin-top:8px}.wx-msg.me .wx-bubble{padding:8px 13px;border-radius:10px;background:var(--fill)}
 .wx-msg :is(.wx-linkcard,.wx-voice,.wx-rec){padding:10px 13px;border:0;border-radius:10px;background:var(--fill)}.wx-msg .wx-linkcard:hover{background:var(--nds-hover)}.wx-msg :is(.wx-img,.wx-vid){border-radius:8px;box-shadow:none}
 .wx-sys{margin:6px 0;padding:0;border-radius:0;background:none;color:var(--ink-m);font-size:12.5px}.wx-rem-bar{margin:0 34px 8px;border-radius:8px;background:var(--fill);color:var(--ink-2);font-size:13px}

@@ -148,7 +148,7 @@ function sqRender() {
   const ref = x => esc(JSON.stringify({ platform: x.platform, kind: x.kind, id: x.id }));
   const stTxt = x => x.state === 'run' ? esc(sq.busy.get(tpKey(x)) || L(['处理中', 'Running']))
     : x.state === 'wait' ? (x.dl === 'done' ? L(['排队中', 'Queued']) : x.dl === 'failed' ? L(['视频下载失败', 'Download failed']) : L(['等待下载', 'Waiting for download']))
-    : x.state === 'fail' ? `<span style="color:var(--danger)">${esc(x.err)}</span>` : L([`已完成 · ${fmtAgo(x.updated)}`, `Done · ${fmtAgo(x.updated)}`]);
+    : x.state === 'fail' ? `<span style="color:var(--danger)">${esc(oneLang(x.err))}</span>` : L([`已完成 · ${fmtAgo(x.updated)}`, `Done · ${fmtAgo(x.updated)}`]);
   const act = (x, i) => x.state === 'fail' ? `<button class="mini" onclick="sqRetry(${i})">${L(['重试', 'Retry'])}</button>`
     : x.state === 'done' ? `<button class="mini" onclick="drClose('drSq');sbOpen(${ref(x)})">${L(['看分镜', 'Storyboard'])}</button>`
     : x.state === 'wait' ? `<button class="mini" onclick="sqSet({cancel:${ref(x)}})">${L(['取消', 'Cancel'])}</button>` : '';

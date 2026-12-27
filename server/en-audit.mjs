@@ -71,6 +71,13 @@ for (const f of fs.readdirSync(rs, { recursive: true }).filter(f => f.endsWith('
     if (CJK.test(s) && ERR[s] === undefined && !/ \/ [A-Z]/.test(s) && !ok(s.replace(/\{[^{},]*\}/g, '3'))) miss.add('报错 ' + f.replace(/\\/g, '/') + ' | ' + s);
   }
 }
+// 两个服务端回给界面的报错也查同一张表（源码在外层仓库，没有就不查）
+for (const d of ['../../enterprise/server/', '../../worker/'].map(x => dir + x).filter(d => fs.existsSync(d))) for (const f of fs.readdirSync(d).filter(f => /\.m?js$/.test(f) && !/test|e2e|cli|preflight|release|demo-mcp|gsc/.test(f)))
+  for (const l of fs.readFileSync(d + f, 'utf8').split('\n')) if (/\bfail\(|\berror\b ?[:(]|\bresult\(4|\bfailure ?[:=]/.test(l)) for (const [, , raw] of l.matchAll(/(?<!\b(?:L|say)\()(['`])((?:(?!\1)[^\\])*[一-鿿](?:(?!\1)[^\\])*)\1/g)) {
+    const s = raw.replace(/\$\{[^{}]*\}/g, '{}'); if (ERR[s] === undefined && ERR[s + '{}'] === undefined && !/^<|[";]|登录未完成/.test(s) && !/textContent|\.innerHTML/.test(l)) miss.add('服务端报错 ' + f + ' | ' + s);
+  }
+// 存下来的失败原因嵌在返回里，读的时候没翻：显示时要写 esc(oneLang(x.err))
+for (const [, x] of code.matchAll(/esc\(((?:[\w$]+(?:\?\.|\.))+(?:error|err|last_error|failure|fail))\b(?![\w(])/g)) miss.add('报错没过翻译 | ' + x);
 for (const [zh, en] of Object.entries(ERR)) {
   const n = (zh.match(/\{[^{},]*\}/g) || []).length, used = new Set([...en.matchAll(/\$(\d+)/g)].map(m => +m[1]));
   if (used.size !== n || [...used].some(i => i < 1 || i > n)) miss.add('占位对不上 | ' + zh + ' → ' + en);

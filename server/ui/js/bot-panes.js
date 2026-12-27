@@ -14,39 +14,58 @@ function tkHow() {
   document.querySelectorAll('dialog[open]').forEach(d => d.id && drClose(d.id));
   tab('bot'); btTabSet('tasks');
 }
-// 定时任务的表单，新建和修改同一张：交给 Bot，或者到点在选定的项目里由选定的 AI 开一个会话去做
+// 定时任务的表单，新建和修改同一张：交给 Bot，或者到点由选定的 AI 开一个会话去做；归属哪个项目都写明（交给 AI 的必选，Bot 的可以不选）
 let subD = null;
+const SUB_WD = [['一', 'Mon'], ['二', 'Tue'], ['三', 'Wed'], ['四', 'Thu'], ['五', 'Fri'], ['六', 'Sat'], ['日', 'Sun']];
 async function tkNewSub(id) {
   let why = '';
   const [ag, sb] = await Promise.all([agData || agSetFrom(), id && req('/api/subs')]).catch(e => { why = e.message; return []; }), x = sb?.items?.find(i => i.id === id), s = x?.source || {};
   if (!ag || id && !x) return toast(why || L(['该定时任务已不存在', 'This scheduled task is gone']));
   agData ||= ag;
-  const at = view === 'wk' ? wkCur : view === 'as' ? ses.pid : sidePid, c = ag.projects.find(p => p.project_id === at) || ag.projects[0];
-  subD = { id, title: x?.title || '', brief: x?.brief || '', times: x?.times?.length ? [...x.times] : ['09:00'], src: s.type === 'mcp' ? s : null, model: s.model || '',
-    agent: s.agent || '', project: s.project || c?.id || '' };
+  const at = view === 'wk' ? wkCur : view === 'as' ? ses.pid : sidePid, c = ag.projects.find(p => p.project_id === at);
+  subD = { id, title: x?.title || '', brief: x?.brief || '', times: x?.times?.length ? [...x.times] : ['09:00'], days: [...x?.days || []], src: s.type === 'mcp' ? s : null, model: s.model || '',
+    agent: s.agent || '', project: id ? s.project || '' : c?.id || '' };   // 改已有的照它原来写的来，不替它挑一个
   subDraw(); drOpen('dlgSub'); if (!id) $('subT').focus();
 }
 function subDraw() {
   const d = subD, lb = t => `<span class="fu-lb">${t}</span>`, all = agData.projects, pick = (k, mark, t) => `<button type="button" role="radio" aria-checked="${d.agent === k}" onclick="subD.agent=${jsq(k)};subD.model='';drDirty('dlgSub');subDraw()" translate="no">${mark}<span>${esc(t)}</span></button>`;
   $('subH').textContent = d.id ? L(['定时任务', 'Scheduled task']) : L(['新建定时任务', 'New scheduled task']);
   put($('subB'), `${lb(L(['名称', 'Name']))}<input id="subT" value="${esc(d.title)}" oninput="subD.title=this.value">${d.src ? lb(subSrc(d.src))
-    : `${lb(L(['交给', 'Give to']))}<div class="nw-ai" role="radiogroup">${pick('', ndsIcon('bot'), 'Bot')}${all.length ? agData.agents.map(a => pick(a.id, agMark(a.id, 18), agShort(a.id))).join('') : ''}</div>${d.agent ? `${lb(L(['在哪个项目', 'Project']))}<nt-select aria-label="${L(['项目', 'Project'])}" onchange="subD.project=this.value">${all.map(p => `<option value="${esc(p.id)}"${p.id === d.project ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</nt-select>` : ''}`}
-    ${lb(L(['每天', 'Every day at']))}<div class="sub-tm">${d.times.map((t, i) => `<span><input type="time" value="${esc(t)}" aria-label="${L(['时刻', 'Time'])}" onchange="subD.times[${i}]=this.value">${d.times.length > 1 ? `<button type="button" class="nds-icon" title="${L(['去掉', 'Remove'])}" aria-label="${L(['去掉', 'Remove'])}" onclick="subD.times.splice(${i},1);drDirty('dlgSub');subDraw()">${ndsIcon('close')}</button>` : ''}</span>`).join('')}<button type="button" class="nds-icon" title="${L(['再加一个时刻', 'Add a time'])}" aria-label="${L(['再加一个时刻', 'Add a time'])}" onclick="subD.times.push('18:00');drDirty('dlgSub');subDraw()">${ndsIcon('add')}</button></div>
+    : `${lb(L(['交给', 'Give to']))}<div class="nw-ai" role="radiogroup">${pick('', ndsIcon('bot'), 'Bot')}${all.length ? agData.agents.map(a => pick(a.id, agMark(a.id, 18), agShort(a.id))).join('') : ''}</div>`}
+    ${all.length ? `${lb(L(['项目', 'Project']))}<nt-select aria-label="${L(['项目', 'Project'])}" onchange="subD.project=this.value;drDirty('dlgSub')">${d.agent && d.project ? '' : `<option value="">${d.agent ? L(['选择项目', 'Choose a project']) : L(['不属于项目', 'No project'])}</option>`}${all.map(p => `<option value="${esc(p.id)}"${p.id === d.project ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</nt-select>` : ''}
+    ${lb(L(['时间', 'When']))}<div class="sub-wd" role="group" aria-label="${L(['星期', 'Days'])}">${SUB_WD.map((w, i) => `<button type="button" aria-pressed="${!d.days.length || d.days.includes(i + 1)}" aria-label="${L(['周' + w[0], w[1]])}" onclick="subDay(${i + 1})">${L(w)}</button>`).join('')}</div><div class="sub-tm">${d.times.map((t, i) => `<span><input type="time" value="${esc(t)}" aria-label="${L(['时刻', 'Time'])}" onchange="subD.times[${i}]=this.value">${d.times.length > 1 ? `<button type="button" class="nds-icon" title="${L(['去掉', 'Remove'])}" aria-label="${L(['去掉', 'Remove'])}" onclick="subD.times.splice(${i},1);drDirty('dlgSub');subDraw()">${ndsIcon('close')}</button>` : ''}</span>`).join('')}<button type="button" class="nds-icon" title="${L(['再加一个时刻', 'Add a time'])}" aria-label="${L(['再加一个时刻', 'Add a time'])}" onclick="subD.times.push('18:00');drDirty('dlgSub');subDraw()">${ndsIcon('add')}</button></div>
     ${lb(L(['要做什么', 'What to do']))}<textarea rows="7" oninput="subD.brief=this.value">${esc(d.brief)}</textarea>`);
   put($('subFt'), `${d.id ? `<button class="mini danger-t" onclick="subDel(this,${d.id})">${L(['删除', 'Delete'])}</button>` : ''}<span class="grow"></span><button class="mini" onclick="drClose('dlgSub')">${L(['取消', 'Cancel'])}</button><button class="mini pri" onclick="subSave(this)">${L(['保存', 'Save'])}</button>`);
 }
+// 七天都亮着 = 每天；至少留一天
+function subDay(n) {
+  const d = subD.days.length ? subD.days : [1, 2, 3, 4, 5, 6, 7], next = d.includes(n) ? d.filter(x => x !== n) : [...d, n].sort();
+  if (!next.length) return;
+  subD.days = next.length === 7 ? [] : next;
+  drDirty('dlgSub'); subDraw();
+}
 async function subSave(btn) {
   const { src, agent, project, model, ...d } = subD;
+  if (agent && !project) return toast(L(['尚未选择项目', 'Choose a project']));
   btn.disabled = true;
-  try { await postJ('/api/subs', agent ? { ...d, agent, project_id: project, model } : d); } catch (e) { return toast(e.message); } finally { btn.disabled = false; }
+  try { await postJ('/api/subs', { ...d, project_id: project, ...(agent ? { agent, model } : {}) }); } catch (e) { return toast(e.message); } finally { btn.disabled = false; }
   drDirtySet.delete('dlgSub'); $('dlgSub').close(); tkHow();
 }
-// 每天 14:23 · Claude Code · 项目
-function subWhen(x) {
-  const s = x.source || {}, p = s.type === 'agent' && agData?.projects?.find(c => c.id === s.project);
-  return `${L(['每天 ', 'Daily '])}${esc((x.times || []).join(' '))} · ${s.type === 'mcp' ? subSrc(s) : s.type === 'agent' ? esc([agShort(s.agent), p?.name].filter(Boolean).join(' · ')) : 'Bot'}${x.last?.err ? ` · <em title="${esc(x.last.err)}">${L(['上次未完成', 'Last run failed'])}</em>` : ''}`;
+// 每天 14:23 · Claude Code
+const subDays = d => !d?.length ? L(['每天', 'Daily']) : d.join() === '1,2,3,4,5' ? L(['周一至周五', 'Mon–Fri']) : L(['周' + d.map(n => SUB_WD[n - 1][0]).join('、'), d.map(n => SUB_WD[n - 1][1]).join(', ')]);
+const subAt = x => `${subDays(x.days)} ${(x.times || []).join(' ')}`;
+const subWhen = (x, s = x.source || {}) => `${esc(subAt(x))} · ${s.type === 'mcp' ? subSrc(s) : s.type === 'agent' ? esc(agShort(s.agent)) : 'Bot'}`;
+// 最近一次的结果：做完的写结论，点开是那次的报告（rep = 最近一份报告，这一次没有新内容时用它）；没做完的写状态，点开是那个会话 / 那张卡
+function subLast(x, rep) {
+  const r = x.run, w = x.wait?.id !== x.id && x.wait;
+  if (w) return `<span class="sb-r"><span>${L([`等「${esc(w.title)}」结束`, `Waiting for “${esc(w.title)}” to finish`])}</span></span>`;
+  if (!r) return '';
+  const st = { running: ['ok', L(['执行中', 'Running'])], waiting: ['hot', L(['待确认', 'Needs you'])], failed: ['hot', L(['未完成', 'Failed'])], stopped: ['', L(['已停止', 'Stopped'])] }[r.st];
+  const t = r.st === 'running' ? '' : r.st === 'failed' ? oneLang(r.text) : r.text, id = r.st === 'done' && (r.task || rep);
+  const go = id ? `rpOpen(${id})` : r.session ? tkSes(r) : r.task ? `tkOpen().then(()=>tkDetail(${r.task}))` : '';
+  const in_ = `${st ? `<span class="f-st ${st[0]}">${st[1]}</span>` : ''}${t ? `<span title="${esc(t)}" translate="no">${esc(tkPlain(t))}</span>` : ''}<time>${r.st === 'running' ? '' : fuRel(r.at, true)}</time>`;
+  return go ? `<button type="button" class="sb-r" onclick="${go}">${in_}</button>` : `<span class="sb-r">${in_}</span>`;
 }
-const subGo = (c, sid) => asOpen(agData?.projects?.find(p => p.id === c)?.project_id, sid);
 const tkMail = async () => { if (!mb) await loadBots(); const b = (mb?.briefs || [])[0]; if (b) mbOpen(b.id); else tab('bot'); };
 // 来源写服务名与能力名（生财有术「帖子查询」），不写 scys / searchTopic
 function subSrc(src) {
@@ -60,7 +79,6 @@ async function subDel(btn, id) {
 }
 async function subSet(b) {
   try { await postJ('/api/subs', b); } catch (e) { return toast(e.message); }
-  if (b.run) toast(L(['已开始，结果会出现在任务里', 'Started; the result shows up in tasks']));
   tkHow();
 }
 async function tkMode(kind, mode) {
@@ -72,7 +90,7 @@ async function tkSlots(n) {
   tkHow();
 }
 async function tkCancel(id, btn) {
-  btn.style.pointerEvents = 'none';
+  btn.disabled = true;
   try { await postJ('/api/tasks/cancel', { id }); } catch (e) { toast(e.message); }
   if ($('drTask').open) tkDrawer();
   await tkRefresh();
@@ -126,7 +144,7 @@ function btTkRender() {
   if (!on) return;
   if (btSide.k === 'steps') {
     const s = bcSteps(btSide.id), b = el.querySelector('.as-pb'), end = btSide.id === '0' && (!b || b.scrollHeight - b.scrollTop - b.clientHeight < 40);
-    put(el, paneHd(L(['步骤', 'Steps']), s.length, '', close) + `<div class="as-pb">${s.map(x => `<div class="${x.st === 'fail' ? 'bad' : ''}" title="${esc(x.err || x.args || '')}"><i>${{ fail: '✗', run: '…' }[x.st] || '✓'}</i><b translate="no">${esc(bcStepName(x))}</b><span translate="no">${esc(x.err || x.args || '')}</span></div>`).join('')}</div>`);
+    put(el, paneHd(L(['步骤', 'Steps']), s.length, '', close) + `<div class="as-pb">${s.map(x => `<div class="${x.st === 'fail' ? 'bad' : ''}" title="${esc(oneLang(x.err) || x.args || '')}"><i>${{ fail: '✗', run: '…' }[x.st] || '✓'}</i><b translate="no">${esc(bcStepName(x))}</b><span translate="no">${esc(oneLang(x.err) || x.args || '')}</span></div>`).join('')}</div>`);
     if (end) el.querySelector('.as-pb').scrollTop = 1e6;
     return;
   }
@@ -356,7 +374,7 @@ let btSchedErr = '';
 async function btAutoLoad() {
   const sample = smp, generation = teamPageGeneration;
   let why = '';
-  const [m, sb, dg, ext, mail] = await Promise.all([req('/api/tasks/modes'), req('/api/subs'), req('/api/digest'), bcExt || req('/api/mcp-servers'), mb || req('/api/mailbot')].map(p => Promise.resolve(p).catch(e => { why = e.message; })));
+  const [m, sb, dg, ext, mail] = await Promise.all([req('/api/tasks/modes'), req('/api/subs'), req('/api/digest'), bcExt || req('/api/mcp-servers'), mb || req('/api/mailbot'), agData || agLoad()].map(p => Promise.resolve(p).catch(e => { why = e.message; })));
   tkDigest = dg; bcExt = ext; mb = mail; btSchedErr = m ? '' : why;
   if (!m) return void (view === 'bot' && renderBots());
   if (!PLATS) await loadPlatforms().catch(() => {});
@@ -364,6 +382,21 @@ async function btAutoLoad() {
   const modes = m.modes.filter(x => TK_WHEN[x.kind] && (!TK_PLAT[x.kind] || tkPlatOn(TK_PLAT[x.kind]))), subs = sb?.items || [];
   btSched = { modes, subs, slots: m.slots, on: subs.filter(x => x.on).length + modes.filter(x => x.kind === 'digest' ? dg?.enabled : x.mode === 'auto').length };
   if (view === 'bot') renderBots();
+  subTick();
+}
+// 有在跑的：停在这一页时隔几秒看一次，跑完就停，右边的执行记录跟着更新
+let subT = 0;
+function subTick() {
+  clearTimeout(subT);
+  const on = () => btSched?.subs.filter(x => x.run?.st === 'running').map(x => x.id).join(), was = on(), sample = smp, here = () => view === 'bot' && btTab === 'tasks' && smp === sample && btSched;
+  if (!was || !here()) return;
+  subT = setTimeout(async () => {
+    const r = await req('/api/subs').catch(() => null);
+    if (!here()) return;
+    if (r) btSched.subs = r.items;
+    if (on() !== was) await tkRefresh(); else renderBots();
+    subTick();
+  }, 5000);
 }
 function btPaneRender() {
   const el = $('btPane');
@@ -398,15 +431,19 @@ function btPaneRender() {
   const reps = {};   // 每个定时任务最近的一份报告
   for (const c of tk?.items || []) if (tkRep(c)) reps[c.target.slice(4)] ??= c.id;
   if (!$('btAuto')) { el._h = null; put(el, '<div class="lk-pg"><div class="nw-two"><section id="btAuto"></section><section id="btRuns"></section></div></div>'); }
+  // 按项目归在一起，不属于项目的放最后；都不属于项目就不分
+  const grp = new Map();
+  for (const x of A?.subs || []) { const k = agPj(x.source?.project); grp.set(k, [...grp.get(k) || [], x]); }
+  const row = x => `<div class="lk-ln sb-ln"><div class="sb-x"><button type="button" class="lk-x" title="${L(['修改', 'Edit'])}" onclick="tkNewSub(${x.id})"><b translate="no">${esc(x.title)}</b><small>${subWhen(x)}</small></button>${subLast(x, reps[x.id])}</div>${x.run?.st === 'running' ? '' : `<button type="button" class="lk-more lk-hv" onclick="subSet({id:${x.id},run:true})">${L(['运行', 'Run'])}</button>`}<button type="button" class="track" role="switch" translate="no" aria-checked="${!!x.on}" aria-label="${esc(x.title)}" onclick="subSet({id:${x.id},on:${!x.on}})"><span class="knob"></span></button></div>`;
   put($('btAuto'), !A ? btSchedErr ? dsErr(btSchedErr, 'btAutoLoad()') : tmLoadingState() : hd(L(['自定义定时', 'Scheduled']), A.subs.length)
-    + (A.subs.map(x => `<div class="lk-ln"><button type="button" class="lk-x" title="${L(['修改', 'Edit'])}" onclick="tkNewSub(${x.id})"><b translate="no">${esc(x.title)}</b><small>${subWhen(x)}</small></button>${x.last?.session ? `<button type="button" class="lk-more lk-hv" onclick="subGo(${jsq(x.source.project)},${jsq(x.last.session)})">${L(['上次会话', 'Last chat'])}</button>` : reps[x.id] ? `<button type="button" class="lk-more lk-hv" onclick="rpOpen(${reps[x.id]})">${L(['上次报告', 'Last report'])}</button>` : ''}<button type="button" class="lk-more lk-hv" onclick="subSet({id:${x.id},run:true})">${L(['运行', 'Run'])}</button><button type="button" class="track" role="switch" translate="no" aria-checked="${!!x.on}" aria-label="${esc(x.title)}" onclick="subSet({id:${x.id},on:${!x.on}})"><span class="knob"></span></button></div>`).join('')
+    + ([...grp.keys()].sort((a, b) => !a - !b).map(k => (grp.size > 1 || k ? `<div class="td-h"${k ? ' translate="no"' : ''}>${k ? esc(k) : L(['不属于项目', 'No project'])}</div>` : '') + grp.get(k).map(row).join('')).join('')
       || `<p class="lk-none">${L(['暂无自定义定时', 'No scheduled tasks'])}</p>`)
     + hd(L(['自动运行', 'Automatic']), A.modes.length, `<nt-select class="lk-sel" aria-label="${L(['同时执行上限', 'Run at most'])}" onchange="tkSlots(+this.value)">${[...new Set([1, 2, 3, 4, 6, 8, 12, A.slots])].sort((a, b) => a - b).map(n => `<option value="${n}"${n === A.slots ? ' selected' : ''}>${L([`同时 ${n} 个`, `${n} at once`])}</option>`).join('')}</nt-select>`)
     + A.modes.map(({ kind: k, mode: v }) => { const t = esc(L(DEF[k] || [k, k])); return `<div class="lk-ln">${name(t, tkWhen(k))}${k === 'mail' && mb?.briefs?.length ? `<button type="button" class="lk-more lk-hv" onclick="tkMail()">${L(['上次简报', 'Last brief'])}</button>` : ''}${k === 'digest' ? tkDigestCtl() : `<nt-select class="lk-sel" aria-label="${t}" onchange="tkMode(${jsq(k)},this.value)">${[['off', L(['关', 'Off'])], ['ask', L(['先询问', 'Ask first'])], ['auto', L(['自动', 'Auto'])]].map(([x, l]) => `<option value="${x}"${v === x ? ' selected' : ''}>${l}</option>`).join('')}</nt-select>`}</div>`; }).join(''));
   const flt = [['waiting', L(['待确认', 'Needs you'])], ['failed', L(['未完成', 'Failed'])]].filter(([k]) => num(k));
   putKeep($('btRuns'), hd(L(['执行记录', 'Runs']), tk?.more ? '' : rows.length, all.length > 8 ? `<input type="search" id="btTkIn" value="${esc(btTkQ)}" placeholder="${L(['搜索执行记录…', 'Search runs…'])}" aria-label="${L(['搜索执行记录', 'Search runs'])}" oninput="btTkQ=this.value;btPaneRender()">` : '')
     + (flt.length ? `<div class="lk-flt">${[['all', L(['全部', 'All'])], ...flt].map(([k, t]) => `<button type="button" aria-pressed="${btTkF === k}" onclick="btTkF='${k}';btPaneRender()">${t}${k === 'all' ? '' : ` <span class="num">${num(k)}</span>`}</button>`).join('')}</div>` : '')
-    + (rows.map(c => `<div class="lk-ln"><button type="button" class="lk-x" title="${esc([c.title, tkRes(c)].join('\n'))}" onclick="${tkRep(c) ? `rpOpen(${c.id})` : `tkOpen().then(()=>tkDetail(${c.id}))`}"><b translate="no">${esc(c.title)}${c.n > 1 ? `<span class="num"> ×${c.n}</span>` : ''}</b><small translate="no">${esc(tkRes(c))}</small></button>${st(c)}<time>${fuRel(c.ended || c.started || c.created, true)}</time></div>`).join('') + (rows.length && tk?.more ? `<button type="button" class="lk-rest" onclick="tkOpen()">${L(['全部执行记录', 'All runs'])}</button>` : '')
+    + (rows.map(c => `<div class="lk-ln"><button type="button" class="lk-x" title="${esc([c.title, tkRes(c)].join('\n'))}" onclick="${tkGo(c)}"><b translate="no">${esc(c.title)}${c.n > 1 ? `<span class="num"> ×${c.n}</span>` : ''}</b><small translate="no">${esc(tkRes(c))}</small></button>${st(c)}<time>${fuRel(c.ended || c.started || c.created, true)}</time></div>`).join('') + (rows.length && tk?.more ? `<button type="button" class="lk-rest" onclick="tkOpen()">${L(['全部执行记录', 'All runs'])}</button>` : '')
       || (tkErr ? dsErr(tkErr, 'tkRefresh()') : q ? `<p class="lk-none">${L(['未找到', 'Nothing found'])}</p>` : dsNone('timer', W('暂无执行记录', 'No runs yet'), W('每次执行的结果显示在此', 'Each run’s result appears here'), `<button type="button" class="btn-ok" onclick="tkNewSub()">${W('新建定时任务', 'Schedule a task')}</button>`))), 'btTkIn');
 }
 // 栏里点一条：宽窗就在这一栏里换成详情（和抽屉同一份详情、同一套按钮），‹ 回列表回到原来的位置；窄窗进原来的任务抽屉（R2-REV-03）

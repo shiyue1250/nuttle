@@ -586,7 +586,7 @@ dialog.drawer details>summary{min-height:24px}
 .tk-pl.bad{background:color-mix(in srgb,var(--danger) 13%,transparent);color:var(--danger)}
 .tk-pl.done{background:transparent;color:var(--mute);font-weight:400}
 .tk-dh{display:flex;align-items:center;gap:12px}
-.tk-dh h3{flex:1;font-size:var(--fs-md);margin:0}
+.tk-dh h3{flex:1;min-width:0;overflow-wrap:anywhere;font-size:var(--fs-md);margin:0}
 .tk-dh .tk-pl{width:64px;flex:none}
 .tk-kv{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:10px;margin:12px 0 16px}
 .tk-kv div{padding:8px 12px;font-size:var(--fs-xs);border-left:1px solid var(--line)}

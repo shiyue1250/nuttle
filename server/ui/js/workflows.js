@@ -393,7 +393,7 @@ async function wfVersionAction(d,cmd,n){
   }
   if(cmd==='checkUpgrade'&&t)return wfTrialReceipt(d,t,false);
   if(cmd==='endUpgrade'&&t){
-    if(!(await askOk(W('结束核对不会撤销已提交请求，可能仍会计费。继续？','Submitted requests may still be billed. End check?'))))return;
+    if(!(await askOk(W('结束核对？已提交的请求不会撤销，可能仍会计费。','End check? Submitted requests may still be billed.'),W('结束核对','End check'))))return;
     t.closed=true;d.update={};return wfCommit(d);
   }
   if(t&&t.status==='pending')throw Error(W('先核对试用回执','Check the outstanding test'));
@@ -408,7 +408,7 @@ async function wfVersionAction(d,cmd,n){
   let revision;
   if(cmd==='rollback'){
     const old=g.originals.find(x=>x.id===ref.id).revisions[n];
-    if(!old||!(await askOk(W('仅本组后续轮次恢复此版和当时的适配？','Restore this revision and its settings for future runs here?'))))return;
+    if(!old||!(await askOk(W('仅本组后续轮次恢复此版和当时的适配？','Restore this revision and its settings for future runs here?'),W('恢复','Restore'))))return;
     revision=wfClone(old);
   }else if(cmd==='pin'){
     if(pin||wfBase(d.book,g,ref.id).digest&&wfBase(d.book,g,ref.id).digest!==ref.digest)return;
@@ -437,7 +437,7 @@ async function wfVersionAction(d,cmd,n){
     unchanged();
     if(receipt.op!==t.op||receipt.status!=='done'||receipt.model!==model||receipt.text!==t.answer)
       throw Error(W('试用回执未核实','Test receipt not verified'));
-    if(!(await askOk(W('已核对结果，仅切换本组后续试跑？','Accept the result and update future runs in this group?'))))return;
+    if(!(await askOk(W('已核对结果，仅切换本组后续试跑？','Accept the result and update future runs in this group?'),W('切换','Update'))))return;
     revision={text,digest:ref.digest,settings:data.settings,steps:data.steps,op:t.op};
   }
   if(pin)pin.settings=wfClone(last||{});
@@ -504,7 +504,7 @@ async function wfGroupAction(d,cmd,n){
         origins:wfClone([...(origins||[]),...source.map(o=>o.origin).filter(Boolean)].map(({id,name,digest})=>({id,name,digest})))
       }))};
     safe(draft);wfValidate(draft);
-    if(target.draft&&!(await askOk(W('替换目标组未保存的草案？已存版本保留。','Replace the destination draft? Saved versions stay intact.'))))return;
+    if(target.draft&&!(await askOk(W('替换目标组未保存的草案？已存版本保留。','Replace the destination draft? Saved versions stay intact.'),W('替换','Replace'))))return;
     target.roles.push(...added);wfActivate(d,target);return wfNewDraft(d,draft);
   }else if(cmd==='rule'){
     const t=d.skillList[n],src=await wfCurrent(t);
@@ -788,7 +788,7 @@ async function wfShelfAction(d,cmd,num){
   }
   if(cmd!=='shelfApply')return;
   const saved=wfShelfSaved(d,x);
-  if(!saved&&d.book.examples?.[x.key]&&!(await askOk(W('已添加的对象不在当前清单中。重新添加？','The saved item is missing. Add again?'))))return;
+  if(!saved&&d.book.examples?.[x.key]&&!(await askOk(W('已添加的对象不在当前清单中。重新添加？','The saved item is missing. Add again?'),W('重新添加','Add again'))))return;
   const seed={exampleKey:x.key,exampleTicket:ticket,name:x.name};
   if(x.type==='member')return dsOpen(d.k,'member',{...seed,id:saved?.id,role:x.role});
   if(x.type==='skill'){
@@ -824,7 +824,7 @@ async function wfImproveAction(d,r,cmd,n){
   const field=$('wfImproveText'),choice=$('wfImproveStep'),plan=wfClone(r.plan);
   if(cmd==='feedback'){
     const a=r.attempts[n],i=plan.steps.findIndex(s=>s.id===a.step);
-    if(field.value.trim()&&!(await askOk(W('替换已填写的改进要求？','Replace the current instructions?'))))return;
+    if(field.value.trim()&&!(await askOk(W('替换已填写的改进要求？','Replace the current instructions?'),W('替换','Replace'))))return;
     if(i>=0)choice.value=String(i);
     field.value=a.note;
     field.focus();return;
@@ -832,7 +832,7 @@ async function wfImproveAction(d,r,cmd,n){
   const note=field.value.trim(),i=+choice.value;
   if(!note||note.length>4000)throw Error(W('填写改进要求，最多 4000 字','Enter up to 4,000 characters'));
   if(wfSecret(note))throw Error(W('先移除疑似凭据','Remove possible credentials first'));
-  if(d.book.draft&&!(await askOk(W('用改进版替换当前草案？已保存版本保留。','Replace the current draft? Saved versions remain.'))))return;
+  if(d.book.draft&&!(await askOk(W('用改进版替换当前草案？已保存版本保留。','Replace the current draft? Saved versions remain.'),W('替换','Replace'))))return;
   plan.steps[i].body+='\n\n'+note;
   d.book.draft=plan;d.undo=null;d.sel=i;d.page='edit';wfCommit(d);
 }

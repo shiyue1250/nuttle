@@ -87,7 +87,7 @@ fn md_links(l: &str) -> Vec<(&str, &str)> {
 }
 
 /// 报告的短清单：结论 + 每条的标题（带原文地址），放得进一张卡。没分小节的返回 None（照旧按字数截）
-fn digest(text: &str) -> Option<String> {
+pub(crate) fn digest(text: &str) -> Option<String> {
     let (mut head, mut items) = ("", Vec::<(&str, &str)>::new());
     for l in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
         if let Some(t) = l.strip_prefix("## ") {
@@ -138,7 +138,32 @@ fn told(db: &Connection, target: &str) -> String {
     format!("\n\n以前报告过的（不要再报）：\n{}", seen.iter().take(60).map(|(t, u)| format!("- {t} {u}")).collect::<Vec<_>>().join("\n"))
 }
 
-const SUMMARY_MAX: usize = 600;
+/// 一个定时任务最近一次留下的报告：(状态, 「2026-12-27 14:31」, 开头一段)。没跑起来的那几次没有报告，往前找
+pub(crate) fn last_report(db: &Connection, target: &str) -> Option<(String, String, String)> {
+    let (st, at, text) = db.query_row(
+        "SELECT status, COALESCE(ended, created), json_extract(result_ref, '$.text') FROM bot_tasks WHERE target = ?1 AND status IN ('done', 'failed', 'dropped') AND json_extract(result_ref, '$.text') <> '' ORDER BY id DESC LIMIT 1",
+        [target], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?)),
+    ).ok()?;
+    let day = chrono::TimeZone::timestamp_opt(&chrono::Local, at, 0).single().map(|d| d.format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default();
+    Some((st, day, cut(text.trim(), 1500)))
+}
+
+/// 执行 Bot 这一次带着上一次的报告去做
+fn prior(db: &Connection, target: &str) -> String {
+    last_report(db, target).map(|(_, day, text)| format!("\n\n上一次的报告（{day}，供接着做和对比，不要照抄；用到其中的数字先核实）：\n{text}")).unwrap_or_default()
+}
+
+/// 这张卡在哪个项目里做：对话里派活时选的，或定时任务归属的；没有就是 None
+pub(crate) fn project_of(db: &Connection, id: i64) -> Option<String> {
+    let target: String = db.query_row("SELECT target FROM bot_tasks WHERE id = ?1", [id], |r| r.get(0)).ok()?;
+    if let Some(p) = target.strip_prefix("directory:") {
+        return Some(p.to_string());
+    }
+    let sub: i64 = target.strip_prefix("sub:")?.parse().ok()?;
+    db.query_row("SELECT json_extract(source, '$.project') FROM bot_subs WHERE id = ?1", [sub], |r| r.get::<_, Option<String>>(0)).ok()?.filter(|p| !p.is_empty())
+}
+
+pub(crate) const SUMMARY_MAX: usize = 600;
 pub(crate) const BRIEF_MAX: usize = 1500;
 /// 执行位默认 3（设置 1～12）；囤囤鼠 Bot 自己的对话不占执行位（不经 track），后台再忙也马上回
 const SLOTS_DEFAULT: usize = 3;
@@ -527,8 +552,8 @@ pub const BOT_TOOLS: &[(&str, &str, &str, bool)] = &[
     ("task_status", "查一个任务的状态与结果；定时任务的报告（对话里写着「定时任务 #编号」）给全文", r#"{"type":"object","properties":{"task_id":{"type":"integer"}},"required":["task_id"]}"#, true),
     ("task_cancel", "取消一个排着或在跑的任务", r#"{"type":"object","properties":{"task_id":{"type":"integer"}},"required":["task_id"]}"#, true),
     ("task_answer", "用户回答了某个任务提的问题时，把回答交回那个任务继续做", r#"{"type":"object","properties":{"task_id":{"type":"integer"},"text":{"type":"string"}},"required":["task_id","text"]}"#, true),
-    ("schedule", "建一个定时任务（要用户批准）：每天在 times 这些时刻跑。盯外部服务的某个查询时填 source（先自己调一次那个工具确认参数能查到，再把同样的 server、tool、args 填进来）：之后只有新内容才交给模型总结、回到对话并推到手机，没有新内容不打扰。要 Claude Code、Codex 这类 AI 在本机某个项目里做的，填 agent 和 project_id：到点在该项目里开一个会话去做。都不填则每个时刻按 brief 交给执行 Bot 做一次（每次都调模型）",
-     r#"{"type":"object","properties":{"title":{"type":"string","description":"一行，如「小程序风向标新帖」"},"brief":{"type":"string","description":"每次要做什么、报告写成什么样"},"times":{"type":"array","items":{"type":"string"},"description":"每天的时刻，如 [\"09:00\",\"12:00\",\"15:00\",\"18:00\",\"21:00\"]"},"source":{"type":"object","properties":{"server":{"type":"string","description":"外部服务 id，函数名 <server>__<tool> 里前半段"},"tool":{"type":"string"},"args":{"type":"object"}}},"agent":{"type":"string","enum":["claude","codex","antigravity","pi"],"description":"可选：交给哪个 AI 做"},"project_id":{"type":"string","description":"填了 agent 时必填：已登记的目录连接器编号（来自 list_project_directories）"}},"required":["title","brief","times"]}"#, false),
+    ("schedule", "建一个定时任务（要用户批准）：每天（或只在 days 这几天）在 times 这些时刻跑；上一次没做完不会再开新的，每一次都会带着上一次的结果去做。盯外部服务的某个查询时填 source（先自己调一次那个工具确认参数能查到，再把同样的 server、tool、args 填进来）：之后只有新内容才交给模型总结、回到对话并推到手机，没有新内容不打扰。要 Claude Code、Codex 这类 AI 在本机某个项目里做的，填 agent 和 project_id：到点在该项目里开一个会话去做。都不填则每个时刻按 brief 交给执行 Bot 做一次（每次都调模型）",
+     r#"{"type":"object","properties":{"title":{"type":"string","description":"一行，如「小程序风向标新帖」"},"brief":{"type":"string","description":"每次要做什么、报告写成什么样"},"times":{"type":"array","items":{"type":"string"},"description":"每天的时刻，如 [\"09:00\",\"12:00\",\"15:00\",\"18:00\",\"21:00\"]"},"days":{"type":"array","items":{"type":"integer","minimum":1,"maximum":7},"description":"只在星期几跑：1 = 周一 … 7 = 周日；每天都跑就不填"},"source":{"type":"object","properties":{"server":{"type":"string","description":"外部服务 id，函数名 <server>__<tool> 里前半段"},"tool":{"type":"string"},"args":{"type":"object"}}},"agent":{"type":"string","enum":["claude","codex","antigravity","pi"],"description":"可选：交给哪个 AI 做"},"project_id":{"type":"string","description":"这件事属于哪个项目：已登记的目录连接器编号（来自 list_project_directories）；填了 agent 时必填"}},"required":["title","brief","times"]}"#, false),
     ("schedule_list", "列出已建的定时任务", r#"{"type":"object","properties":{}}"#, true),
     ("schedule_off", "关掉（on=false）或打开（on=true）一个定时任务；remove=true 删除", r#"{"type":"object","properties":{"id":{"type":"integer"},"on":{"type":"boolean"},"remove":{"type":"boolean"}},"required":["id"]}"#, true),
 ];
@@ -726,7 +751,7 @@ async fn run_custom(app: &Shared, id: i64) -> Option<Value> {
         // 盯着的来源：这次新出现的条目随任务存着（重启后接着做也还在）
         let new = r.and_then(|s| serde_json::from_str::<Value>(&s).ok()).filter(|v| v["view"] == "new");
         let report = is_report(&target);
-        (if report && new.is_none() { brief + &told(&db, &target) } else { brief }, report, new, store::setting(&db, "ui_lang", "zh") == "en")
+        (if report && new.is_none() { brief + &prior(&db, &target) + &told(&db, &target) } else { brief }, report, new, store::setting(&db, "ui_lang", "zh") == "en")
     };
     let a = app.clone();
     run_with(app, id, async move {
@@ -842,6 +867,13 @@ mod tests {
         let old = insert(&db, "custom", "chat", "sub:5", "每日简讯", "", "done").unwrap();
         db.execute("UPDATE bot_tasks SET summary = '- [旧格式](https://x.com/9) — 一句' WHERE id = ?1", [old]).unwrap();
         assert_eq!(told(&db, "sub:5"), "\n\n以前报告过的（不要再报）：\n- 旧格式 https://x.com/9\n- 工具 https://t.co/a\n- 2027 年[激励]上线 https://x.com/1");
+        // 上一次的报告交给这一次；归属了项目的就在那个项目里做
+        assert!(prior(&db, "sub:5").contains("先看第一条"));
+        assert_eq!(prior(&db, "sub:6"), "");
+        db.execute("INSERT INTO bot_subs (id, title, brief, times, source, created) VALUES (5, '每日简讯', 'x', '[]', '{\"type\":\"clock\",\"project\":\"p9\"}', 0), (6, '没归属', 'x', '[]', '{\"type\":\"clock\"}', 0)", []).unwrap();
+        let at = |t: &str| insert(&db, "custom", "chat", t, "x", "", "done").unwrap();
+        let (own, none, dir) = (at("sub:5"), at("sub:6"), at("directory:p1"));
+        assert_eq!([project_of(&db, own), project_of(&db, none), project_of(&db, dir)], [Some("p9".into()), None, Some("p1".into())]);
         // 后来的一次做完了：之前停下来问的那次收掉；别的定时、对话里派的不动
         let ask = |t: &str| insert(&db, "custom", "chat", t, "每日简讯", "", "waiting").unwrap();
         let (same, other, chat) = (ask("sub:5"), ask("sub:6"), ask(""));

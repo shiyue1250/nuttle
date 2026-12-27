@@ -1,14 +1,18 @@
 //! 账号、设备互联、手机、推送。
 use super::*;
 
-/// 定时任务：列表；{id, on} 开关、{id, remove: true} 删、{id, run: true} 立即跑一次（照常按来源比新内容）
+/// 定时任务：列表；{id, on} 开关、{id, remove: true} 删、{id, run: true} 立即跑一次（照常按来源比新内容；上一次没结束就不开）
 pub(super) async fn api_subs(State(app): State<Shared>) -> R {
-    Ok(j(store::with_db(&app, crate::subs::list).await))
+    Ok(j(store::with_db(&app, |db| {
+        crate::subs::settle(db);
+        crate::subs::list(db)
+    }).await))
 }
 
 pub(super) async fn api_subs_set(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     if b["run"] == true {
         let (a, id) = (app.clone(), b["id"].as_i64().unwrap_or(0));
+        store::with_db(&app, move |db| crate::subs::begin(db, id, None)).await.map_err(|e| err(StatusCode::CONFLICT, e))?;
         tokio::spawn(async move { crate::subs::fire(&a, id).await });
         return Ok(j(store::with_db(&app, crate::subs::list).await));
     }

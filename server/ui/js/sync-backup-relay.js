@@ -19,7 +19,7 @@ async function syPick() {
 }
 async function syRun(btn) {
   btn.disabled = true;
-  try { const r = await postJ('/api/sync/run', {}); sy = r.view; toast(r.last.error || L([`已同步：写出 ${r.last.sent} 条，读入 ${r.last.received} 条`, `Synced: ${r.last.sent} out, ${r.last.received} in`])); } catch (e) { toast(e.message); }
+  try { const r = await postJ('/api/sync/run', {}); sy = r.view; toast(oneLang(r.last.error) || L([`已同步：写出 ${r.last.sent} 条，读入 ${r.last.received} 条`, `Synced: ${r.last.sent} out, ${r.last.received} in`])); } catch (e) { toast(e.message); }
   btn.disabled = false; syRender();
 }
 // 设备名（81B）：单独保存，只确认发出去的那版；失败把输入留着、就地标「未保存 · 重试」并算未存（关抽屉会问）
@@ -47,7 +47,7 @@ function syRender() {
   // 没选文件夹不能开启
   $('syOn').disabled = !sy.on && !sy.dir; $('syOn').title = $('syOn').disabled ? L(['先选择同步文件夹', 'Choose a sync folder first']) : '';
   // 没开、也没选文件夹时不挂上一次的结果（原来关掉后还一直红字写着几天前的「写不进」）
-  const last = sy.last && (sy.on || sy.dir) ? (sy.last.error ? `<span style="color:var(--danger)">${esc(sy.last.error)}</span>` : L([`上次 ${fmtAgo(sy.last.at)}：写出 ${sy.last.sent} 条、读入 ${sy.last.received} 条`, `Last ${fmtAgo(sy.last.at)}: ${sy.last.sent} out, ${sy.last.received} in`])) : L(['尚未同步', 'Not synced']);
+  const last = sy.last && (sy.on || sy.dir) ? (sy.last.error ? `<span style="color:var(--danger)">${esc(oneLang(sy.last.error))}</span>` : L([`上次 ${fmtAgo(sy.last.at)}：写出 ${sy.last.sent} 条、读入 ${sy.last.received} 条`, `Last ${fmtAgo(sy.last.at)}: ${sy.last.sent} out, ${sy.last.received} in`])) : L(['尚未同步', 'Not synced']);
   put(el, `
     <div class="dr-sec">${L(['同步文件夹', 'Sync folder'])}</div>
     <div style="display:flex;gap:8px;align-items:center"><span class="sub" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis" translate="no">${esc(sy.dir || L(['未选择', 'Not chosen']))}</span><button class="mini" id="syPickBtn" onclick="syPick()">${sy.dir ? L(['更换', 'Change']) : L(['选择', 'Choose'])}</button></div>
@@ -147,13 +147,13 @@ function rlRender() {
   const st = rlErr ? `<span class="stt warn" title="${esc(rlErr)}">${L(['状态未更新', 'Status not refreshed'])}</span> ${retry}`   // 有旧值但刷新失败：不把缓存的「在线」当现在的事实
     : !rl.on ? `<span class="sub">${L(['未开启', 'Off'])}</span>` : rl.flaky ? `<span class="stt warn">${L(['连接不稳定', 'Unstable'])}</span>` : rl.online ? `<span class="stt on">${L(['在线', 'Online'])}</span>`
     : rl.error?.includes('登录') ? `<button class="mini" onclick="loginPop().then(() => setTimeout(rlLoad, 2500))">${L(['登录', 'Sign in'])}</button>`
-    : rl.error ? `<span class="stt bad" title="${esc(rl.error)}">${L(['未连接', 'Not connected'])}</span>` : `<span class="stt warn">${L(['连接中…', 'Connecting…'])}</span>`;
+    : rl.error ? `<span class="stt bad" title="${esc(oneLang(rl.error))}">${L(['未连接', 'Not connected'])}</span>` : `<span class="stt warn">${L(['连接中…', 'Connecting…'])}</span>`;
   put($('rlSum'), st);
   put($('rlAct'), `${rl.on ? `<button class="mini" onclick="drOpen('drRelay')">${L(['管理', 'Manage'])}</button>` : ''}
     <span class="track${rl.on ? ' on' : ''}" role="switch" aria-checked="${rl.on}" tabindex="0" onclick="rlSet({on:${!rl.on}})" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();this.click()}"><span class="knob"></span></span>`);
   if (!rl.on) { if ($('drRelay').open) drClose('drRelay'); return; }
   // 一小时断开 ≥ 4 次（relay.rs FLAKY）：多半是 Clash 等代理把 nuttle.dev 分到了海外节点，给出直连规则（本机实测，改直连后恢复）
-  put($('rlBody'), `${rlErr ? `<div class="wk-err" role="alert">${L(['未能更新：', 'Couldn’t update: '])}${esc(rlErr)}${L(['，以下是上次读到的', ' — showing the last copy'])} · ${retry}</div>` : ''}${rl.error && !rl.online ? `<p class="sub" style="margin:0;color:var(--danger)">${esc(rl.error)}</p>` : ''}
+  put($('rlBody'), `${rlErr ? `<div class="wk-err" role="alert">${L(['未能更新：', 'Couldn’t update: '])}${esc(rlErr)}${L(['，以下是上次读到的', ' — showing the last copy'])} · ${retry}</div>` : ''}${rl.error && !rl.online ? `<p class="sub" style="margin:0;color:var(--danger)">${esc(oneLang(rl.error))}</p>` : ''}
     ${rl.flaky ? `<p class="sub" style="margin:0;color:var(--warn)">${L([`1 小时内断开 ${rl.drops} 次；用 Clash 等代理时，将 nuttle.dev 设为直连：`, `Dropped ${rl.drops}× in an hour. With a proxy like Clash, send nuttle.dev direct:`])}</p>
     <div class="snip"><pre id="rlRule" translate="no">DOMAIN-SUFFIX,nuttle.dev,DIRECT</pre><button class="mini" onclick="cp('rlRule',this)">${L(['复制', 'Copy'])}</button></div>` : ''}
     <div class="dr-grp"><div class="dr-kv"><span class="sub">${L(['MCP 地址', 'MCP URL'])} <button type="button" class="qm" data-tip="${esc(L(['填入云端 AI 的「远程 MCP / 连接器」', 'Paste into the cloud AI’s remote MCP / connector']))}">?</button></span>
@@ -174,7 +174,7 @@ function rlClient(c) {
     <div class="dr-kv" style="flex-flow:row wrap;align-items:center">${seg('level', [['pieces', L(['读 + 写成品', 'Read + pieces'])], ['full', L(['完全信任', 'Full trust'])]])}<button type="button" class="qm" data-tip="成品：左侧「成品」页中的报告、草稿与文章。读 + 写成品＝可读取数据，并可在成品中新建内容、修改由其创建的成品；不能修改你撰写的成品与其他数据" data-tip-en="Pieces: the reports, drafts and articles on the Pieces page. Read + pieces = read everything, plus create pieces and edit the ones it created; can't touch yours or other data">?</button>${c.level === 'full' ? `<span class="sub">${L(['可改成品、映射卡等；下载与导出仅限本机', 'Can change pieces, mappings…; downloads and exports stay local'])}</span>` : ''}</div>
     <div class="ml-row"><div class="ml-main"><b>${L(['包含微信聊天', 'Include WeChat chats'])}</b><span class="sub">${c.scope === 'all' ? L(['经官网服务器转发', 'Relayed via nuttle.dev']) : L(['关闭后无法读取微信聊天及其项目条目', 'Off: no WeChat chats or their projects'])}</span></div>${dvaSw(c.scope === 'all', `rlSet({client:${q},scope:'${c.scope === 'all' ? 'no_wechat' : 'all'}'})`)}</div>
     ${!c.calls?.length ? '' : `<div class="ml-row" style="flex-direction:column;align-items:stretch;gap:6px"><span class="sub">${L(['最近访问', 'Recent access'])}</span>
-    ${c.calls.slice(0, 5).map(x => `<div class="sub" style="display:flex;gap:8px"><span style="flex:none">${fmtAgo(x.ts)}</span><code translate="no" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(x.tool)}</code>${x.ok ? '' : `<span style="color:var(--danger)" title="${esc(x.err || '')}">${L(['被挡 / 出错', 'Blocked / failed'])}</span>`}</div>`).join('')}</div>`}
+    ${c.calls.slice(0, 5).map(x => `<div class="sub" style="display:flex;gap:8px"><span style="flex:none">${fmtAgo(x.ts)}</span><code translate="no" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(x.tool)}</code>${x.ok ? '' : `<span style="color:var(--danger)" title="${esc(oneLang(x.err) || '')}">${L(['被挡 / 出错', 'Blocked / failed'])}</span>`}</div>`).join('')}</div>`}
     ${c.id ? `<div class="dr-acts"><button class="mini" onclick="rlDrop(${q},true)">${L(['换密钥', 'New key'])}</button><button class="mini danger-t" onclick="rlDrop(${q},false)">${L(['删除', 'Remove'])}</button></div>` : ''}</div>`;
 }
 // 添加云端 AI：失败不丢名字——同一个弹窗带着原名和原因再打开，可直接重试；成功才算完。

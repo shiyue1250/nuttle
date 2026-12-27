@@ -161,7 +161,7 @@ function caseDraw(d){
   root.scrollTop=0;
   const area=$('ndsPractice');
   $('caseReset').onclick=async()=>{
-    if(phase&&!await askOk(W('重新开始这次练习？已保存的成品会保留。','Restart this practice? Saved pieces will be kept.')))return;
+    if(phase&&!await askOk(W('重新开始这次练习？已保存的成品会保留。','Restart this practice? Saved pieces will be kept.'),W('重新开始','Restart')))return;
     caseMode(true);
   };
   const later=next=>{if(abilityLive(d)&&seq===d.seq){d.phase=next;caseDraw(d);}};
@@ -244,7 +244,7 @@ async function caseCommit() {
   if(d.k==='as' && !d.pid)return $('abilityAlert').textContent=L(['先选择项目会话','Choose a project conversation first']);
   if(d.practice.id && !task)return $('abilityAlert').textContent=L(['选择事项','Choose an item']);
   const dest=(d.pid?' #'+d.pid:L(['个人成品','Personal pieces']))+(task?L([` · 事项 #${task}`,` · item #${task}`]):'');
-  if(!(await askOk(L(['确认保存到','Save to '])+dest+'?')))return;
+  if(!(await askOk(L(['确认保存到','Save to '])+dest+'?',W('保存','Save'))))return;
   d.saving=true;
   const controls=$('abilityContent').querySelectorAll('button:enabled,textarea:enabled,nt-select:enabled');controls.forEach(x=>x.disabled=true);
   try{

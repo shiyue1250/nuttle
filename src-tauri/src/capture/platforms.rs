@@ -819,6 +819,8 @@ pub async fn decide(app: &Shared, id: i64, approve: bool, note: &str) -> Result<
                     crate::devlink::set_grant(&db, &install, "read", None).map_err(|e| fail(StatusCode::BAD_REQUEST, e))
                 }).await.map(|_| ())
             }
+            // 项目会话里的 AI 申请建的定时任务
+            "schedule" => crate::subs::create(app, &a["payload"]).await.map(|_| ()).map_err(|e| fail(StatusCode::BAD_REQUEST, e)),
             "visit" => crate::api::open_url(a["payload"]["url"].as_str().unwrap_or("")).map_err(fi),
             // 伙伴页上留的需求：「交给 Bot 评估」= 批准，界面接着把需求发给 Bot；本身不执行什么
             "partner_ask" => Ok(()),

@@ -287,7 +287,7 @@ const post = (u, b, method = 'POST') => fetch(u, { method,
 const postT = (u, b, method) => post(u, b, method).then(r => { if (r?.error) toast('✗ ' + r.error); return r; });
 // 点下去当帧就有反馈：开关、星标先翻过去，之后照常按服务端的真实状态重画（没改成也就翻回来了）；
 // 别的按钮发出的写请求没回来时标 aria-busy（样式见 button[aria-busy]），这次点击引出的写请求全部回来才恢复
-let clickEl = null, writes = 0, wseq = 0, wlast = 0, busyT = 0;
+let clickEl = null, clickOff = null, writes = 0, wseq = 0, wlast = 0, busyT = 0;
 document.addEventListener('click', e => {
   const sw = e.target.closest('.track, button.fav');
   if (sw) {
@@ -298,5 +298,6 @@ document.addEventListener('click', e => {
   }
   // 点下去当下发出的请求（读、写都算）记在被点的元素上：按钮、表格行、卡片、链接（读请求原来没有任何反馈，点了像没反应）
   clickEl = e.target.closest('button, tr.clickrow, [role=button], a, [onclick]');
+  clickOff = new Set(document.querySelectorAll(':disabled'));
   setTimeout(() => clickEl = null);
 }, true);

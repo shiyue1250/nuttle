@@ -123,6 +123,7 @@ function rpShow() {
   // 旧的在左、新的在右
   put($('rpNav'), many ? step(1, L(['上一次', 'Previous']), rp.i < rp.list.length - 1) + `<span class="num">${rp.list.length - rp.i} / ${rp.list.length}</span>` + step(-1, L(['下一次', 'Next']), rp.i > 0) : '');
   $('rpFt').hidden = !c;
+  $('rpAskB').textContent = c?.result_ref?.session ? L(['打开会话', 'Open the chat']) : L(['继续问', 'Ask about it']);
   put($('rpBody'), c ? rpHtml(rpParse(c.result_ref?.text || c.summary)) : rp.miss ? `<div class="empty">${L(['这份报告已不在记录里', 'This report is no longer on record'])}</div>` : tmLoadingState());
 }
 function rpGo(d) { rp.i -= -d; rp.id = rp.list[rp.i].id; rpShow(); $('rpBody').scrollTop = 0; }
@@ -136,9 +137,10 @@ async function rpKeep(btn) {
     toast(W('已存入成品', 'Saved to pieces') + ' #' + r.id, { label: W('打开', 'Open'), run: () => { drClose('drRep'); pcGo(r.id); } });
   } catch (e) { toast(e.message); } finally { btn.disabled = false; }
 }
-// 继续问：回到 Bot 对话，输入框里带上这份报告的编号（Bot 用 task_status 读全文）
+// 继续问：回到 Bot 对话，输入框里带上这份报告的编号（Bot 用 task_status 读全文）；是项目里的 AI 做的，就回到它的会话
 async function rpAsk() {
-  const c = rp.list[rp.i]; await drClose('drRep');
+  const c = rp.list[rp.i], s = c.result_ref; await drClose('drRep');
+  if (s?.session) return asOpen(s.project_id, s.session);
   if (view !== 'bot') tab('bot');
   if (btTab !== 'chat') btTabSet('chat');
   ndsInsertPrompt('bc', L([`关于「${rpName(c.title)[0]}」的报告（定时任务 #${c.id}）：`, `About the report “${rpName(c.title)[0]}” (task #${c.id}): `]));

@@ -71,7 +71,7 @@ async function dvReceipt(version){
     if(!dvActive(d))return;
     const row=info.rows.find(r=>r.page==='as'&&`project:${encodeURIComponent(r.pid)}:${encodeURIComponent(r.sid)}`===t.room);
     if(!row)throw Error(W('原会话不可用','Original conversation unavailable'));
-    if(!(await askOk(W('返回该项目会话查看来源？','Go to the original project conversation?'))))return;
+    if(!(await askOk(W('返回该项目会话查看来源？','Go to the original project conversation?'),W('打开会话','Open the chat'))))return;
     $('deliverySheet').close();dsClose();if($('drFuCard').open)drClose('drFuCard');
     agData=ses.ag=info.ag;pj=info.projects;asOpen(row.pid,row.sid);
     if(dsLocation('as')===t.room)return dvFocusReceipt('as',t);

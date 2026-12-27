@@ -230,61 +230,67 @@ fn content_body(platform: &str, pack: &str, kind: &str, id: &str, data: &Value, 
     })
 }
 
-/// 平台包 → (平台清单 id, 中文名)；商品表单列
-fn pack_plat(cat: &[Value], pack: &str) -> (String, String) {
+/// 推出去的字跟界面语言走
+fn english(db: &Connection) -> bool {
+    store::setting(db, "ui_lang", "zh") == "en"
+}
+
+/// 平台包 → (平台清单 id, 名字)；商品表单列
+fn pack_plat(cat: &[Value], pack: &str, en: bool) -> (String, String) {
     if pack == crate::insights::PRODUCTS {
-        return (pack.to_string(), "商品表".to_string());
+        return (pack.to_string(), if en { "Products" } else { "商品表" }.to_string());
     }
     cat.iter()
         .find(|p| p["parts"].as_array().into_iter().flatten().any(|m| strs(&m["packs"]).iter().any(|x| x == pack)))
-        .map(|p| (p["id"].as_str().unwrap_or(pack).to_string(), p["name"]["zh"].as_str().unwrap_or(pack).to_string()))
+        .map(|p| (p["id"].as_str().unwrap_or(pack).to_string(), p["name"][if en { "en" } else { "zh" }].as_str().unwrap_or(pack).to_string()))
         .unwrap_or_else(|| (pack.to_string(), pack.to_string()))
 }
 
 /// 结论的原话带上平台名（群机器人里显示）
-fn named(cat: &[Value], mut findings: Value) -> Value {
+fn named(cat: &[Value], mut findings: Value, en: bool) -> Value {
     for f in findings.as_array_mut().into_iter().flatten() {
         for e in f["evidence"].as_array_mut().into_iter().flatten() {
-            e["platform_name"] = json!(pack_plat(cat, e["platform"].as_str().unwrap_or("")).1);
+            e["platform_name"] = json!(pack_plat(cat, e["platform"].as_str().unwrap_or(""), en).1);
         }
     }
     findings
 }
 
 /// 结论清单的 markdown：前 5 条，每条带强弱、你的判断和第一句原话（以前群里只收到一句话和条数）
-fn findings_md(fs: &Value) -> String {
+fn findings_md(fs: &Value, en: bool) -> String {
     let all = fs.as_array().cloned().unwrap_or_default();
     let mut out: Vec<String> = all
         .iter()
         .take(5)
         .enumerate()
         .map(|(i, f)| {
-            let lv = match f["level"].as_str() { Some("high") => "【强】", Some("mid") => "【中】", _ => "" };
-            let vd = match f["verdict"]["verdict"].as_str() { Some("adopt") => " ✅已采纳", Some("reject") => " ❌已驳回", _ => "" };
+            let lv = match (f["level"].as_str(), en) { (Some("high"), false) => "【强】", (Some("mid"), false) => "【中】", (Some("high"), true) => "[Strong] ", (Some("mid"), true) => "[Watch] ", _ => "" };
+            let vd = match (f["verdict"]["verdict"].as_str(), en) { (Some("adopt"), false) => " ✅已采纳", (Some("reject"), false) => " ❌已驳回", (Some("adopt"), true) => " ✅ Adopted", (Some("reject"), true) => " ❌ Marked wrong", _ => "" };
             let mut s = format!("{}. {lv}{}{vd}", i + 1, cut(f["title"].as_str().unwrap_or(""), 80));
             if let Some(e) = f["evidence"].as_array().and_then(|a| a.first()) {
-                s += &format!("\n> 「{}」—— {}", cut(e["quote"].as_str().unwrap_or(""), 80), e["platform_name"].as_str().or(e["platform"].as_str()).unwrap_or(""));
+                let (q, who) = (cut(e["quote"].as_str().unwrap_or(""), 80), e["platform_name"].as_str().or(e["platform"].as_str()).unwrap_or(""));
+                s += &if en { format!("\n> “{q}” — {who}") } else { format!("\n> 「{q}」—— {who}") };
             }
             s
         })
         .collect();
     if all.len() > 5 {
-        out.push(format!("……共 {} 条", all.len()));
+        out.push(if en { format!("… {} in total", all.len()) } else { format!("……共 {} 条", all.len()) });
     }
     out.join("\n\n")
 }
 
 /// 群机器人只收 markdown：内容「平台 · 标题 + 前 200 字 + 原文」；洞察「标题 + 一句话 + 前 5 条结论」；
 /// 知识「各分类的新方案」；关注「会话名 + 最近几条消息」
-fn robot(format: &str, body: &Value, plat_name: &str) -> Value {
-    let (title, text) = summary(body, plat_name);
+fn robot(format: &str, body: &Value, plat_name: &str, en: bool) -> Value {
+    let (title, text) = summary(body, plat_name, en);
     let md = format!("**{title}**\n\n{text}");
     if format == "bark" || format == "ntfy" {
         // 内容：第一行作者，下面正文（信息流里的笔记常没有正文）；链接只走点击跳转
         let url = body["url"].as_str().unwrap_or("");
-        let text = text.trim_end_matches(&format!("[原文]({url})")).trim();
+        let text = text.trim_end_matches(&format!("[{}]({url})", ORIGINAL[en as usize])).trim();
         let author = body["author"].as_str().unwrap_or("");
-        phone(format, &title, &[author, text].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join("\n"), url)
+        phone(format, &title, &[author, text].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join("\n"), url, en)
     } else if format == "feishu" {
         feishu_card(&title, &text)
     } else if format == "dingtalk" {
@@ -294,34 +300,38 @@ fn robot(format: &str, body: &Value, plat_name: &str) -> Value {
     }
 }
 
+const ORIGINAL: [&str; 2] = ["原文", "Original"];
+
 /// (标题, 正文 markdown)：群机器人与飞书多维表格的一行共用
-pub(crate) fn summary(body: &Value, plat_name: &str) -> (String, String) {
+pub(crate) fn summary(body: &Value, plat_name: &str, en: bool) -> (String, String) {
     let head = |rest: String| body["headline"].as_str().filter(|h| !h.is_empty()).map(|h| format!("{h}\n\n")).unwrap_or_default() + &rest;
     let (title, text) = if body["event"] == "insight" {
-        let changed = if body["verdicts_changed"] == true { "（你的判断有更新）" } else { "" };
-        (format!("分析 #{} {}{changed}", body["job_id"], body["title"].as_str().unwrap_or("")), head(findings_md(&body["findings"])))
+        let changed = match (body["verdicts_changed"] == true, en) { (true, false) => "（你的判断有更新）", (true, true) => " (your verdicts changed)", _ => "" };
+        (format!("{} #{} {}{changed}", if en { "Analysis" } else { "分析" }, body["job_id"], body["title"].as_str().unwrap_or("")), head(findings_md(&body["findings"], en)))
     } else if body["event"] == "knowledge" {
         let mut parts = vec![];
         for t in body["topics"].as_array().into_iter().flatten() {
             let mut lines = vec![format!("**{}**", t["name"].as_str().unwrap_or(""))];
             for c in t["new"].as_array().into_iter().flatten() {
-                let rel = match c["relation"].as_str() { Some("improve") => "提升", Some("supersede") => "取代", Some("complement") => "补充", Some("contradict") => "矛盾", _ => "新" };
-                lines.push(format!("- {rel}：{}", cut(c["title"].as_str().unwrap_or(""), 80)));
+                let r = c["relation"].as_str().unwrap_or("");
+                let rel = if en { Some(crate::digest::rel_label(r, true)).filter(|x| !x.is_empty()).unwrap_or("New") } else { match r { "improve" => "提升", "supersede" => "取代", "complement" => "补充", "contradict" => "矛盾", _ => "新" } };
+                lines.push(format!("- {rel}{}{}", if en { ": " } else { "：" }, cut(c["title"].as_str().unwrap_or(""), 80)));
             }
             for c in t["ended"].as_array().into_iter().flatten() {
-                lines.push(format!("- 退为历史：~~{}~~", cut(c["title"].as_str().unwrap_or(""), 60)));
+                lines.push(format!("- {}~~{}~~", if en { "Superseded: " } else { "退为历史：" }, cut(c["title"].as_str().unwrap_or(""), 60)));
             }
             parts.push(lines.join("\n"));
         }
-        (format!("知识更新 · {} 个分类", parts.len()), parts.join("\n\n"))
+        (if en { format!("Knowledge update · topics: {}", parts.len()) } else { format!("知识更新 · {} 个分类", parts.len()) }, parts.join("\n\n"))
     } else if body["event"] == "follow" {
         let lines = body["lines"].as_array().cloned().unwrap_or_default();
-        let shown: Vec<String> = lines.iter().rev().take(8).rev().map(|l| format!("{}：{}", l["who"].as_str().unwrap_or(""), cut(l["text"].as_str().unwrap_or(""), 60))).collect();
-        (format!("关注 · {} · {} 条新消息", body["title"].as_str().unwrap_or(""), lines.len()), shown.join("\n"))
+        let shown: Vec<String> = lines.iter().rev().take(8).rev().map(|l| format!("{}{}{}", l["who"].as_str().unwrap_or(""), if en { ": " } else { "：" }, cut(l["text"].as_str().unwrap_or(""), 60))).collect();
+        let (name, n) = (body["title"].as_str().unwrap_or(""), lines.len());
+        (if en { format!("Following · {name} · {n} new") } else { format!("关注 · {name} · {n} 条新消息") }, shown.join("\n"))
     } else {
         let t = body["title"].as_str().filter(|s| !s.is_empty()).or(body["text"].as_str()).unwrap_or("");
         let url = body["url"].as_str().unwrap_or("");
-        (format!("{plat_name} · {}", cut(t, 60)), format!("{}{}", cut(body["text"].as_str().unwrap_or(""), 200), if url.is_empty() { String::new() } else { format!("\n\n[原文]({url})") }))
+        (format!("{plat_name} · {}", cut(t, 60)), format!("{}{}", cut(body["text"].as_str().unwrap_or(""), 200), if url.is_empty() { String::new() } else { format!("\n\n[{}]({url})", ORIGINAL[en as usize]) }))
     };
     (title, text)
 }
@@ -338,8 +348,8 @@ fn cursor(db: &Connection, k: &str, id: i64) -> i64 {
 const VERDICT_SETTLE: i64 = 60;
 
 /// 入队一条：群机器人格式转成 markdown，通用 JSON 与多维表格原样
-fn put(db: &Connection, tid: i64, format: &str, event: &str, body: &Value, plat_name: &str) -> rusqlite::Result<usize> {
-    let send = if format == "json" || format == "feishu_bitable" { body.clone() } else { robot(format, body, plat_name) };
+fn put(db: &Connection, tid: i64, format: &str, event: &str, body: &Value, plat_name: &str, en: bool) -> rusqlite::Result<usize> {
+    let send = if format == "json" || format == "feishu_bitable" { body.clone() } else { robot(format, body, plat_name, en) };
     db.execute(
         "INSERT OR IGNORE INTO push_queue (target_id, ref, event, body, next_at, created) VALUES (?1,?2,?3,?4,?5,?5)",
         params![tid, body["ref"].as_str().unwrap_or(""), event, send.to_string(), now()],
@@ -370,7 +380,7 @@ fn followed(db: &Connection, from: i64, to: i64, follow: &Option<(String, Vec<ru
 /// 扫描新进来的内容、完成或改了判断的洞察、编出新方案的知识，按每个地址的范围入队。返回入队条数
 pub fn enqueue(db: &Connection) -> rusqlite::Result<usize> {
     let cat = crate::platforms::catalog(db);
-    let (follow, chats) = (crate::follows::match_sql(db), crate::follows::chats(db));
+    let (follow, chats, en) = (crate::follows::match_sql(db), crate::follows::chats(db), english(db));
     let mut n = 0;
     for t in targets(db, true) {
         let tid = t["id"].as_i64().unwrap_or(0);
@@ -398,7 +408,7 @@ pub fn enqueue(db: &Connection) -> rusqlite::Result<usize> {
                 continue;
             }
             let is_followed = hit.contains(&rowid);
-            let (plat, name) = pack_plat(&cat, &pack);
+            let (plat, name) = pack_plat(&cat, &pack, en);
             if first < since || first < floor || (!is_followed && (!t["contents"].as_bool().unwrap_or(true) || (!want.is_empty() && !want.contains(&plat)) || (!t["comments"].as_bool().unwrap_or(false) && CHILD_KINDS.contains(&kind.as_str())))) {
                 continue;
             }
@@ -412,7 +422,7 @@ pub fn enqueue(db: &Connection) -> rusqlite::Result<usize> {
             if is_followed {
                 body["followed"] = json!(true);
             }
-            n += put(db, tid, &format, "content", &body, &name)?;
+            n += put(db, tid, &format, "content", &body, &name, en)?;
         }
         for ((pack, chat), lines) in grouped {
             let title: String = db
@@ -420,8 +430,8 @@ pub fn enqueue(db: &Connection) -> rusqlite::Result<usize> {
                 .ok()
                 .flatten()
                 .unwrap_or_else(|| chat.clone());
-            let body = json!({ "event": "follow", "ref": format!("nuttle:{pack}/chat/{chat}#{last}"), "platform": pack_plat(&cat, &pack).0, "chat_id": chat, "title": title, "lines": lines });
-            n += put(db, tid, &format, "follow", &body, "")?;
+            let body = json!({ "event": "follow", "ref": format!("nuttle:{pack}/chat/{chat}#{last}"), "platform": pack_plat(&cat, &pack, en).0, "chat_id": chat, "title": title, "lines": lines });
+            n += put(db, tid, &format, "follow", &body, "", en)?;
         }
         store::set_setting(db, &format!("push_cursor_{tid}"), &last.to_string())?;
         store::set_setting(db, &format!("push_first_{tid}"), &seen.to_string())?;
@@ -445,8 +455,8 @@ pub fn enqueue(db: &Connection) -> rusqlite::Result<usize> {
             let at = upd.max(va);
             if let Ok(r) = crate::insights::result_for_agent(db, jid) {
                 let body = json!({ "event": "insight", "ref": format!("nuttle:insight/{jid}/{at}"), "job_id": jid, "title": r["title"], "verdicts_changed": va > upd && va > ifrom,
-                                   "headline": r["headline"], "report": r["report"], "findings": named(&cat, r["findings"].clone()) });
-                n += put(db, tid, &format, "insight", &body, "")?;
+                                   "headline": r["headline"], "report": r["report"], "findings": named(&cat, r["findings"].clone(), en) });
+                n += put(db, tid, &format, "insight", &body, "", en)?;
             }
             store::set_setting(db, &format!("push_icursor_{tid}"), &at.to_string())?;
         }
@@ -471,9 +481,9 @@ fn feishu_card(title: &str, text: &str) -> Value {
 }
 
 /// 手机通知（Bark / ntfy）不渲染 markdown：去掉粗体、删除线和引用符；原文链接放点击跳转
-fn phone(format: &str, title: &str, md: &str, click: &str) -> Value {
+fn phone(format: &str, title: &str, md: &str, click: &str, en: bool) -> Value {
     let text = md.replace("**", "").replace("~~", "").lines().map(|l| l.strip_prefix("> ").unwrap_or(l)).collect::<Vec<_>>().join("\n");
-    let mut v = if format == "bark" { json!({ "title": title, "body": text.trim(), "group": "囤囤鼠" }) } else { json!({ "title": title, "message": text.trim() }) };
+    let mut v = if format == "bark" { json!({ "title": title, "body": text.trim(), "group": if en { "Nuttle" } else { "囤囤鼠" } }) } else { json!({ "title": title, "message": text.trim() }) };
     if !click.is_empty() {
         v[if format == "bark" { "url" } else { "click" }] = json!(click);
     }
@@ -628,13 +638,15 @@ pub async fn deliver(app: &Shared) -> (usize, usize) {
 
 /// 「发送测试」：同步发一条示例，不进队列
 pub async fn test(app: &Shared, id: i64) -> Result<Value, Fail> {
-    let t = store::with_db(app, |db| targets(db, false)).await.into_iter().find(|t| t["id"] == id).ok_or_else(|| fail(StatusCode::NOT_FOUND, "该推送地址不存在"))?;
+    let (all, en) = store::with_db(app, |db| (targets(db, false), english(db))).await;
+    let t = all.into_iter().find(|t| t["id"] == id).ok_or_else(|| fail(StatusCode::NOT_FOUND, "该推送地址不存在"))?;
     let format = t["format"].as_str().unwrap_or("json");
-    let sample = content_body("nuttle", "nuttle", "test", "test", &json!({ "title": "囤囤鼠推送测试", "content": "收到此条即表示推送已连通。正式推送时此处为浏览过的内容。", "url": "https://nuttle.dev" }), now());
+    let (title, text) = if en { ("Nuttle push test", "This message means the push works. Real pushes carry what you have browsed.") } else { ("囤囤鼠推送测试", "收到此条即表示推送已连通。正式推送时此处为浏览过的内容。") };
+    let sample = content_body("nuttle", "nuttle", "test", "test", &json!({ "title": title, "content": text, "url": "https://nuttle.dev" }), now());
     if format == "feishu_bitable" {
         return crate::feishu::bitable_add(app, t["url"].as_str().unwrap_or(""), &sample).await.map(|_| json!({ "ok": true, "status": 200 })).map_err(|e| fail(StatusCode::BAD_GATEWAY, format!("写入失败：{e}")));
     }
-    let body = if format == "json" { sample } else { robot(format, &sample, "囤囤鼠") };
+    let body = if format == "json" { sample } else { robot(format, &sample, if en { "Nuttle" } else { "囤囤鼠" }, en) };
     let (body, key) = if format == "feishu" { (feishu_signed(&body.to_string(), secret(id).as_deref(), now()), None) } else { (body.to_string(), secret(id)) };
     let (url, body) = wire(format, t["url"].as_str().unwrap_or(""), &body);
     match post(&client(), &url, "test", 0, &body, key.as_deref()).await {
@@ -645,12 +657,13 @@ pub async fn test(app: &Shared, id: i64) -> Result<Value, Fail> {
 
 /// 在做的周报：同步发一条文本到一个推送地址，不进队列。群机器人格式发 markdown，JSON 发 {event, title, text}
 pub async fn send_text(app: &Shared, id: i64, title: &str, text: &str) -> Result<(), Fail> {
-    let t = store::with_db(app, |db| targets(db, false)).await.into_iter().find(|t| t["id"] == id).ok_or_else(|| fail(StatusCode::NOT_FOUND, "该推送地址不存在"))?;
-    send_report(&t, title, text).await
+    let (all, en) = store::with_db(app, |db| (targets(db, false), english(db))).await;
+    let t = all.into_iter().find(|t| t["id"] == id).ok_or_else(|| fail(StatusCode::NOT_FOUND, "该推送地址不存在"))?;
+    send_report(&t, title, text, en).await
 }
 
 /// Deliver to the exact destination rechecked for this report, even if preferences change in flight.
-pub(crate) async fn send_report(t: &Value, title: &str, text: &str) -> Result<(), Fail> {
+pub(crate) async fn send_report(t: &Value, title: &str, text: &str, en: bool) -> Result<(), Fail> {
     let id = t["id"].as_i64().ok_or_else(|| fail(StatusCode::BAD_REQUEST, "请核对推送目标"))?;
     let format = t["format"].as_str().unwrap_or("json");
     let body = match format {
@@ -658,7 +671,7 @@ pub(crate) async fn send_report(t: &Value, title: &str, text: &str) -> Result<()
         "feishu" => feishu_signed(&feishu_card(title, text).to_string(), secret(id).as_deref(), now()),
         "json" => json!({ "event": "work_report", "title": title, "text": text }).to_string(),
         "dingtalk" => json!({ "msgtype": "markdown", "markdown": { "title": title, "text": format!("**{title}**\n\n{text}") } }).to_string(),
-        "bark" | "ntfy" => phone(format, title, text, "").to_string(),
+        "bark" | "ntfy" => phone(format, title, text, "", en).to_string(),
         _ => json!({ "msgtype": "markdown", "markdown": { "content": format!("**{title}**\n\n{text}") } }).to_string(),
     };
     let key = if format == "feishu" { None } else { secret(id) };
@@ -696,7 +709,7 @@ mod tests {
     /// TC-WK-08：飞书群机器人——卡片里放 markdown；开了签名时带 timestamp + sign
     #[test]
     fn feishu_robot_body() {
-        let b = robot("feishu", &json!({ "event": "content", "title": "标题", "text": "正文" }), "微信");
+        let b = robot("feishu", &json!({ "event": "content", "title": "标题", "text": "正文" }), "微信", false);
         assert_eq!((b["msg_type"].as_str(), b["card"]["elements"][0]["tag"].as_str()), (Some("interactive"), Some("markdown")), "{b}");
         let raw = feishu_card("周报", "· 导出 Excel").to_string();
         assert_eq!(feishu_signed(&raw, None, 1), raw, "没设密钥原样发");
@@ -803,18 +816,18 @@ mod tests {
     #[test]
     fn formats_robot_markdown() {
         let body = content_body("weixin", "weixin-mp", "article", "1", &json!({ "title": "标题", "content": "正文", "url": "https://mp.weixin.qq.com/s/x" }), 1);
-        let w = robot("wecom", &body, "微信");
+        let w = robot("wecom", &body, "微信", false);
         assert_eq!(w["msgtype"], "markdown");
         assert_eq!(w["markdown"]["content"], "**微信 · 标题**\n\n正文\n\n[原文](https://mp.weixin.qq.com/s/x)");
-        let d = robot("dingtalk", &body, "微信");
+        let d = robot("dingtalk", &body, "微信", false);
         assert_eq!((d["markdown"]["title"].as_str(), d["markdown"]["text"].as_str()), (Some("微信 · 标题"), w["markdown"]["content"].as_str()));
         // 洞察带前几条结论、强弱、你的判断和第一句原话
         let f = json!([{ "title": "想要折叠款", "level": "high", "verdict": { "verdict": "adopt" }, "evidence": [{ "quote": "有折叠的吗", "platform": "xiaohongshu", "platform_name": "小红书" }] }, { "title": "嫌贵" }]);
-        let i = robot("wecom", &json!({ "event": "insight", "job_id": 3, "title": "需求", "headline": "一句话", "findings": f }), "");
+        let i = robot("wecom", &json!({ "event": "insight", "job_id": 3, "title": "需求", "headline": "一句话", "findings": f }), "", false);
         assert_eq!(i["markdown"]["content"], "**分析 #3 需求**\n\n一句话\n\n1. 【强】想要折叠款 ✅已采纳\n> 「有折叠的吗」—— 小红书\n\n2. 嫌贵");
-        let k = robot("wecom", &json!({ "event": "knowledge", "topics": [{ "name": "部署", "new": [{ "title": "48 tok/s", "relation": "improve" }], "ended": [{ "title": "35 tok/s" }] }] }), "");
+        let k = robot("wecom", &json!({ "event": "knowledge", "topics": [{ "name": "部署", "new": [{ "title": "48 tok/s", "relation": "improve" }], "ended": [{ "title": "35 tok/s" }] }] }), "", false);
         assert_eq!(k["markdown"]["content"], "**知识更新 · 1 个分类**\n\n**部署**\n- 提升：48 tok/s\n- 退为历史：~~35 tok/s~~");
-        let g = robot("wecom", &json!({ "event": "follow", "title": "露营群", "lines": [{ "who": "张三", "text": "周六去吗" }] }), "");
+        let g = robot("wecom", &json!({ "event": "follow", "title": "露营群", "lines": [{ "who": "张三", "text": "周六去吗" }] }), "", false);
         assert_eq!(g["markdown"]["content"], "**关注 · 露营群 · 1 条新消息**\n\n张三：周六去吗");
     }
 
@@ -822,13 +835,13 @@ mod tests {
     #[test]
     fn phone_bodies() {
         let body = content_body("weixin", "weixin-mp", "article", "1", &json!({ "title": "标题", "content": "正文", "url": "https://mp.weixin.qq.com/s/x" }), 1);
-        assert_eq!(robot("bark", &body, "微信"), json!({ "title": "微信 · 标题", "body": "正文", "group": "囤囤鼠", "url": "https://mp.weixin.qq.com/s/x" }));
-        let n = robot("ntfy", &body, "微信");
+        assert_eq!(robot("bark", &body, "微信", false), json!({ "title": "微信 · 标题", "body": "正文", "group": "囤囤鼠", "url": "https://mp.weixin.qq.com/s/x" }));
+        let n = robot("ntfy", &body, "微信", false);
         assert_eq!((n["message"].as_str(), n["click"].as_str()), (Some("正文"), Some("https://mp.weixin.qq.com/s/x")));
         let feed = content_body("xiaohongshu", "xiaohongshu", "note", "2", &json!({ "title": "穿搭", "author": "阿青", "url": "https://x.com/2" }), 1);
-        assert_eq!(robot("bark", &feed, "小红书")["body"], "阿青", "没有正文时正文写作者，不显示链接");
+        assert_eq!(robot("bark", &feed, "小红书", false)["body"], "阿青", "没有正文时正文写作者，不显示链接");
         let f = json!([{ "title": "想要折叠款", "level": "high", "evidence": [{ "quote": "有折叠的吗", "platform_name": "小红书" }] }]);
-        assert_eq!(robot("bark", &json!({ "event": "insight", "job_id": 3, "title": "需求", "findings": f }), "")["body"], "1. 【强】想要折叠款\n「有折叠的吗」—— 小红书");
+        assert_eq!(robot("bark", &json!({ "event": "insight", "job_id": 3, "title": "需求", "findings": f }), "", false)["body"], "1. 【强】想要折叠款\n「有折叠的吗」—— 小红书");
         let (u, b) = wire("ntfy", "https://ntfy.sh/my-topic/", &n.to_string());
         assert_eq!((u.as_str(), serde_json::from_str::<Value>(&b).unwrap()["topic"].as_str()), ("https://ntfy.sh", Some("my-topic")));
         assert_eq!(wire("bark", "https://api.day.app/k", "{}"), ("https://api.day.app/k".to_string(), "{}".to_string()));
@@ -889,6 +902,55 @@ mod tests {
         assert_eq!(enqueue(&db).unwrap(), 1, "简报照洞察结果推");
         let b: Value = serde_json::from_str(store::rows(&db, "SELECT body FROM push_queue ORDER BY id DESC LIMIT 1", []).unwrap()[0]["body"].as_str().unwrap()).unwrap();
         assert_eq!((b["job_id"].as_i64(), b["headline"].as_str()), (Some(brief), Some("1 个主题有新方案")));
+    }
+
+    /// 英文界面推出去的字也是英文：每种格式都真的发到一个本机地址，看收到的每一份（用户自己的内容除外，这里用的都是英文）
+    #[tokio::test]
+    async fn english_goes_out_in_english() {
+        use axum::{routing::post, Router};
+        let got: Arc<Mutex<Vec<String>>> = Arc::default();
+        let g = got.clone();
+        let stub = Router::new().route("/{to}", post(move |body: String| {
+            let g = g.clone();
+            async move { g.lock().unwrap().push(body) }
+        }));
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        tokio::spawn(async move { axum::serve(l, stub).await.unwrap() });
+        let (_rm, a) = app("en");
+        let formats = ["json", "wecom", "dingtalk", "feishu", "bark"];
+        let ids: Vec<i64> = {
+            let db = a.db();
+            store::set_setting(&db, "ui_lang", "en").unwrap();
+            crate::follows::set(&db, &json!({ "wechat": ["g@chatroom"] })).unwrap();
+            let ids = formats.iter().map(|f| save(&db, &json!({ "name": f, "url": format!("http://localhost:{port}/{f}"), "format": f, "follows": true })).unwrap()).collect();
+            let t = now() + 1;
+            let put = |plat: &str, kind: &str, id: &str, data: Value| db.execute("INSERT INTO entities (platform, kind, id, source, data, first_seen, last_seen) VALUES (?1,?2,?3,'t',?4,?5,?5)", params![plat, kind, id, data.to_string(), t]).unwrap();
+            put("wechat-local", "chat", "g@chatroom", json!({ "title": "Camping" }));
+            put("wechat-local", "message", "g:1", json!({ "chat_id": "g@chatroom", "nickname": "Ann", "content": "Saturday?" }));
+            put("xiaohongshu", "note", "n1", json!({ "title": "Tents", "content": "Which one", "url": "https://x.com/1" }));
+            let item = |t: &str| json!({ "title": t, "tag": "Deploy", "evidence": [{ "quote": "much faster", "platform": "xiaohongshu" }] });
+            crate::insights::insert_brief(&db, "Daily brief Dec 27", "1 topic has new solutions", "program", &["a", "b", "c", "d", "e", "f"].map(item)).unwrap();
+            db.execute("UPDATE insight_jobs SET updated=?1", [t]).unwrap();   // 建地址之后出的才推
+            assert!(enqueue(&db).unwrap() >= 4 * formats.len());
+            db.execute("UPDATE push_queue SET next_at = 0", []).unwrap();
+            ids
+        };
+        while store::count(&a.db(), "SELECT COUNT(*) FROM push_queue WHERE state='pending'", []).unwrap() > 0 {
+            assert_eq!(deliver(&a).await.1, 0);
+        }
+        for id in ids {
+            test(&a, id).await.unwrap();
+            send_text(&a, id, "Mail brief Dec 27", &crate::mailbot::push_text(&json!({ "counts": { "personal": 2 }, "awaiting": [{ "from_name": "Ann", "subject": "Quote" }], "attachments": [{}] }), true)).await.unwrap();
+        }
+        assert!(findings_md(&json!([{ "title": "a", "level": "high" }]), true).starts_with("1. [Strong] a"));   // 强弱只有分析结果才有
+        let got = got.lock().unwrap();
+        for want in ["Following · Camping", "Tents", "Analysis #1 Daily brief", "1. a", "“much faster” — RedNote", "… 6 in total", "Nuttle push test", "Awaiting your reply: 1", "\"group\":\"Nuttle\""] {
+            assert!(got.iter().any(|b| b.contains(want)), "没收到 {want}：{got:?}");
+        }
+        for b in got.iter() {
+            assert!(!b.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "英文里混了中文：{b}");
+        }
     }
 
     #[tokio::test]

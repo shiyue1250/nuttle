@@ -158,8 +158,10 @@ window.fetch = (u, o) => {
   // 开关、星标当帧已经翻过去了，不再标进行中
   const el = clickEl && !clickEl.matches('.fav, .track, .cap-pill') ? clickEl : null;
   if (el) { el.setAttribute('aria-busy', 'true'); busyEls.add(el); }
+  // 这次点击设成不可点的那几个：请求回来以后还点不了的，下次重画要重写（见 putSame）
+  const off = el ? [...document.querySelectorAll(':disabled')].filter(x => !clickOff.has(x)) : [], back = () => { for (const x of off) offBack.add(x); };
   if (!o?.method || o.method === 'GET') {
-    const p = readWatch(u, fetch0(u, o));
+    const p = fetch0(u, o); p.then(back, back); readWatch(u, p);
     if (!el) return p;
     return p.finally(() => setTimeout(() => writes || (el.removeAttribute('aria-busy'), busyEls.delete(el)), 50));
   }
@@ -171,7 +173,7 @@ window.fetch = (u, o) => {
     return await loginPop() ? fetch0(u, o) : r;
   });
   return go.finally(() => {
-    writes--; wseq++; readEnd();
+    writes--; wseq++; readEnd(); back();
     // 一次点击常是几个写请求接连发（先装再开），中间留 50ms 不恢复，免得闪
     clearTimeout(busyT);
     busyT = setTimeout(() => { if (!writes) { busyEls.forEach(b => b.removeAttribute('aria-busy')); busyEls.clear(); } }, 50);

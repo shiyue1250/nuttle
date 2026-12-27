@@ -48,6 +48,7 @@ fn approve_text(a: &Value) -> String {
         "discover" => format!("AI 申请开始记录网站 {}", s(v, "host")),
         "capture" => if v["on"] == true { "AI 申请恢复采集".into() } else { "AI 申请暂停采集".into() },
         "device_access" => format!("「{}」想读本机的囤囤鼠（只读）", v["name"].as_str().or(v["install"].as_str()).unwrap_or("")),
+        "schedule" => format!("AI 申请建定时任务 {} · {}", s(v, "title"), v["times"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(" ")),
         "team_reveal" => format!("{} 想看「{}」的原话", s(v, "asker_nick"), s(v, "title")),
         x => format!("AI 申请 {x}"),
     }

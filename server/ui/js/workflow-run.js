@@ -336,7 +336,7 @@ async function wfAction(d,key){
     if(d.upload)throw Error(W('文件读取中，稍候','Wait for the files to load'));
     const files=ndsFlowInputs(d);
     const steps=wfSplit(files,d.whole);
-    if(f&&!(await askOk(W('替换当前草案？已保存版本保留。','Replace this draft? Saved versions remain.'))))return;
+    if(f&&!(await askOk(W('替换当前草案？已保存版本保留。','Replace this draft? Saved versions remain.'),W('替换','Replace'))))return;
     const h=steps.head;
     return wfNewDraft(d,{name:h?.name||(d.files.length?files[0].name.replace(/\.(md|txt|markdown)$/i,''):steps[0].name),goal:h?.goal||'',criteria:h?.criteria||'',head:h?[{slot:0,from:1,to:h.to}]:[],sourceLines:files.map(x=>x.text.replace(/\r\n?/g,'\n').split('\n').length),steps});
   }else if(cmd==='select'){
@@ -344,7 +344,7 @@ async function wfAction(d,key){
     d.sel=n;d.stepEdit=false;
     if(i===n&&innerWidth<=840){$('wfMain').lastElementChild?.scrollIntoView({block:'start'});return;}
   }else if(cmd==='version'||cmd==='revise'){
-    if(f&&!(await askOk(W('用此版本替换当前草案？','Use this version as the draft?'))))return;
+    if(f&&!(await askOk(W('用此版本替换当前草案？','Use this version as the draft?'),W('替换','Replace'))))return;
     return wfNewDraft(d,cmd==='version'?b.versions[n]:r.plan);
   }else if(cmd==='save'){
     if(d.page!=='confirm'||!f)return;
@@ -375,7 +375,7 @@ async function wfAction(d,key){
   }else if(['merge','add','parallel','remove'].includes(cmd)){
     const all=f.steps,x=all[i],prev=all[i-1];
     if((cmd==='add'||cmd==='parallel')&&all.length>=100)throw Error(W('最多 100 步','Limit is 100 steps'));
-    if(cmd==='remove'&&!(await askOk(W('移除本步并让后续步骤连接它的前置步骤？需重新核对输入。','Remove and reconnect to its dependencies? Review inputs again.'))))return;
+    if(cmd==='remove'&&!(await askOk(W('移除本步并让后续步骤连接它的前置步骤？需重新核对输入。','Remove and reconnect to its dependencies? Review inputs again.'),W('移除','Remove'))))return;
     // 合并到上一步（NDS 30 split）：说清合并后交给谁、最后交回什么
     if(cmd==='merge'&&(!prev||!(await askOk(W(`合并后由「${prev.role||'上一步'}」一起完成，最后交回「${x.output||prev.output||'—'}」。${x.skill&&x.skill!==prev.skill?'本步的技能不再单独使用，需重新核对。':''}`,`After merging, “${prev.role||'the previous step'}” does both and returns “${x.output||prev.output||'—'}”.${x.skill&&x.skill!==prev.skill?' This step’s skill is dropped; review again.':''}`),W('合并','Merge')))))return;
     d.undo=wfClone(f);
@@ -425,7 +425,7 @@ async function wfAction(d,key){
     const batch=Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');
     const active=b.runs.filter(t=>!t.ended&&wfIn(t,wfGroup(b)));
     if(active.some(t=>t.attempts.some(x=>['pending','unknown'].includes(x.state))))throw Error(W('先核对未确认的回执','Resolve outstanding receipts first'));
-    if(active.length&&!(await askOk(W('提前结束未完成轮次并保留记录？','End the unfinished run and keep its record?'))))return;
+    if(active.length&&!(await askOk(W('提前结束未完成轮次并保留记录？','End the unfinished run and keep its record?'),W('结束','End'))))return;
     for(const t of active)t.ended=Date.now();
     b.runs.push({id:wfId(),group:b.group,groupName:wfGroup(b).name,originals:wfClone(originals),rules:wfClone(rules),plan:wfClone(plan),v:d.v,input,model,batch,members,staff,limit,tokens,reviewerName,review,reviewer:d.ns,denials:[],mode:d.mode,at:Date.now(),attempts:[]});
     d.run=b.runs.length-1;d.sel=0;d.page='run';
@@ -440,7 +440,7 @@ async function wfAction(d,key){
     r.piece=piece.id;
   }
   else if(cmd==='end'){
-    if(!(await askOk(W('结束本轮？不会撤销已发出的请求。','End run? Submitted requests cannot be cancelled.'))))return;
+    if(!(await askOk(W('结束本轮？不会撤销已发出的请求。','End run? Submitted requests cannot be cancelled.'),W('结束','End'))))return;
     r.ended=Date.now();
   }else if(cmd==='accept'&&a?.state==='review'&&!r.ended){
     d.returnNotes?.delete(a);

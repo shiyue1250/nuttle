@@ -1358,6 +1358,9 @@ pub fn open(data: PathBuf) -> Result<App, Box<dyn std::error::Error>> {
         "ALTER TABLE bot_tasks ADD COLUMN ns TEXT",
         // 定时任务也按身份分：企业身份下建的记上那个身份；NULL = 个人的
         "ALTER TABLE bot_subs ADD COLUMN ns TEXT",
+        // 定时任务只在这几天跑（[1,5]，周一 = 1；空 = 每天）；会话是哪个定时任务开的
+        "ALTER TABLE bot_subs ADD COLUMN days TEXT NOT NULL DEFAULT '[]'",
+        "ALTER TABLE agent_sessions ADD COLUMN sub INTEGER",
         // 项目关联直播间（按平台 + 主播，[{platform, author}]）
         "ALTER TABLE work_projects ADD COLUMN lives TEXT NOT NULL DEFAULT '[]'",
         // 团队事项派给了谁的哪个 AI、在跑没有（任务 133 第 4 步，{by, agent, st, at}）

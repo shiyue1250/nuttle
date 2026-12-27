@@ -180,7 +180,7 @@ function nwNods() {
     let host = a.payload?.url || ''; try { host = new URL(host).host; } catch { }
     const t = a.action === 'pi_native' ? L(['批准工具：', 'Approve tool: ']) + (a.payload?.toolName || '') : a.action === 'pi_script' ? L(['批准脚本：', 'Approve script: ']) + (a.payload?.script || '')
       : a.action === 'visit' ? L(['AI 请求查看 ', 'AI asks you to look at ']) + host : (apAccess(a) || L(['AI 的申请', 'AI request'])).replace(/<[^>]+>/g, '');
-    push(t, a.payload?.reason || a.reason || '', [L(['处理', 'Review']), `apAsk(${a.id},this)`]);
+    push(t, a.payload?.reason || a.reason || '', [L(['处理', 'Review']), `apAsk(${a.id},this)`], null, a.action === 'schedule' ? agPj(a.payload?.project_id) : '');
   }
   // AI 交回的结果：点标题看经过、可以退回；勾 = 认可
   for (const a of (home?.approvals || []).filter(a => a.action === 'hand_back')) { const v = a.payload || {};

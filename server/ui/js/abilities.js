@@ -206,7 +206,7 @@ async function abilityPrepare(k,text) {
     const nowFiles=k==='as'?ses.imgs:bcAtt;
     if(generation!==teamPageGeneration||key!==CHAT[k].dk()||!tx?.isConnected||tx.value.trim()!==text||localStorage[key+':skill']!==value||attachments.length!==nowFiles.length||attachments.some((a,i)=>a!==nowFiles[i])||!resumeAllowed()||
        (k==='bc'?(bcBusy||view!=='bot'||btTab!=='chat'||bcAtt.some(a=>a.kind!=='img')):(ses.sending||view!=='as')))throw Error(L(['输入、附件或位置已变。核对后重试，Bot 技能仅支持图文。','The input, attachments or destination changed. Review and retry. Bot skills accept text and images only.']));
-    if(!(await askOk(L([`将本轮输入、${attachments.length} 个附件和技能「${pick.name}」交给 ${pick.executor}？`,`Send this turn, ${attachments.length} attachments and “${pick.name}” to ${pick.executor}?`]))))return;
+    if(!(await askOk(L([`将本轮输入、${attachments.length} 个附件和技能「${pick.name}」交给 ${pick.executor}？`,`Send this turn, ${attachments.length} attachments and “${pick.name}” to ${pick.executor}?`]),W('发送','Send'))))return;
     const content=k==='bc'?`/${pick.cmd} ${text}`:`${text}\n\n${L(['本轮技能说明','Instructions for this turn'])} · ${item.name} · ${pick.digest.slice(0,12)}\n${src.text}`;
     return {content,finish:ok=>{
       try{

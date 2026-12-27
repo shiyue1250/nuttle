@@ -3,7 +3,7 @@
 let tm = null, tmCur = null, tmTab = 'pj', tmSel = null, tmBusy = false, tmObj = null;
 const tmFetch = async () => (tm = await fetch('/api/teams').then(r => r.json()).catch(() => tm));
 const tmTeam = () => (tm?.teams || []).find(t => t.id === tmCur) || (tm?.teams || [])[0] || null;
-const tmWho = (nick, left) => esc(nick || '') + (left ? L(['（已离开）', ' (left)']) : '');
+const tmWho = (nick, left) => (nick ? `<bdi translate="no">${esc(nick)}</bdi>` : '') + (left ? L(['（已离开）', ' (left)']) : '');
 // 署名跟着最初分享的人（离开了也是他，标「已离开」）；负责人可能已移交给所有者
 const tmFrom = o => o.sharer_nick ? tmWho(o.sharer_nick, o.sharer_left) : tmWho(o.owner_nick, o.owner_left);
 async function tmLoad() {
@@ -66,7 +66,7 @@ async function tmCorpPending(anchor,team=tmTeam()?.id) {
   const t=(tm?.teams||[]).find(t=>t.id===team);if(!t)return;
   const objects=new Set([tmObj?.meta?.obj,...(tmObj?.meta?.parts||[]).map(p=>p.obj)]);
   const rows=tmCorpRecords().filter(x=>x.team_id===t.id&&(view!=='wk'||objects.has(x.object_id)));
-  const html='<div class="tm-rows"><div class="mini-list">'+rows.map(x=>`<div class="set-row"><span><b>${L(TM_CORP_ACTIONS[x.action]||['原操作','Original action'])}</b><small class="sub">${esc(fmtAgo(x.created))} · ${esc(x.error||L(x.state==='done'?['已提交','Submitted']:x.state==='rejected'?['未生效','Not applied']:['结果待核对','Outcome unknown']))}</small></span>${x.client_unknown||x.state==='pending'?`<button class="mini" onclick="paDone(null);tmCorpRetry(${jsq(x.request_id)},${jsq(x.team_id)},${jsq(x.object_id||'')},this)">${L(['核对结果','Check outcome'])}</button>`:''}</div>`).join('')+'</div></div>';
+  const html='<div class="tm-rows"><div class="mini-list">'+rows.map(x=>`<div class="set-row"><span><b>${L(TM_CORP_ACTIONS[x.action]||['原操作','Original action'])}</b><small class="sub">${esc(fmtAgo(x.created))} · ${esc(oneLang(x.error)||L(x.state==='done'?['已提交','Submitted']:x.state==='rejected'?['未生效','Not applied']:['结果待核对','Outcome unknown']))}</small></span>${x.client_unknown||x.state==='pending'?`<button class="mini" onclick="paDone(null);tmCorpRetry(${jsq(x.request_id)},${jsq(x.team_id)},${jsq(x.object_id||'')},this)">${L(['核对结果','Check outcome'])}</button>`:''}</div>`).join('')+'</div></div>';
   await askPop(anchor,{title:L(['项目操作记录','Project operations']),html:rows.length?html:L(['暂无待核对操作','No operations to check']),actions:[['close',L(['关闭','Close'])]]});
 }
 async function tmCorpRetry(key,team,obj,anchor,context=null) {
@@ -105,18 +105,18 @@ async function tmTransferLoad(id=null,page=null){
   tmTransferRender();
 }
 function tmTransferRender(){
-  const s=tmTransferState;if(!s)return;const row=s.row,t=(tm?.teams||[]).find(t=>t.id===s.team),who=user=>t?.members?.find(m=>m.user===user)?.nick||'#'+user;
+  const s=tmTransferState;if(!s)return;const row=s.row,t=(tm?.teams||[]).find(t=>t.id===s.team),who=user=>tmWho(t?.members?.find(m=>m.user===user)?.nick||'#'+user);
   let html='';
-  if(s.error)html+=`<p class="danger-t" role="alert">${esc(s.error)}</p><button class="mini" onclick="tmTransferLoad(${s.id?jsq(s.id):'null'})">${L(['重新读取','Reload'])}</button>`;
+  if(s.error)html+=`<p class="danger-t" role="alert">${esc(oneLang(s.error))}</p><button class="mini" onclick="tmTransferLoad(${s.id?jsq(s.id):'null'})">${L(['重新读取','Reload'])}</button>`;
   if(s.busy)html+=`<p class="sub" role="status">${L(['正在读取归属申请…','Loading ownership requests…'])}</p>`;
   if(!s.id){
     html+=`<div class="seg"><button class="${s.activeOnly?'act':''}" onclick="tmTransferState.activeOnly=true;tmTransferLoad(null,1)">${L(['待确认','Pending'])}</button><button class="${!s.activeOnly?'act':''}" onclick="tmTransferState.activeOnly=false;tmTransferLoad(null,1)">${L(['全部记录','All requests'])}</button></div>`;
     const rows=s.root?s.list.filter(r=>r.root===s.root):s.list;
-    html+=rows.length?`<div class="mini-list">${rows.map(r=>`<div class="set-row"><span><b translate="no">${esc(tmTransferName(s,r.root))}</b><small class="sub">${L(TM_TRANSFER_STATES[r.state]||['状态未知','Unknown status'])} · ${esc(who(r.initiator))}</small></span><button class="mini" onclick="tmTransferLoad(${jsq(r.id)})">${L(['查看申请','View request'])}</button></div>`).join('')}</div>`:`<p class="sub">${L(['暂无符合条件的归属申请','No matching ownership requests'])}</p>`;
+    html+=rows.length?`<div class="mini-list">${rows.map(r=>`<div class="set-row"><span><b translate="no">${esc(tmTransferName(s,r.root))}</b><small class="sub">${L(TM_TRANSFER_STATES[r.state]||['状态未知','Unknown status'])} · ${who(r.initiator)}</small></span><button class="mini" onclick="tmTransferLoad(${jsq(r.id)})">${L(['查看申请','View request'])}</button></div>`).join('')}</div>`:s.error||s.busy?'':`<p class="sub">${L(['暂无符合条件的归属申请','No matching ownership requests'])}</p>`;
     html+=tmPager(s.page,s.total||0,n=>`tmTransferLoad(null,${n})`,s.busy);
   }else if(row){
-    html+=`<button type="button" class="pf-back" onclick="tmTransferLoad()">‹ ${L(['申请列表','Requests'])}</button><h3 translate="no">${esc(tmTransferName(s,row.root))}</h3><p>${L(TM_TRANSFER_STATES[row.state]||['状态未知','Unknown status'])}</p><p class="sub">${L(['有效期至 ','Expires '])}${fmtAt(row.expires)}</p>`;
-    html+=`<div class="mini-list">${(row.parts||[]).map(p=>`<div class="set-row"><span><b translate="no">${esc(tmObjectMeta(s.team,p.id)?.title||L(['贡献部分 ', 'Contribution '])+p.id.slice(-6))}</b><small class="sub">${esc(who(p.owner))}${p.owner===tm.me?L([' · 我',' · me']):''}</small></span><span class="stt ${p.decision==='approved'?'on':''}">${L(p.decision==='approved'?['已同意','Agreed']:['待确认','Pending'])}</span></div>`).join('')}</div>`;
+    html+=`<button type="button" class="pf-back" onclick="tmTransferLoad()">‹ ${L(['申请列表','Requests'])}</button><h3 translate="no">${esc(tmTransferName(s,row.root))}</h3><p>${L(TM_TRANSFER_STATES[row.state]||['状态未知','Unknown status'])}</p>${['collecting','ready'].includes(row.state)?`<p class="sub">${L(['有效期至 ','Expires '])}${fmtAt(row.expires)}</p>`:''}`;
+    html+=`<div class="mini-list">${(row.parts||[]).map(p=>`<div class="set-row"><span><b translate="no">${esc(tmObjectMeta(s.team,p.id)?.title||L(['贡献部分 ', 'Contribution '])+p.id.slice(-6))}</b><small class="sub">${who(p.owner)}${p.owner===tm.me?L([' · 我',' · me']):''}</small></span><span class="stt ${p.decision==='approved'?'on':''}">${L(p.decision==='approved'?['已同意','Agreed']:['待确认','Pending'])}</span></div>`).join('')}</div>`;
     if(row.preview_error)html+=`<p class="sub danger-t">${esc(row.preview_error)}</p>`;
     if(row.local_preview?.length){html+=`<h3>${L(['核对我贡献的内容','Review my contribution'])}${tmTip(['来源人确认后才转为企业资产，不带聊天原话', 'Becomes a company asset after the source confirms; no chat quotes'])}</h3>`+row.local_preview.map(p=>`<details><summary translate="no">${esc(p.data.name)} · ${L([`${p.data.items?.length||0} 项事项`,`${p.data.items?.length||0} items`])}</summary><p translate="no">${esc(p.data.goal||'')}</p><ul>${(p.data.items||[]).map(i=>`<li translate="no">${esc(i.title)} <span class="sub">${esc(L(WK_ST[i.status]||[i.status,i.status]))}</span></li>`).join('')}</ul><p class="sub">${L(['保留目标、事项和历史，不带聊天原话', 'Keeps goals, items and history; no chat quotes'])}</p></details>`).join('');}
   }
@@ -132,14 +132,13 @@ function tmTransferRender(){
   if(row?.state==='committed')actions.push(`<button class="mini" onclick="tmTransferOpenProject()">${L(['打开企业项目','Open corporate project'])}</button>`);
   const pending=tmCorpRecords().find(r=>r.team_id===s.team&&r.object_id===(row?.root||s.root)&&(r.state==='pending'||r.client_unknown));
   if(pending)actions.push(`<button class="mini" onclick="tmTransferRetry(${jsq(pending.request_id)})">${L(['核对原操作','Check original operation'])}</button>`);
-  put($('tmTransferFoot'),``+actions.join(''));
-  if(s.busy||s.error)for(const b of $('tmTransferFoot').querySelectorAll('button'))if(!b.onclick?.toString().includes('drClose'))b.disabled=true;
+  put($('tmTransferFoot'),actions.join('').replaceAll('<button ',s.busy||s.error?'<button disabled ':'<button '));
 }
 async function tmTransferWrite(action){
   const s=tmTransferState;if(!tmTransferLive(s)||s.busy||s.error)return;const row=s.row,c=tmTransferContext(s);
   const body=action==='transfer_start'?{action,id:s.root,base:tmObjectMeta(s.team,s.root)?.ver}:{action,id:row.id,graph_hash:row.graph_hash,...(action==='transfer_approve'?{preview_hash:row.preview_hash}:{})};
   const descriptions={transfer_start:['各来源负责人需分别确认。全部同意后仍需最终确认，当前项目不会立即改变。','Each contributor must confirm. A final confirmation is required after everyone agrees; the project does not change yet.'],transfer_approve:['仅确认刚才预览的本人协作内容；个人原件、聊天原话和群聊授权保持独立。','Confirm only your reviewed collaboration content. Personal originals, chat quotes and chat permissions stay separate.'],transfer_commit:['全部来源已经同意。现在整体转为企业项目，保留编号、署名和协作历史。','All contributors agreed. Convert the whole project while retaining IDs, attribution and collaboration history.'],transfer_reject:['拒绝后本次申请结束，已暂存的内容清除；原项目不变。','Declining ends this request and clears staged content; the original project stays.'],transfer_cancel:['撤回后本次申请结束，已暂存的内容清除；原项目不变。','Withdrawal ends this request and clears staged content; the original project stays.']};
-  s.busy=true;tmTransferRender();const yes=await askPop($('tmTransferFoot'),{title:L(TM_CORP_ACTIONS[action]),msg:L(descriptions[action]),actions:[['no',L(['取消','Cancel'])],['yes',L(['确认','Confirm']),['transfer_cancel','transfer_reject'].includes(action)?'danger':'pri']]});
+  s.busy=true;tmTransferRender();const yes=await askPop($('tmTransferFoot'),{title:L(TM_CORP_ACTIONS[action]),msg:L(descriptions[action]),actions:[['no',L(['取消','Cancel'])],['yes',L(TM_CORP_ACTIONS[action]),['transfer_cancel','transfer_reject'].includes(action)?'danger':'pri']]});
   if(!tmTransferLive(s,c.transferSeq))return;s.busy=false;if(yes!=='yes'){tmTransferRender();return;}
   s.busy=true;tmTransferRender();const result=await tmCorpSend(c,body);if(!tmTransferLive(s,c.transferSeq))return;s.busy=false;
   if(result?.corporate_result?.transfer)await tmTransferLoad(result.corporate_result.transfer);else{tmTransferRender();}

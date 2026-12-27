@@ -38,13 +38,13 @@ function polRender() {
   const fk = document.activeElement?.closest?.('#polList [data-k]')?.dataset.k;
   box._h = null;   // 下拉的显示值要按已确认值重画（HTML 没变时 put 会跳过，下拉就停在没存上的选择上）
   put(box, (polErr ? `<div class="wk-err" role="alert">${L(['未能更新：', 'Couldn’t update: '])}${esc(polErr)}${L(['，以下是上次读到的', ' — showing the last copy'])} · ${retry}</div>` : '')
-    + (polBulk ? `<div class="wk-err" role="alert">${L([`未全部改为「${POL_V(polBulk.v)}」`, `Couldn’t set all to “${POL_V(polBulk.v)}”`])}${W('：', ': ')}${esc(polBulk.err)} · <a class="olink" role="button" tabindex="0" onclick="setPolicyAll(${jsq(polBulk.v)}, this)" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a></div>` : '')
+    + (polBulk ? `<div class="wk-err" role="alert">${L([`未全部改为「${POL_V(polBulk.v)}」`, `Couldn’t set all to “${POL_V(polBulk.v)}”`])}${W('：', ': ')}${esc(oneLang(polBulk.err))} · <a class="olink" role="button" tabindex="0" onclick="setPolicyAll(${jsq(polBulk.v)}, this)" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a></div>` : '')
     + POLICY.map(([k, n]) => { const r = polRow[k], v = r?.busy ? r.want : auto(k) ? 'auto' : 'ask';
       // 设置页第二批：二选一的下拉改分段器，行收进一个分组容器
       const off = k === 'wechat_read' || r?.busy ? ' disabled' : '';
       return `<div class="pol-r"><span>${esc(L(n))}</span>
     <div class="seg" data-k="${k}"${r?.busy ? ' aria-busy="true"' : ''}>${[['ask', L(['需要批准', 'Ask me'])], ['auto', L(['直接执行', 'Just do it'])]].map(([o, s]) => `<button type="button" class="${v === o ? 'act' : ''}"${off} onclick="${v === o ? '' : `setPolicy(${jsq(k)}, '${o}')`}">${s}</button>`).join('')}</div></div>`
-      + (r?.err ? `<div class="wk-err" role="alert">${L([`未改为「${POL_V(r.want)}」`, `Not changed to “${POL_V(r.want)}”`])}${W('：', ': ')}${esc(r.err)} · <a class="olink" role="button" tabindex="0" onclick="setPolicy(${jsq(k)}, ${jsq(r.want)})" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a></div>` : ''); }).join(''));
+      + (r?.err ? `<div class="wk-err" role="alert">${L([`未改为「${POL_V(r.want)}」`, `Not changed to “${POL_V(r.want)}”`])}${W('：', ': ')}${esc(oneLang(r.err))} · <a class="olink" role="button" tabindex="0" onclick="setPolicy(${jsq(k)}, ${jsq(r.want)})" onkeydown="keyAct(event,this)">${L(['重试', 'Retry'])}</a></div>` : ''); }).join(''));
   if (fk) box.querySelector(`[data-k="${fk}"] .act`)?.focus();
   if ($('drExt')?.open && ext) extRender();   // 外部服务里「需要批准 / 会改动数据」跟着这里的设置
 }

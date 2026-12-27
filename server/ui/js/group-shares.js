@@ -44,7 +44,7 @@ function shRender() {
   if (!d.items.length && !d.pending) return put($('kbSharesView'), `<div class="sh-card"><div class="gt-empty">${(follows?.wechat || []).length ? L(['近 30 天关注的会话中暂无分享', 'No shares in followed chats in the last 30 days']) : L(['未关注群或联系人', 'Not following any chats'])}</div></div>`);
   put($('kbSharesView'), `<div class="sh-sum">${L([`分享 <b>${d.msgs}</b> 条 → 整理成 <b>${d.items.length}</b> 条`, `<b>${d.msgs}</b> shares → <b>${d.items.length}</b> items`])}${d.promo ? L([`（略过推广邀请 ${d.promo} 条）`, ` (${d.promo} promotions skipped)`]) : ''}${d.running ? L([' · 整理中', ' · Sorting']) : ''}</div>
     <div class="sh-g"><div class="sh-card">
-      ${d.running ? '' : d.error ? `<div class="sh-pend"><span>✗ ${esc(d.error)}</span><span class="grow"></span><button class="mini pri" onclick="shRun()">${L(['重试', 'Retry'])}</button></div>` : d.pending ? `<div class="sh-pend"><span>${L([`${d.pending} 条新分享待整理`, `${d.pending} new shares to sort`])}</span><span class="grow"></span><button class="mini pri" onclick="shRun()">${L(['整理', 'Sort'])}</button></div>` : ''}
+      ${d.running ? '' : d.error ? `<div class="sh-pend"><span>✗ ${esc(oneLang(d.error))}</span><span class="grow"></span><button class="mini pri" onclick="shRun()">${L(['重试', 'Retry'])}</button></div>` : d.pending ? `<div class="sh-pend"><span>${L([`${d.pending} 条新分享待整理`, `${d.pending} new shares to sort`])}</span><span class="grow"></span><button class="mini pri" onclick="shRun()">${L(['整理', 'Sort'])}</button></div>` : ''}
       ${cats.length > 1 ? `<div class="sh-chips">${['', ...cats].map(k => `<button class="${shCat === k ? 'act' : ''}" onclick="shCat=${jsq(k)};shRender()">${k ? L(SH_CAT[k]) : L(['全部', 'All'])}</button>`).join('')}</div>` : ''}
       ${items.map(shRow).join('') || `<div class="gt-empty">${L(['暂无', 'None'])}</div>`}</div>
     <div class="col" style="display:flex;flex-direction:column;gap:var(--sp-3)">
@@ -120,7 +120,7 @@ function qaRow(x) {
 function qaRender() {
   const d = qa, items = d.items.filter(x => !qaSt || x.status === qaSt), fp = new Set(gtFollowedNames());
   const groups = (follows?.wechat || []).filter(u => u.endsWith('@chatroom'));
-  const bar = d.running ? '' : d.error ? `<div class="sh-pend"><span>✗ ${esc(d.error)}</span><span class="grow"></span><button class="mini pri" onclick="qaRun()">${L(['重试', 'Retry'])}</button></div>`
+  const bar = d.running ? '' : d.error ? `<div class="sh-pend"><span>✗ ${esc(oneLang(d.error))}</span><span class="grow"></span><button class="mini pri" onclick="qaRun()">${L(['重试', 'Retry'])}</button></div>`
     : d.pending ? `<div class="sh-pend"><span>${L([`${d.pending} 条新消息待整理`, `${d.pending} new messages to sort`])}</span><span class="grow"></span><button class="mini pri" onclick="qaRun()">${L(['整理', 'Collect'])}</button></div>` : '';
   if (!d.items.length && !bar && !d.running) return put($('kbQaView'), `<div class="sh-card"><div class="gt-empty">${groups.length ? L(['关注的群中暂无问答', 'No Q&A in followed groups']) : L(['未关注群', 'Not following any groups'])}</div></div>`);
   put($('kbQaView'), `<div class="sh-sum">${[d.items.length ? L([`共 <b>${d.items.length}</b> 组`, `<b>${d.items.length}</b> pairs`]) : '', d.running ? L(['整理中', 'Sorting']) : ''].filter(Boolean).join(' · ')}</div>

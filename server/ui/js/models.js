@@ -77,7 +77,7 @@ async function asrLoad() {
       : !m.ready ? `<button class="mini" onclick="asrDl('${m.id}',this)">${L(['下载', 'Download'])}</button>`
       : cur ? `<span class="chip m">${L(['使用中', 'In use'])}</span>`
       : `<button class="mini" onclick="asrUse('${m.id}')">${L(['使用', 'Use'])}</button>`;
-    return `<div class="ml-row"><div class="ml-main"><b translate="no">${esc(m.name)}</b><span class="sub">${m.mb} MB · ${L(ASR_NOTE[m.id] || ['', ''])}${m.error ? ` · <span style="color:var(--danger)">${esc(m.error)}</span>` : ''}</span></div>${act}
+    return `<div class="ml-row"><div class="ml-main"><b translate="no">${esc(m.name)}</b><span class="sub">${m.mb} MB · ${L(ASR_NOTE[m.id] || ['', ''])}${m.error ? ` · <span style="color:var(--danger)">${esc(oneLang(m.error))}</span>` : ''}</span></div>${act}
       ${m.ready ? `<details class="more"><summary aria-label="${L(['更多操作', 'More'])}">⋯</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false"><button class="ghost danger-t" onclick="asrDel('${m.id}')">${L(['删除模型文件', 'Delete model files'])}</button></div></details>` : ''}</div>`;
   }).join(''));
   // 下载中每秒刷新进度；抽屉关了就停

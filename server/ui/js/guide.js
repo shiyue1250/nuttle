@@ -121,7 +121,7 @@ const FEATURES = [];
 const hinted = new Set();
 function problem(s) {
   const alive = s.ext.config_ago !== null && s.ext.config_ago < EXT_ALIVE;
-  if (alive && s.ext.err) return ['ext-err', '#capTrack', '浏览器扩展注入报错', W(`扩展在注册采集脚本时出错：${esc(s.ext.err)}。在 chrome://extensions 中刷新扩展后重试。`, `The extension hit an error while registering capture scripts: ${esc(s.ext.err)}. Reload it at chrome://extensions and try again.`)];
+  if (alive && s.ext.err) return ['ext-err', '#capTrack', '浏览器扩展注入报错', W(`扩展在注册采集脚本时出错：${esc(oneLang(s.ext.err))}。在 chrome://extensions 中刷新扩展后重试。`, `The extension hit an error while registering capture scripts: ${esc(oneLang(s.ext.err))}. Reload it at chrome://extensions and try again.`)];
   if (alive && extOld(s.ext.version, s.ext.latest)) return ['ext-old', '#capTrack', '浏览器扩展需要更新', W(`当前扩展 ${esc(s.ext.version || '0.4 以前')}，应用内置 ${esc(s.ext.latest)}。在 chrome://extensions 中点击扩展的刷新按钮即可。`, `The extension is ${esc(s.ext.version || 'older than 0.4')}; this app comes with ${esc(s.ext.latest)}. Open chrome://extensions and click the reload button of the extension.`)];
   if (alive && s.ext.scripts === 0 && (s.platforms || []).some(p => p.enabled)) return ['ext-noinject', '#capTrack', '浏览器扩展未注入任何平台', W('扩展已连接，但未在任何平台注入采集脚本。在 chrome://extensions 中刷新扩展，或检查「来源」中的平台是否已启用。','The extension is connected but captures on no platform. Reload it on chrome://extensions, or check that platforms are on under Sources.')];
   // 只在真会漏采时才算问题：系统代理没在采集（扩展是唯一通道），且 Chrome / Edge 开着却收不到心跳。浏览器没开是正常状态

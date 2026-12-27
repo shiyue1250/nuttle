@@ -7,6 +7,7 @@ async fn standard_vendor_licensed_native_ui_three_roles() {
     let root = PathBuf::from(std::env::var_os("NUTTLE_ACCEPTANCE_SERVICE").expect("explicit isolated service directory required"));
     assert!(root.is_absolute() && root.join("service/enterprise.sqlite").is_file());
     let run = root.join(format!("native-{}", hex::encode(crate::carry::random::<8>())));
+    crate::keyscope::install(&run);   // 同应用一样的凭据后端
     let mut tasks = Vec::new();
     let mut apps = Vec::new();
     let mut urls = Vec::new();

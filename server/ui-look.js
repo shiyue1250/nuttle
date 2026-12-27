@@ -50,6 +50,10 @@
     }
   }
 
+  // 给程序看的东西直接露在界面上：原始 JSON、20 位以上的编号、中文界面里单独一个状态代号。供人复制的写在 code / pre 里
+  const CODES = new Set('open done noted raised doing delivered accepted dropped resolved active paused completed queued running failed succeeded pending ready unknown cancelled revoked approved rejected handoff unassigned archived'.split(' '));
+  const inner = s => s.match(/[{[]"\w+":.{0,12}|\b(?=[a-f]*\d)[0-9a-f]{20,}\b/)?.[0] || LANG !== 'en' && s.split(/ · |\n/).map(x => x.trim()).find(x => CODES.has(x));
+
   // 量一个画面：弹窗开着只看最上面那个，没有弹窗看主区。返回 [{ k: 哪类问题, el: 哪个元素 }]
   function look() {
     const dlg = document.elementsFromPoint(innerWidth / 2, innerHeight / 2).map(e => e.closest('dialog[open]')).find(Boolean);
@@ -100,6 +104,12 @@
       }
       if (e.matches('.tm-loading-spinner')) hit('一直在读取', e.parentElement, brief(e.parentElement.textContent));
     }
+    // 读完了按钮还点不了，画它的那段 HTML 里却没写 disabled：是画完另外设的，内容没变时重画会跳过，就一直停在那。要写进 HTML 里
+    for (let e = top; e; e = e.parentElement) all.push(e);
+    for (const e of all) if (e._h && /<(button|input|textarea)/.test(e._h) && e.querySelector(':disabled')) {
+      const t = document.createElement('template'), s = 'button,input,textarea'; t.innerHTML = e._h; const a = t.content.querySelectorAll(s), b = e.querySelectorAll(s);
+      if (a.length === b.length) b.forEach((x, i) => { if (x.disabled && !a[i].disabled && vis(x)) hit('读完了按钮还点不了', x, brief(x.textContent || x.placeholder)); });
+    }
     for (const l of Object.values(columns)) if (Math.max(...l.map(x => x[0])) - Math.min(...l.map(x => x[0])) > 1) hit('同列按钮不等宽', l[0][1], l.map(([w, e]) => `${brief(e.textContent, 10)} ${Math.round(w)}`).join(' / '));
     // 页签：选中第一项时不许整排左右挪，第一项的底色不许被切
     for (const s of top.querySelectorAll('.seg,.seg-pill,.f-chips,.fl-tabs,.ds-nav,[role=tablist]')) {
@@ -110,6 +120,8 @@
     }
     if (dlg && !dlg.matches('[data-ability-section]')) {   // 标题栏、正文、底栏同一条左边线；正文右边线对着底栏最右的按钮。嵌在能力中心里的不是弹窗，不比
       const part = s => dlg.querySelector(s), [h, b, f] = [part(':scope>.dhd,#ffHead'), part(':scope>.dbd,#ffStream'), part(':scope>.dft,#ffFoot')].map(e => e && vis(e) && getComputedStyle(e).justifyContent !== 'center' ? e : null), left = e => Math.round(e.getBoundingClientRect().left + e.clientLeft + px(getComputedStyle(e).paddingLeft));
+      const body = b || part(':scope>form'), first = body && !body.scrollTop && [...body.children].find(e => vis(e) && e.getBoundingClientRect().height > 1);
+      if (first) { const gap = first.getBoundingClientRect().top - body.getBoundingClientRect().top - px(getComputedStyle(body).paddingTop); if (gap > 12 && !/center|end|around|evenly/.test(getComputedStyle(body).justifyContent + getComputedStyle(body).alignContent)) hit('弹窗开头空一块', first, Math.round(gap) + 'px'); }
       if (b) {
         for (const e of [h, f]) if (e && Math.abs(left(e) - left(b)) > 1) hit('弹窗左边不齐', e, `差 ${left(e) - left(b)}px`);
         const last = f && [...f.querySelectorAll('button')].filter(vis).pop(), right = b.getBoundingClientRect().left + b.clientWidth - px(getComputedStyle(b).paddingRight);
@@ -123,6 +135,8 @@
       const e = n.parentElement, s = n.data.trim(); if (!s || !e || !vis(e) || /^(SCRIPT|STYLE|OPTION|TEXTAREA)$/.test(e.tagName)) continue;
       if (/^20\d\d-\d\d-\d\d( \d\d:\d\d(:\d\d)?)?$/.test(s) && !e.closest('[translate=no],pre,code')) hit('日期没用统一写法', e, s);
       if (/\b(undefined|NaN)\b/.test(s) && !e.closest('[translate=no],pre,code,.md,.bc-a') || /\[object /.test(s) && !e.closest('pre,code,.md,.bc-a,.pc-pv,.wx-bubble')) hit('露出 undefined', e, brief(s));
+      // 群里发的话、规则预览里的原始值本来就可能是这样，不算
+      const code = !e.closest('pre,code,table,.md,.bc-a,.xterm,.pc-pv,.wx-bubble,#wxFlw,.fl-sum,#vwPrev2') && inner(s.slice(0, 160)); if (code) hit('露出内部代号', e, brief(code, 26));
       range.selectNodeContents(n);
       for (const q of range.getClientRects()) {
         if (q.width < 3 || q.bottom < 0 || q.top > innerHeight) continue;
@@ -144,8 +158,12 @@
       const ox = Math.min(a.r, b.r) - Math.max(a.l, b.l), oy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
       if (ox > 3 && oy > .45 * Math.min(a.b - a.t, b.b - b.t)) hit('字叠字', a.e, `${Math.round(ox)}px 与 ${name(b.e)}`);
     }
+    const pane = e => { while ((e = e.parentElement) && !/auto|scroll|hidden|clip/.test(getComputedStyle(e).overflowY)); return e; };
     for (const e of all) if (e.matches('a,button,summary,[role=button],[role=tab]')) {
       const c = getComputedStyle(e), r = e.getBoundingClientRect(); if (c.display === 'inline' || c.textOverflow === 'ellipsis') continue;
+      // 带框按钮正下方的字离它不到 5 像素，看着像粘在一起（两个不在同一块滚动区里的不算：那是列表滚到边上）
+      if (e.matches('button,.btn') && px(c.borderTopWidth) && !/, 0\)$/.test(c.borderTopColor)) { const y = words.find(y => !e.contains(y.e) && y.l < r.right && y.r > r.left && y.t > r.bottom - 1 && y.t < r.bottom + 5 && y.layer === layer(e) && pane(y.e) === pane(e)); if (y) hit('字贴着按钮', y.e, `离「${brief(e.textContent, 10)}」${(y.t - r.bottom).toFixed(1)}px`); }
+      if (e.matches('.qm')) { const y = words.find(y => !e.contains(y.e) && !/\s$/.test(y.n.data) && y.t < r.bottom - 4 && y.b > r.top + 4 && y.r > r.left - 3 && y.r < r.left + 2 && y.layer === layer(e)); if (y) hit('问号贴着字', y.e, `${(r.left - y.r).toFixed(1)}px`); }
       if (words.some(y => e.contains(y.e) && (y.b > r.bottom + 3 || y.t < r.top - 3 || y.r > r.right - px(c.paddingRight) + 2 || y.l < r.left + px(c.paddingLeft) - 4) && !/absolute|fixed/.test(getComputedStyle(y.e).position))) hit('字超出控件', e, brief(e.textContent, 18));
     }
     longWords(top, hit);
@@ -174,7 +192,8 @@
     ...Object.fromEntries([['scAcct', 'profile'], ['scAcct', 'enterprise'], ['scCap', 'diagnose'], ['scCap', 'folders'], ['scOut', 'delivery'], ['devTools', 'advanced'], ['devTools', 'feedback']].map(([k, s]) => ['设置 ' + s, async () => { await go('sc'); scGo(k, false, s, true); }])),
     ...Object.fromEntries(['chat', 'tasks', 'mem', 'caps'].map(k => ['Bot ' + k, async () => { await go('bot'); btTabSet(k); }])),
     ...Object.fromEntries(['methods', 'plugins', 'services', 'market', 'overview', 'groups', 'compare'].map(k => ['能力 ' + k, async () => { await go('bot'); btTabSet('caps'); await calm(); await ndsCapGo(k); }])),
-    读一份成品: async () => { await go('pc'); const x = pc.items?.[0]; if (!x) return '没有成品'; await pcGo(x.id); }, 会中小窗: () => meetBoardOpen(), 合并转发: () => ffEnter(), 直播复盘: () => mdvReport(), 回放评论: () => mdvPlayer(), 图文物料: () => pubOpen('package'), 发布跟踪: () => pubOpen('performance'),
+    读一份成品: async () => { await go('pc'); const x = pc.items?.[0]; if (!x) return '没有成品'; await pcGo(x.id); }, 会中小窗: () => meetBoardOpen(), 合并转发: () => ffEnter(), 改一个定时任务: async () => { await go('bot'); btTabSet('tasks'); await calm(); const x = (await req('/api/subs')).items?.[0]; if (!x) return '没有定时任务'; await tkNewSub(x.id); }, 执行详情: async () => { await tkOpen(); await calm(); const b = document.querySelector('#tkBody .tk-tr'); if (!b) return '没有执行过的任务'; b.click(); },
+    批准定时任务: async () => { await go('ov'); await (agData || agLoad()); home = { ...home, approvals: [{ id: -1, action: 'schedule', payload: { title: '每周整站体检', brief: '检查站内失效链接，修好能修的，其余写明原因。\n\n结果记进项目看板。', times: ['09:00', '20:00'], days: [1, 3, 5], agent: 'codex', project_id: agData?.projects?.[0]?.id } }] }; void apAsk(-1, null); }, 直播复盘: () => mdvReport(), 回放评论: () => mdvPlayer(), 图文物料: () => pubOpen('package'), 发布跟踪: () => pubOpen('performance'),
   };
 
   const OPEN = {
@@ -185,9 +204,10 @@
     dlgFollow: () => flPick(), drFollowMgr: () => drOpen('drFollowMgr'), dlgGtPick: async () => { if (!await chat()) return '没有聊天'; wxTab('today'); await calm(); await gtPick(); }, drGt: () => gtDrawer('话题', '一句总结', [{ from: '甲', text: '原话', ts: now() - 7200 }]), drWkRoles: async () => { if (!await chat() || !wk?.members?.length) return '没有聊天成员'; wkRolesOpen(); },
     drQa: async () => { const x = (await req('/api/qa?auto=0')).items?.[0]; if (!x) return '没有群问答'; await go('wx'); wxTab('today'); await calm(); qa = await req('/api/qa?auto=0'); qaOpen(x.id); }, drSh: async () => { const l = await req('/api/shares?auto=0'); if (!l.items?.[0]) return '没有群分享'; await go('wx'); wxTab('today'); await calm(); sh = l; shOpen(l.items[0].key); },
     drPolicy: () => drOpen('drPolicy'), drMcp: () => drOpen('drMcp'), drRelay: () => drOpen('drRelay'), drPush: () => drOpen('drPush'), drExt: () => extOpen(), drLlm: () => llmOpen('chat'), drUse: () => useOpen(), drSkill: () => skOpen(), drPiPackages: () => ppOpen(), drBotEngine: () => bcEngine(), drPiHost: () => sdkOpen(), drBotMemory: () => bmOpen(),
-    dlgPiInteraction: () => sdkShowQuestion('r', { id: 'q', title: '选择登录方式', method: 'select', options: ['a', 'b'], labels: ['浏览器登录', '填写密钥'] }, null), drBotArtifact: async () => { const old = window.req; window.req = async (u, ...a) => String(u).startsWith('/api/bot/artifacts/preview') ? { id: 'ab'.repeat(16), name: '周报.md', kind: 'text', text: '# 进展\n\n- 一项\n- 两项' } : old(u, ...a); try { await go('bot'); await bcArtifactOpen('ab'.repeat(16)); await calm(); } finally { window.req = old; } },
+    dlgPiInteraction: () => { sdkShowQuestion('r', { id: 'q', title: '选择登录方式', method: 'select', options: ['a', 'b'], labels: ['浏览器登录', '填写密钥'] }, null); sdkQuestion = null; },   // 清掉，免得量到一半被定时刷新当成「已经答过」关掉
+    drBotArtifact: async () => { const old = window.req; window.req = async (u, ...a) => String(u).startsWith('/api/bot/artifacts/preview') ? { id: 'ab'.repeat(16), name: '周报.md', kind: 'text', text: '# 进展\n\n- 一项\n- 两项' } : old(u, ...a); try { await go('bot'); await bcArtifactOpen('ab'.repeat(16)); await calm(); } finally { window.req = old; } },
     dlgFs: () => fsOpen(), dlgMail: () => mlOpen(), dlgConn: async () => { await loadPlatforms(); for (const k of PLATS.platforms.flatMap(p => p.parts || []).filter(m => m.local === 'http').map(m => m.packs?.[0]).filter(Boolean)) if (await hcLoad(k)) return void await hcOpen(k); return '没有这类连接器'; }, catalogConnect: async () => { await loadPlatforms(); const p = PLATS.platforms.find(p => p.parts?.length > 1); if (!p) return '没有这类来源'; catalogChoose(p); },
-    drSync: () => syOpen(), drCy: () => cyManage(), drBk: () => bkOpen(), drPhone: () => phOpen(), drPartner: () => ptOpen(), drSq: () => sqOpen(), dlgPair: () => cyPair({ code: '482 913', on: '另一台电脑' }), dlgLogin: () => loginPop(), drEnterprise: () => entOpen(),
+    drSync: () => syOpen(), drCy: () => cyManage(), drBk: () => bkOpen(), drPhone: () => phOpen(), drPartner: () => ptOpen(), drSq: () => sqOpen(), /* 没有配对请求时，每 3 秒的刷新会把它关掉：量的时候不让关 */ dlgPair: () => { const show = window._pair ??= cyPair; window.cyPair = () => {}; cyPairShown = ''; show({ code: '482 913', on: '另一台电脑' }); }, dlgLogin: () => loginPop(), drEnterprise: () => entOpen(),
     drPjCfg: async () => { const p = await board(); if (!p) return '没有项目'; await pjCfgOpen(p); }, dlgPjFound: () => pjFoundOpen(), dlgPjCv: async () => { const p = await board(); if (!p) return '没有项目'; await pjDirOpen(p); }, dlgPjGrp: async () => { const p = await board(); if (!p) return '没有项目'; await pjGrpOpen(p); }, drNote: async () => { const p = await board(); if (!p) return '没有项目'; await ntOpen(p); }, drTmSources: async () => { const p = await board(); if (!p) return '没有项目'; await tsScopeOpen(p); },
     dlgFuReg: async () => { const p = await board(); if (!p) return '没有项目'; fuReg(null, p, 'raised'); }, drFuCard: async () => { const p = await board(), x = bdPg[p]?.items?.find(i => i.kind === 'need'); if (!x) return '没有事项'; fuCard(x.id); }, deliverySheet: async () => { const p = await board(), x = bdPg[p]?.items?.find(i => i.status === 'delivered'); if (!x) return '没有交付过的事项'; await dvOpen(x.id, p); }, drFu: async () => { await go('ov'); const k = Object.keys(fuMore)[0]; if (!k) return '没有群里的事项'; fuList(k); }, dlgFuChk: () => fuCheck(), drDc: () => dcOpen(), resumeDialog: () => resumeShow(),
     dlgSub: () => tkNewSub(), drTask: () => tkOpen(), drRep: async () => { await go('bot'); const x = tk?.items?.[0]; if (!x) return '没有执行过的任务'; await rpOpen(x.id); }, dsPanel: async () => { await go('bot'); await dsOpen('bc', 'members'); }, wfPanel: async () => { await go('bot'); await wfOpen('bc'); }, abilityPanel: () => caseOpen(),

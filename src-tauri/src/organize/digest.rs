@@ -200,7 +200,7 @@ fn ready(app: &Shared, start: i64) -> bool {
     }
 }
 
-fn rel_label(r: &str, en: bool) -> &'static str {
+pub(crate) fn rel_label(r: &str, en: bool) -> &'static str {
     match (r, en) {
         ("improve", false) => "提升",
         ("supersede", false) => "取代",

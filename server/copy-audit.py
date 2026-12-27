@@ -39,7 +39,12 @@ bad = [(w, t, hit(t)) for w, t in items if hit(t)]
 long = [(w, t) for w, t in items if zh(t) > LONG]
 by = collections.Counter(w for w, _ in long)
 stop = [(w, t) for w, t in items if len(t) > 2 and t.endswith('。') and not re.search('[。？?]|^\\\\n', t[:-1])]   # 只有一句的不带句号（后面还接着拼一句的除外）
-print(f'中文文案 {len(items)} 处｜口语词 {len(bad)} 处｜单句带句号 {len(stop)} 处｜长说明（>{LONG} 字）{len(long)} 处，共 {sum(zh(t) for _, t in long)} 字')
+# 确认框的按钮写动作名（askOk 的第二个参数）：只写了问题的，按钮上就只剩「确定」
+bare = lambda s: re.sub(r"'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`", "''", s).split(';')[0]   # 去掉引号里的字，只数写了几段文案
+no_act = [(where(m.start()), code[m.end():m.end() + 90]) for m in re.finditer(r'askOk\(', code) if len(re.findall(r'\b[WL]\(', bare(code[m.end():m.end() + 1500]))) < 2]
+no_act += [(where(m.start()), m.group()) for m in re.finditer(r"(?:\bok\s*:\s*|\['(?:yes|ok)',\s*)[LW]\(\[?'(?:确定|确认|继续|好的?|是)'", code)]   # 写了，但只写着「确认」「继续」
+print(f'中文文案 {len(items)} 处｜口语词 {len(bad)} 处｜单句带句号 {len(stop)} 处｜长说明（>{LONG} 字）{len(long)} 处，共 {sum(zh(t) for _, t in long)} 字｜确认按钮没写动作名 {len(no_act)} 处')
+for w, t in no_act: print('没写动作名', w, t)
 print('长说明最多的位置：', ', '.join(f'{w} {n}' for w, n in by.most_common(15)))
 if '--list' in sys.argv:
     for w, t, b in bad: print('口语', w, b, t[:90])

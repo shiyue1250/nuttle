@@ -1005,6 +1005,8 @@ pub fn csv(db: &Connection, p: &str, k: &str, id: &str) -> Result<String, String
     if its.is_empty() {
         return Err("尚未拆解".into());
     }
+    let en = store::setting(db, "ui_lang", "zh") == "en";
+    let lang = if en { "en" } else { "zh" };
     let def = |x: &Value| rs.iter().find(|r| r["id"] == x["recipe"]).map(|r| r["types"][x["type"].as_str().unwrap_or("")].clone()).unwrap_or_default();
     // 视频按类型只导这一类的镜头列（与界面一致）
     let kc: Option<Vec<String>> = its.iter().find(|x| x["type"] == "kind").and_then(|x| {
@@ -1019,24 +1021,24 @@ pub fn csv(db: &Connection, p: &str, k: &str, id: &str) -> Result<String, String
                 continue;
             }
             if !cols.iter().any(|(i, _)| *i == id) {
-                cols.push((id, c["zh"].as_str().unwrap_or("").to_string()));
+                cols.push((id, c[lang].as_str().unwrap_or("").to_string()));
             }
         }
     }
     let q = |v: &str| format!("\"{}\"", v.replace('"', "\"\""));
     let mut out = String::from('\u{feff}');
-    out += &["类型", "位置"].iter().map(|v| v.to_string()).chain(cols.iter().map(|(_, n)| n.clone())).map(|v| q(&v)).collect::<Vec<_>>().join(",");
+    out += &if en { ["Type", "Position"] } else { ["类型", "位置"] }.iter().map(|v| v.to_string()).chain(cols.iter().map(|(_, n)| n.clone())).map(|v| q(&v)).collect::<Vec<_>>().join(",");
     for x in &its {
         let a = &x["at"];
         let pos = match (a["shot"].as_u64(), a["comment"].as_u64()) {
-            (Some(n), _) => match a["to"].as_u64().filter(|&z| z != n) {
-                Some(z) => format!("第 {n}–{z} 镜 {}–{}", mmss(a["t0"].as_f64().unwrap_or(0.0)), mmss(a["t1"].as_f64().unwrap_or(0.0))),
-                None => format!("第 {n} 镜 {}–{}", mmss(a["t0"].as_f64().unwrap_or(0.0)), mmss(a["t1"].as_f64().unwrap_or(0.0))),
-            },
-            (_, Some(n)) => format!("第 {n} 条评论"),
-            _ => format!("第 {} 段", a["para"]),
+            (Some(n), _) => {
+                let n = a["to"].as_u64().filter(|&z| z != n).map_or(n.to_string(), |z| format!("{n}–{z}"));
+                format!("{} {}–{}", if en { format!("Shot {n}") } else { format!("第 {n} 镜") }, mmss(a["t0"].as_f64().unwrap_or(0.0)), mmss(a["t1"].as_f64().unwrap_or(0.0)))
+            }
+            (_, Some(n)) => if en { format!("Comment {n}") } else { format!("第 {n} 条评论") },
+            _ => if en { format!("Para {}", a["para"]) } else { format!("第 {} 段", a["para"]) },
         };
-        let ty = def(x)["name"]["zh"].as_str().unwrap_or("").to_string();
+        let ty = def(x)["name"][lang].as_str().unwrap_or("").to_string();
         let row = [ty, pos].into_iter().chain(cols.iter().map(|(c, _)| x["fields"][c].as_str().unwrap_or("").to_string()));
         out += &format!("\r\n{}", row.map(|v| q(&v)).collect::<Vec<_>>().join(","));
     }
@@ -1331,8 +1333,11 @@ mod tests {
         assert_eq!(split_count(&db, 0, i64::MAX), 1);
         let a = agent_start(&db, &base, me, "shots", false).unwrap();
         assert!(std::path::Path::new(a["shots"][1]["frame"].as_str().unwrap()).is_file());
-        let csv = csv(&db, "weixin", "video", "v1").unwrap();
-        assert!(csv.contains("\"第 2 镜 0:03.0–0:09.0\"") && csv.contains("\"这杯子跟了我三十年\""), "{csv}");
+        let zh = csv(&db, "weixin", "video", "v1").unwrap();
+        assert!(zh.contains("\"第 2 镜 0:03.0–0:09.0\"") && zh.contains("\"这杯子跟了我三十年\""), "{zh}");
+        store::set_setting(&db, "ui_lang", "en").unwrap();
+        let en = csv(&db, "weixin", "video", "v1").unwrap();
+        assert!(en.contains("\"Type\",\"Position\"") && en.contains("\"Shot 2 0:03.0–0:09.0\"") && en.contains("\"Comment 2\"") && !en.lines().next().unwrap().chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "{en}");
         let _ = std::fs::remove_dir_all(&base);
     }
 

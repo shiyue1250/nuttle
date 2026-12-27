@@ -39,7 +39,7 @@ function meRender() {
   const story = p ? (p.story?.length ? p.story : [p.line, p.line2].filter(Boolean)) : [];
   const [eye, title, body] = p ? [p.kernel || meWeek(p.week), p.title, story.map(x => `<p>${esc(x)}</p>`).join('')]
     : me.gen ? ['', L(['正在写你的画像…', 'Writing your profile…']), '']
-    : me.fail ? ['', L(['画像生成失败', 'Profile not written']), `<p>${esc(me.fail)}</p>`]
+    : me.fail ? ['', L(['画像生成失败', 'Profile not written']), `<p>${esc(oneLang(me.fail))}</p>`]
     : ['', L(['你的故事，正在发生', 'Your story is just starting']), `<p>${L(['使用记录不足', 'Not enough activity yet'])}</p>`];
   const v = x => x == null ? '—' : x, day = (wk?.days || []), days = wk ? day.filter(x => x > 0).length : 0;
   $('scT').textContent = L(['我的 AI 画像', 'My AI profile']); $('scS').textContent = '';

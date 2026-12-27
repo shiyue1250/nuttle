@@ -52,7 +52,7 @@ async function ptLoad() {
   const r = await req('/api/partners').catch(e => { why = e.message; });
   const l = r?.items || [];
   put($('ptSum'), !r ? `<span class="sub">${errTiny(why, 'ptLoad()')}</span>` : l.length ? esc(l.map(x => x.name).join(W('、', ', '))) : `<span class="sub">${L(['未添加', 'None'])}</span>`);
-  put($('ptList'), !r ? errBar(L(['无法读取伙伴', 'Couldn’t load partners']), why, 'ptLoad()') : l.map(x => `<div class="ml-row"><div class="ml-main"><b translate="no">${esc(x.name)}</b><span class="sub">${L([`已发 ${x.sent} 篇评估`, `${x.sent} assessments sent`])}</span>${x.error ? `<span class="sub danger-t">${esc(x.error)}</span>` : ''}</div>
+  put($('ptList'), !r ? errBar(L(['无法读取伙伴', 'Couldn’t load partners']), why, 'ptLoad()') : l.map(x => `<div class="ml-row"><div class="ml-main"><b translate="no">${esc(x.name)}</b><span class="sub">${L([`已发 ${x.sent} 篇评估`, `${x.sent} assessments sent`])}</span>${x.error ? `<span class="sub danger-t">${esc(oneLang(x.error))}</span>` : ''}</div>
     ${x.url ? `<button class="mini" onclick="navigator.clipboard.writeText(${jsq(x.url)}).then(()=>toast(L(['链接已复制，可发送给伙伴','Link copied'])))">${L(['复制链接', 'Copy link'])}</button>` : ''}
     <details class="more"><summary aria-label="${L(['更多操作', 'More'])}">⋯</summary><div class="more-pop" onclick="if(event.target.closest('button'))this.parentNode.open=false"><button class="ghost danger-t" onclick="ptRemove(${jsq(x.id)}, this)">${L(['收回网页', 'Revoke page'])}</button></div></details></div>`).join('')
     || dsNone('users', L(['尚未添加伙伴', 'No partners yet'])));

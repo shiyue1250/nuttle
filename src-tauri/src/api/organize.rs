@@ -235,9 +235,10 @@ pub(super) async fn api_kb_suggest(State(app): State<Shared>, Json(b): Json<Valu
 /// 知识页导出成 Markdown，存到导出目录
 pub(super) async fn api_kb_export(State(app): State<Shared>) -> R {
     blocking(move || {
-        let md = crate::kb::to_markdown(&*app.reader().map_err(ie)?).map_err(ie)?;
+        let db = app.reader().map_err(ie)?;
+        let md = crate::kb::to_markdown(&db).map_err(ie)?;
         std::fs::create_dir_all(&app.exports).map_err(ie)?;
-        let file = app.exports.join(format!("知识-{}.md", store::stamp()));
+        let file = app.exports.join(format!("{}-{}.md", if store::setting(&db, "ui_lang", "zh") == "en" { "knowledge" } else { "知识" }, store::stamp()));
         std::fs::write(&file, md).map_err(ie)?;
         Ok(j(json!({ "file": file.to_string_lossy() })))
     })
@@ -492,9 +493,10 @@ pub(super) async fn api_parts_frame(State(app): State<Shared>, Query(q): Q) -> a
 pub(super) async fn api_parts_export(State(app): State<Shared>, Json(b): Json<Value>) -> R {
     let (p, k, id) = part_ref(&b)?;
     blocking(move || {
-        let csv = crate::parts::csv(&*app.reader().map_err(ie)?, &p, &k, &id).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
+        let db = app.reader().map_err(ie)?;
+        let csv = crate::parts::csv(&db, &p, &k, &id).map_err(|e| err(StatusCode::BAD_REQUEST, e))?;
         std::fs::create_dir_all(&app.exports).map_err(ie)?;
-        let file = app.exports.join(format!("拆解-{}.csv", store::stamp()));
+        let file = app.exports.join(format!("{}-{}.csv", if store::setting(&db, "ui_lang", "zh") == "en" { "breakdown" } else { "拆解" }, store::stamp()));
         std::fs::write(&file, csv).map_err(ie)?;
         Ok(j(json!({ "file": file.to_string_lossy() })))
     })

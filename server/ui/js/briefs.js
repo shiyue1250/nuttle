@@ -49,7 +49,7 @@ async function loadInsights() {
 }
 // 等待中分三步：Agent 还没来读 → 读取中 N/总数 → 读完、正在整理结论（进度只存内存，重启后回到第一步）
 // 应用内处理：跑着时盖过 Agent 的状态；失败时并排显示
-const inRunStt = r => r.error ? `<span class="stt bad" title="${esc(r.error)}">${L(['模型处理未完成', 'Model run stopped'])}</span>`
+const inRunStt = r => r.error ? `<span class="stt bad" title="${esc(oneLang(r.error))}">${L(['模型处理未完成', 'Model run stopped'])}</span>`
   : r.stage === 'merge' ? `<span class="stt on busy">${L(['正在合并结论', 'Merging findings'])}</span>`
   : `<span class="stt on busy">${L([`模型处理中 ${r.done}/${r.total || '…'} 批`, `Model working ${r.done}/${r.total || '…'} batches`])}</span>`;
 const inStt = j => j.run && !j.run.error ? inRunStt(j.run) : inSttBase(j) + (j.run ? ' ' + inRunStt(j.run) : '');
@@ -67,7 +67,7 @@ function inSteps(steps, cur, pct, foot) {
 }
 const inProg = j => {
   const scope = L([`${j.contents} 条内容 · ${j.comments} 条评论`, `${j.contents} posts · ${j.comments} comments`]);
-  if (j.run?.error) return `<div class="in-err"><b>${L(['模型处理未完成', 'The model run stopped'])}</b><span translate="no">${esc(j.run.error)}</span>
+  if (j.run?.error) return `<div class="in-err"><b>${L(['模型处理未完成', 'The model run stopped'])}</b><span translate="no">${esc(oneLang(j.run.error))}</span>
       <button class="mini pri" onclick="inUseModel(false,${j.id})">${L(['重试', 'Retry'])}</button></div>`;
   if (j.run) {
     const t0 = inRunT[j.id] ??= Date.now(), sec = Math.round((Date.now() - t0) / 1000);
