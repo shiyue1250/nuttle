@@ -92,7 +92,7 @@ pub(super) async fn api_bot_memory(State(app): State<Shared>, Query(q): Query<Ha
         let mut v = crate::bot_memory::browse(&db, crate::bot_memory::MemoryQuery {
             q: field("q"), project: field("project_id"), scope: field("scope"), state: field("state"),
             page: field("page").parse().unwrap_or(1), size: field("size").parse().unwrap_or(50),
-            origin: field("origin"), captions: field("captions"),
+            origin: field("origin"), captions: field("captions"), global: false,
         }).map_err(|e| err(StatusCode::BAD_REQUEST,e))?;
         v["namespace"] = json!(stamp.namespace);
         v["epoch"] = json!(stamp.epoch);

@@ -58,6 +58,7 @@ fn row(r:&rusqlite::Row<'_>)->rusqlite::Result<Value>{Ok(json!({"id":r.get::<_,i
 const COLS:&str="m.id,m.scope,m.project_id,m.content,m.source,m.priority,m.state,m.revision,m.created,m.updated,m.replaces,m.hints";
 fn ids(s:&str)->Vec<i64>{s.split(',').filter_map(|x|x.trim().parse().ok()).collect()}
 fn ids_str(v:&[i64])->String{v.iter().map(i64::to_string).collect::<Vec<_>>().join(",")}
+#[cfg(test)]
 pub fn list(db:&Connection,q:&str,project:&str,page:i64,size:i64)->Result<Value,String>{list_filtered(db,q,project,"","",page,size)}
 /// 项目键的几种写法归成一种：`work:<编号>`、目录登记编号照旧；纯数字当项目编号；路径按登记的工作目录找（取最长的那个上级目录）。
 /// agent 只知道自己在哪个目录、或界面上看到的项目编号，都得认。
@@ -124,6 +125,8 @@ pub(crate) struct MemoryQuery<'a> {
     pub size: i64,
     pub origin: &'a str,
     pub captions: &'a str,
+    /// 只要不属于任何项目的：在取前 `size` 条之前就筛好，不然各项目的规则会把它们挤出去
+    pub global: bool,
 }
 
 // The desktop list also searches the source label it displays. Its localized
@@ -140,12 +143,12 @@ const DESK_MATCH: &str = r#"
         ELSE json_extract(?3,'$.labels[5]') END), lower(?4)) > 0)"#;
 
 pub(crate) fn browse(db: &Connection, view: MemoryQuery<'_>) -> Result<Value,String> {
-    let MemoryQuery { q, project, scope, state, page, size, origin, captions } = view;
+    let MemoryQuery { q, project, scope, state, page, size, origin, captions, global } = view;
     if !matches!(origin, "" | "all" | "manual" | "auto") || (origin.is_empty() && !captions.is_empty()) || captions.len() > 2048 {
         return Err("记忆来源筛选条件无效".into());
     }
     if !matches!(scope,""|"user"|"project"|"experience")||!matches!(state,""|"active"|"candidate"|"off"){return Err("记忆筛选条件无效".into())}
-    let keys=json!(project_keys(db,project)).to_string();
+    let keys=json!(if global{vec![String::new()]}else{project_keys(db,project)}).to_string();
     let ns=namespace(db)?;let page=page.max(1);let size=size.clamp(1,100);let terms = if origin.is_empty() { query(q) } else { String::new() };
     let ranking=if terms.is_empty(){"m.updated DESC".to_owned()}else{
         let mut st=db.prepare("SELECT f.rowid FROM bot_memory_fts f JOIN bot_memories m ON m.id=f.rowid WHERE bot_memory_fts MATCH ?1 AND m.namespace=?2 AND m.state!='deleted' AND (?3='[]' OR m.project_id IN (SELECT value FROM json_each(?3))) AND (?4='' OR m.scope=?4) AND (?5='' OR m.state=?5) ORDER BY rank LIMIT 1000").map_err(|e|e.to_string())?;
@@ -410,11 +413,12 @@ pub fn recall(db:&Connection,q:&str,project:&str)->Result<String,String>{
     let keys=json!(project_keys(db,project)).to_string();
     let ns=namespace(db)?;let mut st=db.prepare(&format!("SELECT {COLS} FROM bot_memories m WHERE namespace=?1 AND state='active' AND (project_id='' AND priority=100 OR project_id IN (SELECT value FROM json_each(?2))) ORDER BY id")).map_err(|e|e.to_string())?;
     let mut all=st.query_map(params![ns,keys],row).map_err(|e|e.to_string())?.collect::<rusqlite::Result<Vec<_>>>().map_err(|e|e.to_string())?;
-    let hits=list(db,q,"",1,100)?;
-    for v in hits["list"].as_array().into_iter().flatten(){if v["state"]=="active"&&(v["project_id"]==""||project_keys(db,project).iter().any(|k|v["project_id"]==*k))&&!all.iter().any(|x|x["id"]==v["id"]){all.push(v.clone());}}
-    let mut out=String::new();for v in all{
+    let must=all.len();let hits=browse(db,MemoryQuery{q,state:"active",page:1,size:100,global:true,..Default::default()})?;
+    for v in hits["list"].as_array().into_iter().flatten(){if !all.iter().any(|x|x["id"]==v["id"]){all.push(v.clone());}}
+    // 每次都带的和本项目的规则一条不少（同 rules_for），字数上限只管后面「相关时才带」的
+    let (mut out,mut rest)=(String::new(),0);for (i,v) in all.iter().enumerate(){
         let s=format!("[memory:{}; source:{}] {}\n",v["id"],v["source"].as_str().unwrap_or(""),v["content"].as_str().unwrap_or(""));
-        if out.chars().count()+s.chars().count()>6000{if v["priority"]==100{return Err("长期约束过多，请在长期记忆中整理后继续；未静默丢弃约束".into())}break}
+        if i>=must{rest+=s.chars().count();if rest>6000{break}}
         out.push_str(&s);
     }Ok(out)
 }
@@ -703,6 +707,20 @@ async fn maintain_once(app:&Shared,stamp:&Stamp,cfg:&crate::llm::Cfg)->Result<St
         d.execute("UPDATE team_namespace_active SET namespace_id='another'",[]).unwrap();let other=list_filtered(&d,"构建","work:41","project","",1,30).unwrap();assert_eq!(other["total"],0);assert_eq!(other["counts"]["all"],0);
     }
     /// 候选带 replaces：采用时旧条停用；「停用建议」采用后旧条停用、建议本身删掉
+    #[test]fn recall_is_not_crowded_out_by_other_projects(){
+        let d=db();
+        save(&d,&json!({"content":"周报先写结论","source":"user:a","priority":50}),true).unwrap();
+        save(&d,&json!({"content":"甲项目的周报用表格","source":"user:b","scope":"project","project_id":"a","priority":50}),true).unwrap();
+        for i in 0..120{save(&d,&json!({"content":format!("乙项目的周报第{i}条"),"source":"user:c","scope":"project","project_id":"b","priority":50}),i%2==0).unwrap();}
+        d.execute("UPDATE bot_memories SET updated=updated+100 WHERE project_id='b'",[]).unwrap();
+        for q in ["","周报"]{
+            assert!(recall(&d,q,"").unwrap().contains("周报先写结论")&&!recall(&d,q,"").unwrap().contains("项目的周报"));
+            let a=recall(&d,q,"a").unwrap();assert!(a.contains("周报先写结论")&&a.contains("甲项目的周报用表格")&&!a.contains("乙项目"));
+        }
+        // 规则很多的项目：一条不少，全局的也还在
+        for i in 0..120{save(&d,&json!({"content":format!("甲项目规则{i}号{}","细则".repeat(50)),"source":"user:d","scope":"project","project_id":"a","priority":50}),true).unwrap();}
+        let a=recall(&d,"","a").unwrap();assert!((0..120).all(|i|a.contains(&format!("甲项目规则{i}号")))&&a.contains("周报先写结论"));
+    }
     #[test]fn adopting_candidate_turns_off_replaced_rules(){
         let d=db();let p=json!({"scope":"project","project_id":"work:7"});
         let save_as=|c:&str,src:&str,rep:Vec<i64>,on:bool|{let mut v=p.clone();v["content"]=json!(c);v["source"]=json!(src);v["replaces"]=json!(rep);save(&d,&v,on).unwrap()["id"].as_i64().unwrap()};
