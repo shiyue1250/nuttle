@@ -7,7 +7,7 @@ Nuttle gathers what you read and discuss across platforms, runs tasks on your ow
 
 <p align="center"><a href="https://nuttle.dev/en/"><b>nuttle.dev</b></a> · <a href="https://nuttle.dev/en/claude-code-mcp/">Claude Code MCP guide</a> · <a href="README.zh-CN.md">中文</a></p>
 
-<p align="center"><a href="https://glama.ai/mcp/servers/shiyue1250/nuttle"><img src="https://glama.ai/mcp/servers/shiyue1250/nuttle/badges/score.svg" alt="shiyue1250/nuttle MCP server"></a> <a href="https://mcpservers.org/servers/shiyue1250/nuttle"><img src="https://mcpservers.org/badge.svg" alt="Listed on mcpservers.org"></a></p>
+<p align="center"><a href="https://glama.ai/mcp/servers/shiyue1250/nuttle"><img src="https://glama.ai/mcp/servers/shiyue1250/nuttle/badges/score.svg" alt="shiyue1250/nuttle MCP server"></a> <a href="https://mcpservers.org/servers/shiyue1250/nuttle"><img src="https://mcpservers.org/badge.svg" alt="Listed on mcpservers.org"></a> <a href="https://nipunaranasinghe.github.io/awesome-ai-agents/#emerging?q=Nuttle"><img src="https://img.shields.io/badge/Emerging_in-Awesome_AI_Agents-0969da" alt="Emerging in Awesome AI Agents"></a></p>
 
 <p align="center"><img src="preview.png" alt="Nuttle (illustration)" width="800"></p>
 
