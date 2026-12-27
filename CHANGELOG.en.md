@@ -11,6 +11,8 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Improved: Now shows only chats to resume, what waits for you, group chats and recent pieces
 - Improved: An AI's steps, the pieces it hands back and the terminal open beside the chat; click again to close
 - Improved: The board has Blocked, Doing and To do; empty columns take no space, and Chats and Done have their own pages
+- Improved: Drag the window by its top bar, sidebar, buttons or any empty space
+- Improved: Scheduled tasks, runs, items that need you and memories to confirm start folded; open one to see more
 - Improved: What an AI hands back counts as done; send it back if it is wrong
 - Improved: Search goes straight to any source and any setting
 - Improved: A source opens as one column of text, with a contents menu for long articles

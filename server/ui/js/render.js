@@ -97,9 +97,12 @@ const offStuck = el => !writes && [...offBack].some(x => {
 // 上一次提交报的错说的是旧内容，改了任何一格就收起。先于各处自己的 input 处理：边输边校验的会接着写回去；带「重试」的不动
 document.addEventListener('input', e => { for (const p of (e.target.closest('dialog,.main-area') || document).querySelectorAll('[id$=Error],[id$=Err]')) if (p.textContent && !p.firstElementChild) p.textContent = ''; }, true);
 function putMark(el, html) { el._h = html; el._a = el.firstChild; el._z = el.lastChild; }
-// 人点开 / 收起过的折叠块，后台重画后照旧：先按标题整句认，再按去掉数字的标题认；同名的几块数目没变才按次序对上
+// 收起来的一组：一行写名字、几件、最要紧的一句，点开才列里面的。k 是认它的记号；by 相同的一次只开一组
+const lkFold = (k, name, body, { n = '', end = '', by = '', open = false, on = '' } = {}) => `<details class="lk-fd" data-k="${esc(k)}"${by ? ` name="${by}"` : ''}${open ? ' open' : ''}${on ? ` ontoggle="${on}"` : ''}><summary><b translate="no">${name}</b><span class="num">${n}</span>${end}</summary>${body}</details>`;
+const lkOpen = d => { if (d) { d.open = d._by = true; requestAnimationFrame(() => d.scrollIntoView({ block: 'nearest' })); } };
+// 人点开 / 收起过的折叠块，后台重画后照旧：有记号的按记号认；没有的先按标题整句认，再按去掉数字的标题认，同名的几块数目没变才按次序对上
 function foldKeep(old, now) {
-  const key = (d, loose) => d.className + (d.querySelector(':scope>summary')?.textContent || '').replace(loose ? /[\d\s.,]+/g : /\s+/g, '');
+  const key = (d, loose) => d.dataset.k ? 'k:' + d.dataset.k : d.className + (d.querySelector(':scope>summary')?.textContent || '').replace(loose ? /[\d\s.,]+/g : /\s+/g, '');
   for (const o of old) if (o._by) for (const loose of [false, true]) {
     const k = key(o, loose), a = old.filter(d => key(d, loose) === k), b = now.filter(d => key(d, loose) === k);
     if (a.length === b.length) { const d = b[a.indexOf(o)]; d.open = o.open; d._by = true; break; }
@@ -109,9 +112,9 @@ function put(el, html) {
   if (putSame(el, html)) return;
   // 后台刷新时正开着的菜单（⋯、筛选）换到新画的同一个上接着开；人点出来的重画不管，菜单照常收起
   const M = ':is(.more-pop,.fl-menu,.flt-pop)', quiet = window.event?.type !== 'click', open = quiet && el.querySelector('details[open]>' + M)?.innerHTML;
-  const folds = quiet ? [...el.querySelectorAll('details')] : [];
+  const which = quiet ? 'details' : 'details[data-k]', folds = [...el.querySelectorAll(which)];   // 有记号的，人点出来的重画也照旧开着
   el.innerHTML = html; putMark(el, html);
-  if (folds.some(d => d._by)) foldKeep(folds, [...el.querySelectorAll('details')]);
+  if (folds.some(d => d._by)) foldKeep(folds, [...el.querySelectorAll(which)]);
   const pop = open && [...el.querySelectorAll('details>' + M)].find(p => p.innerHTML === open);
   if (pop) { const d = pop.parentNode; d._entered = true; pop.style.animation = 'none'; d.open = true; menuPlace(d); }
 }
@@ -123,6 +126,7 @@ function slideBy(e, el) {
 function slideDrag(e, el) {
   if (e.pointerType !== 'mouse' || e.button || el.scrollWidth <= el.clientWidth + 1) return;
   const x = e.clientX, s = el.scrollLeft;
+  winGrab = null;   // 这次按住归左右滑，不移动窗口
   el.onpointermove = m => {
     if (!m.buttons) { el.onpointermove = null; return; }
     if (!el.hasPointerCapture(m.pointerId) && Math.abs(m.clientX - x) < 5) return;   // 手抖一下仍算点
@@ -134,6 +138,7 @@ function inGrip(e) {
   const root = document.documentElement.style, set = h => { if (h) root.setProperty('--in-h', h + 'px'); else root.removeProperty('--in-h'); try { h ? localStorage.setItem('inH', h) : localStorage.removeItem('inH'); } catch {} };
   if (!e) return set(0);
   const g = e.currentTarget, tx = g.parentNode.querySelector('textarea'), y0 = e.clientY, h0 = tx.offsetHeight;
+  winGrab = null;
   g.setPointerCapture(e.pointerId); g.classList.add('on');
   g.onpointermove = m => set(Math.round(Math.min(innerHeight * 0.6, Math.max(30, h0 + y0 - m.clientY))));
   g.onpointerup = g.onpointercancel = () => { g.onpointermove = null; g.classList.remove('on'); };
@@ -144,12 +149,13 @@ try { const h = +localStorage.getItem('inH'); if (h) document.documentElement.st
 // stay：这一层里还要原地留着的一个兄弟（对话区的选择器）。留着时返回新画出来、没放进页面的那一个，由调用方把差别补到留着的那个上
 function putKeep(el, html, id, stay) {
   if (putSame(el, html)) return;
-  const live = el.querySelector('#' + id), t = document.createElement('template');
+  const live = el.querySelector('#' + id), t = document.createElement('template'), folds = [...el.querySelectorAll('details[data-k]')];
+  const done = () => { putMark(el, html); if (folds.some(d => d._by)) foldKeep(folds, [...el.querySelectorAll('details[data-k]')]); };
   t.innerHTML = html;
   const next = live && t.content.querySelector('#' + id), chain = [];
   for (let a = live, b = next; a && b && a !== el; a = a.parentNode, b = b.parentNode) { if (a.tagName !== b.tagName) break; chain.push([a, b]); }
   const top = chain[chain.length - 1];
-  if (!top || top[0].parentNode !== el || top[1].parentNode !== t.content) { el.innerHTML = html; putMark(el, html); return; }   // 结构对不上：照旧整块换
+  if (!top || top[0].parentNode !== el || top[1].parentNode !== t.content) { el.innerHTML = html; done(); return; }   // 结构对不上：照旧整块换
   let kept = null;
   for (const [a, b] of chain) {
     for (const x of [...a.attributes]) if (!b.hasAttribute(x.name)) a.removeAttribute(x.name);
@@ -167,6 +173,6 @@ function putKeep(el, html, id, stay) {
     while (a.nextSibling) a.nextSibling.remove();
     a.before(...kids.slice(0, i)); a.after(...kids.slice(i + 1));
   }
-  putMark(el, html);
+  done();
   return kept;
 }

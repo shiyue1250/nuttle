@@ -232,8 +232,7 @@ function wfGroupPane(d){
     ${g.roles.map((t,i)=>`<div class="nds-flow-owner"><label><b>${esc(t.role)}</b><input data-owner="${i}" maxlength="100" value="${esc(t.owner)}"></label>${btn(W('移除角色','Remove role'),'dropRole:'+i)}</div>`).join('')}
     <label>${W('添加角色','Add role')}<input id="wfRole" maxlength="80"></label><label>${W('负责人','Owner')}<input id="wfOwner" maxlength="100"></label>
     ${btn(W('保存分工','Save assignments'),'owners')}
-    <hr class="wk-hr"><h3>${W('组内技能适配','Group skill settings')} ${tmTip(['共用原版，调整只用于本组之后的试跑','Uses the original; changes only affect future runs in this group'])}</h3>
-    <div id="wfRuleList" class="wf-row">${wfRuleList(d)}</div>`,
+    ${lkFold('wfRules',W('组内技能适配','Group skill settings'),`<div id="wfRuleList" class="wf-row">${wfRuleList(d)}</div>`,{open:d.rulesOpen,on:'if(wf)wf.rulesOpen=this.open',end:tmTip(['共用原版，调整只用于本组之后的试跑','Uses the original; changes only affect future runs in this group'])})}`,
     btn(W('导入技能','Import'),'tab:import')+(b.draft?btn(W('继续草案','Resume draft'),'tab:edit',true):''));
   return [left,right];
 }

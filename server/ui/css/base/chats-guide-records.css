@@ -368,18 +368,6 @@ body.smp-p5 .sc-main>.sc-grp:not(#scAi,#scLook){visibility:hidden}body.smp-p5 #s
 #scToday[hidden]{display:none}
 
 .td-box{flex:0 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin}
-/* 需要判断 = 手风琴：一次只展开一组，其余只留一行标题；展开的那组占剩下的高度、组内滚（一屏就这么点，三项都要滚不行，一次只有一项滚，其余收起来） */
-.td-judge{flex:0 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin;display:flex;flex-direction:column;gap:8px}
-.td-judge>.gc{flex:none}
-.td-judge>.gc.open{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
-.td-judge .gc:not(.open)>.td-sc{display:none}
-.td-judge .gc.open>.td-sc{min-height:0;overflow-y:auto;scrollbar-width:thin}
-.td-judge .gh{cursor:pointer;user-select:none}
-.td-judge .gh:hover b{color:var(--accent)}
-.td-cv{margin-left:auto;color:var(--mute);font-style:normal;transition:transform var(--t-mid) var(--ease)}
-.gh em+.td-cv{margin-left:8px}
-.gc.open .td-cv{transform:rotate(90deg)}
-.td-judge .td-sc>.rw:first-child{border-top:0}
 .td-judge .td-list{max-height:none}
 .td-tabs{flex:none;align-self:flex-start}
 .td-tabs b{margin-left:6px;font-weight:500;color:var(--mute)}

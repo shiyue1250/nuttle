@@ -54,6 +54,10 @@ async function subSave(btn) {
 // 每天 14:23 · Claude Code
 const subDays = d => !d?.length ? L(['每天', 'Daily']) : d.join() === '1,2,3,4,5' ? L(['周一至周五', 'Mon–Fri']) : L(['周' + d.map(n => SUB_WD[n - 1][0]).join('、'), d.map(n => SUB_WD[n - 1][1]).join(', ')]);
 const subAt = x => `${subDays(x.days)} ${(x.times || []).join(' ')}`;
+// 下一次到点（秒）；关着的是 0
+const subNext = (x, now = Date.now()) => { for (let i = 0; x.on && i < 8; i++) { const d = new Date(now); d.setDate(d.getDate() + i); if (x.days?.length && !x.days.includes(d.getDay() || 7)) continue; for (const t of [...x.times || []].sort()) if (d.setHours(...t.split(':').map(Number), 0, 0) > now) return d / 1000; } return 0; };
+console.assert([[{ on: 1, times: ['21:00', '09:00'] }, '27 21:00'], [{ on: 1, times: ['09:00'] }, '28 09:00'], [{ on: 1, days: [2, 4, 6], times: ['11:00'] }, '29 11:00'], [{ on: 1, days: [7], times: ['08:00'] }, '3 08:00']]
+  .every(([x, w]) => { const d = new Date(subNext(x, +new Date(2026, 11, 27, 20)) * 1000); return `${d.getDate()} ${d.toTimeString().slice(0, 5)}` === w; }) && !subNext({ times: ['09:00'] }), 'subNext');
 const subWhen = (x, s = x.source || {}) => `${esc(subAt(x))} · ${s.type === 'mcp' ? subSrc(s) : s.type === 'agent' ? esc(agShort(s.agent)) : 'Bot'}`;
 // 最近一次的结果：做完的写结论，点开是那次的报告（rep = 最近一份报告，这一次没有新内容时用它）；没做完的写状态，点开是那个会话 / 那张卡
 function subLast(x, rep) {
@@ -144,7 +148,7 @@ function btTkRender() {
   if (!on) return;
   if (btSide.k === 'steps') {
     const s = bcSteps(btSide.id), b = el.querySelector('.as-pb'), end = btSide.id === '0' && (!b || b.scrollHeight - b.scrollTop - b.clientHeight < 40);
-    put(el, paneHd(L(['步骤', 'Steps']), s.length, '', close) + `<div class="as-pb">${s.map(x => `<div class="${x.st === 'fail' ? 'bad' : ''}" title="${esc(oneLang(x.err) || x.args || '')}"><i>${{ fail: '✗', run: '…' }[x.st] || '✓'}</i><b translate="no">${esc(bcStepName(x))}</b><span translate="no">${esc(oneLang(x.err) || x.args || '')}</span></div>`).join('')}</div>`);
+    put(el, paneHd(L(['步骤', 'Steps']), s.length, '', close) + `<div class="as-pb">${stepRuns(s.map(x => `<div class="${x.st === 'fail' ? 'bad' : ''}" title="${esc(oneLang(x.err) || x.args || '')}"><i>${{ fail: '✗', run: '…' }[x.st] || '✓'}</i><b translate="no">${esc(bcStepName(x))}</b><span translate="no">${esc(oneLang(x.err) || x.args || '')}</span></div>`))}</div>`);
     if (end) el.querySelector('.as-pb').scrollTop = 1e6;
     return;
   }
@@ -175,7 +179,7 @@ function btJobsFill(){
   }).catch(()=>{});
 }
 // ── 页签：任务 / 能力 / 记忆（页内）──
-let btTab = 'chat', btTkF = 'all', btTkQ = '', btSched = null, btMemF = 'all', btMemQ = '';
+let btTab = 'chat', btTkQ = '', btSched = null, btMemF = 'all', btMemQ = '';
 const btMemSel = new Set();
 let btSkId = '', btSkSrc = null;
 async function btSkPick(id) {
@@ -308,10 +312,11 @@ async function btMemDelSel(btn, index) {
     if (!valid()) return;
     if (!single && bad) toast(L([`${bad} 条删除失败`, `${bad} could not be deleted`]));
     await btMemLoad(s.page, single);
+    if (single && rows[0].state === 'candidate') bmNext($('btMemList'), index);
   } finally { if (btMemCurrent(s)) { s.busy = false; btMemPaint(); } }
 }
 // 停用一条：保留原文和来源，之后不再带进对话；重新启用即恢复
-const btMemState = i => btMemDo(i, (v, at) => postJ('/api/bot/memory', { id: v.id, revision: v.revision, set_state: v.state === 'off' ? 'active' : 'off', ...at })), btMemAdopt = i => btMemDo(i, bmTake);
+const btMemState = i => btMemDo(i, (v, at) => postJ('/api/bot/memory', { id: v.id, revision: v.revision, set_state: v.state === 'off' ? 'active' : 'off', ...at })), btMemAdopt = i => btMemDo(i, bmTake).then(() => bmNext($('btMemList'), i));
 async function btMemDo(i, run) {
   const s = btMemSession(), d = s.data, v = d?.list?.[i];
   if (!v || s.busy) return;
@@ -421,29 +426,35 @@ function btPaneRender() {
   }
   if (btTab === 'mem') return btMemRender(el);
   if (el.dataset.k !== 'tasks') { btSkHome(); el.dataset.k = 'tasks'; el._h = null; }
-  // 左边改开关和时间，右边看跑出来的结果：做完的不写状态，只标等你的、没做完的、正在做的
-  const all = tkFold(tk?.items || []), num = s => all.filter(c => c.status === s).length;
-  if (btTkF !== 'all' && !num(btTkF)) btTkF = 'all';
-  const q = btTkQ.trim().toLowerCase(), rows = all.filter(c => (btTkF === 'all' || c.status === btTkF) && (!q || (c.title + ' ' + tkRes(c)).toLowerCase().includes(q)));
-  const st = c => { const s = { waiting: ['hot', L(['待确认', 'Needs you'])], failed: ['hot', L(['未完成', 'Failed'])], running: ['ok', L(['执行中', 'Running'])], queued: ['ok', L(['执行中', 'Running'])] }[c.status]; return s ? `<span class="f-st ${s[0]}">${s[1]}</span>` : ''; };
-  const A = btSched, DEF = { group_today: ['群的今天', 'Group today'], qa: ['群里的问答', 'Group Q&A'], shares: ['分享沉淀', 'Shared links'], kb: ['知识更新', 'Knowledge update'], digest: ['简报', 'Brief'], mail: ['邮件简报', 'Mail brief'], work: ['项目跟进', 'Project tracking'], insight: ['分析', 'Analysis'] };
-  const hd = (t, n, end = '') => `<h3 class="lk-h">${t}<span class="num">${n || ''}</span>${end}</h3>`, name = (t, s, my = '') => `<span class="lk-x"><b${my}>${t}</b><small>${s}</small></span>`;
+  // 左边改开关和时间，右边看跑出来的结果。两边都按项目收成一行一组，一次开一组；在跑的、等你的、最近一次没做完的露在外面
+  const A = btSched, all = tkFold(tk?.items || []), q = btTkQ.trim().toLowerCase();
+  const ST = { waiting: ['hot', L(['待确认', 'Needs you'])], failed: ['hot', L(['未完成', 'Failed'])], running: ['ok', L(['执行中', 'Running'])], queued: ['ok', L(['执行中', 'Running'])] };
+  const DEF = { group_today: ['群的今天', 'Group today'], qa: ['群里的问答', 'Group Q&A'], shares: ['分享沉淀', 'Shared links'], kb: ['知识更新', 'Knowledge update'], digest: ['简报', 'Brief'], mail: ['邮件简报', 'Mail brief'], work: ['项目跟进', 'Project tracking'], insight: ['分析', 'Analysis'] };
+  const hd = (t, end = '') => `<h3 class="lk-h">${t}${end}</h3>`, name = (t, s) => `<span class="lk-x"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span>`;
+  // 组：项目名 → 不属于项目（''）→ 自动运行（null）
+  const gName = k => k ? esc(k) : k === '' ? L(['不属于项目', 'No project']) : L(['自动运行', 'Automatic']), byName = m => [...m.keys()].sort((a, b) => (!a - !b) || ((a === null) - (b === null)));
   const reps = {};   // 每个定时任务最近的一份报告
   for (const c of tk?.items || []) if (tkRep(c)) reps[c.target.slice(4)] ??= c.id;
   if (!$('btAuto')) { el._h = null; put(el, '<div class="lk-pg"><div class="nw-two"><section id="btAuto"></section><section id="btRuns"></section></div></div>'); }
-  // 按项目归在一起，不属于项目的放最后；都不属于项目就不分
-  const grp = new Map();
-  for (const x of A?.subs || []) { const k = agPj(x.source?.project); grp.set(k, [...grp.get(k) || [], x]); }
+  const subs = new Map();
+  for (const x of A?.subs || []) { const k = agPj(x.source?.project); subs.set(k, [...subs.get(k) || [], x]); }
   const row = x => `<div class="lk-ln sb-ln"><div class="sb-x"><button type="button" class="lk-x" title="${L(['修改', 'Edit'])}" onclick="tkNewSub(${x.id})"><b translate="no">${esc(x.title)}</b><small>${subWhen(x)}</small></button>${subLast(x, reps[x.id])}</div>${x.run?.st === 'running' ? '' : `<button type="button" class="lk-more lk-hv" onclick="subSet({id:${x.id},run:true})">${L(['运行', 'Run'])}</button>`}<button type="button" class="track" role="switch" translate="no" aria-checked="${!!x.on}" aria-label="${esc(x.title)}" onclick="subSet({id:${x.id},on:${!x.on}})"><span class="knob"></span></button></div>`;
-  put($('btAuto'), !A ? btSchedErr ? dsErr(btSchedErr, 'btAutoLoad()') : tmLoadingState() : hd(L(['自定义定时', 'Scheduled']), A.subs.length)
-    + ([...grp.keys()].sort((a, b) => !a - !b).map(k => (grp.size > 1 || k ? `<div class="td-h"${k ? ' translate="no"' : ''}>${k ? esc(k) : L(['不属于项目', 'No project'])}</div>` : '') + grp.get(k).map(row).join('')).join('')
-      || `<p class="lk-none">${L(['暂无自定义定时', 'No scheduled tasks'])}</p>`)
-    + hd(L(['自动运行', 'Automatic']), A.modes.length, `<nt-select class="lk-sel" aria-label="${L(['同时执行上限', 'Run at most'])}" onchange="tkSlots(+this.value)">${[...new Set([1, 2, 3, 4, 6, 8, 12, A.slots])].sort((a, b) => a - b).map(n => `<option value="${n}"${n === A.slots ? ' selected' : ''}>${L([`同时 ${n} 个`, `${n} at once`])}</option>`).join('')}</nt-select>`)
-    + A.modes.map(({ kind: k, mode: v }) => { const t = esc(L(DEF[k] || [k, k])); return `<div class="lk-ln">${name(t, tkWhen(k))}${k === 'mail' && mb?.briefs?.length ? `<button type="button" class="lk-more lk-hv" onclick="tkMail()">${L(['上次简报', 'Last brief'])}</button>` : ''}${k === 'digest' ? tkDigestCtl() : `<nt-select class="lk-sel" aria-label="${t}" onchange="tkMode(${jsq(k)},this.value)">${[['off', L(['关', 'Off'])], ['ask', L(['先询问', 'Ask first'])], ['auto', L(['自动', 'Auto'])]].map(([x, l]) => `<option value="${x}"${v === x ? ' selected' : ''}>${l}</option>`).join('')}</nt-select>`}</div>`; }).join(''));
-  const flt = [['waiting', L(['待确认', 'Needs you'])], ['failed', L(['未完成', 'Failed'])]].filter(([k]) => num(k));
-  putKeep($('btRuns'), hd(L(['执行记录', 'Runs']), tk?.more ? '' : rows.length, all.length > 8 ? `<input type="search" id="btTkIn" value="${esc(btTkQ)}" placeholder="${L(['搜索执行记录…', 'Search runs…'])}" aria-label="${L(['搜索执行记录', 'Search runs'])}" oninput="btTkQ=this.value;btPaneRender()">` : '')
-    + (flt.length ? `<div class="lk-flt">${[['all', L(['全部', 'All'])], ...flt].map(([k, t]) => `<button type="button" aria-pressed="${btTkF === k}" onclick="btTkF='${k}';btPaneRender()">${t}${k === 'all' ? '' : ` <span class="num">${num(k)}</span>`}</button>`).join('')}</div>` : '')
-    + (rows.map(c => `<div class="lk-ln"><button type="button" class="lk-x" title="${esc([c.title, tkRes(c)].join('\n'))}" onclick="${tkGo(c)}"><b translate="no">${esc(c.title)}${c.n > 1 ? `<span class="num"> ×${c.n}</span>` : ''}</b><small translate="no">${esc(tkRes(c))}</small></button>${st(c)}<time>${fuRel(c.ended || c.started || c.created, true)}</time></div>`).join('') + (rows.length && tk?.more ? `<button type="button" class="lk-rest" onclick="tkOpen()">${L(['全部执行记录', 'All runs'])}</button>` : '')
+  const next = l => { const t = Math.min(...l.map(x => subNext(x)).filter(Boolean)); return l.some(x => x.run?.st === 'running') ? `<small class="f-st ok">${ST.running[1]}</small>` : `<small>${isFinite(t) ? L([`下次 ${fuRel(t, true)}`, `Next: ${fuRel(t, true)}`]) : L(['已关闭', 'Off'])}</small>`; };
+  const part = l => { const on = l.filter(Boolean).length; return on && on < l.length ? `${on}/${l.length}` : l.length; };   // 有开有关时写 开着的/全部
+  const modes = !A ? '' : A.modes.map(({ kind: k, mode: v }) => { const t = esc(L(DEF[k] || [k, k])); return `<div class="lk-ln">${name(t, tkWhen(k))}${k === 'mail' && mb?.briefs?.length ? `<button type="button" class="lk-more lk-hv" onclick="tkMail()">${L(['上次简报', 'Last brief'])}</button>` : ''}${k === 'digest' ? tkDigestCtl() : `<nt-select class="lk-sel" aria-label="${t}" onchange="tkMode(${jsq(k)},this.value)">${[['off', L(['关', 'Off'])], ['ask', L(['先询问', 'Ask first'])], ['auto', L(['自动', 'Auto'])]].map(([x, l]) => `<option value="${x}"${v === x ? ' selected' : ''}>${l}</option>`).join('')}</nt-select>`}</div>`; }).join('')
+    + `<div class="lk-ln">${name(L(['同时执行上限', 'Run at most']))}<nt-select class="lk-sel" aria-label="${L(['同时执行上限', 'Run at most'])}" onchange="tkSlots(+this.value)">${[...new Set([1, 2, 3, 4, 6, 8, 12, A.slots])].sort((a, b) => a - b).map(n => `<option value="${n}"${n === A.slots ? ' selected' : ''}>${L([`${n} 个`, `${n}`])}</option>`).join('')}</nt-select></div>`;
+  put($('btAuto'), !A ? btSchedErr ? dsErr(btSchedErr, 'btAutoLoad()') : tmLoadingState() : hd(L(['任务', 'Tasks'])) + (byName(subs).map(k => lkFold('s:' + k, gName(k), subs.get(k).map(row).join(''), { n: part(subs.get(k).map(x => x.on)), end: next(subs.get(k)), by: 'btSubs' })).join('')
+    + (A.modes.length ? lkFold('auto', gName(null), modes, { n: part(A.modes.map(x => x.kind === 'digest' ? tkDigest?.enabled : x.mode !== 'off')), by: 'btSubs' }) : '') || `<p class="lk-none">${L(['暂无任务', 'No tasks yet'])}</p>`));
+  const isSub = c => /^sub:/.test(c.target || ''), own = c => isSub(c) ? agPj(A?.subs.find(x => 'sub:' + x.id === c.target)?.source?.project) || agData?.projects?.find(p => p.project_id === c.result_ref?.project_id)?.name || '' : c.origin === 'auto' ? null : '';
+  const run = c => `<div class="lk-ln"><button type="button" class="lk-x" title="${esc([c.title, tkRes(c)].join('\n'))}" onclick="${tkGo(c)}"><b translate="no">${esc(c.title)}${c.n > 1 ? `<span class="num"> ×${c.n}</span>` : ''}</b>${['running', 'queued'].includes(c.status) ? '' : `<small translate="no">${esc(tkRes(c))}</small>`}</button>${ST[c.status] ? `<span class="f-st ${ST[c.status][0]}">${ST[c.status][1]}</span>` : ''}<time>${fuRel(c.ended || c.started || c.created, true)}</time></div>`;
+  // 同一件事后来又跑过，前面那次没做完就不用再露出来
+  const seen = new Set(), top = all.filter(c => { const k = isSub(c) || c.origin === 'auto' ? c.kind + c.target : '', first = !k || !seen.has(k); seen.add(k); return ['running', 'queued'].includes(c.status) || first && (c.status === 'waiting' || !!k && c.status === 'failed'); });
+  const runs = new Map();
+  for (const c of all) if (!top.includes(c)) { const k = own(c); runs.set(k, [...runs.get(k) || [], c]); }
+  const flat = q || runs.size < 2, rows = flat ? all.filter(c => !q || [c.title, tkRes(c), ST[c.status]?.[1], own(c)].join(' ').toLowerCase().includes(q)) : top;
+  putKeep($('btRuns'), hd(L(['执行记录', 'Runs']), all.length > 8 ? `<input type="search" id="btTkIn" value="${esc(btTkQ)}" placeholder="${L(['搜索执行记录…', 'Search runs…'])}" aria-label="${L(['搜索执行记录', 'Search runs'])}" oninput="btTkQ=this.value;btPaneRender()">` : '')
+    + (!A && !btSchedErr ? tmLoadingState() : rows.map(run).join('') + (flat ? '' : byName(runs).map(k => { const l = runs.get(k); return lkFold('r:' + k, gName(k), l.slice(0, 20).map(run).join(''), { end: `<time>${fuRel(l[0].ended || l[0].started || l[0].created, true)}</time>`, by: 'btRuns' }); }).join(''))
+      + (all.length && !q && (tk?.more || [...runs.values()].some(l => l.length > 20)) ? `<button type="button" class="lk-rest" onclick="tkOpen()">${L(['全部执行记录', 'All runs'])}</button>` : '')
       || (tkErr ? dsErr(tkErr, 'tkRefresh()') : q ? `<p class="lk-none">${L(['未找到', 'Nothing found'])}</p>` : dsNone('timer', W('暂无执行记录', 'No runs yet'), W('每次执行的结果显示在此', 'Each run’s result appears here'), `<button type="button" class="btn-ok" onclick="tkNewSub()">${W('新建定时任务', 'Schedule a task')}</button>`))), 'btTkIn');
 }
 // 栏里点一条：宽窗就在这一栏里换成详情（和抽屉同一份详情、同一套按钮），‹ 回列表回到原来的位置；窄窗进原来的任务抽屉（R2-REV-03）

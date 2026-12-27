@@ -162,7 +162,7 @@ async function smpDirOk() { smp.st.dir = true; dlgPjCv.close(); pj = null; wkPjs
 // 演示与真实输入框共用渲染器。切换时拆开附件引用、任务筛选与会话缓存，按身份还原。
 function smpChatEnter(m) {
   m.drafts = new Map();
-  m.saved = { generation: teamPageGeneration, session: { ...ses }, agData, imageKey: asRender.imageKey, bcAtt, btTab, btTkF, btTkQ, btSkId, btSkSrc, btSched, sk, older: bcOlder };
+  m.saved = { generation: teamPageGeneration, session: { ...ses }, agData, imageKey: asRender.imageKey, bcAtt, btTab, btTkQ, btSkId, btSkSrc, btSched, sk, older: bcOlder };
   clearTimeout(ses.t); clearTimeout(bcRemoteT); clearTimeout(tkTimer);
   agData = null;
   Object.assign(ses, { pid:null, sid:null, ag:null, hist:null, imgs:[], conn:'', agent:'pi', mode:'chat', xt:null, item:null, titem:null, model:null, effort:null, sending:0 });
@@ -170,7 +170,7 @@ function smpChatEnter(m) {
   put($('asMain'), '');
   bcAtt = []; bcRemote = false; bcPend = null; bcBusy = false;
   if (!GP[m.g].allowedPages.includes('bot')) return;
-  btTab = 'chat'; btTkQ = btSkId = ''; btTkF = 'all'; btSkSrc = btSched = sk = null;
+  btTab = 'chat'; btTkQ = btSkId = ''; btSkSrc = btSched = sk = null;
   ++skSeq; bots = tk = mb = null; renderBots.asked = 0;
   put($('botPane'), ''); put($('btPane'), '');
 }
@@ -186,7 +186,7 @@ function smpChatLeave(m) {
   }
   if (!GP[m.g].allowedPages.includes('bot')) return;
   ++skSeq; clearTimeout(tkTimer); clearTimeout(bcRemoteT);
-  btTab = same ? saved.btTab : 'chat'; btTkF = same ? saved.btTkF : 'all'; btTkQ = same ? saved.btTkQ : '';
+  btTab = same ? saved.btTab : 'chat'; btTkQ = same ? saved.btTkQ : '';
   btSkId = same ? saved.btSkId : ''; btSkSrc = same ? saved.btSkSrc : null;
   btSched = same ? saved.btSched : null; sk = same ? saved.sk : null; renderBots.asked = 0;
   bcOlder = same && saved.older; bcBusy = bcRemote = false; bcPend = null;

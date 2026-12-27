@@ -202,6 +202,8 @@ body:is(.at-pr,#page-pr.act) #page-pr#page-pr:is(.has-ffThread,.has-mediaDesk){m
 #meetCards header b{color:var(--brand);font-size:var(--nds-ui);font-weight:600;flex:0 1 auto;max-width:45%}
 #meetCards header span{margin-left:auto;text-align:right}
 #meetCards article{padding:20px 0 17px;border-bottom:1px solid var(--line);margin:0}
+/* 「在小窗核对」摆在这条的右上角，指到哪条才出；每条都摆一个太吵 */
+#meetCards article{position:relative}#meetCards article>.nds-link{position:absolute;top:8px;right:0;margin:0;padding-left:14px;background:var(--surface)}@media(hover:hover){#meetCards article:not(:hover,:focus-within,[data-current=true])>.nds-link{opacity:0}}
 #meetCards p{font-size:calc(var(--nds-body) + 1px);line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;cursor:text;margin:12px 0 5px}
 #meetingDesk #ndsMeet .nds-meet-search svg{width:17px;height:17px}
 #meetingDesk #ndsMeetHits .nds-meet-another{border:0;min-height:39px;font-size:var(--nds-small);padding:5px 0}

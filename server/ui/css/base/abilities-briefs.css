@@ -164,7 +164,7 @@
 .brief-pair p{margin-top:12px}
 :root[data-nds] :is(.brief-problem,.sub[role=alert]){color:var(--nds-alert)}
 .brief-block{padding-top:20px;margin-top:20px;border-top:1px solid var(--line)}
-.brief-line{justify-content:space-between;flex-wrap:wrap}
+.brief-line{justify-content:space-between;flex-wrap:wrap}.brief-block>.lk-fd{margin-bottom:20px}
 .brief-pair :is(nt-select,input[type=time],.pj-search){min-width:0;max-width:100%;border:1px solid var(--line-2);border-radius:var(--nds-round);background:var(--surface);color:var(--ink);font:inherit;height:38px;padding:0 10px;font-size:var(--nds-small)}
 .brief-pair .pj-search{margin-top:12px;width:100%}
 #briefChats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(154px,100%),1fr));gap:10px;margin:14px 0 20px;max-height:240px;overflow:auto}

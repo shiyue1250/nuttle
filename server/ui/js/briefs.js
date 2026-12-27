@@ -340,8 +340,8 @@ function briefDraw(b){
       <section class="brief-block">
         <div class="brief-line"><h3>${W('来源范围','Source chats')}</h3>
           <label>${W('时间','Period')} <nt-select id="briefPeriod" onchange="briefEdit('period',this.value)" ${disabled}>${briefOptions([['today',W('当天','Today')],['recent',W('最近两天','Last two days')]],spec.period)}</nt-select></label></div>
-        ${b.chats.length>6?`<input id="briefFilter" type="search" class="pj-search" aria-label="${W('搜索群聊','Search chats')}" placeholder="${W('搜索群聊','Search chats')}" value="${esc(b.query)}" oninput="briefFilterChats(this.value)">`:''}
-        <div id="briefChats"></div>
+        ${lkFold('briefSrc','<span id="briefPicked"></span>',`${b.chats.length>6?`<input id="briefFilter" type="search" class="pj-search" aria-label="${W('搜索群聊','Search chats')}" placeholder="${W('搜索群聊','Search chats')}" value="${esc(b.query)}" oninput="briefFilterChats(this.value)">`:''}
+        <div id="briefChats"></div>`,{open:b.srcOpen??!spec.sources.length,on:'if(briefDesk)briefDesk.srcOpen=this.open'})}
         <div class="brief-line"><h3>${W('范围预览','Preview')}</h3><small id="briefCount"></small></div>
         <div id="briefRows"></div>
       </section><section id="briefRuns" tabindex="-1" class="brief-block" hidden></section>
@@ -369,8 +369,14 @@ function briefFilterChats(text){
     return `<label class="brief-chat"><input type="checkbox" ${checked?'checked':''} ${b.data.plan||b.busy?'disabled':''} onchange="briefPick(${i},this)">
       <span><b translate="no" title="${esc(c.name)}">${esc(c.name)}</b>${c.gone||mixed?`<small>${esc(c.gone?W('来源不可用','Unavailable'):platName(c.key[0]))}</small>`:''}</span></label>`;
   }).join('');
+  briefPicked(b);
   $('briefChats').innerHTML=html||`<p>${b.chats.length?W('未找到群聊','No matching chats'):W('暂无可用的本地群聊','No local chats available')}</p>
     <button class="ghost-pill" onclick="srcOpen()">${W('来源','Sources')}</button>`;
+}
+// 收着时看得见选了哪几个群
+function briefPicked(b){
+  const on=b.chats.filter(c=>b.spec.sources.some(k=>briefEqual(k,c.key))),el=$('briefPicked');
+  if(el)el.textContent=on.map(c=>c.name).join(W('、',', '))||W('选择群聊','Choose chats');
 }
 function briefPick(i,el){
   const b=briefDesk;if(!briefLive(b)||b.data.plan||b.busy)return;
@@ -378,7 +384,7 @@ function briefPick(i,el){
   if(el.checked&&b.spec.sources.length>=24){el.checked=false;return toast(W('最多选择 24 个群聊','Choose up to 24 chats'));}
   const selected=b.spec.sources.filter(k=>!briefEqual(k,key));
   if(el.checked)selected.push(key);
-  briefEdit('sources',selected);
+  briefEdit('sources',selected);briefPicked(b);
 }
 function briefEdit(key,value){
   const b=briefDesk;if(!briefLive(b)||b.data.plan||b.busy)return;

@@ -10,6 +10,7 @@ function drOpen(id) {
   if (id === 'drRelay') rlLoad();
   if (id === 'drPolicy') loadPolicy();
   if (id === 'drPush') { pushView('list'); loadPush(); }
+  const b = $(id).querySelector('.dr-b:empty'); if (b) b.innerHTML = tmLoadingState();   // 第一次打开、还没读到时不留空白
   if (!$(id).open) {
     if($(id).hasAttribute('data-ability-section'))$(id).show();else $(id).showModal();
   }

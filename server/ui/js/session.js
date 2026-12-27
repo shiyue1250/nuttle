@@ -144,6 +144,9 @@ console.assert([{ name: 'mcp__nuttle__set_work_item' }, { name: 'mcp', sum: 'nut
 // 长的、分段的、问你的，是要人读的话；其余短句是干活时的自言自语，和步骤放在一起
 const asLong = t => t.length > 160 || /\n\s*\n|^\s*([-*#|>]|\d+[.、)])/m.test(t) || /[?？]\s*$/.test(t);
 console.assert(stepOf({ name: 'Bash', sum: '运行 cd "D:/a b" && ls' })[1] === '运行 ls' && stepOf({ name: 'mcp__x__find', sum: 'mcp__x__find {}' }).join() === 'x · find,{}' && asLong('要继续吗？') && !asLong('先看一下文件。'), 'stepOf / asLong');
+// 连着几步一模一样（同一个工具、同一句话、同样的结果）并成一行，名字后写 ×N
+const stepRuns = list => list.reduce((a, h) => { a.at(-1)?.[0] === h ? a.at(-1)[1]++ : a.push([h, 1]); return a; }, []).map(([h, n]) => n > 1 ? h.replace('</b>', ` ×${n}</b>`) : h).join('');
+console.assert(stepRuns(['<b>a</b>', '<b>a</b>', '<b>b</b>', '<b>a</b>']) === '<b>a ×2</b><b>b</b><b>a</b>', 'stepRuns');
 const AS_END = ['me', 'done', 'stopped', 'error'];
 function asSteps(id) {
   const evs = ses.hist?.events || [], i = evs.findIndex(e => e.id == id), rows = [];
@@ -154,11 +157,11 @@ function asSteps(id) {
     if (e.kind === 'text') { if (asLong(e.text || '')) last = null; else rows.push(last = { t: e.text }); }
     if (e.kind === 'tool') { n++; rows.push(e.tool || {}); }
   }
-  return { t: L(['步骤', 'Steps']), n, live, h: rows.filter(x => x !== last).map(x => {   // 这一轮最后那句话对话里已经有了
+  return { t: L(['步骤', 'Steps']), n, live, h: stepRuns(rows.filter(x => x !== last).map(x => {   // 这一轮最后那句话对话里已经有了
     if (x.t != null) return `<p translate="no">${esc(x.t)}</p>`;
     const [name, sum] = stepOf(x);
     return `<div class="${x.ok === false ? 'bad' : ''}"><i aria-hidden="true">${x.ok === false ? '✗' : '✓'}</i><b translate="no">${esc(name)}</b><span translate="no">${esc(sum)}</span></div>`;
-  }).join('') };
+  })) };
 }
 // 旁边看一份成品：正文用成品页「预览」同一套转换；要改就整页打开。会话有了新内容就再取一遍（AI 可能刚改过它），取到之前照旧摆着
 function asPiece(id) {

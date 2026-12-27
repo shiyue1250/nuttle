@@ -116,6 +116,33 @@ const win = cmd => window.__TAURI_INTERNALS__?.invoke('plugin:window|' + cmd, { 
 // 弹窗的遮罩盖住了顶部拖动区：弹窗标题栏也能拖动窗口，否则窗口有一截在屏幕外时关不掉弹窗、也挪不回来
 if (window.__TAURI_INTERNALS__) document.querySelectorAll('dialog .dhd').forEach(h =>
   [h, ...h.children].filter(c => !c.matches('button,input,nt-select,a,.seg')).forEach(c => c.setAttribute('data-tauri-drag-region', '')));
+// 按住哪里一拖都能移动窗口：顶部整条、左栏、按钮、空白处。拖开 8 像素才算，点一下照旧是点；最大化时只认顶部那一条，免得碰一下就还原。
+// 按住拖动本来有别的用处的不抢（winKeep）。控件自己接管这次按住（inGrip、slideDrag）时把 winGrab 置空
+let winGrab = null, winMoved = false;
+function winKeep({ target: t, clientX: x, clientY: y }) {
+  if (t.hasAttribute('data-tauri-drag-region') || t.closest('input,textarea,select,video,audio,[contenteditable],[draggable=true]')) return true;
+  if (y > 56 && innerWidth >= screen.availWidth - 2 && innerHeight >= screen.availHeight - 2) return true;
+  const b = t.getBoundingClientRect();
+  if (t.clientWidth && (t.scrollHeight > t.clientHeight && x > b.left + t.clientLeft + t.clientWidth || t.scrollWidth > t.clientWidth && y > b.top + t.clientTop + t.clientHeight)) return true;   // 滚动条
+  if (t.closest('button,.side,.win-bar,[data-bar],.dhd,.fc-hd') || getComputedStyle(t).cursor === 'pointer') return false;   // 能点的东西上，字和图标只是标签
+  if (t.tagName === 'IMG') return true;   // 图片能拖到别的程序里
+  const r = document.caretRangeFromPoint(x, y), n = r?.startContainer;   // 正文的字留给选中，四周放宽一点：选字常从字的边上按下去
+  if (n?.nodeType !== 3 || !n.data.trim() || getComputedStyle(n.parentElement).userSelect === 'none') return false;
+  r.selectNodeContents(n);
+  return [...r.getClientRects()].some(q => x > q.left - 12 && x < q.right + 12 && y > q.top - 8 && y < q.bottom + 8);
+}
+if (window.__TAURI_INTERNALS__) {
+  const on = (k, f) => addEventListener(k, f, true);
+  on('pointerdown', e => { winMoved = false; winGrab = e.button || e.pointerType !== 'mouse' || winKeep(e) ? null : e; });
+  on('pointermove', e => {
+    if (!winGrab) return;
+    if (e.buttons !== 1) winGrab = null;
+    else if (Math.hypot(e.clientX - winGrab.clientX, e.clientY - winGrab.clientY) >= 8) { winGrab = null; winMoved = true; win('start_dragging'); }
+  });
+  on('pointerup', () => { winGrab = null; });
+  for (const k of ['selectstart', 'dragstart']) on(k, e => { if (winGrab) e.preventDefault(); });
+  on('click', e => { if (winMoved && e.detail) { winMoved = false; e.preventDefault(); e.stopImmediatePropagation(); } });   // 键盘触发的点击 detail 是 0，不拦
+}
 // 扩展心跳：后台脚本活着时每 2 秒一次；闲置约 30 秒被 Chrome 挂起后只靠每分钟一次的闹钟（background.js）。
 // 按 10 秒判断会在用户停下来不浏览时误报「已断开」，所以按闹钟周期 + 余量
 const EXT_ALIVE = 75;

@@ -168,14 +168,15 @@ const rlShown = new Set();
 function rlClient(c) {
   const q = `'${esc(c.id)}'`, show = rlShown.has(c.id);
   const seg = (k, opts) => `<div class="seg" style="justify-self:start;align-self:flex-start">${opts.map(([v, t]) => `<button class="${c[k] === v ? 'act' : ''}" onclick="rlSet({client:${q},${k}:'${v}'})">${t}</button>`).join('')}</div>`;
-  return `<div class="dr-sec">${c.id ? esc(c.name) : L(['默认', 'Default'])}</div><div class="dr-grp"><div class="dr-kv">
+  return lkFold('rl:' + c.id, c.id ? esc(c.name) : L(['默认', 'Default']), `<div class="dr-grp"><div class="dr-kv">
     <span class="sub">${L(['密钥', 'Key'])} <button type="button" class="qm" data-tip="${esc(L(['放在请求头 Authorization: Bearer <密钥>；地址相同，以密钥区分云端 AI', 'Send as header Authorization: Bearer <key>; the URL is shared and the key tells which cloud AI it is']))}">?</button></span>
     <div class="snip"><pre>${show ? esc(c.key) : '•'.repeat(24)}</pre><button class="mini" onclick="rlShown.has(${q})?rlShown.delete(${q}):rlShown.add(${q});rlRender()">${show ? L(['隐藏', 'Hide']) : L(['显示', 'Show'])}</button><button class="mini" onclick="navigator.clipboard.writeText(rl.clients.find(x=>x.id===${q}).key).then(()=>okMark(this,L(['已复制','Copied'])))">${L(['复制', 'Copy'])}</button></div></div>
     <div class="dr-kv" style="flex-flow:row wrap;align-items:center">${seg('level', [['pieces', L(['读 + 写成品', 'Read + pieces'])], ['full', L(['完全信任', 'Full trust'])]])}<button type="button" class="qm" data-tip="成品：左侧「成品」页中的报告、草稿与文章。读 + 写成品＝可读取数据，并可在成品中新建内容、修改由其创建的成品；不能修改你撰写的成品与其他数据" data-tip-en="Pieces: the reports, drafts and articles on the Pieces page. Read + pieces = read everything, plus create pieces and edit the ones it created; can't touch yours or other data">?</button>${c.level === 'full' ? `<span class="sub">${L(['可改成品、映射卡等；下载与导出仅限本机', 'Can change pieces, mappings…; downloads and exports stay local'])}</span>` : ''}</div>
     <div class="ml-row"><div class="ml-main"><b>${L(['包含微信聊天', 'Include WeChat chats'])}</b><span class="sub">${c.scope === 'all' ? L(['经官网服务器转发', 'Relayed via nuttle.dev']) : L(['关闭后无法读取微信聊天及其项目条目', 'Off: no WeChat chats or their projects'])}</span></div>${dvaSw(c.scope === 'all', `rlSet({client:${q},scope:'${c.scope === 'all' ? 'no_wechat' : 'all'}'})`)}</div>
     ${!c.calls?.length ? '' : `<div class="ml-row" style="flex-direction:column;align-items:stretch;gap:6px"><span class="sub">${L(['最近访问', 'Recent access'])}</span>
     ${c.calls.slice(0, 5).map(x => `<div class="sub" style="display:flex;gap:8px"><span style="flex:none">${fmtAgo(x.ts)}</span><code translate="no" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(x.tool)}</code>${x.ok ? '' : `<span style="color:var(--danger)" title="${esc(oneLang(x.err) || '')}">${L(['被挡 / 出错', 'Blocked / failed'])}</span>`}</div>`).join('')}</div>`}
-    ${c.id ? `<div class="dr-acts"><button class="mini" onclick="rlDrop(${q},true)">${L(['换密钥', 'New key'])}</button><button class="mini danger-t" onclick="rlDrop(${q},false)">${L(['删除', 'Remove'])}</button></div>` : ''}</div>`;
+    ${c.id ? `<div class="dr-acts"><button class="mini" onclick="rlDrop(${q},true)">${L(['换密钥', 'New key'])}</button><button class="mini danger-t" onclick="rlDrop(${q},false)">${L(['删除', 'Remove'])}</button></div>` : ''}</div>`,
+    { by: 'rlAi', open: rl.clients.length === 1, end: `<small>${c.level === 'full' ? L(['完全信任', 'Full trust']) : L(['读 + 写成品', 'Read + pieces'])}${c.calls?.length ? ' · ' + fmtAgo(c.calls[0].ts) : ''}</small>` });
 }
 // 添加云端 AI：失败不丢名字——同一个弹窗带着原名和原因再打开，可直接重试；成功才算完。
 // 每次添加各自编号：在途时又开了一次添加，旧结果只提示、不在新弹窗上弹回来
@@ -188,6 +189,7 @@ async function rlAdd(name = '', err = '') {
   let r;
   try { r = await postJ('/api/relay', { add: n.trim() }); } catch (e) { return seq === rlAddSeq ? rlAdd(n, e.message) : toast(L([`「${n.trim()}」未添加：${e.message}`, `“${n.trim()}” wasn’t added: ${e.message}`])); }
   rl = r; rlErr = ''; rlRender();
+  lkOpen([...$('rlBody').querySelectorAll('.lk-fd')].at(-1));   // 接着要抄它的密钥
   if (seq !== rlAddSeq) toast(L([`已添加「${n.trim()}」`, `Added “${n.trim()}”`]));
   if (rl.on) setTimeout(rlLoad, 2500);
 }

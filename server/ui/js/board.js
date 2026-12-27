@@ -95,8 +95,13 @@ function bdRender(el, pid) {
   const bar = el.querySelector('.lk-bt'); put(bar, top); bar.hidden = !top;
   for (const [k, , n, html] of cols) { const s = el.querySelector(`.lk-kc[data-k="${k}"]`); s.querySelector('.num').textContent = n; put(s.lastElementChild, html); }
   if (at === 'ses') put(el.querySelector('.lk-sl'), bdSesHtml(p, team));
-  // 做完的一页：不对就退回，点开看经过
-  if (done) put(el.querySelector('.lk-dn'), c.live.map(i => `<div class="lk-ln" data-id="${i.id}"><button type="button" class="lk-x" title="${esc(i.title)}" onclick="fuCard(${i.id})"><b translate="no">${esc(i.title)}</b></button><button type="button" class="lk-more lk-hv" onclick="fuSet(${i.id},{status:'doing'})">${L(['退回', 'Send back'])}</button>${bdAiBtn(i, own)}<time>${esc(fuRel(fuOn(i)))}</time></div>`).join('') || `<p class="lk-none">${L(['暂无完成的事项', 'Nothing finished yet'])}</p>`);
+  // 做完的一页：按天收成一行一组，最近一天开着；不对就退回，点开看经过
+  if (done) {
+    const day = i => fuRel(fuOn(i)), days = new Map();
+    for (const i of c.live) days.set(day(i), [...days.get(day(i)) || [], i]);
+    const by = c.live.length > 8 && days.size > 1, row = i => `<div class="lk-ln" data-id="${i.id}"><button type="button" class="lk-x" title="${esc(i.title)}" onclick="fuCard(${i.id})"><b translate="no">${esc(i.title)}</b></button><button type="button" class="lk-more lk-hv" onclick="fuSet(${i.id},{status:'doing'})">${L(['退回', 'Send back'])}</button>${bdAiBtn(i, own)}${by ? '' : `<time>${esc(day(i))}</time>`}</div>`;
+    put(el.querySelector('.lk-dn'), (by ? [...days].map(([k, l], n) => lkFold('d:' + k, esc(k), l.map(row).join(''), { n: l.length, by: 'bdDone', open: !n })) : c.live.map(row)).join('') || `<p class="lk-none">${L(['暂无完成的事项', 'Nothing finished yet'])}</p>`);
+  }
   bdDrag(el, pid, items);
 }
 // 拖到别的栏就改状态，栏内拖就是排顺序；拖起来时标题栏的「完成」和底部没摆出来的栏也能放

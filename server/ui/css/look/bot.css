@@ -2,9 +2,9 @@
 #btPane:has(>.lk-pg,>.mem-pane){display:flex;flex-direction:column;box-sizing:border-box;min-height:0;padding:0}#btPane[hidden]{display:none}
 :is(#btAuto,#btRuns)>.lk-h:first-child{margin-top:0}:is(#btPane .lk-ln,.tk-tr) .num{color:var(--ink-m);font-weight:400}#btPane .lk-ln>.sub{font-size:12.5px}
 /* 定时任务一行：上面点开改，下面是最近一次的结果，点开看那一次 */
-#btAuto .lk-h+.td-h{padding-top:4px}.sb-x{flex:1;min-width:0}.sb-x>.lk-x{display:block;width:100%}.sb-x>.lk-x:hover>b{color:var(--brand)}
+.sb-x{flex:1;min-width:0}.sb-x>.lk-x{display:block;width:100%}.sb-x>.lk-x:hover>b{color:var(--brand)}
 .sb-r{display:flex;align-items:center;gap:8px;width:100%;height:24px;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--ink-2);font-size:12.5px;font-weight:400;text-align:left}.sb-r>span:not(.f-st){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sb-r>.f-st{flex:none}.sb-r>time{margin-left:auto}button.sb-r:hover>span:not(.f-st){color:var(--brand)}
-.lk-h>.lk-sel{margin-left:auto}.lk-sel{flex:none;width:auto;min-width:0;height:30px;font-size:13.5px;--select-height:30px;--select-pad:8px;--select-line:transparent;--select-bg:transparent}
+.lk-sel{flex:none;width:auto;min-width:0;height:30px;font-size:13.5px;--select-height:30px;--select-pad:8px;--select-line:transparent;--select-bg:transparent}
 #btPane .lk-ln .ghost-pill{height:30px!important;min-height:0;padding:0 11px!important;font-size:13px!important}
 .main-area>.main.at-bot:has(#btPane:not([hidden])>:is(.lk-pg,.mem-pane)){padding:0;overflow:hidden}
 .mem-pane{flex:1;min-height:0;display:flex;flex-direction:column}.mem-pane>:where(.mem-top,.mem-add-bar,#btMemBatch,#btMemFoot){flex:none;box-sizing:border-box;width:100%;max-width:1148px;margin:0 auto;padding:0 34px}
@@ -12,6 +12,7 @@
 .mem-pane>.mem-add-bar{display:flex;gap:10px;padding-block:14px 6px;border:0;background:none}#page-bot #btPane .mem-add-bar>input{flex:1;min-width:0;height:34px;min-height:0;padding:0 12px;border:1px solid var(--line-2);border-radius:8px;background:none;font-size:14px}#page-bot #btPane .mem-add-bar>button{flex:none}
 .mem-pane>.pane-scroll{flex:1;min-height:0;box-sizing:border-box;padding:0 max(34px,calc((100% - 1080px)/2)) 24px;overflow:auto}.mem-pane>*{scrollbar-gutter:stable}.mem-pane>:not(.pane-scroll){overflow:hidden}
 .rl-list,.mem-pane .rl-list{margin:0;padding:0;border:0;border-radius:0;background:none}.rl-list>li,.mem-pane .rl-list>li{gap:6px 18px;padding:12px 0;border:0;border-bottom:1px solid var(--line)}.rl-list>li.sel{background:none}
+.rl-list>li:has(>.lk-fd){padding:0}.rl-list>li>.lk-fd{flex:1;border:0}.rl-list .lk-fd[open]>summary{align-items:baseline;padding-top:11px}.rl-list .lk-fd[open]>summary>b{white-space:normal;overflow-wrap:anywhere;font-weight:500;line-height:1.6}.rl-list .lk-fd>.rl-a{justify-content:flex-end;padding:10px 0 14px}
 .rl-t{font-size:14.5px}.rl-m,.pr-rel{color:var(--ink-m);font-size:12.5px}.rl-list .tg{padding:0;border:0;border-radius:0;background:none;color:var(--ink-m);font-size:12.5px;font-weight:600}.rl-list .tg.w{color:var(--stop)}.rl-list .tg.g{color:var(--ink-2)}
 .rl-list .rl-a .mini{height:32px;min-height:0;padding:0 12px;border:1px solid var(--line-2);border-radius:8px;background:none;box-shadow:none;color:var(--ink);font-size:13px;font-weight:500}.rl-list .rl-a .mini:hover{background:var(--fill)}.rl-list .rl-a .more>summary{width:32px;min-width:0;height:32px;min-height:0;padding:0;border:0;border-radius:8px;background:none;color:var(--ink-m)}.rl-list .rl-a .more>summary:hover{background:var(--fill);color:var(--ink)}
 .mem-pane .rl-list>li{position:relative}.mem-pane .chk-btn{position:absolute;left:-26px;top:15px;width:18px;min-width:0;height:18px;min-height:0;margin:0;border-radius:5px}.mem-pane:not(:has(.batch-bar)) .rl-list>li:not(:hover,:focus-within) .chk-btn{opacity:0}@media(hover:none){.mem-pane .chk-btn{opacity:1!important}}

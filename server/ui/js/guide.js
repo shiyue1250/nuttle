@@ -95,7 +95,7 @@ const TOURS = {
   pr: [['#cardFlow', L(['近 14 天', 'Last 14 days']), L(['悬停查看各平台每日记录和 AI 读取量，点击平台切换来源', 'Hover for captures and AI reads by platform. Select a platform to filter sources below.'])],
        ['#prHd', L(['筛选', 'Filters']), L(['按平台、项目、时间筛选；收藏的内容你的 AI 也可读取', 'Filter by platform, project or date. Your AI can also read favorites.'])],
        ['#viewPr', L(['内容', 'Content']), L(['点一行，在右侧看原文；商品等表格来源可点表头排序、筛选', 'Select an item to read it on the right. Table sources such as products sort and filter by column heading.'])]],
-  in: [['#briefChats', L(['来源范围', 'Source chats']), L(['勾选要汇总的群聊，下方预览本次用到的原话', 'Choose the chats to include. The preview shows the messages that will be used.'])],
+  in: [['#briefPaper .lk-fd', L(['来源范围', 'Source chats']), L(['点开勾选要汇总的群聊，下方预览本次用到的原话', 'Open it to choose the chats to include. The preview shows the messages that will be used.'])],
        ['#briefFoot', L(['单次运行或定时', 'Run once or daily']), L(['先单次运行看结果，再开启定时，每天按设定的时间执行', 'Run once to see the result, then turn on the daily schedule'])],
        ['#inJsw', L(['往期', 'History']), L(['数字表示简报或分析的条数，点击后在下方查看内容', 'Select a report or analysis to view it below. The number shows the item count.'])],
        ['#inRes', L(['简报', 'Brief']), L(['点击原话查看原文，选择「归入主题」或「交给项目」分配条目', 'Open a quote to check the source, then assign the item to a topic or a project'])],

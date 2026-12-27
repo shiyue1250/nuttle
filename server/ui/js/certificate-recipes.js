@@ -91,20 +91,25 @@ async function viewRecipe(id, installed) {
 }
 
 // Agent 调用记录：最近 12 次 MCP 工具调用，让人看到 Agent 拿这些数据做了什么
-// 工具的中英文名与分组（补全到 44 个；「MCP 工具清单」按分组列实际注册的工具，没在这里的归「其他」）
+// 工具的中英文名与分组；「AI 可用的工具」按分组列实际注册的，没在这里的归「其他」，界面检查会报出来
 const TOOL_GROUPS = [
   ['读数据', 'Read data', { stats: ['看库存概览', 'Overview'], list_sources: ['看数据清单', 'List sources'], query_entities: ['查实体', 'Query entities'], get_thread: ['读详情', 'Read a thread'],
-    get_versions: ['看历史版本', 'Earlier versions'], wait_for_capture: ['等新采集', 'Wait for captures'], search_products: ['检索商品', 'Search products'], get_product: ['看商品详情', 'Product details'], get_mail_briefs: ['读邮件简报', 'Read mail briefs'], get_live_summaries: ['读直播总结', 'Read live summaries'], export_all: ['导出全部', 'Export all'] }],
+    get_versions: ['看历史版本', 'Earlier versions'], wait_for_capture: ['等新采集', 'Wait for captures'], search_products: ['检索商品', 'Search products'], get_product: ['看商品详情', 'Product details'], get_mail_briefs: ['读邮件简报', 'Read mail briefs'], get_live_summaries: ['读直播总结', 'Read live summaries'], export_all: ['导出全部', 'Export all'],
+    search: ['搜全部内容', 'Search everything'], get_image: ['看图片', 'View an image'], list_things: ['看事物清单', 'List things'], get_thing: ['读一个事物', 'Read a thing'], list_objects: ['看主题、项目与事物', 'List topics, projects and things'], get_object: ['看关联的内容', 'See what’s linked'], list_devices: ['看其他设备', 'List devices'] }],
   ['原始接口与解析规则', 'Raw endpoints & mappings', { list_endpoints: ['看接口清单', 'List endpoints'], sample_raw: ['读原始响应', 'Read raw responses'], search_raw: ['搜响应正文', 'Search raw bodies'],
     add_mapping: ['登记映射', 'Add a mapping'], list_mappings: ['看解析规则', 'List mappings'], remove_mapping: ['删除映射', 'Remove a mapping'], reparse: ['重新解析', 'Reparse'], export_mapping: ['导出映射卡', 'Export a mapping card'] }],
   ['图片、视频与下载', 'Media & downloads', { list_media: ['列媒体链接', 'List media links'], download_media: ['下载媒体', 'Download media'], download_covers: ['下载主图', 'Download covers'],
     list_resources: ['列资源', 'List resources'], get_resource: ['看资源', 'Get a resource'], download_resource: ['下载资源', 'Download a resource'], list_downloads: ['看下载记录', 'List downloads'] }],
+  ['成品与零件', 'Pieces & parts', { get_piece: ['读成品', 'Read pieces'], write_piece: ['写成品', 'Write a piece'], get_parts: ['读零件', 'Read parts'], start_parts: ['开始拆零件', 'Break into parts'], submit_parts: ['交回零件', 'Submit parts'], submit_assessment: ['交回需求评估', 'Submit an assessment'], submit_case: ['交回案例', 'Submit a case'] }],
   ['分析与简报', 'Analyses & briefs', { create_insight_job: ['建分析任务', 'Create an analysis'], list_insight_jobs: ['看分析与简报', 'List analyses & briefs'], get_insight_job: ['领分析任务', 'Get an analysis'],
     get_insight_data: ['读分析数据', 'Read analysis data'], submit_insight_result: ['交回分析', 'Submit an analysis'], get_insight_result: ['读结论与简报', 'Read results & briefs'] }],
   ['知识', 'Knowledge', { get_knowledge: ['读知识', 'Read knowledge'], list_group_shares: ['读群分享', 'Read group shares'], list_group_qa: ['读群问答', 'Read group Q&A'], start_knowledge_compile: ['开始更新知识', 'Start a knowledge update'], get_knowledge_data: ['读更新知识用的内容', 'Read the content for a knowledge update'], submit_knowledge_result: ['交回知识', 'Submit knowledge'] }],
   ['项目', 'Projects', { list_work_projects: ['看项目清单', 'List projects'], get_work_project: ['读一个项目', 'Read a project'], get_work_outputs: ['读周报与报告', 'Read reports'], start_work_track: ['开始整理会话事项', 'Start tracking a chat'],
-    get_work_track_data: ['读整理用的消息', 'Read messages to track'], submit_work_track: ['交回整理的事项', 'Submit tracked items'] }],
-  ['关注、平台与申请', 'Follows, platforms & requests', { get_follow_updates: ['看关注动态', 'Follow updates'], get_watch_scope: ['看简报时间表', 'Brief schedule'], list_platforms: ['看平台清单', 'List platforms'],
+    get_work_track_data: ['读整理用的消息', 'Read messages to track'], submit_work_track: ['交回整理的事项', 'Submit tracked items'], organize_chat: ['整理一个会话', 'Organize a chat'],
+    set_work_item: ['更新看板', 'Update the board'], dispatch_items: ['派发事项', 'Dispatch items'], hand_back: ['交回结果', 'Hand back a result'], ask_decision: ['请你决定', 'Ask for a decision'], get_decision: ['读你的决定', 'Read a decision'], update_handoff: ['更新交接', 'Update the handoff'], update_plan: ['更新待办', 'Update the to-do list'] }],
+  ['协作与能力', 'Teamwork & abilities', { delegate: ['派给其他 AI', 'Give to another AI'], team_read: ['读小组消息', 'Read the group'], team_say: ['在小组发言', 'Post to the group'], get_memory: ['读长期记忆', 'Read memory'], suggest_memory: ['提议一条记忆', 'Suggest a memory'],
+    get_skill: ['读技能', 'Read a skill'], install_skill: ['安装技能', 'Install a skill'], external_service: ['使用外部服务', 'Use an external service'], browser: ['操作浏览器', 'Use the browser'] }],
+  ['关注、平台与申请', 'Follows, platforms & requests', { get_follow_updates: ['看关注动态', 'Follow updates'], list_followed_chats: ['看关注的会话', 'List followed chats'], follow_chat: ['关注会话', 'Follow a chat'], get_connect_guide: ['读接入教程', 'Read the connect guide'], get_watch_scope: ['看简报时间表', 'Brief schedule'], list_platforms: ['看平台清单', 'List platforms'],
     request_platform_change: ['申请改平台', 'Request a platform change'], request_access: ['申请你决定的事', 'Request access'], request_schedule: ['申请定时任务', 'Ask for a schedule'], ask_user_to_visit: ['请你查看', 'Ask you to visit'], get_approval: ['看审批结果', 'Check an approval'],
     list_push_targets: ['看推送地址', 'List push targets'], list_recipes: ['看配方列表', 'List recipes'], get_recipe: ['取配方', 'Get a recipe'] }],
 ];
@@ -120,6 +125,6 @@ async function showUsage() {
   $('usageHead').textContent = L([`${r.tools.length} 个工具`, `${r.tools.length} tools`]);
   put($('usageBody'), [...TOOL_GROUPS.map(g => [L([g[0], g[1]]), Object.entries(g[2]).filter(([k]) => by.has(k)).map(([k, v]) => row(k, L(v)))]),
     [L(['其他', 'Other']), rest.map(t => row(t.name, t.name))]].filter(([, rows]) => rows.length)
-    .map(([h, rows]) => `<h4 style="margin:14px 0 6px">${esc(h)}</h4><table class="tools"><tbody>${rows.join('')}</tbody></table>`).join(''));
+    .map(([h, rows]) => lkFold('t:' + h, esc(h), `<table class="tools"><tbody>${rows.join('')}</tbody></table>`, { n: rows.length, by: 'tools' })).join(''));
   dlgUsage.showModal();
 }

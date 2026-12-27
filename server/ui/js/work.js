@@ -186,7 +186,7 @@ function wkRolesRender() {
     <span class="seg">${[['client', ['客户', 'Client']], ['colleague', ['同事', 'Colleague']]].map(([k, t]) => `<button class="${m.role === k ? 'act' : ''}" onclick="wkRoleSet(${jsq(m.name)},'${k}')">${L(t)}</button>`).join('')}</span></div>`;
   const grp = (t, l) => l.length ? `<div class="wk-sec">${t} ${l.length}</div>${l.map(row).join('')}` : '';
   put($('wkRoles'), grp(L(['客户', 'Clients']), ms.filter(m => m.role === 'client')) + grp(L(['同事', 'Colleagues']), ms.filter(m => m.role === 'colleague'))
-    + grp(L(['其他成员', 'Others']), ms.filter(m => !m.role))
+    + ((l, few) => !l.length || few ? grp(L(['其他成员', 'Others']), l) : lkFold('others', L(['其他成员', 'Others']), l.map(row).join(''), { n: l.length }))(ms.filter(m => !m.role), !!q || !ms.some(m => m.role))   // 搜索时、一个都没标过时直接列
     || (q ? dsMiss(L(['没有匹配的成员', 'No matching members']), "$('wkRolesQ').value='';wkRolesRender()") : dsNone('users', L(['暂无成员', 'No members yet']))));
 }
 async function wkRoleSet(name, role) {

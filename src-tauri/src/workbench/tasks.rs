@@ -938,12 +938,18 @@ mod tests {
         let a2 = a.clone();
         let h = tokio::spawn(async move {
             track(&a2, "work", "ui", "p1", "在做跟进", async {
-                tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-                if cancelled() { Err("已取消".to_string()) } else { Ok(()) }
+                while !cancelled() { tokio::time::sleep(std::time::Duration::from_millis(10)).await; }
+                Err::<(), _>("已取消".to_string())
             }, |_| String::new()).await
         });
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        let id = list(&a.db(), None, 1).unwrap()["items"][0]["id"].as_i64().unwrap();
+        // 等它真的开跑再取消，不靠猜时间；一直没开跑就在这里报出来
+        let id = tokio::time::timeout(std::time::Duration::from_secs(20), async {
+            loop {
+                let l = list(&a.db(), None, 1).unwrap();
+                if (l["items"][0]["kind"].as_str(), l["items"][0]["status"].as_str()) == (Some("work"), Some("running")) { return l["items"][0]["id"].as_i64().unwrap(); }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        }).await.expect("任务没有开跑");
         cancel(&a, id).unwrap();
         assert!(h.await.unwrap().is_err());
         assert_eq!(card(&a.db(), id).unwrap()["status"], "dropped");
