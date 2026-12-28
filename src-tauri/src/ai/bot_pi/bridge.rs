@@ -193,7 +193,7 @@ async fn mcp(State(h):State<Arc<Host>>,headers:HeaderMap,Json(b):Json<Value>)->R
             let out=if h.question.lock().unwrap_or_else(|e|e.into_inner()).is_some(){Err("任务已停下等待用户回答".into())}
             else if name=="ask_user" {
                 if let Some(q)=args["question"].as_str().filter(|q|!q.trim().is_empty()&&q.chars().count()<=1000){
-                    *h.question.lock().unwrap_or_else(|e|e.into_inner())=Some(q.to_string());Ok("问题已记录，请结束本次执行".into())
+                    *h.question.lock().unwrap_or_else(|e|e.into_inner())=Some(q.to_string());Ok("问题会原样给用户看，答复里不要重复它，也不要说已经问过。请结束本次执行".into())
                 }else{Err("问题为空或过长".into())}
             }else if matches!(name,"list_task_files"|"read_task_file"|"create_artifact"|"publish_artifact") {
                 let c=h.execution.lock().unwrap_or_else(|e|e.into_inner()).clone();

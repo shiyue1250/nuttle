@@ -2,7 +2,7 @@
 // Run from desktop/: node src-tauri/pi-runtime/tests/model.cjs
 const fs=require('fs'),path=require('path'),http=require('http'),assert=require('assert'),os=require('os'),{spawnSync,spawn}=require('child_process'),{pathToFileURL}=require('url');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'nuttle-pi-model-'));
-const sdk=path.resolve(process.env.NUTTLE_PI_TEST_SDK||'data/pi/runtime/1.9.1/node_modules/@earendil-works/pi-coding-agent/dist/index.js');
+const sdk=path.resolve(process.env.NUTTLE_PI_TEST_SDK||'data/pi/runtime/1.12.0/node_modules/@earendil-works/pi-coding-agent/dist/index.js');
 const adapter=path.join(root,'adapter.mjs');fs.writeFileSync(adapter,fs.readFileSync('src-tauri/pi-runtime/adapter.mjs','utf8').replace("'@earendil-works/pi-coding-agent'",JSON.stringify(pathToFileURL(sdk).href)));
 const agentDir=path.join(root,'agent');let n=0;
 const op=(modelOp,args,extra={})=>new Promise(done=>{const dir=path.join(root,'run'+(++n));fs.mkdirSync(dir,{recursive:true});const f=path.join(dir,'config.json');fs.writeFileSync(f,JSON.stringify({modelOp,args,agentDir,runDir:dir,...extra}));

@@ -47,7 +47,7 @@ pub fn event(h:&super::bridge::Host,run:&str,v:&Value)->Result<(),String>{
  if v["type"]=="extension_ui_request"{let id=v["id"].as_str().ok_or("插件请求缺编号")?;if matches!(v["method"].as_str(),Some("select"|"input"|"confirm"|"editor"|"auth")){if l.interactions.len()>=64{return Err("插件待答请求过多".into())}l.interactions.insert(id.into(),event.clone());}}
  if v["type"]=="extension_ui_closed"{if let Some(id)=v["id"].as_str(){l.interactions.remove(id);}}
  if v["type"]=="control_result"{l.result=v.clone()}
- if v["type"]=="assistant_start"{l.stream_text.clear()}
+ if v["type"]=="assistant_start"{l.stream_text=v["text"].as_str().unwrap_or("").into()}
  if v["type"]=="text_delta"&&l.stream_text.len()<80000{l.stream_text.extend(v["text"].as_str().unwrap_or("").chars().take(80000usize.saturating_sub(l.stream_text.len())/4));}
  l.events.push_back(event);while l.events.len()>200{l.events.pop_front();}l.updated=store::now();
  // 主 Bot 正在做：待办清单一变就推给手机
@@ -128,13 +128,14 @@ pub async fn completion(app:&Shared,cfg:&crate::llm::Cfg,system:&str,prompt:&str
   let other=Stamp{namespace:"other".into(),epoch:s.epoch};assert!(settings(&a,&other).is_err());assert!(save(&a,&s,&json!({"revision":1,"config":{"historyMaintenance":"false"}})).is_err());
  }
  #[test]fn runtime_identity_uses_actual_model_without_private_credentials(){
-  let facts=runtime_facts(&crate::llm::Cfg{base_url:"https://api.deepseek.com".into(),model:"actual-user-model".into(),model_fast:String::new(),key:"must-not-appear-secret".into()});assert!(facts.contains("Pi coding-agent SDK"));assert!(facts.contains("1.9.1"));assert!(facts.contains("actual-user-model"));assert!(facts.contains("Node.js"));assert!(!facts.contains("must-not-appear-secret"));assert!(!facts.contains("api.deepseek.com"));assert!(facts.contains("不保证常驻"));
+  let facts=runtime_facts(&crate::llm::Cfg{base_url:"https://api.deepseek.com".into(),model:"actual-user-model".into(),model_fast:String::new(),key:"must-not-appear-secret".into()});assert!(facts.contains("Pi coding-agent SDK"));assert!(facts.contains(super::super::runtime::VERSION));assert!(facts.contains("actual-user-model"));assert!(facts.contains("Node.js"));assert!(!facts.contains("must-not-appear-secret"));assert!(!facts.contains("api.deepseek.com"));assert!(facts.contains("不保证常驻"));
  }
  #[tokio::test]async fn live_controls_interactions_and_late_identity_are_fenced(){
   let(_tmp,a)=app();let s=super::super::files::stamp(&a).unwrap();let h=Arc::new(super::super::bridge::Host::new(a.clone(),crate::llm::Cfg{base_url:"http://localhost".into(),model:"fixture".into(),model_fast:String::new(),key:String::new()},s.clone(),Arc::new(AtomicBool::new(false)),0,vec![]));
   let(reg,mut rx)=register(&h,"fixture-run").unwrap();event(&h,"fixture-run",&json!({"type":"extension_ui_request","id":"question","method":"input","title":"Synthetic"})).unwrap();assert_eq!(list(&a,&s,1,20).unwrap()["list"][0]["interactions"].as_array().unwrap().len(),1);
   let app=a.clone();let scope=s.clone();let request=tokio::spawn(async move{command(&app,&scope,"fixture-run",json!({"action":"ui_response","request_id":"question","arguments":{"value":"proof"}})).await});let cmd=rx.recv().await.unwrap();assert_eq!(cmd.value["arguments"]["value"],"proof");cmd.reply.send(Ok(json!({"accepted":true}))).unwrap();assert_eq!(request.await.unwrap().unwrap()["accepted"],true);
   let large="x".repeat(100000);event(&h,"fixture-run",&json!({"type":"control_result","ok":true,"data":{"proof":large}})).unwrap();assert_eq!(detail(&a,&s,"fixture-run").unwrap()["item"]["result"]["data"]["proof"].as_str().unwrap().len(),100000);assert_eq!(list(&a,&s,1,20).unwrap()["list"][0]["result"]["details_available"],true);
+  for(v,live)in [(json!({"type":"text_delta","text":"NOTE"}),"NOTE"),(json!({"type":"assistant_start"}),""),(json!({"type":"text_delta","text":"BODY"}),"BODY"),(json!({"type":"assistant_start","text":"BODY\n\n"}),"BODY\n\n"),(json!({"type":"text_delta","text":"END"}),"BODY\n\nEND")]{event(&h,"fixture-run",&v).unwrap();assert_eq!(list(&a,&s,1,20).unwrap()["list"][0]["stream_text"],live);}
   a.db().execute("UPDATE team_namespace_active SET epoch=epoch+1 WHERE id=1",[]).unwrap();assert!(command(&a,&s,"fixture-run",json!({"action":"state"})).await.is_err());assert!(event(&h,"fixture-run",&json!({"type":"text_delta","text":"late"})).is_err());drop(reg);
  }
 }

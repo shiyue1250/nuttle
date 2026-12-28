@@ -36,7 +36,7 @@ if(c.packageAction){
   if(resolved.installFailures?.length)throw Error(resolved.installFailures.map(e=>e.message).join('; '));
   const installed=manager.getInstalledPath(source,'user');
   let meta={};if(installed&&existsSync(resolve(installed,'package.json')))meta=JSON.parse(readFileSync(resolve(installed,'package.json'),'utf8'));
-  const manifest={name:meta.name||c.source,description:meta.description||'',version:meta.version||'local',sdk:'1.9.1',root,source:c.source,installedSource:source,hashes:[],compatibility:'Headless extensions/tools/events/commands, skills and prompt templates. Terminal UI and themes do not change Nuttle UI.'};
+  const manifest={name:meta.name||c.source,description:meta.description||'',version:meta.version||'local',sdk:'1.12.0',root,source:c.source,installedSource:source,hashes:[],compatibility:'Headless extensions/tools/events/commands, skills and prompt templates. Terminal UI and themes do not change Nuttle UI.'};
   if(source.startsWith('npm:'))manifest.url='https://www.npmjs.com/package/'+meta.name;
   else if(/^https?:\/\//.test(meta.homepage||''))manifest.url=meta.homepage;
   if(source.startsWith('git:'))manifest.gitRevision=execFileSync('git',['rev-parse','HEAD'],{cwd:installed,encoding:'utf8',windowsHide:true,timeout:10000}).trim();
@@ -119,7 +119,7 @@ const custom=builtin.map(t=>({...t,label:t.label||t.name,async execute(id,args,s
 }}));
 custom.push({name:'load_tools',label:'Load tools',description:'Search available host tools by query and activate matches, or activate exact names; up to 8 tools',parameters:{type:'object',properties:{query:{type:'string',maxLength:200},names:{type:'array',maxItems:8,items:{type:'string'}}}},async execute(id,args){const asked=(Array.isArray(args.names)?args.names:[args.names]).filter(n=>typeof n==='string'),known=asked.filter(n=>custom.some(t=>t.name===n)||extNames.has(n));/* 名字少了前缀、写错的，当搜索词去找，不当参数错误 */const query=[typeof args.query==='string'?args.query:'',...asked.filter(n=>!known.includes(n))].join(' ').trim().slice(0,200).toLowerCase();const words=query.split(/[\s,，、]+/).filter(Boolean);const found=query?custom.filter(t=>t.name!=='load_tools').map(t=>{const hay=(t.name+' '+t.description).toLowerCase();return [words.filter(w=>hay.includes(w)).length,t]}).filter(x=>x[0]).sort((a,b)=>b[0]-a[0]).slice(0,8).map(x=>x[1]):[];const names=[...new Set([...known,...found.map(t=>t.name)])].slice(0,8);if(!query&&!names.length)throw Error('Provide query or valid tool names');session.setActiveToolsByName([...new Set([...session.getActiveToolNames(),...names])]);return {content:[{type:'text',text:JSON.stringify({loaded:names,tools:names.map(name=>{const t=custom.find(t=>t.name===name);return {name,description:(t?.description||'').slice(0,240)}}),...(names.length?{}:{hint:'没有匹配的已接入工具，不要再换词搜索。本机已装的命令行程序（CLI）不是工具：load_tools 传 names:["bash"] 后直接运行它。'})})}],details:{}};}});
 // 待办清单（计划要像 todolist）：模型列出步骤、做完一步改一次状态，界面画成清单；只是呈现，不碰文件不联网
-if(c.main||c.projectSession)custom.push({name:'update_plan',label:'Plan',description:'多步任务的待办清单。动手前列出全部步骤（每步一句短话）；每做完一步、或改了做法，就把整份清单连同最新状态重发一次。',parameters:{type:'object',properties:{items:{type:'array',maxItems:12,items:{type:'object',properties:{text:{type:'string',maxLength:80},status:{type:'string',enum:['pending','doing','done']}},required:['text','status']}}},required:['items']},async execute(id,args){const items=(Array.isArray(args.items)?args.items:[]).slice(0,12).map(i=>({text:redact(String(i?.text||'')).slice(0,80),status:['pending','doing','done'].includes(i?.status)?i.status:'pending'}));emit({type:'plan',items});return {content:[{type:'text',text:'ok'}],details:{}};}});
+if(c.main||c.projectSession)custom.push({name:'update_plan',label:'Plan',description:'多步任务的待办清单。动手前列出全部步骤（每步一句短话）；每做完一步、或改了做法，就把整份清单连同最新状态重发一次，和下一步的工具放在同一次回复里一起调用。',parameters:{type:'object',properties:{items:{type:'array',maxItems:12,items:{type:'object',properties:{text:{type:'string',maxLength:80},status:{type:'string',enum:['pending','doing','done']}},required:['text','status']}}},required:['items']},async execute(id,args){const items=(Array.isArray(args.items)?args.items:[]).slice(0,12).map(i=>({text:redact(String(i?.text||'')).slice(0,80),status:['pending','doing','done'].includes(i?.status)?i.status:'pending'}));emit({type:'plan',items});return {content:[{type:'text',text:'ok'}],details:{}};}});
 for(const d of c.tools){const f=d.function;if(custom.some(t=>t.name===f.name))throw Error('Duplicate tool: '+f.name);custom.push({name:f.name,label:f.name,description:f.description,parameters:f.parameters,async execute(id,args,signal){
  if(f.name==='run_skill_script'){
   return operation(f.name,args,id,signal,async()=>{const ticket=await rpc('/execution/resolve',{...args,call_id:id},signal);
@@ -144,7 +144,11 @@ const settings=SettingsManager.create(c.cwd,agentDir,{projectTrusted:!!c.project
 if(!existsSync(resolve(agentDir,'settings.json')))settings.applyOverrides({compaction:{enabled:true,reserveTokens:7000,keepRecentTokens:c.contextWindow>100000?20000:2500},retry:{enabled:true,maxRetries:2,baseDelayMs:1000}});
 const packages=c.packages||{},extensionErrors=[],dialogs=new Map(),secrets=new Set([c.modelToken,c.toolToken].filter(Boolean));
 const redact=s=>{s=String(s);for(const key of secrets)if(key)s=s.replaceAll(key,'[redacted]');return s;};
-let extNames=new Set(),uid=0,editorText='',running=null,closing=false,session,sessionRuntime,turnLast=null;
+let extNames=new Set(),uid=0,editorText='',running=null,closing=false,session,sessionRuntime,turnLast=null,said=[],goesOn=false;
+// 只记一笔、不带回新内容的工具
+const NOTES=new Set(['update_plan','ask_user','nuttle__remember']);
+// 这一轮的答复 = 最后一次查到东西、做完事之后说的全部话：写完正文再勾清单、记一笔，后面补的那句收尾不顶掉正文。出错会重来的那条不算
+function heard(m){turnLast=m;if(['error','aborted'].includes(m.stopReason))return;const parts=m.content||[],text=parts.filter(p=>p.type==='text').map(p=>p.text).join('');if(text.trim())said.push(text);goesOn=parts.every(p=>p.type!=='toolCall'||NOTES.has(p.name));}
 const uiEvent=(method,fields={})=>{const id=process.pid+'-'+(++uid);emit({type:'extension_ui_request',id,method,...fields});return id;};
 function dialog(method,fields={},opts={}){
  if(closing)return Promise.resolve(method==='confirm'?false:undefined);
@@ -180,8 +184,8 @@ async function factory({sessionManager,sessionStartEvent}){
  extNames=new Set(tools);
  // c.thinking: the configured model's entry in Pi's own catalog plus the level the user picked; Pi builds the wire parameters, the host forwards them
  if(c.thinking&&!selected)try{result.session.setThinkingLevel(c.thinking.level)}catch{}
- // 主 Bot 每条消息都带全部工具定义太重：起始只放核心几个，读写/命令/任务文件/codemode/tool_search 用 load_tools 按名字加载
- const core=['load_tools','update_plan','ask_user','nuttle__read_guide','nuttle__dispatch','nuttle__task_status','nuttle__recall_memory','nuttle__remember'];
+ // 主 Bot 每条消息都带全部工具定义太重：起始只放核心几个、读写 / 命令、检索和看原文，其余（任务文件 / codemode / tool_search……）用 load_tools 按名字加载
+ const core=['read','write','edit','grep','find','ls','bash','powershell','nuttle__search','nuttle__get_thread','load_tools','update_plan','ask_user','nuttle__read_guide','nuttle__dispatch','nuttle__task_status','nuttle__recall_memory','nuttle__remember'];
  result.session.setActiveToolsByName(c.main?[...custom.map(t=>t.name).filter(n=>core.includes(n)),...tools.filter(n=>!['codemode','tool_search'].includes(n))]:[...custom.map(t=>t.name).filter(n=>['read','write','edit','grep','find','ls','bash','powershell','load_tools','update_plan','ask_user','list_task_files','read_task_file','create_artifact','publish_artifact','run_skill_script','nuttle__dispatch','nuttle__task_status','nuttle__recall_memory','nuttle__remember'].includes(n)),...tools]);
  return {...result,services:{cwd:c.cwd,agentDir,modelRuntime:runtime,settingsManager:settings,resourceLoader:loader,diagnostics:[]},diagnostics:[]};
 }
@@ -193,8 +197,8 @@ sessionRuntime=new AgentSessionRuntime(initial.session,initial.services,factory)
 async function bind(current){
  session=current;for(const [k,v]of Object.entries(hc.flags||{})){if(typeof v!=='boolean'&&typeof v!=='string')throw Error('Invalid extension flag');session.extensionRunner.setFlagValue(k,v)}
  session.subscribe(e=>{
-  if(e.type==='message_end'&&e.message?.role==='assistant')turnLast=e.message;
-  if(e.type==='message_start'&&e.message?.role==='assistant')emit({type:'assistant_start'});
+  if(e.type==='message_end'&&e.message?.role==='assistant')heard(e.message);
+  if(e.type==='message_start'&&e.message?.role==='assistant'){if(!goesOn)said=[];emit({type:'assistant_start',...(said.length?{text:said.join('\n\n')+'\n\n'}:{})});}
   if(e.type==='message_end'&&e.message?.role==='assistant'&&e.message.usage)emit({type:'usage',provider:e.message.provider,model:e.message.model,usage:e.message.usage});
   if(e.type==='message_update'&&e.assistantMessageEvent?.type==='text_delta')emit({type:'text_delta',text:e.assistantMessageEvent.delta});
   if(c.projectSession&&e.type==='message_end'&&e.message?.role==='assistant'){const text=(e.message.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('');if(text)emit({type:'text',text})}
@@ -218,8 +222,8 @@ const shortName=n=>String(n||'').replace(/^nuttle__/,'');
 const resultText=r=>(r?.content||[]).filter(b=>b.type==='text').map(b=>b.text).join(' ');
 function guardStop(reason){if(!guard||guard.stop)return;guard.stop=reason;void session.abort();}
 function guardStart(e){if(!guard)return;
- // 待办清单不靠系统提示词要求（不占每轮的提示词）：这一轮调到第二个工具还没列清单，就插一句提醒，只提醒一次
- if(c.main||c.projectSession){if(e.toolName==='update_plan')guard.planned=true;else if(!['load_tools','tool_search'].includes(e.toolName)&&++guard.calls===2&&!guard.planned)void session.steer(guard.zh?'（系统提醒，不是用户说的）这件事要做多步：现在先调 update_plan 列出全部步骤并标好状态，之后每做完一步更新一次，再继续做。':'(System reminder, not from the user) This takes several steps: call update_plan now with all steps and their status, update it after each step, then carry on.').catch(()=>{});}guard.args.set(e.toolCallId,e.args);
+ // 待办清单不靠系统提示词要求（不占每轮的提示词）：这一轮调到第三个工具还没列清单，就插一句提醒，只提醒一次；清单和下一步的工具一起发，不多占一次来回
+ if(c.main||c.projectSession){if(e.toolName==='update_plan')guard.planned=true;else if(!['load_tools','tool_search'].includes(e.toolName)&&++guard.calls===3&&!guard.planned)void session.steer(guard.zh?'（系统提醒，不是用户说的）这件事要做多步：下一次回复里就把 update_plan（全部步骤和状态，做完的标 done）和下一步的工具一起调用；以后每做完一步，也和再下一步的工具一起更新，不要单独为它占一次回复。':'(System reminder, not from the user) This takes several steps: in your next reply, call update_plan (all steps with their status, finished ones done) together with the tool for the next step. After each step, update it together with the tool for the following step, never in a reply of its own.').catch(()=>{});}guard.args.set(e.toolCallId,e.args);
 }
 function guardEnd(e){if(!guard)return;const text=resultText(e.result),args=guard.args.get(e.toolCallId),ok=!e.isError,err=ok?'':redact(text).replace(/\s+/g,' ').slice(0,160);
  guard.steps.push({name:e.toolName,args:redact(brief(args)).slice(0,240),ok,err});
@@ -295,10 +299,10 @@ rl.on('line',async line=>{let v;try{v=JSON.parse(line);
  if(v.op==='control'){const data=await control(v.action,v.arguments||{},v);emit({type:'control_result',id:v.id,ok:true,data});}
  else if(v.op==='prompt'){
   if(running)throw Error('A turn is already active');if(v.turn)await nextTurn(v.turn);let text=v.text,images=c.projectSession?(c.images||[]):[];if(c.main){const context=JSON.parse(text);text=context.prompt;images=context.images||[];const direct=context.latest_user_text?.trim(),name=direct?.split(/\s/,1)[0]?.slice(1);if(direct?.startsWith('/')&&(session.extensionRunner.getRegisteredCommands().some(c=>c.name===name)||session.promptTemplates.some(p=>p.name===name)||name?.startsWith('skill:')))text=direct;}
-  turnLast=null;guard={steps:[],fail:0,miss:0,calls:0,planned:false,rep:0,last:'',errRep:0,lastErr:'',args:new Map(),stop:null,zh:/[一-鿿]/.test(text)};if(c.compactFirst&&!activeCompacted){activeCompacted=true;try{await session.compact()}catch{}}running=session.prompt(text,{images});try{await running;}finally{running=null}
+  turnLast=null;said=[];goesOn=false;guard={steps:[],fail:0,miss:0,calls:0,planned:false,rep:0,last:'',errRep:0,lastErr:'',args:new Map(),stop:null,zh:/[一-鿿]/.test(text)};if(c.compactFirst&&!activeCompacted){activeCompacted=true;try{await session.compact()}catch{}}running=session.prompt(text,{images});try{await running;}finally{running=null}
   if(c.main)try{writeFileSync(activeFile,JSON.stringify(session.getActiveToolNames().slice(-40)))}catch{}
   const did=guardDid();if(guard.stop){const report=guardReport();guard=null;emit({type:'done',text:report,steps:did,stopped:true});return;}guard=null;
-  if(extensionErrors.length)throw Error('Pi package error: '+JSON.stringify(extensionErrors).slice(0,1000));if(turnLast?.stopReason==='error')throw Error(turnLast.errorMessage||'Provider failed');if(turnLast?.stopReason==='aborted')throw Error('Execution cancelled');const answer=(turnLast?.content||[]).filter(p=>p.type==='text').map(p=>p.text).join('');emit({type:'done',text:answer||(text.trim().startsWith('/')?'命令已完成。':''),steps:did});
+  if(extensionErrors.length)throw Error('Pi package error: '+JSON.stringify(extensionErrors).slice(0,1000));if(turnLast?.stopReason==='error')throw Error(turnLast.errorMessage||'Provider failed');if(turnLast?.stopReason==='aborted')throw Error('Execution cancelled');const answer=said.join('\n\n');emit({type:'done',text:answer||(text.trim().startsWith('/')?'命令已完成。':''),steps:did});
  }else if(v.op==='cancel'){authAbort?.abort();for(const d of [...dialogs.values()])d.finish(d.method==='confirm'?false:undefined);await session.abort();emit({type:'cancelled'});}
  else if(v.op==='close'){closing=true;authAbort?.abort();for(const d of [...dialogs.values()])d.finish(d.method==='confirm'?false:undefined);await session.abort();if(running)await running.catch(()=>{});await sessionRuntime.dispose();rl.close();}
 }catch(e){if(v?.op==='control')emit({type:'control_result',id:v.id,ok:false,error:redact(e)});else emit({type:'error',message:redact(e)});if(closing)rl.close();}});

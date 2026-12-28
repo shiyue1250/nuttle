@@ -13,12 +13,12 @@ pub(crate) fn sse(v:Value)->axum::response::Response{
 }
 
 #[tokio::test]
-#[ignore="Explicit full locked SDK integration; requires the independently installed Pi1.9.1/Node22 fixture"]
+#[ignore="Explicit full locked SDK integration; requires the independently installed Pi1.12.0/Node22 fixture"]
 async fn full_sdk_main_child_artifacts_and_scoped_memory(){
     let dir=std::env::temp_dir().join(format!("nuttle-pi-e2e-{}",hex::encode(crate::carry::random::<8>())));
     let _data=store::TempDir(dir.clone());let app=Arc::new(store::open(dir).unwrap());
     let _work=store::TempDir(runtime::work_root(&app).unwrap());
-    let sdk_dir=std::env::var_os("NUTTLE_PI_TEST_SDK_DIR").map(std::path::PathBuf::from).unwrap_or_else(||std::path::PathBuf::from("F:/CCProjects/Nuttle/data/pi/runtime/1.9.1"));let sdk=sdk_dir.as_path();
+    let sdk_dir=std::env::var_os("NUTTLE_PI_TEST_SDK_DIR").map(std::path::PathBuf::from).unwrap_or_else(||std::path::PathBuf::from("F:/CCProjects/Nuttle/data/pi/runtime/1.12.0"));let sdk=sdk_dir.as_path();
     let fixture_node=std::env::var_os("NUTTLE_PI_TEST_NODE").map(std::path::PathBuf::from).unwrap_or_else(||std::path::PathBuf::from("C:/Program Files/nodejs/node.exe"));let node=fixture_node.as_path();
     runtime::seed_test_runtime(&app,sdk,node).unwrap();
     let requests=Arc::new(Mutex::new(Vec::<Value>::new()));let captured=requests.clone();let bad_input=Arc::new(Mutex::new(String::new()));let bad=bad_input.clone();let inflight=Arc::new(AtomicUsize::new(0));let peak=Arc::new(AtomicUsize::new(0));let live=inflight.clone();let high=peak.clone();
