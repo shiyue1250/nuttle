@@ -42,10 +42,13 @@ async fn full_sdk_main_child_artifacts_and_scoped_memory(){
     crate::llm::set_pi_models(&app.db(),&json!([{"provider":"fixture","id":"fixture","name":"fixture","reasoning":true,"image":true}]));host::set_native_model(&app,"fixture","fixture").unwrap();
     {let db=app.db();store::set_setting(&db,"llm_consent","pi-native://fixture").unwrap();
         crate::bot_memory::save(&db,&json!({"content":"明确要求：只使用本次受管目录","source":"user:fixture"}),true).unwrap();}
+    let old=app.data.join("pi/runtime/1.9.1");std::fs::create_dir_all(old.join("node_modules")).unwrap();
     let main_prompt=json!({"prompt":"MAIN_SECRET_CONTEXT: create the fixture report","images":[]}).to_string();
     let result=main(&app,&main_prompt,"Use create_artifact to produce the requested report.",vec![],files::stamp(&app).unwrap()).await.unwrap();assert!(result.0.contains("HOST_AND_SDK_ROUNDTRIP_OK"));assert!(result.0.contains("/api/bot/artifacts?id="));
     assert!(requests.lock().unwrap().iter().any(|r|r["messages"].as_array().unwrap().iter().any(|m|m["role"]=="assistant"&&m["reasoning_content"]=="SDK_PRIVATE_REASONING_PROOF")),"SDK must replay provider reasoning for tool continuation");
     assert!(!result.0.contains("SDK_PRIVATE_REASONING_PROOF"),"private reasoning is not the final answer");
+    for _ in 0..100{if !old.exists(){break}tokio::time::sleep(std::time::Duration::from_millis(50)).await;}
+    assert!(!old.exists(),"the older engine is removed once the new one has finished a turn");
     // 主对话一轮结束后进程留着，下一句用同一个进程接着答
     let first=protocol::warm_pid().expect("main Bot process kept after a finished turn");
     let again=main(&app,&json!({"prompt":"WARM_SECOND_TURN","latest_user_text":"WARM_SECOND_TURN","images":[]}).to_string(),"Use create_artifact to produce the requested report.",vec![],files::stamp(&app).unwrap()).await.unwrap();assert!(again.0.contains("HOST_AND_SDK_ROUNDTRIP_OK"));

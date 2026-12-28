@@ -146,6 +146,7 @@ async fn run_inner(node:&Path,adapter:&Path,config:&Path,h:Arc<Host>,initial:Val
             if h.task_id!=0&&h.project_session.is_none()&&v["stopped"]==true{break Err(text)}
             break h.check().map(|_|text)}
     };
+    if result.is_ok(){super::runtime::remove_retired(&h.app);}
     // 旧会话文件打不开时不能每轮都卡在它上面：没等到 ready 就失败，下一轮开新会话
     // 连着 3 次都起不来才换新会话：原来失败一次就丢，一次和会话文件无关的启动错误（工具重名）让 Bot 丢了此前的全部会话上下文
     static STARTS_FAILED:std::sync::atomic::AtomicU32=std::sync::atomic::AtomicU32::new(0);

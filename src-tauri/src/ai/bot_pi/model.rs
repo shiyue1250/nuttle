@@ -63,7 +63,7 @@ async fn one(app: &Shared, op: &str, args: Value, providers: Value, sender: Opti
     let config = dir.join("config.json");
     // 配置里可能有 Key（set_key）：只给自己看，用完连目录一起删
     match super::private_write(&config, json!({ "modelOp": op, "args": args, "providers": providers, "agentDir": profile, "runDir": dir }).to_string().as_bytes()) {
-        Ok(()) => run(app, &profile, &dir, &config, lease).await,
+        Ok(()) => run(app, &profile, &dir, &config, lease).await.inspect(|_| super::runtime::remove_retired(app)),
         Err(e) => Err(e),
     }
 }

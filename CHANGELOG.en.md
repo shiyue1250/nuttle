@@ -73,7 +73,11 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Improved: Faster search in raw records
 - Improved: An alert when Channels capture stops, and built-in plugins update with the app
 - Improved: A replaced experience entry opens the one that replaced it
+- Improved: The Bot gets things done faster
+- Improved: The old version of Pi is deleted after an upgrade and no longer takes up space
 - Fixed: Posts with comments opened without their text
+- Fixed: The Bot's reply sometimes showed only its last sentence
+- Fixed: A question from the Bot was sometimes missing
 - Fixed: Task records stayed at "Running" after the page was reloaded
 - Fixed: Chinese measure words left in the English interface
 - Fixed: The user group entry in Settings could not be clicked

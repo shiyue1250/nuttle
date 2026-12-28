@@ -170,6 +170,37 @@ pub fn prewarm(app: &Shared) {
         tokio::spawn(async move { let _ = ensure(&a).await; });
     }
 }
+/// 换下来的引擎目录：比现在低的版本，还有没装完的、校验不过换下来的（名字是 1.12.stage-…、1.9.invalid-…）。
+/// 比现在高的不算，可能是更新的囤囤鼠装的
+fn retired(name: &str) -> bool {
+    let part = name.split_once(".stage-").or_else(|| name.split_once(".invalid-")).map(|(v, _)| format!("{v}.0"));
+    let semver = crate::registry::semver;
+    semver(part.as_deref().unwrap_or(name)).zip(semver(VERSION)).is_some_and(|(v, now)| v < now || (part.is_some() && v == now))
+}
+/// 新引擎做成一件事以后，后台删掉换下来的。每次运行只做一遍；没删掉的（Windows 上文件还被占着）下次启动再删
+pub fn remove_retired(app: &Shared) {
+    static DONE: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+    // 正在装就先不动
+    let Ok(slot) = INSTALL.try_lock() else { return };
+    {
+        let mut done = DONE.lock().unwrap_or_else(|e| e.into_inner());
+        if done.contains(&app.data) { return }
+        done.push(app.data.clone());
+    }
+    let dir = app.data.join("pi/runtime");
+    tokio::task::spawn_blocking(move || { let _slot = slot; sweep(&dir) });
+}
+fn sweep(dir: &Path) {
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        // 链接不算目录，不会跟进去删
+        if !retired(&name) || !e.file_type().is_ok_and(|t| t.is_dir()) { continue }
+        match std::fs::remove_dir_all(e.path()) {
+            Ok(()) => crate::slog!("[nuttle] 旧版 Pi 已删：{name}"),
+            Err(error) => crate::elog!("[nuttle] 旧版 Pi 没删掉，下次启动再删：{name}：{error}"),
+        }
+    }
+}
 fn refresh_adapter(root:&Path)->Result<(),String>{
     let marker=root.join("installed.json");let mut value:Value=serde_json::from_slice(&super::files::secure_read(&marker,8*1024*1024)?).map_err(|e|e.to_string())?;
     if value["version"]!=VERSION||value["lock"]!=super::files::digest(include_bytes!("../../../pi-runtime/package-lock.json")){return Err("SDK锁文件不匹配".into())}
@@ -286,5 +317,23 @@ mod setup_tests {
         assert_eq!(progress()["state"], "ready");
         assert_eq!(progress()["error"], "");
         states().lock().unwrap().remove(&app.data);
+    }
+
+    #[test]
+    fn only_replaced_engine_copies_are_removed() {
+        let dir = std::env::temp_dir().join(format!("nuttle-old-pi-{}", hex::encode(crate::carry::random::<8>())));
+        let _data = store::TempDir(dir.clone());
+        let at = |name: &str| dir.join("runtime").join(name);
+        let gone = [at("1.5.2"), at("1.9.1"), at("1.9.1").with_extension("invalid-0a1b"), at(VERSION).with_extension("stage-0a1b"), at(VERSION).with_extension("invalid-0a1b")];
+        let kept = [at(VERSION), at("999.0.0"), at("999.0.0").with_extension("stage-0a1b"), at("1.9.1-mine"), at("backup"), dir.join("elsewhere")];
+        for p in gone.iter().chain(&kept) {
+            std::fs::create_dir_all(p.join("node_modules")).unwrap();
+            std::fs::write(p.join("node_modules/file"), b"x").unwrap();
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(dir.join("elsewhere"), at("1.0.0")).unwrap();
+        sweep(&dir.join("runtime"));
+        for p in &gone { assert!(!p.exists(), "{}", p.display()); }
+        for p in &kept { assert!(p.join("node_modules/file").is_file(), "{}", p.display()); }
     }
 }
