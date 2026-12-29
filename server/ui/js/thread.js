@@ -206,12 +206,12 @@ function wcImport() {
   inp.click();
 }
 // 囤囤鼠编号（原「复制给 AI」按钮）：AI 读得到的东西都有一个——帖子、会话等常驻在页头，评论、消息等单条悬停才出现。
-// 显示 🐹 #编号末 6 位，点一下复制「标题」nuttle:平台/类型/编号，粘给接入了囤囤鼠的 AI 就能读到这一条
+// 显示 #编号末 6 位加复制图标，点一下复制「标题」nuttle:平台/类型/编号，粘给接入了囤囤鼠的 AI 就能读到这一条
 // 所有「交给 AI」的地方都是这个牌子（前端显示全换）：复制的是编号还是一段文字看场合，onclick 决定
 // 编号一律 6 位：纯数字的前面补 0，牌子等宽才排得成一列
 const refId = s => /^\d{1,5}$/.test(s) ? s.padStart(6, '0') : s;
 const refTag = (label, on, hov) => `<button class="ref${hov === 'sm' ? ' sm' : hov ? ' hov' : ''}" translate="no" onclick="event.stopPropagation();${on}"
-    title="${L(['囤囤鼠编号：点击复制，粘贴给你的 AI', 'Nuttle ID: click to copy, then paste it to your AI'])}"><span class="h">#</span>${esc(refId(String(label)))}</button>`;
+    title="${L(['囤囤鼠编号：点击复制，粘贴给你的 AI', 'Nuttle ID: click to copy, then paste it to your AI'])}"><span class="h">#</span>${esc(refId(String(label)))}${hov ? '' : ndsIcon('copy')}</button>`;
 const refChip = (p, k, id, title, hov) => {
   const t = (title || '').toString().replace(/\s+/g, ' ').slice(0, 60), s = String(id);
   return refTag(s.replace(/@[a-z]+$/i, '').slice(-6), 'refCopy(this)', hov).replace('<button ', `<button data-ref="${esc(`${t ? `「${t}」` : ''}nuttle:${p}/${k}/${s}`)}" `);
@@ -328,7 +328,7 @@ function renderThread() {
   put($('thLeft'), `${cite ? thCiteHtml(cite) : ''}<div class="th-title${it.title && it.title.length < 100 && !/\n/.test(it.title.trim()) ? '' : ' plain'}" translate="no">${wxEmo(esc(head))}</div>
     <div class="lk-mt th-meta" translate="no">${who ? `<b>${who}</b>` : ''}${by2 ? `<span>${esc(by2)}</span>` : ''}${!r.device && thAuthor(r)?.on ? `<span>${L(['已关注', 'Following'])}</span>` : ''}${facts
       .map(c => `<span${types[c] === 'unix_s' ? ` title="${esc(thTime(it[c]))}"` : ''}>${types[c] === 'int' ? `${esc(lbl[c] || c)} <b>${esc(Number.isFinite(+it[c]) ? new Intl.NumberFormat(LANG === 'en' ? 'en' : 'zh-CN', { notation: 'compact', maximumFractionDigits: 1 }).format(+it[c]) : String(it[c]))}</b>` : esc(types[c] === 'unix_s' ? (times > 1 ? `${lbl[c] || c} ` : '') + fmtAgo(+it[c]) : thValue(it[c], types[c]))}</span>`).join('')}</div>${!inText && (pics.length || res || (cover && it[cover]) || isLive) ? `<div class="th-media${pics.length ? ' th-car' : ''}${isVid ? ' th-mv' : ''}${vs ? ' sized' : ''}" style="${ar}">${media}</div>` : ''}
-    ${thText(r)}${['post', 'note', 'article', 'link'].includes(r.kind) && r.platform !== 'x' && !it.blocks && !prBodyText(it) ? textGap(!r.device && thUrl(r)) : r.platform === 'scys' && (it.content || '').length > 300 ? textGap(!r.device && thUrl(r), W('以上为正文开头', 'The post continues on the page')) : ''}${thAtts(r)}${thFields(r)}
+    ${r.platform === 'weixin' && r.kind === 'video' && !r.device && !res && +it.duration_s ? textGap('', W('视频文件未记录，在微信里播放后可下载', 'No video file yet — play it in WeChat to make it downloadable')) : ''}${thText(r)}${['post', 'note', 'article', 'link'].includes(r.kind) && r.platform !== 'x' && !it.blocks && !prBodyText(it) ? textGap(!r.device && thUrl(r)) : r.platform === 'scys' && (it.content || '').length > 300 ? textGap(!r.device && thUrl(r), W('以上为正文开头', 'The post continues on the page')) : ''}${thAtts(r)}${thFields(r)}
     ${thVer.key === `${r.platform}/${r.kind}/${r.id}` ? thVer.html : ''}${r.platform === 'wechat-chat' && r.kind === 'chat' ? wcLeft(r) : ''}`);
   put($('thSide'), `<!--${esc(`${r.platform}/${r.kind}/${r.id}`)}-->${thAlso(r)}<div class="th-kb" id="thKb"></div><div class="th-parts" id="thParts" hidden></div>`);
   put($('thStar'), thStar(r));

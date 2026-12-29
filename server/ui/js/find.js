@@ -65,7 +65,7 @@ function kpCompare(i){
 }
 function kpPairRender(){
   put($('kpPair'),kpPair.map((x,i)=>`<article><div class="sub">${esc(kpByline(x))}</div>
-    <b translate="no">${esc(x.title||x.id)}</b>
+    <b translate="no">${esc(x.title||noTitle())}</b>
     <button class="mini" onclick="kpReadPair(${i})">${L(['回原文','Open source'])}</button>
     <button class="mini" onclick="kpPair.splice(${i},1);++kpPairEpoch;kpPairRender();kpRender()">${L(['移除','Remove'])} </button></article>`).join('')+(kpPair.length?`<button class="mini" id="kpReview" onclick="kpReviewItems()">${L(['带着对照内容核对事项','Review pending decisions'])}</button>`:''));
 }
@@ -75,7 +75,7 @@ async function kpReviewItems(){
   const data=await req('/api/work/today').catch(()=>null);
   if(!dlgK.open||epoch!==kpPairEpoch||gen!==teamPageGeneration)return;
   if(!Array.isArray(data?.items))return toast(L(['事项读取失败，可重试','Could not load decisions. Try again.']));
-  put($('fuCompare'),`<b>${L(['对照资料 · 仅供核对，不写入事项','Reference only · not attached to tasks'])}</b>`+kpPair.map(x=>`<p translate="no">${esc(x.title||x.id)}<br><small>${esc(kpByline(x))}</small></p>`).join(''));
+  put($('fuCompare'),`<b>${L(['对照资料 · 仅供核对，不写入事项','Reference only · not attached to tasks'])}</b>`+kpPair.map(x=>`<p translate="no">${esc(x.title||noTitle())}<br><small>${esc(kpByline(x))}</small></p>`).join(''));
   fuCheck(data.items.filter(fuChk));
 }
 function kpReadPair(i){

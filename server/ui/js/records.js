@@ -88,7 +88,7 @@ const PR_ICON = { mail: 'mail', video: 'tri', live: 'circlePlay', message: 'chat
 function prFace(r, ro) {
   const v = c => c && r[c] != null && r[c] !== '' ? r[c] : null, msg = r.__kind === 'message', when = prWhen(r, ro.time, v(ro.time));
   // 没有标题的（纯图笔记等）用正文开头当标题，不露内部编号；群里的一句话，这句话就是标题
-  const teaser = prTeaser(prBodyText(r, ro)), own = !msg && v(ro.title), title = String(own || (msg && teaser) || r.chat_name || teaser || r.__id);
+  const teaser = prTeaser(prBodyText(r, ro)), own = !msg && v(ro.title), title = String(own || (msg && teaser) || r.chat_name || teaser || noTitle());
   const by = auOf(r.__platform, r)?.name || String(v(ro.author) ?? ''), who = msg ? [by, r.chat_name].filter(Boolean).join(' · ') : by || appOf(r.__platform, r.__kind).name;
   const can = prKey(r);
   return { v, msg, when, teaser, own, title, who, can, sel: can && prSel.has(can), fav: isFav(r.__tags), cov: v(ro.cover) || (typeof r.cover === 'string' && r.cover) };

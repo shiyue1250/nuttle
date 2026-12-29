@@ -42,6 +42,7 @@ const catOf = p => CATALOG.find(c => c.id === p || (c.packs || []).includes(p) |
 const EN1 = /(^|[\s>(·“"+])1((?:<\/\w+>)? (?:AI |more |new |selected |open |saved |unread |running |original |possible )?)(models|commands|edits|items|days|hours|minutes|seconds|weeks|months|times|messages|sources|quotes|emails|comments|shots|members|posts|capabilities|chats|tokens|projects|records|steps|findings|solutions|pieces|images|replies|attachments|groups|lives|pages|seats|results|chars|characters|notes|schedules|topics|versions|requests|calls|platforms|things|shares|files|asks|participants|materials|clips|segments|searches|terms|devices|endpoints|interfaces|excerpts|roles|downloads|favorites|hits|passages|memories|skills|tasks|keyframes|suggestions|notices|reminders|merges|decisions|checks|tools|reads|batches|runs|pairs|questions|assessments|folders|sessions|products|videos|beats|people|sites|plugins|accounts|jobs|analyses|likes|views|errors|lines|words|rules|cases)\b/g;
 const en1 = s => typeof s === 'string' && s.includes('1') ? s.replace(EN1, (m, a, q, n) => a + '1' + q + (n === 'people' ? 'person' : n === 'analyses' ? 'analysis' : n.endsWith('ies') ? n.slice(0, -3) + 'y' : /(?:ch|sh|x|ss)es$/.test(n) ? n.slice(0, -2) : n.slice(0, -1))) : s;
 const L = pair => LANG === 'en' ? en1(pair[1] || pair[0]) : pair[0];
+const noTitle = () => L(['无标题', 'Untitled']);   // 没有标题也没有正文的内容写这个，不拿内部编号顶替
 const zu = s => LANG === 'en' ? '' : s;   // 只有中文要写的量词（份、条…）；L 的英文留空会退回中文
 // 图标字：英文界面用英文名首字母
 const letterOf = it => LANG === 'en' ? [...L(it.name)][0].toUpperCase() : it.letter;

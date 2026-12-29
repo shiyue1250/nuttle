@@ -62,6 +62,11 @@ body.can-back :is(#rdBack,#pcView>.page-hd>.pf-back,.pc-shd .back-btn){display:n
 button.mini.danger,#svcPanel button.danger{border-color:var(--line-2);background:none;color:var(--nds-alert)}
 /* 翻页：当前页有底色，其余只有字 */
 .pg-btn,.pg-btn:hover{min-width:28px;height:28px;min-height:0;padding:0 6px;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--ink-m);font-size:13px;font-weight:400}.pg-btn:hover:not(:disabled){color:var(--ink)}.pg-btn:is(.act,.act:hover,[aria-current=page]){background:var(--fill);color:var(--ink);font-weight:600}
+/* 右上角「最近记下」：入口在窗口按钮左边；清单贴着它往下开，标题行不动，下面自己滚 */
+#capBtn{margin-left:auto;margin-right:var(--win-r);color:var(--ink-2)}#capBtn:hover,:root:has(#capPop:popover-open) #capBtn{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)}
+.ent-space #capBtn,body.smp-on #capBtn{display:none}@media(max-width:640px){#capBtn{display:none}}
+#capPop{inset:56px calc(var(--win-r) + 8px) auto auto;width:460px;max-height:min(620px,calc(100vh - 72px));padding:10px 6px 6px 16px;overflow:hidden}#capPop .rp-h{flex:none;padding:0 10px 4px 0}
+.cap-l{min-height:0;padding-right:10px;overflow-y:auto;scrollbar-gutter:stable}.cap-l>.lk-ln:last-child{border-bottom:0}.cap-l>.lk-ln{gap:10px}.cap-l .mini{flex:none;height:30px;padding:0 8px}
 /* 左上角的采集状态、左下角的我的空间：一行一项，不垫底色块 */
 .rail-pop hr{height:1px;margin:6px 10px;border:0;background:var(--line)}.rail-pop .rp-ind{display:contents}
-.rail-pop .rp-h{padding:4px 4px 6px 10px}.rail-pop .rp-h b{font-size:14.5px;font-weight:600}.rail-pop .rp-ok{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:0;background:none;color:var(--ink-2);font-size:14px;font-weight:400}.rail-pop .rp-ok svg{flex:none;color:var(--brand)}.rail-pop .rp-row{padding:8px 4px 8px 10px;border-radius:0;background:none}.rail-pop .rp-row b{font-size:14px;font-weight:500}.rail-pop .rp-row small{color:var(--ink-m);font-size:12.5px}
+.rail-pop .rp-h{padding:4px 4px 6px 10px;border-bottom:0;background:none}.rail-pop .rp-h b{font-size:14.5px;font-weight:600}.rail-pop .rp-ok{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:0;background:none;color:var(--ink-2);font-size:14px;font-weight:400}.rail-pop .rp-ok svg{flex:none;color:var(--brand)}.rail-pop .rp-row{padding:8px 4px 8px 10px;border-radius:0;background:none}.rail-pop .rp-row b{font-size:14px;font-weight:500}.rail-pop .rp-row small{color:var(--ink-m);font-size:12.5px}

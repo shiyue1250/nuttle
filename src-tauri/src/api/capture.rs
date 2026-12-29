@@ -1157,7 +1157,6 @@ pub(super) fn resource_filter(plugin: &str, keyword: &str, filters: &[store::Fil
     (w, args)
 }
 
-/// 实体行对应的资源 id（卡的 resource 声明：资源字段 = 实体字段，目前按标题）
 /// 当前筛选结果对应的全部资源 id（批量下载用，最多 1000 条）
 pub(super) fn download_ids(db: &rusqlite::Connection, src: &str, set: &str, filters: &[store::Filt], keyword: &str) -> rusqlite::Result<Vec<i64>> {
     if let Some(plugin) = src.strip_prefix("resource:") {

@@ -185,7 +185,7 @@ button.ds-cell:hover,button.ds-flat:hover,.ds-nav button:hover,.ds-tool:hover,.d
   --btn-bg:var(--brand);--btn-fg:#fff;--nut:#E2A03A;--cap:#8A5A24;--stop:#C8402F;--acorn:#7A5208;--acorn-soft:var(--fill);--nds-alert:#A5301F;--nds-warn:var(--fill);
   --shadow-card:0 0 #0000;--shadow-win:0 1px 2px rgba(20,26,22,.05),0 12px 32px -18px rgba(20,26,22,.22);--nds-lift:0 20px 50px -14px rgba(20,26,22,.32),0 0 0 1px rgba(20,26,22,.08);
   --glow:linear-gradient(transparent,transparent);--r-xl:12px;--r-lg:10px;--nds-pad:clamp(20px,2.4vw,34px);
-  --nds-rail:248px;--nds-bar:46px;--nds-top:54px;--bar-r:12px;--nds-h1:24px;--nds-h2:18px;--nds-h3:16px;--nds-body:15px;--nds-ui:14px;
+  --nds-rail:248px;--nds-bar:46px;--nds-top:54px;--win-r:12px;--bar-r:calc(var(--win-r) + 34px);--nds-h1:24px;--nds-h2:18px;--nds-h3:16px;--nds-body:15px;--nds-ui:14px;
   --nds-small:13px;--nds-mini:12.5px;--nds-btn:36px;--nds-compact:32px;--nds-round:8px;
 }
 :root[data-nds][data-theme="night"] {
@@ -195,7 +195,8 @@ button.ds-cell:hover,button.ds-flat:hover,.ds-nav button:hover,.ds-tool:hover,.d
   --shadow-win:0 14px 36px -18px rgba(0,0,0,.7);--nds-lift:0 22px 56px -14px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.1);
 }
 :root.side-mini{--nds-rail:56px}
-.tauri:not(.mac){--bar-r:146px}
+.tauri:not(.mac){--win-r:146px}   /* --win-r 让出窗口按钮，--bar-r 再加「最近记下」那一个 */
+@media(max-width:640px){:root[data-nds]{--bar-r:var(--win-r)}}
 :root[data-nds] body{color:var(--ink)}
 :root[data-nds] .app.nds-workspace{background:var(--bg)}
 .nds-glyph,[data-nds-icon]{display:inline-flex;flex:none;align-items:center;justify-content:center;font-style:normal}

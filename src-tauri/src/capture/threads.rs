@@ -330,19 +330,22 @@ pub fn thread_skip(app: &Shared, platform: &str, kind: &str, id: &str, skip: &[&
     Ok(out)
 }
 
-/// 卡的 `resource.match`：{资源侧: 实体字段}，取第一条。资源侧是 `title`（同标题，视频号），
-/// 或 `meta:<键>`（资源 metadata 里的字段，如 X 的 `meta:x.tweetId` 对帖子 id）。
-/// 返回 (资源表上的 SQL 表达式, 实体字段)；键不合法时返回 None（它会拼进 SQL）
-pub(crate) fn resource_match(spec: &Value) -> Option<(String, String)> {
-    let (k, field) = spec["match"].as_object()?.iter().next()?;
-    let expr = match k.strip_prefix("meta:") {
-        None if k == "title" => "title".to_string(),
-        Some(key) if !key.is_empty() && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_') => {
-            format!("json_extract(data, '$.metadata.\"{key}\"')")
-        }
-        _ => return None,
-    };
-    Some((expr, field.as_str()?.to_string()))
+/// 卡的 `resource.match`：{资源侧: 实体字段}。资源侧是 `meta:<键>`（资源 metadata 里的字段，如 X 的 `meta:x.tweetId` 对帖子 id），
+/// 或 `title`（同标题）。标题会重名、会空着，所以排在最后，只给没有编号的资源用（视频号早先下的那批）。
+/// 每项是 (资源表上的 SQL 表达式, 实体字段)；不合法的键不要（它会拼进 SQL）
+pub(crate) fn resource_match(spec: &Value) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = spec["match"].as_object().into_iter().flatten().filter_map(|(k, field)| {
+        let expr = match k.strip_prefix("meta:") {
+            None if k == "title" => "title".to_string(),
+            Some(key) if !key.is_empty() && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_') => {
+                format!("json_extract(data, '$.metadata.\"{key}\"')")
+            }
+            _ => return None,
+        };
+        Some((expr, field.as_str()?.to_string()))
+    }).collect();
+    out.sort_by_key(|(expr, _)| expr == "title");
+    out
 }
 
 /// 卡的 `resource.kinds`：只认这几类资源（如小红书一篇笔记同时有图集、单图、正文三类资源，只关联视频）
@@ -367,22 +370,25 @@ pub fn resource_id(db: &Connection, spec: &Value, data: &Value) -> Option<i64> {
 /// 按标题对视频号视频没有索引，每行扫一遍）。同一个键有几条资源时取最近看到的
 pub fn resource_ids(db: &Connection, spec: &Value, datas: &[&Value]) -> Vec<Option<i64>> {
     let mut out = vec![None; datas.len()];
-    let (Some(plugin), Some((expr, field))) = (spec["plugin"].as_str(), resource_match(spec)) else { return out };
-    let keys: Vec<Option<String>> = datas.iter().map(|d| d.get(&field).filter(|v| !v.is_null()).map(sid).filter(|v| !v.is_empty())).collect();
-    let want: Vec<&str> = keys.iter().flatten().map(String::as_str).collect();
-    if want.is_empty() {
-        return out;
-    }
-    // 按 last_seen 从旧到新读，后读到的覆盖前面的 = 取最近看到的
-    let sql = format!("SELECT CAST({expr} AS TEXT), id FROM resources WHERE plugin=? AND {expr} IN ({}){} ORDER BY last_seen", vec!["?"; want.len()].join(","), kinds_sql(spec));
-    let mut found = std::collections::HashMap::new();
-    if let Ok(mut st) = db.prepare(&sql) {
-        if let Ok(rows) = st.query_map(rusqlite::params_from_iter(std::iter::once(plugin).chain(want)), |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))) {
-            found.extend(rows.flatten());
+    let Some(plugin) = spec["plugin"].as_str() else { return out };
+    let mut no_id = String::new();   // 前面几项在资源上都空着，才轮到后面的
+    for (expr, field) in resource_match(spec) {
+        let keys: Vec<Option<String>> = datas.iter().zip(&out).map(|(d, o)| d.get(&field).filter(|v| o.is_none() && !v.is_null()).map(sid).filter(|v| !v.is_empty())).collect();
+        let want: Vec<&str> = keys.iter().flatten().map(String::as_str).collect();
+        if !want.is_empty() {
+            // 按 last_seen 从旧到新读，后读到的覆盖前面的 = 取最近看到的
+            let sql = format!("SELECT CAST({expr} AS TEXT), id FROM resources WHERE plugin=? AND {expr} IN ({}){}{no_id} ORDER BY last_seen", vec!["?"; want.len()].join(","), kinds_sql(spec));
+            let mut found = std::collections::HashMap::new();
+            if let Ok(mut st) = db.prepare(&sql) {
+                if let Ok(rows) = st.query_map(rusqlite::params_from_iter(std::iter::once(plugin).chain(want)), |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))) {
+                    found.extend(rows.flatten());
+                }
+            }
+            for (o, k) in out.iter_mut().zip(&keys) {
+                *o = o.or_else(|| k.as_ref().and_then(|k| found.get(k).copied()));
+            }
         }
-    }
-    for (o, k) in out.iter_mut().zip(&keys) {
-        *o = k.as_ref().and_then(|k| found.get(k).copied());
+        no_id += &format!(" AND {expr} IS NULL");
     }
     out
 }
@@ -398,9 +404,11 @@ pub fn entity_for_resource(app: &Shared, rid: i64) -> Option<(String, String, St
     }
     for card in crate::registry::all_bundled_cards().into_iter().filter(|c| c["resource"]["plugin"] == plugin.as_str()) {
         let (platform, kind) = (card["platform"].as_str().unwrap_or(""), card["entity"].as_str().unwrap_or(""));
-        let Some((expr, field)) = resource_match(&card["resource"]) else { continue };
         // 反查不看 kinds：kinds 只决定「下载哪个文件」，同一篇内容的任何资源（图集、单图、正文）都该找回这篇
-        let Ok(key) = db.query_row(&format!("SELECT CAST({expr} AS TEXT) FROM resources WHERE id=?1"), [rid], |r| r.get::<_, String>(0)) else { continue };
+        let Some((key, field)) = resource_match(&card["resource"]).into_iter().find_map(|(expr, field)| {
+            let key = db.query_row(&format!("SELECT CAST({expr} AS TEXT) FROM resources WHERE id=?1"), [rid], |r| r.get::<_, Option<String>>(0)).ok().flatten();
+            Some((key.filter(|k| !k.is_empty())?, field))
+        }) else { continue };
         let id: Option<String> = db
             .query_row(
                 "SELECT id FROM entities WHERE platform=?1 AND kind=?2 AND card=?3 AND json_extract(data, '$.' || ?4) = ?5 ORDER BY last_seen DESC LIMIT 1",
@@ -447,7 +455,7 @@ pub fn is_live(res: &str) -> bool {
 /// resource_for 只取一条，多张实况图时轮播里就对不上；这里按图序全部给出，前端切到哪张就用哪张的
 fn lives_for(db: &Connection, card: &Value, data: &Value) -> Value {
     let spec = &card["resource"];
-    let (Some(plugin), Some((expr, field))) = (spec["plugin"].as_str(), resource_match(spec)) else { return json!([]) };
+    let (Some(plugin), Some((expr, field))) = (spec["plugin"].as_str(), resource_match(spec).into_iter().next()) else { return json!([]) };
     let Some(v) = data.get(&field).filter(|v| !v.is_null()).map(sid).filter(|v| !v.is_empty()) else { return json!([]) };
     let sql = format!(
         "SELECT r.id, (SELECT value FROM json_each(r.data, '$.metadata') WHERE key LIKE '%.imageIndex') AS idx FROM resources r          WHERE plugin=?1 AND {expr}=?2 AND kind='media.video' AND idx IS NOT NULL ORDER BY idx"
@@ -587,6 +595,13 @@ mod tests {
         assert_eq!(resource_ids(&db, &spec, &[&d1, &d2, &none, &d3, &d1]), vec![Some(id("a2")), None, None, Some(id("c")), Some(id("a2"))], "同键取最近看到的；kinds 外的不算");
         assert_eq!(resource_id(&db, &spec, &d3), Some(id("c")));
         assert_eq!(resource_ids(&db, &json!({ "plugin": "p" }), &[&d1]), vec![None], "卡没写 match");
+        // 视频号：先按编号，标题只给没有编号的老资源；没标题的视频也对得上，同名的别人的视频不算
+        for (gkey, kind, title, data) in [("n1", "media.video", "", r#"{"metadata":{"w.id":"11"}}"#), ("n2", "media.video", "同名", r#"{"metadata":{"w.id":"22"}}"#), ("old", "media.video", "老的", r#"{"metadata":{}}"#), ("img", "media.image", "老的", "{}")] {
+            db.execute("INSERT INTO resources (plugin, gkey, kind, title, data, first_seen, last_seen) VALUES ('w',?1,?2,?3,?4,1,1)", [gkey, kind, title, data]).unwrap();
+        }
+        let spec = json!({ "plugin": "w", "match": { "title": "title", "meta:w.id": "id" }, "kinds": ["media.video"] });
+        let (untitled, same, old) = (json!({ "id": "11", "title": "" }), json!({ "id": "33", "title": "同名" }), json!({ "id": "44", "title": "老的" }));
+        assert_eq!(resource_ids(&db, &spec, &[&untitled, &same, &old]), vec![Some(id("n1")), None, Some(id("old"))]);
     }
 
     #[test]

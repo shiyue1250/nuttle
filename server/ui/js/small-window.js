@@ -88,7 +88,7 @@ function fcPageList() {
     // 每行都有图：有封面用封面，没有用这个应用的图标（方案 6.7：不能只写「图片」两个字）
     return fcD.bad ? errBar('', fcD.bad, 'fcData()') : !fcD.list.length && fcD.busy ? tmLoadingState() : fcD.list.length ? fcD.list.map(e => `<div class="fc-row" onclick="homeOpen('entity',${jsq(e.platform)},${jsq(e.kind)},${jsq(e.id)})" role="button" tabindex="0" onkeydown="keyAct(event,this)">
         <span class="th">${e.cover ? `<img src="${esc(cimg(e.cover))}" referrerpolicy="no-referrer" loading="lazy" alt="">` : appIco(appOf(e.platform, e.kind))}</span>
-        <div style="min-width:0"><div class="tt" translate="no">${wxEmo(esc(e.title || e.id))}</div><div class="mt">${[kindName(e.kind), e.author, e.time ? fmtAgo(e.time) : ''].filter(Boolean).map(esc).join(' · ')}</div></div></div>`).join('')
+        <div style="min-width:0"><div class="tt" translate="no">${wxEmo(esc(e.title || noTitle()))}</div><div class="mt">${[kindName(e.kind), e.author, e.time ? fmtAgo(e.time) : ''].filter(Boolean).map(esc).join(' · ')}</div></div></div>`).join('')
       + (fcD.more ? `<div style="text-align:center;padding-top:var(--sp-2)"><button class="ghost mini" onclick="fcData(true)">${L(['加载更多', 'Load more'])}</button></div>` : '')
       : empty(fcD.kw.trim() ? L(['未找到', 'Nothing found']) : L(['该平台暂无内容', 'Nothing from this platform yet']));
   }

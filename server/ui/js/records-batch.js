@@ -160,7 +160,7 @@ async function prReview(action) {
   select.setAttribute('aria-label',L(['目标项目','Target project']));
   submit.textContent = exporting ? L(['导出 JSON','Export JSON']) : L(['确认','Confirm']);
   submit.disabled = linking;
-  put($('prPreview'),rows.map(r=>`<div><small>${esc(platName(r.__platform || '') || r.__platform || '')} · ${esc(kindName(r.__kind || ''))}</small><b translate="no">${esc(String(r.title || r.content || r.text || r.__id || r.__rid).slice(0,120))}</b></div>`).join(''));
+  put($('prPreview'),rows.map(r=>`<div><small>${esc(platName(r.__platform || '') || r.__platform || '')} · ${esc(kindName(r.__kind || ''))}</small><b translate="no">${esc(String(r.title || r.content || r.text || noTitle()).slice(0,120))}</b></div>`).join(''));
   dialog.showModal();
   if (linking) {
     try {

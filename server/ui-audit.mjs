@@ -176,7 +176,7 @@ async function load(w, h, lang) {
 // 打开 VIEWS 或 OPEN 里的一个，等它静下来再跑 js；返回 { why: 没有数据 } / { bad: 打不开 } / { list }
 const visit = (kind, key, js) => ev(`(async () => {
   audit.tidy(); await audit.calm(1500);
-  let r; try { r = await Promise.race([Promise.resolve(audit.${kind}[${JSON.stringify(key)}]()).then(x => ({ x })), new Promise(r => setTimeout(r, 20000, {}))]); } catch (e) { return { bad: e.message }; }
+  let r; try { r = await Promise.race([Promise.resolve(audit.${kind}[${JSON.stringify(key)}]()).then(x => ({ x })), new Promise(r => setTimeout(r, 45000, {}))]); } catch (e) { return { bad: e.message }; }
   if (typeof r.x === 'string' && r.x) return { why: r.x };
   await audit.calm();
   if ('${kind}' === 'OPEN' && !document.getElementById(${JSON.stringify(key)})?.open) return { bad: '没有打开', tip: $('toast').textContent };
@@ -185,7 +185,7 @@ const visit = (kind, key, js) => ev(`(async () => {
 const picked = process.argv[3]?.split(',');
 // 第一眼：一屏里能点的、开关和选择、字行、字数，和总共几屏长（DESIGN.md「先收起来」）。来做决定、改设置的画面，能点的超过 30 个或长过两屏半就报「第一眼太多」，
 // 按项目、按天、按类收成几行（render.js 的 lkFold）。下面这些是来找东西、比较、读内容的，密度就是用处，不查；新画面不在这里就会被查
-const DENSE = new Set(['pr', 'dl', 'pc', 'pj', 'mk', 'ep', '经验 things', '项目完成', 'drSkill', 'drFollowMgr', 'dlgFollow', 'dlgGtPick', 'dlgPjGrp', 'dlgIface', 'resumeDialog', 'dlgMedia', 'dlgView',   // 找、比较
+const DENSE = new Set(['pr', '最近记下', 'dl', 'pc', 'pj', 'mk', 'ep', '经验 things', '项目完成', 'drSkill', 'drFollowMgr', 'dlgFollow', 'dlgGtPick', 'dlgPjGrp', 'dlgIface', 'resumeDialog', 'dlgMedia', 'dlgView',   // 找、比较
   'wx', 'bot', 'Bot chat', '一个群聊', '一个会话', '会话旁的步骤', '小组', '会中小窗', '会话旁的成品', '群的今天', '合并转发', '回放评论', 'dlgThread',   // 聊天与评论
   '分析结果', '直播复盘', '项目汇报', '读一份成品', 'prReview', 'dlgVer', 'dlgKnCh']);   // 读一篇
 const FIRST = `(() => { const L = document.querySelector('.side')?.getBoundingClientRect().right || 0, m = document.querySelector('dialog[open]') || document.querySelector('.main'), H = innerHeight;

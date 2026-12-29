@@ -450,18 +450,22 @@ fn orphan_resources(db: &Connection) -> rusqlite::Result<Vec<Orphan>> {
     let cards = crate::registry::all_bundled_cards();
     for card in cards.iter().filter(|c| c["resource"]["plugin"].is_string()) {
         let (platform, kind, plugin) = (card["platform"].as_str().unwrap_or(""), card["entity"].as_str().unwrap_or(""), card["resource"]["plugin"].as_str().unwrap_or(""));
-        let Some((expr, field)) = crate::threads::resource_match(&card["resource"]) else { continue };
+        let by = crate::threads::resource_match(&card["resource"]);
         // 同平台几张卡对同一插件、同一字段（小红书 4 张笔记卡）：查过一遍，再查也只会碰到已经收下或已经排除的资源
-        if !done.insert((platform, kind, plugin, expr.clone(), field.clone())) {
+        if by.is_empty() || !done.insert((platform, kind, plugin, by.clone())) {
             continue;
         }
-        let keys: HashSet<String> = db
-            .prepare("SELECT CAST(json_extract(data, '$.' || ?3) AS TEXT) FROM entities WHERE platform=?1 AND kind=?2")?
-            .query_map(params![platform, kind, field], |r| r.get::<_, Option<String>>(0))?
-            .flatten()
-            .flatten()
-            .collect();
-        let mut st = db.prepare(&format!("SELECT id, COALESCE(title, ''), CAST({expr} AS TEXT), COALESCE(last_seen, 0), COALESCE(first_seen, 0) FROM resources WHERE plugin=?1 ORDER BY last_seen DESC"))?;
+        // 每条资源用它第一个有值的键（编号，没有编号才是标题），前面加上是第几项，两种键不混
+        let mut keys: HashSet<String> = HashSet::new();
+        for (n, (_, field)) in by.iter().enumerate() {
+            keys.extend(db
+                .prepare("SELECT ?4 || CAST(json_extract(data, '$.' || ?3) AS TEXT) FROM entities WHERE platform=?1 AND kind=?2")?
+                .query_map(params![platform, kind, field, format!("{n}:")], |r| r.get::<_, Option<String>>(0))?
+                .flatten()
+                .flatten());
+        }
+        let key = by.iter().enumerate().map(|(n, (expr, _))| format!("'{n}:' || CAST({expr} AS TEXT)")).chain(["NULL".into()]).collect::<Vec<_>>().join(", ");
+        let mut st = db.prepare(&format!("SELECT id, COALESCE(title, ''), COALESCE({key}), COALESCE(last_seen, 0), COALESCE(first_seen, 0) FROM resources WHERE plugin=?1 ORDER BY last_seen DESC"))?;
         let rows = st.query_map([plugin], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, i64>(3)?, r.get::<_, i64>(4)?)))?;
         for (rid, title, key, last, first) in rows.flatten() {
             if !title.trim().is_empty() && !key.is_some_and(|k| keys.contains(&k)) && seen.insert(rid) {
