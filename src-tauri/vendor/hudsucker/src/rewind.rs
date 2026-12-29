@@ -40,6 +40,13 @@ where
             let copy_len = cmp::min(self.prefix.len() - self.prefix_pos, buf.remaining());
             buf.put_slice(&self.prefix[self.prefix_pos..(self.prefix_pos + copy_len)]);
             self.prefix_pos += copy_len;
+            // Nuttle：后面的已经到了就一起交出去。只交开头 4 个字节，透传时会单独成一个包，
+            // 有的服务器（wx.qlogo.cn）收到拆开的 TLS 握手就一直不回
+            if self.prefix_pos == self.prefix.len() && buf.remaining() > 0 {
+                if let Poll::Ready(Err(e)) = Pin::new(&mut self.inner).poll_read(cx, buf) {
+                    return Poll::Ready(Err(e));
+                }
+            }
             return Poll::Ready(Ok(()));
         }
 

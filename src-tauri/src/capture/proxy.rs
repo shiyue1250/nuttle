@@ -1730,6 +1730,41 @@ mod tests {
         assert_eq!(hudsucker::tunnels::close_where(|h| h == "www.m020-off.test"), 1);
     }
 
+    /// 透传时客户端一次发来的第一段（TLS 握手）原样一次送到，不拆成「4 个字节 + 剩下的」
+    #[tokio::test]
+    async fn passthrough_keeps_the_first_segment_whole() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        #[derive(Clone)]
+        struct Blind;
+        impl HttpHandler for Blind {
+            async fn should_intercept_connect(&mut self, _: &HttpContext, _: &Request<Body>) -> bool {
+                false
+            }
+        }
+        struct NoCa;
+        impl hudsucker::certificate_authority::CertificateAuthority for NoCa {
+            async fn gen_server_config(&self, _: &hudsucker::hyper::http::uri::Authority) -> std::sync::Arc<hudsucker::rustls::ServerConfig> {
+                unreachable!("不解密就用不到证书")
+            }
+        }
+        let site = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (to, via) = (site.local_addr().unwrap(), listener.local_addr().unwrap());
+        let proxy = Proxy::builder().with_listener(listener).with_ca(NoCa).with_rustls_connector(aws_lc_rs::default_provider()).with_http_handler(Blind).build().unwrap();
+        let run = tokio::spawn(proxy.start());
+        let mut c = tokio::net::TcpStream::connect(via).await.unwrap();
+        c.write_all(format!("CONNECT {to} HTTP/1.1\r\nHost: {to}\r\n\r\n").as_bytes()).await.unwrap();
+        let mut buf = [0; 4096];
+        let n = c.read(&mut buf).await.unwrap();
+        assert!(buf[..n].starts_with(b"HTTP/1.1 200"));
+        let hello = [&[0x16, 3, 1, 2, 0][..], &[7; 512]].concat();
+        c.write_all(&hello).await.unwrap();
+        let (mut s, _) = tokio::time::timeout(std::time::Duration::from_secs(5), site.accept()).await.expect("代理应连到网站").unwrap();
+        let n = s.read(&mut buf).await.unwrap();
+        assert_eq!(&buf[..n], &hello[..], "第一次就该收到整段");
+        run.abort();
+    }
+
     /// 透传隧道两个方向都 10 分钟没数据就关；有数据就一直开着
     #[tokio::test(start_paused = true)]
     async fn idle_tunnel_closes_after_ten_minutes() {
