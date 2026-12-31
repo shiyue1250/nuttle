@@ -99,11 +99,19 @@ function asImgs(s) {
   const imgs = [], t = String(s || '').split('\n').filter(l => { const m = l.trim().match(/^\[\[img:(.+)\]\]$/); if (m) imgs.push(m[1].split(/[\\/]/).pop()); return !m; }).join('\n').trim();
   return [t, imgs.length ? `<div class="bc-imgs">${imgs.map(f => `<img src="/api/agent/img?f=${encodeURIComponent(f)}" alt="" loading="lazy" onclick="bcPic(this)">`).join('')}</div>` : ''];
 }
-// 送进会话的小组消息 / 囤囤鼠通知 → {from, text}；格式见 crew.rs MARK 与 agent.rs 的接力、派活
-function asCrewMsg(t) {
-  const m = String(t || '').match(/^\[(?:小组「[^」]*」· (.+?) → 你|(Nuttle[^\]]*))\]\s*([\s\S]*)$/);
-  if (!m) return null;
-  return { from: m[1] ? L(['小组 · ', 'Group · ']) + m[1] : L(['囤囤鼠', 'Nuttle']) + ' · ' + m[2].replace(/^Nuttle\s*[：:]?\s*/, ''), text: m[3].replace(/\n（要回就用 Nuttle 工具 team_say[^）]*）$/, '').trim() };
+// 以「人说的」送进会话、其实不是人说的那几种。小组消息、别的会话派的活 → {from, text, agent, job}；囤囤鼠的通知、定时任务开的第一句 → {h, list}：原文是写给 AI 的，这里只留人要看的一行，点开是哪几项。格式见 crew.rs MARK 与 agent.rs 的 SETTLE、派活、接力
+function asCrewMsg(e) {
+  const t = String(e.text || ''), w = e.from;   // w：后端认出的发话人（agent.rs mark_senders）
+  if (w?.sub != null) return { h: L(['定时任务', 'Scheduled task']) + (w.sub ? L(['：', ': ']) + `<b translate="no">${esc(w.sub)}</b>` : ''), list: [t.trim()] };
+  const m = t.match(/^\[(?:小组「[^」]*」· (.+?) → 你|Nuttle\s*[：:]?\s*([^\]]*))\]\s*([\s\S]*)$/);
+  if (!m) return w ? { from: w.name || L(['已删除的会话', 'Deleted chat']), agent: w.agent, job: true, text: t } : null;
+  const head = m[2], body = m[3].replace(/\n（要回就用 Nuttle 工具 team_say[^）]*）$/, '').trim();
+  if (m[1]) return { from: w?.name || m[1], agent: w?.agent, text: body };
+  const it = head.match(/(#\d+)「(.*)」/), b = it && `<b translate="no">${it[1]} ${esc(it[2])}</b>`;
+  if (head === '待办收尾') { const list = body.match(/^\d+\. .+$/gm) || [], n = list.length; return { h: L([`待办收尾：<b>${n} 项没有结果</b>`, `To-do wrap-up: <b>${n} item${n > 1 ? 's' : ''} without a result</b>`]), list }; }
+  if (b && head.startsWith('你把')) { const w = body.match(/它还在等 (.+?)，/)?.[1]; return { h: L([`你把 ${b} 交给了这个会话`, `You handed ${b} to this chat`]) + (w ? L([`，等 ${esc(w)} 完成后开始`, `; it starts after ${esc(w)}`]) : ''), list: [] }; }
+  if (b && head.startsWith('自动接力')) return { h: L([`${b} 等的事项已完成，继续推进`, `What ${b} waited for is done; carrying on`]), list: body.match(/^#\d+「.*$/gm) || [] };
+  return { h: L(['囤囤鼠：', 'Nuttle: ']) + `<b translate="no">${esc(head)}</b>`, list: body ? [body] : [] };
 }
 // 项目小组（2026-12-21，后端 crew.rs）：项目里的会话一个群，人和 AI 都能 @；人不 @ 只记录
 // 小组会话（ses.crew = 项目编号）占满对话区，和会话同一个输入框、草稿、附件（2026-12-22 用户：「小组不也是一个对话框吗」）；从标题栏的小组按钮进出

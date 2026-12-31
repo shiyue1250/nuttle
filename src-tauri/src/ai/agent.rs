@@ -1141,6 +1141,7 @@ fn history(db: &Connection, session: &str, before: Option<i64>, limit: i64, whol
     let more = events.len() as i64 > limit;
     events.truncate(limit as usize);
     events.reverse();
+    mark_senders(db, session, &mut events);
     // 成品卡片：这一轮新建的（建立时间和这条记录差不到一分钟）还是改过的；有封面带上
     for e in events.iter_mut().filter(|e| e["kind"] == "piece") {
         let Ok((created, media)) = db.query_row("SELECT created, media FROM pieces WHERE id = ?1", [e["tool"]["id"].as_i64()], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?))) else { continue };
@@ -1152,6 +1153,38 @@ fn history(db: &Connection, session: &str, before: Option<i64>, limit: i64, whol
     let ctx: i64 = db.query_row("SELECT through_id FROM bot_contexts WHERE key = ?1", [format!("ctx:{session}")], |r| r.get(0)).unwrap_or(0);
     let today: i64 = db.query_row("SELECT COALESCE(SUM(input + cached + output), 0) FROM llm_usage WHERE day = ?1 AND tag = '项目Pi会话'", [chrono::Local::now().format("%Y-%m-%d").to_string()], |r| r.get(0)).unwrap_or(0);
     Some(json!({ "session": session, "events": events, "more": more, "ctx": ctx, "compact_at": crate::bot_chat::compact_at(db), "today": today }))
+}
+
+/// 以「人说的」送进会话、其实不是人说的，标上是谁：别的会话派的活和小组消息 → from {id, name, agent}；定时任务开的第一句 → from {sub: 任务名}
+fn mark_senders(db: &Connection, session: &str, events: &mut [Value]) {
+    if !events.iter().any(|e| e["kind"] == "me") {
+        return;
+    }
+    // ponytail: 小组记录整张翻（一年几千条）；多到慢了再按 to_ids 建索引
+    let msgs: Vec<(String, i64, Value)> = db
+        .prepare("SELECT m.text, m.at, m.sender, s.title, s.agent FROM crew_msgs m LEFT JOIN agent_sessions s ON s.id = m.sender WHERE instr(',' || m.to_ids || ',', ',' || ?1 || ',') > 0 AND m.sender NOT IN ('me', 'nuttle') ORDER BY m.id DESC")
+        .and_then(|mut s| {
+            s.query_map([session], |r| Ok((r.get(0)?, r.get(1)?, json!({ "id": r.get::<_, String>(2)?, "name": r.get::<_, Option<String>>(3)?, "agent": r.get::<_, Option<String>>(4)? }))))?.collect()
+        })
+        .unwrap_or_default();
+    // 任务删了名字是空的，仍算定时任务
+    let sub: Option<(i64, Option<String>)> = db
+        .query_row("SELECT (SELECT MIN(id) FROM agent_events WHERE session = ?1 AND kind = 'me'), (SELECT title FROM bot_subs WHERE id = s.sub) FROM agent_sessions s WHERE s.id = ?1 AND s.sub IS NOT NULL", [session], |r| Ok((r.get(0)?, r.get(1)?)))
+        .ok();
+    for e in events.iter_mut().filter(|e| e["kind"] == "me") {
+        if let Some((_, name)) = sub.as_ref().filter(|(id, _)| e["id"] == *id) {
+            e["from"] = json!({ "sub": name.as_deref().unwrap_or("") });
+            continue;
+        }
+        let (text, at) = (e["text"].as_str().unwrap_or(""), e["at"].as_i64().unwrap_or(0));
+        let hit = msgs.iter().find(|(t, when, _)| match t.strip_prefix("委托：") {
+            Some(task) => cut(task, OUT_MAX) == text,
+            None => text.starts_with(crate::crew::MARK) && (when - at).abs() < 120 && text.contains(t.as_str()),
+        });
+        if let Some((_, _, who)) = hit {
+            e["from"] = who.clone();
+        }
+    }
 }
 
 // ── 手机发来的（phone_app 解开后交给这里）：回 Err((code, msg)) 由手机模块发 error ──
@@ -3343,6 +3376,24 @@ mod tests {
         assert!(plan_nudge(6, l).unwrap().contains("step 3 \"三\""), "说的是正在做的那一项");
         assert!(plan_nudge(6, Vec::new).is_none(), "没有待办不提醒");
         assert!(plan_nudge(6, || vec![json!({ "text": "一", "status": "done" })]).is_none(), "都有结果了不提醒");
+    }
+
+    /// 不是人说的那几句，历史里标着是谁：派活、小组消息、定时任务；人自己说的不标
+    #[test]
+    fn senders_marked() {
+        let dir = std::env::temp_dir().join(format!("nuttle-agent-{}", hex8()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let app: Shared = std::sync::Arc::new(crate::store::open(dir.clone()).unwrap());
+        app.db().execute_batch("INSERT INTO agent_projects (id, name, dir, agents, mode, created) VALUES ('p', 'p', 'p', '[]', 'ask', 0);
+            INSERT INTO bot_subs (id, title, brief, times, source, created) VALUES (7, '每日外链', '', '[]', '{}', 0);
+            INSERT INTO agent_sessions (id, project, agent, title, st, created, updated, sub) VALUES ('boss', 'p', 'codex', '主会话', 'idle', 0, 0, NULL), ('w', 'p', 'claude', '干活的', 'idle', 0, 0, NULL), ('d', 'p', 'claude', '定时开的', 'idle', 0, 0, 7);
+            INSERT INTO agent_events (session, id, kind, text, at) VALUES ('w', 1, 'me', '做甲', 10), ('w', 2, 'text', '好', 11), ('w', 3, 'me', '[小组「p」· 主会话 → 你] 快一点', 500), ('w', 4, 'me', '我自己说的', 600), ('d', 1, 'me', '每天做一遍', 10), ('d', 2, 'me', '再补一句', 20);
+            INSERT INTO crew_msgs (project, sender, to_ids, text, at) VALUES (1, 'boss', 'w', '委托：做甲', 16), (1, 'boss', 'x,w', '快一点', 500);").unwrap();
+        let from = |s: &str| hist(&app.db(), s, None, 100).unwrap()["events"].as_array().unwrap().iter().map(|e| e["from"].clone()).collect::<Vec<_>>();
+        let boss = json!({ "id": "boss", "name": "主会话", "agent": "codex" });
+        assert_eq!(from("w"), [boss.clone(), Value::Null, boss, Value::Null]);
+        assert_eq!(from("d"), [json!({ "sub": "每日外链" }), Value::Null]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]

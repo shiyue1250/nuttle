@@ -24,8 +24,9 @@ function cfFresh(c) {
 function cfRow(c, e) {
   if (c.k === 'as') {
     if (e.kind !== 'text' && e.kind !== 'me') return null;
-    const me = e.kind === 'me', pics = [];
-    return { me, text: String(e.text || '').replace(/^\s*\[\[img:(.+)\]\]\s*$/gm, (_, p) => { if (me) pics.push('/api/agent/img?f=' + encodeURIComponent(p.split(/[\\/]/).pop())); return ''; }).trim(), pics };
+    const me = e.kind === 'me', pics = [], crew = me && asCrewMsg(e);
+    if (crew?.h) return { me: false, text: [crew.h.replace(/<[^>]+>/g, ''), ...crew.list].join('\n'), pics };
+    return { me: me && !crew, text: String(crew ? crew.text : e.text || '').replace(/^\s*\[\[img:(.+)\]\]\s*$/gm, (_, p) => { if (me) pics.push('/api/agent/img?f=' + encodeURIComponent(p.split(/[\\/]/).pop())); return ''; }).trim(), pics };
   }
   if (e.role !== 'user' && e.role !== 'assistant' || e.pending) return null;
   const v = e.msg?.content, l = Array.isArray(v) ? v : [{ type: 'text', text: v || '' }];
@@ -121,6 +122,7 @@ async function chatJump(k, id, u, q) {
     const i = n.data.toLocaleLowerCase().indexOf(q); if (i < 0) continue;
     spot = document.createRange(); spot.setStart(n, i); spot.setEnd(n, i + q.length); to = n.parentElement.closest('p,li,td,h1,h2,h3,h4,pre,.bc-u') || to; break;
   }
+  if (to !== el) for (let d; d = to.closest('details:not([open])');) d.open = true;   // 那几个字收在里面：展开
   f.classList.add('all');   // 屏幕外的高度是估的：先整段排一遍再对齐（同 feedTo）
   const b = spot.getBoundingClientRect(), box = f.getBoundingClientRect();
   f.scrollTop += b.top - box.top - Math.max(24, (box.height - b.height) / 2);

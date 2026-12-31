@@ -252,9 +252,10 @@ function asFeed(evs, live, bg, agent) {
     if (AS_END.includes(e.kind)) draw(e);
     if (e.kind === 'me') {
       if (e.at) date(e.at);
-      // 小组消息、囤囤鼠的通知（接力 / 派活）也是以「人说的」送进会话的：画成小组气泡，不冒充人（2026-12-21 用户：为什么会输出来）
-      const crew = asCrewMsg(e.text), [t, pics] = asImgs(crew ? crew.text : e.text);
-      out.push(crew ? `<div class="as-crew" data-ev="${e.id}" translate="no" role="button" tabindex="0" onclick="this.classList.toggle('open')" onkeydown="keyAct(event,this)"><b>${ndsIcon('users')}${esc(crew.from)}</b><span>${esc(t)}</span>${pics}</div>`
+      // 小组消息、别的会话派的活、囤囤鼠的通知（待办收尾 / 接力）、定时任务也是以「人说的」送进会话的，不冒充人：通知是居中的一行；小组消息和回答一样排，头像、名字是发话的那个会话
+      const crew = asCrewMsg(e), [t, pics] = asImgs(crew ? crew.text || '' : e.text);
+      out.push(crew?.h ? (crew.list.length ? `<details class="bt-sys" data-ev="${e.id}"><summary>${crew.h} <span class="f-go">${L(['查看 ›', 'View ›'])}</span></summary><div translate="no">${crew.list.map(x => `<p>${esc(x)}</p>`).join('')}</div></details>` : `<div class="bt-sys" data-ev="${e.id}">${crew.h}</div>`)
+        : crew ? `<div class="as-crew" data-ev="${e.id}" translate="no" role="button" tabindex="0" onclick="this.classList.toggle('open')" onkeydown="keyAct(event,this)"><i>${crew.agent ? agMark(crew.agent, 21) : ndsIcon('users')}</i><b><u>${esc(crew.from)}</u><small>${crew.job ? L(['派活', 'Assigned']) : L(['小组', 'Group'])}</small></b><span>${esc(t)}</span>${pics}</div>`
         : `<div class="bc-u" data-ev="${e.id}" translate="no">${esc(t)}${pics}</div>${e.cid ? `<div class="bc-from"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/></svg>${L(['手机', 'Phone'])}</div>` : ''}`);
       turn(e).at = e.at || 0;
     }

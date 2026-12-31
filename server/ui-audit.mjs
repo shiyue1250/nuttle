@@ -399,6 +399,10 @@ const BAR = `(() => { const c = [...document.querySelectorAll('.win-bar,.main [d
   const l = c.filter(e => !c.some(x => x !== e && x.contains(e))).map(e => [e.id || e.textContent.trim().slice(0, 12) || e.className, e.getBoundingClientRect()]).filter(x => x[1].width).sort((a, b) => a[1].left - b[1].left);
   return l.flatMap(([n, r], i) => l[i + 1]?.[1].left < r.right - 1 || (document.documentElement.matches('.mac') ? r.left < 78 && r.top < 30 : r.right > innerWidth - 136) ? [{ k: '标题栏重叠', el: n + ' / ' + (l[i + 1]?.[0] || '窗口按钮') }] : []); })()`;
 // 不用两头全圆的胶囊，也不用带底色的小标签（DESIGN §3.2、§5）：按钮、页签、状态、计数都不套。开关、头像、图片上的字、成品正文里的表格卡片除外
+// 对话里带底色的块只给你说的、输入框、要你拿主意的（DESIGN §7）；代码、图和文件、派活块、报告卡是内容自己的样子，除外
+const FEED = `[...document.querySelectorAll('.bc-feed *')].filter(e => { const c = getComputedStyle(e).backgroundColor;
+  return e.offsetWidth > 160 && e.offsetHeight > 24 && !/, 0\\)$|rgb\\(255, 255, 255\\)/.test(c) && e.checkVisibility() && !e.closest('.bc-u,.group-me,.as-ask,pre,code,.bc-file,.bc-cv,.cj,.rp-card,.plan,.as-pcs,button,table'); })
+  .map(e => ({ k: '对话里多出来的底色', el: (e.closest('[id]')?.id || '') + ' ' + e.tagName + '.' + e.className }))`;
 const PILL = `[...document.querySelectorAll('.main *, dialog[open] *')].filter(e => { const s = getComputedStyle(e), h = e.offsetHeight, w = e.offsetWidth;
   if (h < 12 || h > 44 || w < h + 7 || !e.checkVisibility() || e.closest('.track,svg,canvas,.lk-cv,.lk-pv,.av,.driver-popover,.bc-a,.bc-cv,.pc-pv')) return false;
   const see = c => !/, 0\\)$/.test(c), bg = see(s.backgroundColor), line = parseFloat(s.borderTopWidth) > 0 && see(s.borderTopColor);
@@ -408,13 +412,13 @@ for (const lang of ['zh', 'en']) {
   for (const [w, h] of [[1240, 880], [940, 620]]) {
     const pages = await load(w, h, lang), at = t => `${t}@${w} ${lang}`;
     if (!pages) { add(`${w} ${lang}`, [{ k: '页面没打开', el: lang }]); continue; }
-    if (!only) for (const t of pages.filter((_, i) => mineOf(i))) { await ev(`tab('${t}')`); await sleep(500); for (const c of [BAR, FONT, SIDE, WRAP, PILL]) add(at(t), await ev(c)); }
+    if (!only) for (const t of pages.filter((_, i) => mineOf(i))) { await ev(`tab('${t}')`); await sleep(500); for (const c of [BAR, FONT, SIDE, WRAP, PILL, FEED]) add(at(t), await ev(c)); }
     if ((lang === 'zh') !== (w === 1240)) continue;   // 里层画面与弹窗看两头：默认大小的中文、最小窗口的英文
     if (!only) for (const t of pages.filter((_, i) => mineOf(i))) add(at(t), await ev(`(async () => { tab('${t}'); await audit.calm(); return [...audit.look()${lang === 'zh' && !DENSE.has(t) ? `, ...${FEW(t)}` : ''}]; })()`));
     const keys = await ev('({ VIEWS: Object.keys(audit.VIEWS), OPEN: Object.keys(audit.OPEN) })');
     for (const kind of ['VIEWS', 'OPEN']) for (const [i, key] of keys[kind].entries()) {
       if (only ? !picked?.includes(key) : !mineOf(i)) continue;
-      const r = await visit(kind, key, `[...audit.look(), ...${BAR}, ...${SIDE}, ...${WRAP}, ...${PILL}${lang === 'zh' && !DENSE.has(key) ? `, ...${FEW(key)}` : ''}]`);
+      const r = await visit(kind, key, `[...audit.look(), ...${BAR}, ...${SIDE}, ...${WRAP}, ...${PILL}, ...${FEED}${lang === 'zh' && !DENSE.has(key) ? `, ...${FEW(key)}` : ''}]`);
       if (r?.why) unseen[key] = r.why; else add(at(key), r?.list || [{ k: '打不开', el: key + ' ' + (r?.bad || '脚本出错') }]);
     }
     // 新加的弹窗没写怎么打开，就等于没检查

@@ -157,7 +157,7 @@
 .as-main.bt-box{max-width:none;margin:0;border:0;border-radius:var(--r);min-height:0}.as-main .bc-in .bc-mdl~.bc-mdl{margin-left:0}.as-main .bc-in .more-pop{top:auto;bottom:calc(100% + 6px);left:auto;right:0;max-height:60vh;overflow-y:auto}.as-main .as-thumbs{padding:0 14px}
 
 .as-sys{align-self:center;font-size:12px;color:var(--mute)}
-.as-crew{align-self:flex-start;max-width:min(640px,86%);padding:10px 14px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface-2);color:var(--ink);font-size:var(--nds-small);white-space:pre-wrap;word-break:break-word}.as-crew>b{display:flex;align-items:center;gap:6px;margin-bottom:4px;color:var(--ink-m);font-size:var(--nds-mini);font-weight:500;white-space:normal}.as-crew>b svg{width:14px;height:14px}.as-crew{cursor:pointer}.as-crew:not(.open)>span{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}.as-sys.err{color:var(--danger)}
+.as-sys.err{color:var(--danger)}
 .as-ask{align-self:stretch;background:color-mix(in srgb,var(--warn) 12%,var(--panel));border:1px solid color-mix(in srgb,var(--warn) 30%,transparent);border-radius:10px;padding:10px 14px;display:flex;align-items:center;gap:10px}
 .as-ask b{flex:1;font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis}
 /* 问题卡：题目读全，选项一行一个直接点，底下一格自己写 */

@@ -145,6 +145,7 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Fixed: Channels videos without a title could not be downloaded
 - Fixed: Some WeChat avatars were blank
 - Fixed: Scrolling back in a running chat could lose your place
+- Improved: To-do wrap-ups and scheduled tasks are one centered line in a chat; messages from other chats show who sent them instead of looking like yours
 
 ## 0.5.21 · 2026-12-02
 - New: TunTunShu, the edition for mainland China, available at tuntunshu.cn and connected to servers in China
