@@ -86,33 +86,35 @@ function feedPut(pane, html, inId, key) {
   const f = pane.querySelector('.bc-feed');
   if (!f) return;
   if (nf) { if (feedPatch(f, nf) && away) pane._new = 1; }
-  else if (f !== old) { for (const x of f.children) x._src = x.outerHTML; if (away) { f.scrollTop = top; f._end = false; pane._new = 1; } }
+  else if (f !== old) { for (const x of f.children) x._src = feedSrc(x); if (away) { f.scrollTop = top; f._end = false; pane._new = 1; } }
   if (!away) f.scrollTop = f.scrollHeight;
-  else if (anc?.isConnected) f.scrollTop += anc.getBoundingClientRect().top - f.getBoundingClientRect().top - off;
+  else if ((anc = anc?.isConnected ? anc : anc?._to)?.isConnected) f.scrollTop += anc.getBoundingClientRect().top - f.getBoundingClientRect().top - off;
   feedFit(f, 1);
 }
 // 对话区只换变了的那几条：没变的原样留着（展开的步骤、选中的文字、滚动位置都不丢，也不用每次把几千个元素重排一遍）。
-// 按每条画出来时的源码（_src）比，不按现在的样子比：人点开过的 <details> 不算变了。顶上掉几条（记录只留最近若干条）、顶上多出更早的、底下来新的，都只动那几条
+// 按每条画出来时的源码（_src）比，不按现在的样子比：人点开过的 <details> 不算变了，图和视频读到尺寸后多出来的比例也不算。
+// 哪里对不上就只换那几条，后面接着对：顶上掉几条、第一条的步骤数变了、中间变了一条、底下来新的，都不牵连别的——全换掉的话高度要重新估，往上翻着看的人会被带走
+const feedSrc = x => x.outerHTML.replace(/ style="--ar:[\d.]+"/g, '');
 function feedPatch(f, nf) {
-  const o = [...f.children], n = [...nf.children], src = x => offStuck(x) ? '' : x._src ??= x.outerHTML;
-  for (const x of n) x._src = x.outerHTML;
-  // 对齐：新的头几条里找一条旧的里也有的（顶上掉了几条、第一条的步骤数变了），找不到再反过来找（顶上多出更早的）。k / q：旧的、新的各从第几条开始对得上
-  let k = -1, q = -1, p = 0;
-  for (let j = 0; j < Math.min(6, n.length) && k < 0; j++) { k = o.findIndex(x => src(x) === n[j]._src); if (k >= 0) q = j; }
-  for (let i = 0; i < Math.min(6, o.length) && k < 0; i++) { q = n.findIndex(x => x._src === src(o[i])); if (q >= 0) k = i; }
-  if (k < 0) { k = o.length; q = 0; }
-  while (k + p < o.length && q + p < n.length && src(o[k + p]) === n[q + p]._src) p++;
-  if (!k && !q && p === o.length && p === n.length) return false;
-  for (let i = 0; i < k; i++) o[i].remove();
-  if (k < o.length) o[k].before(...n.slice(0, q));
-  for (let i = k + p; i < o.length; i++) o[i].remove();
-  const tail = n.slice(k < o.length ? q + p : 0);
-  f.append(...tail);
+  const o = [...f.children], n = [...nf.children], src = x => offStuck(x) ? '' : x._src ??= feedSrc(x), at = new Map();
+  for (const x of n) x._src = feedSrc(x);
+  o.forEach((x, i) => { const s = src(x); at.has(s) ? at.get(s).push(i) : at.set(s, [i]); });
+  let i = 0, j = 0, same = 0, gone = [], tail = [];   // i / j：旧的、新的各对到第几条；gone / tail：最后一条对得上的后面，旧的和新的各剩哪些
+  while (i < o.length || j < n.length) {
+    if (i < o.length && j < n.length && src(o[i]) === n[j]._src) { i++; j++; same++; gone = tail = []; continue; }
+    let a = o.length - i, b = n.length - j, best = Infinity;   // 往后找最近的一处重新对得上的：旧的跳过 a 条，新的多出 b 条
+    for (let d = 0; j + d < n.length && d < best; d++) { const t = at.get(n[j + d]._src)?.find(y => y >= i) - i; if (t + d < best) { best = t + d; a = t; b = d; } }
+    gone = o.slice(i, i + a); tail = n.slice(j, j + b);
+    if (a === b) gone.forEach((x, k) => x._to = tail[k]);   // 一换一：正看着的那一条换了，按换上来的那条对位置
+    if (o[i + a]) o[i + a].before(...tail); else f.append(...tail);
+    for (const x of gone) x.remove();
+    i += a; j += b;
+  }
   // 新来的那几条淡入；只是内容变了的（步骤数、「正在囤…」，旧的里有同类的）不动，不然每轮刷新都闪一下
-  if (p && !calm.matches) {
+  if (same && tail.length && !calm.matches) {
     // 旧的里原样还在的（「正在囤…」被挤到后面）不算；剩下的按顺序一换一是更新，多出来的才是新来的
-    const gone = o.slice(k + p).map(src), fresh = tail.filter(x => { const i = gone.indexOf(x._src); return i < 0 || !gone.splice(i, 1); });
-    for (const x of fresh.slice(gone.length)) x.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: motion('--t-fast'), easing: motion('--ease') });
+    const left = gone.map(src), fresh = tail.filter(x => { const k = left.indexOf(x._src); return k < 0 || !left.splice(k, 1); });
+    for (const x of fresh.slice(left.length)) x.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: motion('--t-fast'), easing: motion('--ease') });
   }
   return tail.length > 0;   // 底下来了新的才算「有新消息」
 }

@@ -144,6 +144,7 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Fixed: Find in conversation did not find messages
 - Fixed: Channels videos without a title could not be downloaded
 - Fixed: Some WeChat avatars were blank
+- Fixed: Scrolling back in a running chat could lose your place
 
 ## 0.5.21 · 2026-12-02
 - New: TunTunShu, the edition for mainland China, available at tuntunshu.cn and connected to servers in China
