@@ -19,10 +19,10 @@ function thCarousel(p, total) {
       <span class="th-n" id="thPicN">${thPic + 1} / ${p.length}</span>` : total > 1 ? `<span class="th-n">${L([`${total} 张`, `${total} images`])}</span>` : ''}`;
 }
 // 看大图：评论配图、左栏轮播图点一下放大；同一组有多张时左右切换；点空白处或 Esc 关闭
-let picList = [], picAt = 0, picNames = [];
-// names：下载时的文件名（可不给）
-function picOpen(list, i, names) {
-  picList = list; picAt = i; picNames = names || [];
+let picList = [], picAt = 0, picNames = [], picGoTo = null;
+// names：下载时的文件名（可不给）；back(第几张)：有的话多一个「回到对话」，张数旁边写上名字
+function picOpen(list, i, names, back) {
+  picList = list; picAt = i; picNames = names || []; picGoTo = back || null;
   picShow();
   dlgPic.showModal();
 }
@@ -33,7 +33,8 @@ function picShow() {
   if (vid) { v.src = u; v.play().catch(() => {}); } else v.removeAttribute('src'), v.load();
   $('picImg').classList.remove('thumb');
   $('picTip').hidden = true;
-  $('picN').textContent = picList.length > 1 ? `${picAt + 1} / ${picList.length}` : '';
+  $('picN').textContent = [picList.length > 1 && `${picAt + 1} / ${picList.length}`, picGoTo && picNames[picAt]].filter(Boolean).join('　');
+  $('picBack').hidden = !picGoTo;
   dlgPic.querySelectorAll('.th-nav').forEach(b => b.hidden = picList.length < 2);
   $('picDl').hidden = !u.startsWith('/api/img?u=');
   if (vid) return;

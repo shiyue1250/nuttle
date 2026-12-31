@@ -31,10 +31,11 @@ const bcPair = m => m.reduce((a, x) => {
 const bcCell = (s, col = '') => mdInl(esc(s)).replace(/&lt;br\s*\/?&gt;/gi, '<br>').replace(/^#(\d{1,6})$/, (x, id) => /成品|作品|piece|output/i.test(col) ? `<a onclick="pcGo(${id})">${x}</a>` : x);
 const bcRows = lines => lines.filter(l => !/^\s*\|?(\s*:?-{2,}:?\s*\|)+\s*:?-*:?\s*\|?\s*$/.test(l)).map(l => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, '|')));
 const bcAr = new Map();   // 地址 → 宽高比：重画时先占好宽度
-function bcFace(x, label) {
-  const u = bcMediaUrl(x.p), n = x.t || x.p.split(/[\\/]/).pop(), ar = bcAr.get(u);
+// tile：「图片与文件」里的小格，比例固定，视频滚到眼前才读
+function bcFace(x, label, tile) {
+  const u = x.u || bcMediaUrl(x.p), n = x.t || x.p.split(/[\\/]/).pop(), ar = !tile && bcAr.get(u);
   return `<button type="button" class="bc-cv" data-u="${esc(u)}" title="${esc(n)}"${ar ? ` style="--ar:${ar}"` : ''} onclick="bcSee(this)">${x.v
-    ? `<video src="${esc(u)}#t=0.5"${x.poster ? ` poster="${esc(bcMediaUrl(x.poster))}"` : ''} muted playsinline preload="metadata" onloadedmetadata="bcFit(this)" onerror="bcOff(this)"></video><i class="bc-pl">${ndsIcon('tri')}</i><i class="bc-du"></i>`
+    ? `<video ${tile ? 'data-' : ''}src="${esc(u)}#t=0.5"${x.poster ? ` poster="${esc(bcMediaUrl(x.poster))}"` : ''} muted playsinline preload="metadata" onloadedmetadata="bcFit(this)" onerror="bcOff(this)"></video><i class="bc-pl">${ndsIcon('tri')}</i><i class="bc-du"></i>`
     : `<img src="${esc(u)}" alt="${esc(n)}" loading="lazy" onload="bcFit(this)" onerror="bcOff(this)">`}${label ? `<i class="bc-lb">${esc(label)}</i>` : ''}</button>`;
 }
 function bcFit(el) {
@@ -44,13 +45,16 @@ function bcFit(el) {
 }
 // 没画出来：文件还在（这台电脑解不了的视频）就给名字，点了用默认程序放；不在了写明
 async function bcOff(el) {
-  const b = el.closest('.bc-cv') || el, u = b.dataset.u || el.getAttribute('src'), p = bcPath(u.split('?p=')[1]), t = b.dataset.t || b.title, r = await fetch(u, { method: 'HEAD' }).catch(() => 0);
+  const b = el.closest('.bc-cv') || el, u = b.dataset.u || el.getAttribute('src'), p = bcPath(u.split('?p=')[1] || ''), t = b.dataset.t || b.title, r = await fetch(u, { method: 'HEAD' }).catch(() => 0);
   b.outerHTML = r?.ok ? bcFile(p, esc(t)) : `<span class="bc-gone" title="${esc(p)}"><span>${esc(t)}</span><small>${L(['文件已不在', 'File is gone'])}</small></span>`;
 }
 // 回复里指到的别的本机文件：点了用默认程序打开（网页进浏览器）。存回复时已补成完整路径，还是相对的就是没找到，只写名字
 const bcAbs = p => /^(?:[A-Za-z]:[\\/]|\/(?:Users|home|Volumes|private|tmp|var|opt|mnt)\/)/.test(p);
 const bcFile = (p, t) => bcAbs(p) ? `<button type="button" class="bc-file" data-p="${esc(p)}" title="${esc(p)}" onclick="postT('/api/agent/file',{p:this.dataset.p})">${ndsIcon('doc')}<span>${t}</span></button>` : t;
-function bcSee(b) { const all = [...(b.closest('.bc-a') || b.parentNode).querySelectorAll('.bc-cv')]; picOpen(all.map(x => x.dataset.u), all.indexOf(b)); }
+function bcSee(b) {
+  const box = b.closest('.cf-list'), all = [...(box || b.closest('.bc-a') || b.parentNode).querySelectorAll('.bc-cv')].filter(x => !x.closest('[data-ev][hidden]'));
+  picOpen(all.map(x => x.dataset.u), all.indexOf(b), box && all.map(x => x.title), box && (i => cfGo(all[i])));
+}
 // 一组卡。items：{ t 标题, s 小字, kv [[列名, 字]], m 图和视频 }
 const bcShelf = (items, rows) => `<div class="${rows ? 'bc-rows' : 'bc-shelf'}${items.length > 1 ? ' many' : ''}">${items.map(it => `<figure class="bc-it"><div class="bc-cvs">${it.m.map(x => bcFace(x, it.m.length > 1 && (x.col || x.t))).join('')}</div>${it.t || it.s || it.kv?.length ? `<figcaption>${it.t ? `<b>${bcCell(it.t.replace(/\*\*/g, ''))}</b>` : ''}${rows ? it.kv.map(([k, v]) => `<p>${it.kv.length > 1 ? `<small>${esc(k)}</small>` : ''}${bcCell(v, k)}</p>`).join('') : it.s ? `<small>${it.s}</small>` : ''}</figcaption>` : ''}</figure>`).join('')}</div>`;
 // 带图和视频的表格：第一格有字的当标题（编号、时长不算），其余的跟在下面

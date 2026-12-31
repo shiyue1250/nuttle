@@ -7,14 +7,19 @@ function dsFilter(query){
   const needle=query.toLocaleLowerCase().trim();
   $('dsBody').querySelectorAll('[data-ds-list]>.ds-cell').forEach(el=>el.hidden=!el.textContent.toLocaleLowerCase().includes(needle));
 }
-function dsFind(d,p){
-  const term=p.form.query.trim().toLocaleLowerCase();
-  const feed=$(d.k+'Feed'),box=$('dsMatches');
-  p.matches=term?[...(feed?.querySelectorAll('.bc-t,.ds-job')||[])].filter(el=>el.textContent.toLocaleLowerCase().includes(term)):[];
-  box.innerHTML=p.matches.map((el,n)=>{
-    const txt=el.textContent,at=txt.toLocaleLowerCase().indexOf(term);
-    return dsItem(txt.slice(Math.max(0,at-25),at+70),W('定位到会话','Jump to conversation'),'match:'+n);
-  }).join('')||(term?dsNote(W('当前已加载的内容中没有匹配结果','No matches in loaded messages')):'');
+// 搜整个会话（同「图片与文件」用的那一份记录），新的在前；委托卡片只有对话区里有，从那里找
+async function dsFind(d,p){
+  const say=()=>p.form.query.trim().toLocaleLowerCase(),term=say(),box=$('dsMatches'),c=cfOf(d.k);
+  if(term&&!c.all){put(box,tmLoadingState());c.err='';await cfLoad(c);}
+  if(!dsLive(d)||d.page!==p||!box.isConnected||term!==say())return;
+  if(term&&!cfFresh(c))return put(box,dsNote(c.err||W('读取失败','Could not load')));
+  const has=t=>t.toLocaleLowerCase().includes(term),jobs=!term?[]:[...$(d.k+'Feed')?.querySelectorAll('.ds-job')||[]].map(el=>({el,txt:el.textContent.trim()}));
+  const rows=!term?[]:c.all.map(e=>({id:e.id,at:e.at,txt:(cfRow(c,e)?.text||'').replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g,'$1').replace(/^\s*(?:[-*+]|#+|>)\s+/gm,'').replace(/[*`#>|]+|\s+/g,' ').trim()})).reverse();
+  p.matches=[...jobs,...rows].filter(x=>has(x.txt));
+  put(box,p.matches.map((x,n)=>{
+    const at=x.txt.toLocaleLowerCase().indexOf(term);
+    return dsItem(x.txt.slice(Math.max(0,at-25),at+70),x.el?W('委托','Job'):fuRel(x.at,true),'match:'+n);
+  }).join('')||(term?dsNote(W('没有匹配的内容','No results')):''));
 }
 function dsChanged(e){
   const el=e.target,d=ds,k=el.dataset.df;
@@ -134,8 +139,8 @@ async function dsAction(d,action){
   if(cmd==='new-job')return dsGo(d,{type:'brief'});
   if(cmd==='job'||cmd==='mail')return dsDetail(d,cmd,a,Number(b||0));
   if(cmd==='match'){
-    const el=p.matches[Number(a)];
-    dsClose();el?.scrollIntoView({block:'center'});if(el?.isConnected){el.tabIndex=-1;el.focus({preventScroll:true})}return;
+    const x=p.matches[Number(a)],el=x?.el;
+    dsClose();if(x?.id)return chatJump(k,x.id,'',f.query.trim().toLocaleLowerCase());el?.scrollIntoView({block:'center'});if(el?.isConnected){el.tabIndex=-1;el.focus({preventScroll:true})}return;
   }
   if(cmd==='device-open'){dsClose();return cyManage()}
   if(cmd==='online'){const live=await req('/api/devices/access');if(dsLive(d)){d.online=live?.devices||[];dsDraw(d)}return}

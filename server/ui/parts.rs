@@ -166,6 +166,7 @@ ui_page! {
     "js/crew.js"                                // 项目小组
     "js/project-setup.js"                       // 接目录、新建项目、接入 AI
     "js/session.js"                             // 项目会话
+    "js/chat-files.js"                          // 会话里的图片与文件一栏、停到某条消息
     "js/phone-pair.js"                          // 手机配对
     "js/external-services.js"                   // 外部服务
     "js/connectors.js"                          // 接口来源、本机文件夹、邮箱

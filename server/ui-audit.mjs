@@ -185,7 +185,7 @@ const visit = (kind, key, js) => ev(`(async () => {
 const picked = process.argv[3]?.split(',');
 // 第一眼：一屏里能点的、开关和选择、字行、字数，和总共几屏长（DESIGN.md「先收起来」）。来做决定、改设置的画面，能点的超过 30 个或长过两屏半就报「第一眼太多」，
 // 按项目、按天、按类收成几行（render.js 的 lkFold）。下面这些是来找东西、比较、读内容的，密度就是用处，不查；新画面不在这里就会被查
-const DENSE = new Set(['pr', '最近记下', 'dl', 'pc', 'pj', 'mk', 'ep', '经验 things', '项目完成', 'drSkill', 'drFollowMgr', 'dlgFollow', 'dlgGtPick', 'dlgPjGrp', 'dlgIface', 'resumeDialog', 'dlgMedia', 'dlgView',   // 找、比较
+const DENSE = new Set(['pr', '最近记下', '会话的图片与文件', '会话里的文件', 'Bot 的图片与文件', '查找会话内容', 'dl', 'pc', 'pj', 'mk', 'ep', '经验 things', '项目完成', 'drSkill', 'drFollowMgr', 'dlgFollow', 'dlgGtPick', 'dlgPjGrp', 'dlgIface', 'resumeDialog', 'dlgMedia', 'dlgView',   // 找、比较
   'wx', 'bot', 'Bot chat', '一个群聊', '一个会话', '会话旁的步骤', '小组', '会中小窗', '会话旁的成品', '群的今天', '合并转发', '回放评论', 'dlgThread',   // 聊天与评论
   '分析结果', '直播复盘', '项目汇报', '读一份成品', 'prReview', 'dlgVer', 'dlgKnCh']);   // 读一篇
 const FIRST = `(() => { const L = document.querySelector('.side')?.getBoundingClientRect().right || 0, m = document.querySelector('dialog[open]') || document.querySelector('.main'), H = innerHeight;
@@ -400,7 +400,7 @@ const BAR = `(() => { const c = [...document.querySelectorAll('.win-bar,.main [d
   return l.flatMap(([n, r], i) => l[i + 1]?.[1].left < r.right - 1 || (document.documentElement.matches('.mac') ? r.left < 78 && r.top < 30 : r.right > innerWidth - 136) ? [{ k: '标题栏重叠', el: n + ' / ' + (l[i + 1]?.[0] || '窗口按钮') }] : []); })()`;
 // 不用两头全圆的胶囊，也不用带底色的小标签（DESIGN §3.2、§5）：按钮、页签、状态、计数都不套。开关、头像、图片上的字、成品正文里的表格卡片除外
 const PILL = `[...document.querySelectorAll('.main *, dialog[open] *')].filter(e => { const s = getComputedStyle(e), h = e.offsetHeight, w = e.offsetWidth;
-  if (h < 12 || h > 44 || w < h + 7 || !e.checkVisibility() || e.closest('.track,svg,canvas,.lk-cv,.lk-pv,.av,.driver-popover,.bc-a,.pc-pv')) return false;
+  if (h < 12 || h > 44 || w < h + 7 || !e.checkVisibility() || e.closest('.track,svg,canvas,.lk-cv,.lk-pv,.av,.driver-popover,.bc-a,.bc-cv,.pc-pv')) return false;
   const see = c => !/, 0\\)$/.test(c), bg = see(s.backgroundColor), line = parseFloat(s.borderTopWidth) > 0 && see(s.borderTopColor);
   return (bg || line) && (parseFloat(s.borderTopLeftRadius) >= h / 2 - 1 || bg && h <= 26 && w < 160 && e.children.length < 3 && e.textContent.trim() && !/^(BUTTON|KBD|INPUT|CODE|MARK)$/.test(e.tagName)); })
   .map(e => ({ k: '胶囊或底色标签', el: (e.closest('[id]')?.id || '') + ' ' + e.tagName + '.' + e.className + ' ' + e.textContent.trim().slice(0, 8) }))`;

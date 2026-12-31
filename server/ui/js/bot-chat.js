@@ -152,9 +152,9 @@ function bcHtml() {
   const row = ({ m }, o) => {
     const g = m.msg;
     if (m.role === 'user') {
-      if (!Array.isArray(g.content)) return `<div class="bc-u" translate="no">${esc(g.content || '')}${m.local?.length ? `<div class="bc-imgs">${m.local.map(u => `<img src="${u}" alt="" onclick="bcPic(this)">`).join('')}</div>` : ''}</div>${bcErrorHtml(m)}`;
+      if (!Array.isArray(g.content)) return `<div class="bc-u" data-ev="${m.id}" translate="no">${esc(g.content || '')}${m.local?.length ? `<div class="bc-imgs">${m.local.map(u => `<img src="${u}" alt="" onclick="bcPic(this)">`).join('')}</div>` : ''}</div>${bcErrorHtml(m)}`;
       const imgs = g.content.filter(x => x.type === 'image_url').map(x => (x.image_url?.url || '').replace(/^file:/, ''));
-      return `<div class="bc-u" translate="no">${esc(g.content.filter(x => x.type === 'text').map(x => x.text).join('\n'))}
+      return `<div class="bc-u" data-ev="${m.id}" translate="no">${esc(g.content.filter(x => x.type === 'text').map(x => x.text).join('\n'))}
         ${imgs.length ? `<div class="bc-imgs">${imgs.map(n => `<img src="/api/bot/file?n=${encodeURIComponent(n)}" alt="" loading="lazy" onclick="bcPic(this)">`).join('')}</div>` : ''}</div>${bcErrorHtml(m)}`;
     }
     // 装技能 / 打开技能：确认卡列出每一项、可取消勾选；关着的技能「启用并继续」

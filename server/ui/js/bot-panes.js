@@ -114,7 +114,7 @@ function renderBots() {
   const it = (js, t) => `<button class="ghost" onclick="${js}">${t}</button>`;
   put($('btR'), `<button class="bt" id="bcEngineNotice" onclick="bcEngine()" hidden></button>`
     + (at === 'tasks' ? `<button class="bt pri" onclick="tkNewSub()">${L(['＋ 新建定时任务', '+ New scheduled task'])}</button>`
-      : at === 'chat' ? `<button type="button" onclick="bcNew()">${L(['新对话', 'New chat'])}</button><button type="button" id="btTkB" aria-expanded="${btTkOn()}" onclick="btTkToggle()">${L(['执行任务', 'Tasks'])}</button>` : '')
+      : at === 'chat' ? `<button type="button" onclick="bcNew()">${L(['新对话', 'New chat'])}</button><button type="button" id="btTkB" aria-expanded="${btTkOn()}" onclick="btTkToggle()">${L(['执行任务', 'Tasks'])}</button><button type="button" id="btCf" aria-expanded="${btSide?.k === 'cf'}" onclick="btSideSet(btSide?.k==='cf'?null:{k:'cf'})" title="${L(['图片与文件', 'Media and files'])}" aria-label="${L(['图片与文件', 'Media and files'])}">${ndsIcon('image')}</button>` : '')
     + agMore((at === 'chat' ? (dsContext('bc') ? it("dsOpen('bc','search')", L(['查找会话内容', 'Find in conversation'])) : '') + it('bmOpen()', L(['工作原则', 'Working rules'])) + ndsChatMore('bc')
         : own ? it("wfOpen('bc')", L(['工作流程', 'Workflows'])) : '')
       + (btTab === 'mem' ? it("nwSubGo('me')", L(['我的 AI 画像', 'My AI profile'])) : '')
@@ -151,6 +151,11 @@ function btTkRender() {
     put(el, paneHd(L(['步骤', 'Steps']), s.length, '', close) + `<div class="as-pb">${stepRuns(s.map(x => `<div class="${x.st === 'fail' ? 'bad' : ''}" title="${esc(oneLang(x.err) || x.args || '')}"><i>${{ fail: '✗', run: '…' }[x.st] || '✓'}</i><b translate="no">${esc(bcStepName(x))}</b><span translate="no">${esc(oneLang(x.err) || x.args || '')}</span></div>`))}</div>`);
     if (end) el.querySelector('.as-pb').scrollTop = 1e6;
     return;
+  }
+  if (btSide.k === 'cf') {
+    const v = cfPane('bc'), y = el.querySelector('.cf-list')?.parentNode.scrollTop || 0;
+    put(el, paneHd(v.t, '', '', close) + `<div class="as-pb">${v.h}</div>`); el.querySelector('.as-pb').scrollTop = y;
+    return cfAfter(el, 'bc');
   }
   queueMicrotask(() => dsMount('bc'));
   const items = tk?.items || [], cur = btCur && items.find(c => c.id === btCur);

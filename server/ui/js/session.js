@@ -59,7 +59,7 @@ function asRender() {
   put($('asMks'), ses.crew || s && grp?.n > 1 ? `<button type="button" id="asCrew" aria-pressed="${!!ses.crew}" onclick="${ses.crew ? 'crewBack()' : `crewOpen(${gid})`}" title="${ses.crew ? L(['回到会话', 'Back to chat']) : L(['小组', 'Group'])}" aria-label="${ses.crew ? L(['回到会话', 'Back to chat']) : L(['小组', 'Group'])}">${[...new Set(crew.groups[crew.g]?.project === gid ? crew.groups[crew.g].members.map(x => x.agent) : grp?.agents || [])].slice(0, 3).map(a => `<i>${agMark(a, 14)}</i>`).join('')}<span>${L(['小组', 'Group'])}</span>${!ses.crew && grp && crewFresh(grp) ? crewDot() : ''}</button>` : '');
   const it = (run, t, cls = '') => `<button type="button" class="ghost${cls}" onclick="${run}">${t}</button>`, rule = ses.pid != null ? it(`pjRuleOpen(${ses.pid})`, W('项目规则', 'Project rules')) : '', D = `this.closest('details')`;
   put($('asR'), (s && !ses.crew && ses.mode !== 'chat' ? `<button type="button" onclick="ses.mode='chat';asRender()">${L(['回到聊天', 'Back to chat'])}</button>` : '')
-    + (ses.crew ? (ses.pane ? '' : `<button type="button" onclick="asPaneGo({k:'mem'})">${ndsIcon('users')}${L(['成员', 'Members'])}<span class="num">${crew.groups[0]?.members.length || ''}</span></button>`) + agMore(rule) : s ? agMore(it(`agRenameSession(${jsq(s.id)}, ${jsq(s.title)}, ${D})`, W('改名', 'Rename')) + rule
+    + (ses.crew ? (ses.pane ? '' : `<button type="button" onclick="asPaneGo({k:'mem'})">${ndsIcon('users')}${L(['成员', 'Members'])}<span class="num">${crew.groups[0]?.members.length || ''}</span></button>`) + agMore(rule) : s ? (ses.mode === 'chat' ? `<button type="button" id="asCf" onclick="asPaneGo({k:'cf',id:ses.sid})" title="${L(['图片与文件', 'Media and files'])}" aria-label="${L(['图片与文件', 'Media and files'])}">${ndsIcon('image')}</button>` : '') + agMore(it(`agRenameSession(${jsq(s.id)}, ${jsq(s.title)}, ${D})`, W('改名', 'Rename')) + rule
       + (dsContext('as') ? it(`dsOpen('as','search')`, W('查找会话内容', 'Find in conversation')) + it(`dsOpen('as','history')`, W('协作记录', 'Activity')) : '')
       + (ses.mode === 'chat' ? it(`ses.mode='${s.term ? 'term' : 'log'}';asRender()`, L(['终端', 'Terminal'])) : '')
       + (s.agent === 'pi' ? it(`sdkOpen(${jsq(s.id)})`, W('Pi 会话设置', 'Pi chat settings')) : s.resumable ? it(`agHandoff(${jsq(s.id)})`, W('在外部终端打开', 'Open in an external terminal')) : '')
@@ -123,12 +123,14 @@ function asPaneGo(p) {
 }
 function asPane() {
   const el = $('asPane'), p = ses.mode === 'chat' ? ses.pane : null, g = crew.groups[crew.g];
-  const v = !p ? null : p.k === 'steps' ? asSteps(p.id) : p.k === 'pc' ? asPiece(p.id)
+  const v = !p ? null : p.k === 'steps' ? asSteps(p.id) : p.k === 'pc' ? asPiece(p.id) : p.k === 'cf' ? cfPane('as')
     : (g || ses.crew) && { t: L(['成员', 'Members']), n: g?.members.length, act: g && `<button type="button" class="bt" onclick="crewAdd(this)">＋ ${L(['拉进', 'Add'])}</button>`, h: g ? crewMemHtml(g) : '' };
   const b = el.querySelector('.as-pb'), key = v ? p.k + p.id : '', same = !!b && el._key === key, y = same ? b.scrollTop : 0, end = same && b.scrollHeight - b.scrollTop - b.clientHeight < 40;
   $('asLay').classList.toggle('with-pane', !!v); $('asLay').dataset.pane = v ? p.k : ''; el.hidden = !v; el._key = key;
   put(el, v ? paneHd(v.t, v.n, v.act, 'asPaneGo()') + `<div class="as-pb">${v.h}</div>` : '');
   if (v) { const n = el.querySelector('.as-pb'); n.scrollTop = v.live && (!same || end) ? n.scrollHeight : y; }
+  if (p?.k === 'cf') cfAfter(el, 'as');
+  $('asCf')?.setAttribute('aria-expanded', String(p?.k === 'cf'));
   document.querySelectorAll('#asFeed [data-pane]').forEach(x => x.setAttribute('aria-expanded', String(x.dataset.pane === key)));
 }
 // 一步 → [工具名, 一句话]：去掉接口前缀、说明里重复的工具名和开头的 cd
@@ -252,8 +254,8 @@ function asFeed(evs, live, bg, agent) {
       if (e.at) date(e.at);
       // 小组消息、囤囤鼠的通知（接力 / 派活）也是以「人说的」送进会话的：画成小组气泡，不冒充人（2026-12-21 用户：为什么会输出来）
       const crew = asCrewMsg(e.text), [t, pics] = asImgs(crew ? crew.text : e.text);
-      out.push(crew ? `<div class="as-crew" translate="no" role="button" tabindex="0" onclick="this.classList.toggle('open')" onkeydown="keyAct(event,this)"><b>${ndsIcon('users')}${esc(crew.from)}</b><span>${esc(t)}</span>${pics}</div>`
-        : `<div class="bc-u" translate="no">${esc(t)}${pics}</div>${e.cid ? `<div class="bc-from"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/></svg>${L(['手机', 'Phone'])}</div>` : ''}`);
+      out.push(crew ? `<div class="as-crew" data-ev="${e.id}" translate="no" role="button" tabindex="0" onclick="this.classList.toggle('open')" onkeydown="keyAct(event,this)"><b>${ndsIcon('users')}${esc(crew.from)}</b><span>${esc(t)}</span>${pics}</div>`
+        : `<div class="bc-u" data-ev="${e.id}" translate="no">${esc(t)}${pics}</div>${e.cid ? `<div class="bc-from"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/></svg>${L(['手机', 'Phone'])}</div>` : ''}`);
       turn(e).at = e.at || 0;
     }
     else if (e.kind === 'error') out.push(`<div class="as-sys err">${esc(e.text || L(['出错了', 'Error']))}</div>`);

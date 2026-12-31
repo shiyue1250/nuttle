@@ -559,6 +559,7 @@ window.EN = {
   "加密": "Encrypted",
   "原始文件是加密的；在这里下载会用插件自带的方式自动解密": "The original file is encrypted; downloading here decrypts it automatically with the plugin's own method",
   "下载": "Download",
+  "回到对话": "Show in chat",
   "视频下载组件": "Video downloader",
   "粘贴视频网址下载": "Paste a video URL to download",
   "存到数据目录 media/ 下；需要解密的会自动解密": "Saved under media/ in the data folder; decrypted automatically when needed",

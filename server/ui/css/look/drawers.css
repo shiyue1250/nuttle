@@ -128,7 +128,7 @@ html:not([lang=en]) :is(dialog .pj-add,.ai-ft>.f-go){text-indent:-.2em}
 /* 关注列表在弹窗里整块滚，自己不再裁一层（页签左边伸出去的底色会被切掉） */
 dialog #flBody{overflow:visible}
 /* 看大图：第几张，写在暗底上 */
-#picN:not(:empty){position:absolute;top:12px;left:12px;padding:3px 10px;border-radius:6px;background:rgb(0 0 0 / .55);color:#fff;font-size:13px;line-height:22px}
+#picN:not(:empty){position:absolute;top:12px;left:12px;max-width:calc(100% - 140px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 10px;border-radius:6px;background:rgb(0 0 0 / .55);color:#fff;font-size:13px;line-height:22px}
 /* 点一下填发言人：贴着输入框左边的一颗小按钮，不拉满 */
 .wr-fill{align-self:flex-start}
 /* 关注：没有最近一条的也和别的行一样高；上手：「隐藏」文字对着右边 */

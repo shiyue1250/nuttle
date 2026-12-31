@@ -5,6 +5,7 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 ## 0.5.22 · Unreleased
 - New: RedNote albums: choose Download on a creator's album to save every note's text and its original images without watermarks
 - New: Database backup: a compressed copy every week in the folder you choose, 1 to 8 copies kept, restore any time (Settings → Devices & backup; off by default)
+- New: “Media and files” in chats and Bot: browse videos, images, audio and files, and jump back to the message each came from
 - Improved: A new look: chats and projects sit in the left column, each screen does one thing, in light and dark
 - Improved: Chats sit folded under their project in the left column; open one project at a time. Each chat shows the logo of its AI
 - Improved: Sources, Team and Settings stay at the foot of the left column; Sources is its own page with switches, counts and the last 14 days
@@ -140,6 +141,9 @@ English counterpart of `CHANGELOG.md`, shown in the English interface: same vers
 - Fixed: Download and Export did not save a file (Mac)
 - Fixed: Empty dates looked like today (Mac)
 - Fixed: With two copies of the browser extension, the update notice kept coming back
+- Fixed: Find in conversation did not find messages
+- Fixed: Channels videos without a title could not be downloaded
+- Fixed: Some WeChat avatars were blank
 
 ## 0.5.21 · 2026-12-02
 - New: TunTunShu, the edition for mainland China, available at tuntunshu.cn and connected to servers in China

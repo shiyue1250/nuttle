@@ -91,7 +91,7 @@
 <dialog id="dlgPic" onclick="if (event.target === this || event.target.id === 'picBox' || event.target.id === 'picImg') dlgPic.close()">
   <div id="picBox"><img id="picImg" referrerpolicy="no-referrer" alt=""><video id="picVid" controls playsinline hidden></video>
     <button class="th-nav prev" onclick="picGo(-1)" aria-label="上一张">‹</button><button class="th-nav next" onclick="picGo(1)" aria-label="下一张">›</button>
-    <span class="th-n" id="picN"></span><button class="mini pic-dl" id="picDl" onclick="picSave()">下载</button><span class="pic-tip" id="picTip" hidden></span></div>
+    <span class="th-n" id="picN"></span><button class="mini pic-dl" id="picDl" onclick="picSave()">下载</button><button class="mini pic-dl" id="picBack" onclick="dlgPic.close();picGoTo(picAt)" hidden>回到对话</button><span class="pic-tip" id="picTip" hidden></span></div>
 </dialog>
 <!-- 小窗里看微信对话：小窗没有页面，同一块 #wxView 挂进这里；关掉时挪回页面 -->
 <dialog id="dlgWx" aria-label="微信聊天"></dialog>
